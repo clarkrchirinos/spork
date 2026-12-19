@@ -1,0 +1,1624 @@
+{
+    "creatures": [
+        {
+            "design": {
+                "name": "spiker",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.6000000238418579,
+                    "b": 0.9800000190734863,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "eye",
+                        "angle": -40.75321578979492,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "eye",
+                        "angle": 40.75321578979492,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spike",
+                        "angle": 50.05437088012695,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spike",
+                        "angle": -50.05437088012695,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "spike",
+                        "angle": 83.46810913085938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "spike",
+                        "angle": -83.46810913085938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 12,
+                        "id": "spike",
+                        "angle": 130.33822631835938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "spike",
+                        "angle": -130.33822631835938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 12
+                    }
+                ],
+                "nextUid": 14
+            },
+            "size": 2,
+            "zone": 0
+        },
+        {
+            "design": {
+                "name": "snipe",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.6000000238418579,
+                    "b": 0.44999998807907107,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.899999976158142,
+                "width": 0.550000011920929,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 7,
+                        "id": "eye_brown",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 8,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 11,
+                        "id": "cilia",
+                        "angle": 119.34403228759766,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 12
+                    },
+                    {
+                        "uid": 12,
+                        "id": "cilia",
+                        "angle": -119.34403228759766,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 13,
+                        "id": "cilia",
+                        "angle": 86.78492736816406,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 14
+                    },
+                    {
+                        "uid": 14,
+                        "id": "cilia",
+                        "angle": -86.78492736816406,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 13
+                    }
+                ],
+                "nextUid": 15
+            },
+            "size": 1,
+            "zone": 0
+        },
+        {
+            "design": {
+                "name": "grazer",
+                "bodyColor": {
+                    "r": 0.6600000262260437,
+                    "g": 0.8999999761581421,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 0.99986732006073,
+                "width": 0.8999999761581421,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 7,
+                        "id": "sieve",
+                        "angle": 14.426522254943848,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 8,
+                        "id": "sieve",
+                        "angle": -14.426522254943848,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 9,
+                        "id": "flagellum",
+                        "angle": 156.37228393554688,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 10,
+                        "id": "flagellum",
+                        "angle": -156.37228393554688,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 14,
+                        "id": "toxin",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    }
+                ],
+                "nextUid": 15
+            },
+            "size": 1,
+            "zone": 0
+        },
+        {
+            "design": {
+                "name": "peep",
+                "bodyColor": {
+                    "r": 0.44999998807907107,
+                    "g": 0.7599999904632568,
+                    "b": 0.9599999785423279,
+                    "a": 0.6200000047683716
+                },
+                "length": 0.699999988079071,
+                "width": 0.550000011920929,
+                "bodyTexture": 1,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 22,
+                        "id": "eye",
+                        "angle": 23.094451904296876,
+                        "scale": 1.600000023841858,
+                        "spot": 0.6467324495315552,
+                        "pairUid": 23
+                    },
+                    {
+                        "uid": 23,
+                        "id": "eye",
+                        "angle": -23.094451904296876,
+                        "scale": 1.600000023841858,
+                        "spot": 0.6467324495315552,
+                        "pairUid": 22
+                    },
+                    {
+                        "uid": 24,
+                        "id": "siphon",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 25,
+                        "id": "flagellum",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    }
+                ],
+                "nextUid": 26
+            },
+            "size": 0,
+            "zone": 0
+        },
+        {
+            "design": {
+                "name": "small snipe",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.6000000238418579,
+                    "b": 0.44999998807907107,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.899999976158142,
+                "width": 0.550000011920929,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "cilia",
+                        "angle": 71.15603637695313,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "cilia",
+                        "angle": -71.15603637695313,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "cilia",
+                        "angle": 113.17080688476563,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "cilia",
+                        "angle": -113.17080688476563,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    }
+                ],
+                "nextUid": 10
+            },
+            "size": 0,
+            "zone": 1
+        },
+        {
+            "design": {
+                "name": "spiker",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.6000000238418579,
+                    "b": 0.9800000190734863,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "spike",
+                        "angle": -55.66542434692383,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "spike",
+                        "angle": 55.66542434692383,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spike",
+                        "angle": -91.6236572265625,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spike",
+                        "angle": 91.6236572265625,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "spike",
+                        "angle": -132.5503387451172,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "spike",
+                        "angle": 132.5503387451172,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    }
+                ],
+                "nextUid": 12
+            },
+            "size": 1,
+            "zone": 1
+        },
+        {
+            "design": {
+                "name": "grazer",
+                "bodyColor": {
+                    "r": 0.6600000262260437,
+                    "g": 0.8999999761581421,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 0.699999988079071,
+                "width": 0.550000011920929,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "flagellum",
+                        "angle": 151.9496612548828,
+                        "scale": 0.6000000238418579,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 6,
+                        "id": "flagellum",
+                        "angle": -151.9496612548828,
+                        "scale": 0.6000000238418579,
+                        "spot": 0.0,
+                        "pairUid": 5
+                    },
+                    {
+                        "uid": 7,
+                        "id": "sieve",
+                        "angle": 17.067018508911134,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 8,
+                        "id": "sieve",
+                        "angle": -17.067018508911134,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 9,
+                        "id": "toxin",
+                        "angle": 180.0,
+                        "scale": 0.7999999523162842,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    }
+                ],
+                "nextUid": 10
+            },
+            "size": 0,
+            "zone": 1
+        },
+        {
+            "design": {
+                "name": "snapper",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.8500000238418579,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.1065195798873902,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 23.208345413208009,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 6,
+                        "id": "jaw",
+                        "angle": -23.208345413208009,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 5
+                    },
+                    {
+                        "uid": 7,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 8,
+                        "id": "eye",
+                        "angle": 77.56051635742188,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "eye",
+                        "angle": -77.56051635742188,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "eye",
+                        "angle": 52.557472229003909,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "eye",
+                        "angle": -52.557472229003909,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 12,
+                        "id": "spike",
+                        "angle": -92.95823669433594,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "spike",
+                        "angle": 92.95823669433594,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 12
+                    },
+                    {
+                        "uid": 14,
+                        "id": "spike",
+                        "angle": -137.83509826660157,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 15
+                    },
+                    {
+                        "uid": 15,
+                        "id": "spike",
+                        "angle": 137.83509826660157,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 14
+                    }
+                ],
+                "nextUid": 16
+            },
+            "size": 2,
+            "zone": 1
+        },
+        {
+            "design": {
+                "name": "spiker",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.6000000238418579,
+                    "b": 0.9800000190734863,
+                    "a": 0.6200000047683716
+                },
+                "length": 0.9721361398696899,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "spike",
+                        "angle": -47.27296829223633,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "spike",
+                        "angle": 47.27296829223633,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spike",
+                        "angle": -95.49748992919922,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spike",
+                        "angle": 95.49748992919922,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "spike",
+                        "angle": -131.73292541503907,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "spike",
+                        "angle": 131.73292541503907,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    }
+                ],
+                "nextUid": 12
+            },
+            "size": 0,
+            "zone": 2
+        },
+        {
+            "design": {
+                "name": "creeper",
+                "bodyColor": {
+                    "r": 0.8999999761581421,
+                    "g": 0.949999988079071,
+                    "b": 0.949999988079071,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0681736469268799,
+                "width": 0.7000000476837158,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 11,
+                        "id": "sieve",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 12,
+                        "id": "eye",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 19,
+                        "id": "cilia",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 20,
+                        "id": "cilia",
+                        "angle": 125.35391998291016,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 21
+                    },
+                    {
+                        "uid": 21,
+                        "id": "cilia",
+                        "angle": -125.35391998291016,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 20
+                    }
+                ],
+                "nextUid": 24
+            },
+            "size": 1,
+            "zone": 1
+        },
+        {
+            "design": {
+                "name": "snapper",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.8500000238418579,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "eye",
+                        "angle": 63.80992126464844,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 6,
+                        "id": "eye",
+                        "angle": -63.80992126464844,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 5
+                    },
+                    {
+                        "uid": 7,
+                        "id": "eye",
+                        "angle": -42.18581008911133,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 8,
+                        "id": "eye",
+                        "angle": 42.18581008911133,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 9,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 10,
+                        "id": "jaw",
+                        "angle": 25.527381896972658,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "jaw",
+                        "angle": -25.527381896972658,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 12,
+                        "id": "spike",
+                        "angle": 138.619873046875,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "spike",
+                        "angle": -138.619873046875,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 12
+                    },
+                    {
+                        "uid": 14,
+                        "id": "spike",
+                        "angle": 87.32572174072266,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 15
+                    },
+                    {
+                        "uid": 15,
+                        "id": "spike",
+                        "angle": -87.32572174072266,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 14
+                    }
+                ],
+                "nextUid": 16
+            },
+            "size": 1,
+            "zone": 2
+        },
+        {
+            "design": {
+                "name": "OG",
+                "bodyColor": {
+                    "r": 0.44999998807907107,
+                    "g": 0.8600000143051148,
+                    "b": 0.7400000095367432,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 2,
+                        "id": "flagellum",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "siphon",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spark",
+                        "angle": 101.81731414794922,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spark",
+                        "angle": -101.81731414794922,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    }
+                ],
+                "nextUid": 10
+            },
+            "size": 1,
+            "zone": 2
+        },
+        {
+            "design": {
+                "name": "Zibraggle",
+                "bodyColor": {
+                    "r": 0.6600000262260437,
+                    "g": 0.8999999761581421,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 2,
+                        "id": "flagellum",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "sieve",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "spike",
+                        "angle": -165.96035766601563,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "spike",
+                        "angle": 165.96035766601563,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spike",
+                        "angle": -149.4403533935547,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spike",
+                        "angle": 149.4403533935547,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "spike",
+                        "angle": -136.0609893798828,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "spike",
+                        "angle": 136.0609893798828,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 12,
+                        "id": "cilia",
+                        "angle": -91.8422622680664,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "cilia",
+                        "angle": 91.8422622680664,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 12
+                    }
+                ],
+                "nextUid": 16
+            },
+            "size": 1,
+            "zone": 2
+        },
+        {
+            "design": {
+                "name": "Shugoun",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.6000000238418579,
+                    "b": 0.9800000190734863,
+                    "a": 0.6200000047683716
+                },
+                "length": 0.699999988079071,
+                "width": 1.399999976158142,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "eye_stalk",
+                        "angle": -76.49652862548828,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 6,
+                        "id": "eye_stalk",
+                        "angle": 76.49652862548828,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.0,
+                        "pairUid": 5
+                    },
+                    {
+                        "uid": 7,
+                        "id": "eye_stalk",
+                        "angle": 30.703500747680665,
+                        "scale": 1.4000000953674317,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 8,
+                        "id": "eye_stalk",
+                        "angle": -30.703500747680665,
+                        "scale": 1.4000000953674317,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 9,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 16,
+                        "id": "toxin",
+                        "angle": 128.92446899414063,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 17
+                    },
+                    {
+                        "uid": 17,
+                        "id": "toxin",
+                        "angle": -128.92446899414063,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 16
+                    },
+                    {
+                        "uid": 18,
+                        "id": "toxin",
+                        "angle": -165.13096618652345,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 19
+                    },
+                    {
+                        "uid": 19,
+                        "id": "toxin",
+                        "angle": 165.13096618652345,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 18
+                    }
+                ],
+                "nextUid": 20
+            },
+            "size": 2,
+            "zone": 2
+        },
+        {
+            "design": {
+                "name": "Beedoom",
+                "bodyColor": {
+                    "r": 0.6600000262260437,
+                    "g": 0.8999999761581421,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.249999761581421,
+                "bodyTexture": 0,
+                "bodyType": 3,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "cilia",
+                        "angle": 124.49642944335938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 6,
+                        "id": "cilia",
+                        "angle": -124.49642944335938,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 5
+                    },
+                    {
+                        "uid": 15,
+                        "id": "jet",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 16,
+                        "id": "siphon",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 17,
+                        "id": "eye",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.30000001192092898,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 18,
+                        "id": "cilia",
+                        "angle": 159.90074157714845,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 19
+                    },
+                    {
+                        "uid": 19,
+                        "id": "cilia",
+                        "angle": -159.90074157714845,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 18
+                    },
+                    {
+                        "uid": 20,
+                        "id": "cilia",
+                        "angle": 53.678428649902347,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 21
+                    },
+                    {
+                        "uid": 21,
+                        "id": "cilia",
+                        "angle": -53.678428649902347,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 20
+                    }
+                ],
+                "nextUid": 22
+            },
+            "size": 1,
+            "zone": 3
+        },
+        {
+            "design": {
+                "name": "snapper",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.8500000238418579,
+                    "b": 0.41999998688697817,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 3,
+                        "id": "eye",
+                        "angle": -32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "eye",
+                        "angle": 32.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "jaw",
+                        "angle": -25.513017654418947,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "jaw",
+                        "angle": 25.513017654418947,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "spike",
+                        "angle": -62.56095504760742,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "spike",
+                        "angle": 62.56095504760742,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 10,
+                        "id": "spike",
+                        "angle": -118.16847229003906,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 11,
+                        "id": "spike",
+                        "angle": 118.16847229003906,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    }
+                ],
+                "nextUid": 12
+            },
+            "size": 0,
+            "zone": 3
+        },
+        {
+            "design": {
+                "name": "Shogoun",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.6000000238418579,
+                    "b": 0.9800000190734863,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.1499998569488526,
+                "bodyTexture": 0,
+                "bodyType": 2,
+                "parts": [
+                    {
+                        "uid": 5,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "eye_stalk",
+                        "angle": 59.35700225830078,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.6019359230995178,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "eye_stalk",
+                        "angle": -59.35700225830078,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.6019359230995178,
+                        "pairUid": 6
+                    },
+                    {
+                        "uid": 8,
+                        "id": "eye_stalk",
+                        "angle": 27.01734161376953,
+                        "scale": 1.3000000715255738,
+                        "spot": 0.6035104990005493,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 9,
+                        "id": "eye_stalk",
+                        "angle": -27.01734161376953,
+                        "scale": 1.3000000715255738,
+                        "spot": 0.6035104990005493,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 18,
+                        "id": "toxin",
+                        "angle": -131.09661865234376,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 19
+                    },
+                    {
+                        "uid": 19,
+                        "id": "toxin",
+                        "angle": 131.09661865234376,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 18
+                    },
+                    {
+                        "uid": 20,
+                        "id": "toxin",
+                        "angle": -167.1044158935547,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 21
+                    },
+                    {
+                        "uid": 21,
+                        "id": "toxin",
+                        "angle": 167.1044158935547,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 20
+                    }
+                ],
+                "nextUid": 22
+            },
+            "size": 1,
+            "zone": 3
+        },
+        {
+            "design": {
+                "name": "Gleefaib",
+                "bodyColor": {
+                    "r": 0.44999998807907107,
+                    "g": 0.8600000143051148,
+                    "b": 0.7400000095367432,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 0,
+                "bodyType": 1,
+                "parts": [
+                    {
+                        "uid": 9,
+                        "id": "jet",
+                        "angle": -160.5664520263672,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 10,
+                        "id": "jet",
+                        "angle": 160.5664520263672,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 11,
+                        "id": "jet",
+                        "angle": 180.0,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 12,
+                        "id": "eye",
+                        "angle": 64.82655334472656,
+                        "scale": 1.0,
+                        "spot": 0.5019166469573975,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "eye",
+                        "angle": -64.82655334472656,
+                        "scale": 1.0,
+                        "spot": 0.5019166469573975,
+                        "pairUid": 12
+                    },
+                    {
+                        "uid": 14,
+                        "id": "sieve",
+                        "angle": 62.7055778503418,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 15
+                    },
+                    {
+                        "uid": 15,
+                        "id": "sieve",
+                        "angle": -62.7055778503418,
+                        "scale": 1.0,
+                        "spot": 0.0,
+                        "pairUid": 14
+                    }
+                ],
+                "nextUid": 16
+            },
+            "size": 1,
+            "zone": 3
+        },
+        {
+            "design": {
+                "name": "Vairp",
+                "bodyColor": {
+                    "r": 1.0,
+                    "g": 0.6000000238418579,
+                    "b": 0.44999998807907107,
+                    "a": 0.6200000047683716
+                },
+                "length": 1.0,
+                "width": 1.0,
+                "bodyTexture": 1,
+                "bodyType": 0,
+                "parts": [
+                    {
+                        "uid": 7,
+                        "id": "eye_brown",
+                        "angle": 63.039817810058597,
+                        "scale": 1.399999976158142,
+                        "spot": 0.5370661020278931,
+                        "pairUid": 8
+                    },
+                    {
+                        "uid": 8,
+                        "id": "eye_brown",
+                        "angle": -63.039817810058597,
+                        "scale": 1.399999976158142,
+                        "spot": 0.5370661020278931,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 9,
+                        "id": "eye_brown",
+                        "angle": 33.89972686767578,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.6012971997261047,
+                        "pairUid": 10
+                    },
+                    {
+                        "uid": 10,
+                        "id": "eye_brown",
+                        "angle": -33.89972686767578,
+                        "scale": 1.2000000476837159,
+                        "spot": 0.6012971997261047,
+                        "pairUid": 9
+                    },
+                    {
+                        "uid": 11,
+                        "id": "eye_brown",
+                        "angle": 15.589818000793457,
+                        "scale": 1.0,
+                        "spot": 0.7301100492477417,
+                        "pairUid": 12
+                    },
+                    {
+                        "uid": 12,
+                        "id": "eye_brown",
+                        "angle": -15.589818000793457,
+                        "scale": 1.0,
+                        "spot": 0.7301100492477417,
+                        "pairUid": 11
+                    },
+                    {
+                        "uid": 15,
+                        "id": "spike",
+                        "angle": -30.068923950195314,
+                        "scale": 1.2999999523162842,
+                        "spot": 0.0,
+                        "pairUid": 16
+                    },
+                    {
+                        "uid": 16,
+                        "id": "spike",
+                        "angle": 30.068923950195314,
+                        "scale": 1.2999999523162842,
+                        "spot": 0.0,
+                        "pairUid": 15
+                    },
+                    {
+                        "uid": 17,
+                        "id": "jaw",
+                        "angle": 0.0,
+                        "scale": 1.600000023841858,
+                        "spot": 0.0,
+                        "pairUid": 0
+                    }
+                ],
+                "nextUid": 23
+            },
+            "size": 2,
+            "zone": 3
+        }
+    ]
+}

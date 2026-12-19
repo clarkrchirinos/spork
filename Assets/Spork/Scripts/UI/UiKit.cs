@@ -1,0 +1,225 @@
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace Spork.UI
+{
+    /// Small helpers for building Spork's interface in code, with one shared look.
+    public static class UiKit
+    {
+        public static readonly Color Panel = new Color(0.04f, 0.17f, 0.19f, 0.92f);
+        public static readonly Color Well = new Color(0.02f, 0.09f, 0.1f, 1f);
+        public static readonly Color Ink = new Color(0.93f, 0.99f, 0.97f);
+        public static readonly Color Muted = new Color(0.6f, 0.78f, 0.76f);
+        public static readonly Color Accent = new Color(1f, 0.71f, 0.18f);
+        public static readonly Color AccentInk = new Color(0.2f, 0.1f, 0.02f);
+        public static readonly Color FillColor = new Color(0.42f, 0.92f, 0.62f);
+        public static readonly Color ButtonBg = new Color(0.12f, 0.34f, 0.36f, 1f);
+
+        static Font font;
+        static Sprite round, circle;
+
+        public static Font Font
+        {
+            get
+            {
+                if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                return font;
+            }
+        }
+
+        public static Sprite Round => round != null ? round : (round = MakeRound(64, 18));
+        public static Sprite Circle => circle != null ? circle : (circle = MakeRound(128, 64));
+
+        static Sprite padlock;
+
+        /// A padlock, drawn smooth: a round arch (the shackle) going into a rounded body, with a keyhole
+        /// (a round hole over a slot that widens toward the bottom). Its colours are drawn in; use it untinted.
+        public static Sprite Padlock => padlock != null ? padlock : (padlock = MakePadlock(128));
+
+        static Sprite MakePadlock(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.DontSave,
+            };
+            float k = size / 128f;
+            Color metal = new Color(0.86f, 0.93f, 0.92f), bodyLow = new Color(0.72f, 0.82f, 0.81f), arch = new Color(0.66f, 0.75f, 0.76f),
+                hole = new Color(0.04f, 0.1f, 0.12f);
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // Distances (in 128-pixel units, negative inside) to each shape.
+                    var p = new Vector2((x + 0.5f) / k, (y + 0.5f) / k);
+                    // The body: a rounded box.
+                    var q = new Vector2(Mathf.Abs(p.x - 64f) - 40f + 14f, Mathf.Abs(p.y - 39f) - 33f + 14f);
+                    float body = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - 14f;
+                    // The shackle: a half ring on top, its two legs going down into the body.
+                    const float archY = 80f, archR = 25f, thick = 6.5f;
+                    float shackle = p.y >= archY
+                        ? Mathf.Abs((p - new Vector2(64f, archY)).magnitude - archR) - thick
+                        : Mathf.Max(Mathf.Abs(Mathf.Abs(p.x - 64f) - archR) - thick, 50f - p.y);
+                    // The keyhole.
+                    float round = (p - new Vector2(64f, 48f)).magnitude - 8.5f;
+                    float t = Mathf.InverseLerp(46f, 22f, p.y);
+                    float slot = Mathf.Max(Mathf.Abs(p.x - 64f) - Mathf.Lerp(3.2f, 6f, t), Mathf.Max(22f - p.y, p.y - 46f));
+                    float key = Mathf.Min(round, slot);
+
+                    float aArch = Mathf.Clamp01(0.5f - shackle * k), aBody = Mathf.Clamp01(0.5f - body * k), aKey = Mathf.Clamp01(0.5f - key * k);
+                    // The body is a little darker toward the bottom, for a bit of shape.
+                    var bodyCol = Color.Lerp(bodyLow, metal, Mathf.InverseLerp(10f, 60f, p.y));
+                    var c = Color.Lerp(arch, bodyCol, aBody);
+                    c = Color.Lerp(c, hole, aKey * aBody);
+                    c.a = Mathf.Max(aArch, aBody);
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            var s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+            s.hideFlags = HideFlags.DontSave;
+            return s;
+        }
+
+        static Sprite MakeRound(int size, int radius)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.DontSave,
+            };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = Mathf.Clamp(x + 0.5f, radius, size - radius);
+                    float cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
+                    float a = Mathf.Clamp01(radius - d + 0.5f);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            float border = Mathf.Min(radius, size / 2f - 1f);
+            var s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+            s.hideFlags = HideFlags.DontSave;
+            return s;
+        }
+
+        public static Canvas MakeCanvas(GameObject host, int order)
+        {
+            var c = host.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = order;
+            var scaler = host.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1600f, 900f);
+            scaler.matchWidthOrHeight = 0.5f;
+            host.AddComponent<GraphicRaycaster>();
+            EnsureEventSystem();
+            return c;
+        }
+
+        public static void EnsureEventSystem()
+        {
+            if (Object.FindAnyObjectByType<EventSystem>() != null) return;
+            var go = new GameObject("EventSystem", typeof(EventSystem));
+            var module = go.AddComponent<InputSystemUIInputModule>();
+            module.AssignDefaultActions();
+        }
+
+        /// Draws a canvas through a camera so it shows up in rendered screenshots.
+        public static void CaptureWith(Canvas c, Camera cam)
+        {
+            c.renderMode = RenderMode.ScreenSpaceCamera;
+            c.worldCamera = cam;
+            c.planeDistance = cam.nearClipPlane + 0.05f;
+        }
+
+        public static RectTransform Rect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        public static RectTransform Place(this RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+            return rt;
+        }
+
+        public static RectTransform Fill(this RectTransform rt, float inset = 0f) =>
+            rt.Place(Vector2.zero, Vector2.one, new Vector2(inset, inset), new Vector2(-inset, -inset));
+
+        public static Image Box(Transform parent, string name, Color color, Sprite sprite = null)
+        {
+            var rt = Rect(name, parent);
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = sprite;
+            img.type = sprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            img.color = color;
+            return img;
+        }
+
+        public static Text Label(Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
+        {
+            var rt = Rect("text", parent);
+            var t = rt.gameObject.AddComponent<Text>();
+            t.font = Font;
+            t.text = text;
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = anchor;
+            t.fontStyle = style;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            rt.Fill();
+            return t;
+        }
+
+        public static Button Btn(Transform parent, string name, string label, int size, Color bg, Color fg, UnityAction onClick, Sprite sprite = null)
+        {
+            var img = Box(parent, name, bg, sprite != null ? sprite : Round);
+            var b = img.gameObject.AddComponent<Button>();
+            var cols = b.colors;
+            cols.normalColor = Color.white;
+            cols.highlightedColor = new Color(0.86f, 0.96f, 0.95f);
+            cols.selectedColor = Color.white;
+            cols.pressedColor = new Color(0.72f, 0.82f, 0.8f);
+            cols.disabledColor = new Color(1f, 1f, 1f, 0.35f);
+            b.colors = cols;
+            if (onClick != null) b.onClick.AddListener(onClick);
+            Label(img.transform, label, size, fg, TextAnchor.MiddleCenter, FontStyle.Bold);
+            return b;
+        }
+
+        /// A horizontal meter: a dark well with a coloured fill. Returns the fill to resize with SetMeter.
+        public static RectTransform Meter(Transform parent, Color fill, out Image fillImage)
+        {
+            var well = Box(parent, "meter", Well, Round);
+            fillImage = Box(well.transform, "fill", fill, Round);
+            return fillImage.rectTransform;
+        }
+
+        public static void SetMeter(RectTransform fill, float value, float inset = 3f)
+        {
+            value = Mathf.Clamp01(value);
+            fill.gameObject.SetActive(value > 0.005f);
+            fill.Place(Vector2.zero, new Vector2(value, 1f), new Vector2(inset, inset), new Vector2(-inset, -inset));
+        }
+    }
+}

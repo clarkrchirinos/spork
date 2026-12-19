@@ -1,0 +1,152 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using UnityEngine;
+
+namespace Spork.Gameplay
+{
+    /// Poison trails: a cell with a toxin gland leaves little clouds of poison behind it as it swims. They hang in the water
+    /// for a few seconds, fading, and sting anything else that swims into them. A trail never stings the cell that left it,
+    /// and the player and their own kind never sting each other.
+    public class PoisonTrail : MonoBehaviour
+    {
+        /// Time between clouds while swimming, how long a cloud lasts, and its size (times the cell's size).
+        public const float Gap = 0.18f, Life = 4f, CloudSize = 1.5f;
+        /// How much smaller (on top of its size) a small creature's trail is.
+        public const float SmallTrail = 0.5f;
+        /// How often a cell sitting in poison gets stung, and how much a sting hurts a creature (the player loses PlayerCell.PoisonShare).
+        public const float StingGap = 0.8f, CreatureDamage = 8f;
+        /// The least swimming (0 to 1) that leaves a trail: a cell sitting still leaves none.
+        public const float LeakSwim = 0.15f;
+        /// The poison clouds' colour: purple, like the toxin gland itself.
+        public static readonly Color Purple = new Color(0.68f, 0.36f, 0.98f, 0.45f);
+
+        public class Cloud
+        {
+            public Vector3 at;
+            public float radius, age;
+            /// Who left it: the player or a creature.
+            public Component owner;
+            public bool ownerIsFriend;
+            public Transform t;
+            public Renderer r;
+        }
+
+        public readonly List<Cloud> clouds = new List<Cloud>();
+        readonly Dictionary<Component, float> nextLeak = new Dictionary<Component, float>(), nextSting = new Dictionary<Component, float>();
+        CellStageGame game;
+        float clock;
+
+        public void Init(CellStageGame g) => game = g;
+
+        /// Called every frame by a swimming cell with a toxin gland: drops a cloud behind it now and then.
+        public void Leak(Component owner, CellBody body, float swim)
+        {
+            if (swim < LeakSwim) return;
+            if (nextLeak.TryGetValue(owner, out var next) && clock < next) return;
+            nextLeak[owner] = clock + Gap;
+            var ot = owner.transform;
+            float s = ot.localScale.x;
+            var at = ot.position - ot.forward * body.L * s * 0.95f;
+            at.y = 0f;
+            bool friend = owner is PlayerCell || (owner is CreatureCell c && c.kin);
+            // A small creature leaves a smaller trail still: thin puffs that fit its little body.
+            float size = owner is CreatureCell small && small.entry != null && small.entry.size == CreatureSize.Small ? s * SmallTrail : s;
+            var cloud = new Cloud { at = at, radius = CloudSize * 0.5f * size, owner = owner, ownerIsFriend = friend };
+            if (game != null && game.blobMaterial != null)
+            {
+                var go = new GameObject("poison");
+                go.transform.SetParent(transform, false);
+                go.transform.position = at + Vector3.up * 0.2f;
+                go.AddComponent<MeshFilter>().sharedMesh = FoodSpawner.Quad;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = game.blobMaterial;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                var mpb = new MaterialPropertyBlock();
+                mpb.SetFloat("_Softness", 1f);
+                mpb.SetFloat("_Wobble", 0.6f);
+                r.SetPropertyBlock(mpb);
+                cloud.t = go.transform;
+                cloud.r = r;
+            }
+            clouds.Add(cloud);
+            Show(cloud);
+        }
+
+        void Show(Cloud c)
+        {
+            if (c.t == null) return;
+            float k = c.age / Life;
+            // Puffs up a little as it spreads, and fades out toward the end.
+            c.t.localScale = Vector3.one * c.radius * 2f * (0.8f + 0.4f * Mathf.Sqrt(k));
+            var cam = game != null && game.cam != null ? game.cam.Cam : null;
+            if (cam != null) c.t.rotation = cam.transform.rotation;
+            CellAssets.Tint(c.r, new Color(Purple.r, Purple.g, Purple.b, Purple.a * Mathf.Clamp01((1f - k) * 3f) * Mathf.Clamp01(c.age * 8f + 0.3f)));
+        }
+
+        void Update()
+        {
+            if (game == null || game.mode != CellStageGame.Mode.Swimming) return;
+            Step(Time.deltaTime);
+        }
+
+        /// Ages the clouds by dt seconds and stings anything sitting in someone else's poison.
+        public void Step(float dt)
+        {
+            clock += dt;
+            for (int i = clouds.Count - 1; i >= 0; i--)
+            {
+                var c = clouds[i];
+                c.age += dt;
+                if (c.age >= Life || c.owner == null)
+                {
+                    if (c.t != null) CellAssets.Kill(c.t.gameObject);
+                    clouds.RemoveAt(i);
+                    continue;
+                }
+                Show(c);
+            }
+            if (game == null) return;
+            var player = game.player;
+            if (player != null && InPoison(player, player.body, true, out var from) && Ready(player)) player.Poisoned(from);
+            if (game.creatures != null)
+                foreach (var cr in game.creatures.creatures.ToArray())
+                {
+                    if (cr == null || !cr.Alive) continue;
+                    if (InPoison(cr, cr.body, cr.kin, out var at) && Ready(cr)) cr.Hurt(CreatureDamage, at);
+                }
+        }
+
+        bool Ready(Component who)
+        {
+            if (nextSting.TryGetValue(who, out var next) && clock < next) return false;
+            nextSting[who] = clock + StingGap;
+            return true;
+        }
+
+        /// True if this cell is touching a cloud of poison left by someone it can be stung by.
+        public bool InPoison(Component who, CellBody body, bool friend, out Vector3 from)
+        {
+            from = default;
+            float r = body.Radius * who.transform.localScale.x * 0.8f;
+            var p = who.transform.position;
+            foreach (var c in clouds)
+            {
+                if (c.owner == who || (friend && c.ownerIsFriend)) continue;
+                var d = p - c.at;
+                d.y = 0f;
+                if (d.magnitude > c.radius + r) continue;
+                from = c.at;
+                return true;
+            }
+            return false;
+        }
+
+        /// Clears every cloud away (a new level).
+        public void Clear()
+        {
+            foreach (var c in clouds) if (c.t != null) CellAssets.Kill(c.t.gameObject);
+            clouds.Clear();
+        }
+    }
+}

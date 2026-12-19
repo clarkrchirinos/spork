@@ -1,0 +1,504 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using UnityEngine;
+
+namespace Spork.Gameplay
+{
+    /// Damage rules shared by the player and the other creatures.
+    public static class Combat
+    {
+        /// How much a bite from this cell hurts, before size.
+        public static float BiteDamage(CellStats s) => 14f + s.bite * 16f;
+
+        /// How much biting this cell's body hurts the biter (toxin; spikes work by where they point, and a spark organ shocks
+        /// whatever touches it, see SparkShocks).
+        public static float Thorns(CellStats s) => s.toxin * 12f;
+
+        /// Biting into a spike: the bite does nothing and the biter takes this much.
+        public const float SpikeDamage = 22f;
+
+        public static bool EatsMeat(PartDef d) => d.diet == Diet.Carnivore || d.diet == Diet.Omnivore;
+        public static bool EatsPlants(PartDef d) => d.diet == Diet.Herbivore || d.diet == Diet.Omnivore;
+
+        public static float HealthFor(float scale) => 60f * Mathf.Max(0.3f, scale * scale);
+    }
+
+    /// One of the designer's creatures swimming in the pool. It wanders, grazes or hunts depending on its mouths,
+    /// runs from bigger meat-eaters, bites with its mouths and hurts whoever bites its spikes, toxin or spark.
+    [RequireComponent(typeof(CellBody))]
+    public class CreatureCell : MonoBehaviour
+    {
+        public CreatureEntry entry;
+        /// One of the player's own kind: it looks like the player, swims about on its own, and never fights the player either way.
+        public bool kin;
+        public CellBody body;
+        public CellStats stats;
+        public float health, maxHealth;
+        public Vector3 velocity;
+
+        /// Hunters notice the player this close (times the player's size) and give up once the player gets this far away.
+        /// Big ones look a bit farther.
+        public const float NoticeRange = 8f, GiveUpRange = 13f, BigNoticeRange = 16f, BigGiveUpRange = 24f;
+
+        float Notice => entry.size == CreatureSize.Big ? BigNoticeRange : NoticeRange;
+        float GiveUp => entry.size == CreatureSize.Big ? BigGiveUpRange : GiveUpRange;
+
+        Vector3 wanderTo;
+        bool chasing;
+        float wanderUntil, biteReady, fleeUntil, hurtFlash;
+
+        public float Scale => transform.localScale.x;
+        /// The fastest any creature swims, as a share of the player's top speed (so the player is always a little faster).
+        public const float MaxShareOfPlayer = 0.9f;
+        public float Mass => Scale * Scale;
+        public bool Alive => health > 0f;
+
+        /// How much big cells wiggle compared with everyone else.
+        public const float BigWiggle = 0.35f;
+
+        public void Init(CreatureEntry e, float playerScale)
+        {
+            entry = e;
+            body = GetComponent<CellBody>();
+            body.Build(e.design);
+            // Big cells are heavy: their bodies sway much less as they swim.
+            body.wiggleAmount = e.size == CreatureSize.Big ? BigWiggle : 1f;
+            stats = CellStats.From(e.design);
+            Resize(playerScale);
+            health = maxHealth;
+            transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+        }
+
+        /// Keeps the creature its chosen size compared to the player, who grows in each zone.
+        public void Resize(float playerScale)
+        {
+            float s = CreatureLibrary.Scale(entry.size) * playerScale;
+            float frac = maxHealth > 0f ? health / maxHealth : 1f;
+            transform.localScale = Vector3.one * s;
+            maxHealth = Combat.HealthFor(CreatureLibrary.Scale(entry.size));
+            health = maxHealth * frac;
+        }
+
+        /// How fast a spiked creature jumps back (big cells, being heavy, jump less far) and how long it flies before it swims again.
+        public const float SpikeJump = 9f, BigSpikeJump = 0.55f, JumpTime = 0.4f;
+        float jumpUntil;
+        public bool Jumping => Time.time < jumpUntil;
+
+        /// Hit a spike: it hurts, and the creature jumps straight back, away from what spiked it.
+        public void Spiked(float amount, Vector3 from)
+        {
+            Hurt(amount, from);
+            if (!Alive) return;
+            var away = transform.position - from;
+            away.y = 0f;
+            if (away.sqrMagnitude < 1e-4f) away = -transform.forward;
+            velocity = away.normalized * SpikeJump * (entry.size == CreatureSize.Big ? BigSpikeJump : 1f);
+            jumpUntil = Time.time + JumpTime;
+        }
+
+        public void Hurt(float amount, Vector3 from)
+        {
+            if (!Alive) return;
+            health -= amount;
+            hurtFlash = 0.25f;
+            body.Jolt(Time.time);
+            CellStageGame.Instance?.sounds?.Hurt(entry.size == CreatureSize.Big, transform.position);
+            // Big cells shrug it off and keep coming; smaller ones run for a moment.
+            if (entry.size != CreatureSize.Big)
+            {
+                fleeUntil = Time.time + 2.5f;
+                var away = transform.position - from;
+                away.y = 0f;
+                velocity += away.normalized * 2f;
+            }
+            if (health <= 0f) CellStageGame.Instance.CreatureDied(this);
+        }
+
+        Vector3 scaredFrom;
+        float scaredUntil;
+
+        /// True while the cell is running from something (an egg being laid).
+        public bool Scared => Time.time < scaredUntil;
+
+        /// Scares the cell: it swims away from this spot as fast as it can for a while.
+        public void Scare(Vector3 from, float seconds)
+        {
+            scaredFrom = from;
+            scaredUntil = Time.time + seconds;
+        }
+
+        /// Big cells call every so often while the player is close enough to hear.
+        static readonly Vector2 CallGap = new Vector2(14f, 24f);
+        const float HearRange = 40f;
+        float nextCall, lastCall = -99f;
+
+        float lastRoar = -99f;
+
+        /// The big cell roars at the player: a growl, and faint red lines bursting out of its mouths.
+        public void Roar(CellStageGame game)
+        {
+            lastRoar = Time.time;
+            // No orca call straight after a roar.
+            lastCall = Time.time;
+            nextCall = Mathf.Max(nextCall, Time.time + Random.Range(CallGap.x, CallGap.y));
+            if (game.sounds != null) game.sounds.Roar(transform);
+            RoarLines.Make(body, transform, game.blobMaterial, Time.time);
+        }
+
+        void Call(CellStageGame game)
+        {
+            if (game.sounds != null && game.sounds.Call(transform))
+            {
+                lastCall = Time.time;
+                nextCall = Time.time + Random.Range(CallGap.x, CallGap.y);
+            }
+            // Another big cell called recently: try again in a little while.
+            else nextCall = Time.time + Random.Range(3f, 6f);
+        }
+
+        void Update() => Step(Time.deltaTime);
+
+        /// One frame of swimming, dt seconds long.
+        public void Step(float dt)
+        {
+            var game = CellStageGame.Instance;
+            // A scared cell keeps fleeing even while the game holds still for the egg.
+            bool scared = Time.time < scaredUntil;
+            if (game == null || !Alive || (game.mode != CellStageGame.Mode.Swimming && !(scared && game.mode == CellStageGame.Mode.Transition)))
+            {
+                body.swim = Mathf.MoveTowards(body.swim, 0f, dt);
+                return;
+            }
+
+            var player = game.player;
+            var toPlayer = player.transform.position - transform.position;
+            toPlayer.y = 0f;
+            float dist = toPlayer.magnitude;
+            if (entry.size == CreatureSize.Big && !kin)
+            {
+                if (nextCall == 0f) nextCall = Time.time + Random.Range(2f, CallGap.y);
+                else if (Time.time >= nextCall && dist < HearRange) Call(game);
+            }
+            float ratio = Scale / Mathf.Max(0.01f, player.transform.localScale.x);
+            bool hunter = stats.CanEatMeat && ratio >= 0.6f;
+            bool prey = player.stats.CanEatMeat && ratio < 0.75f;
+
+            // Decide where to go. A hunter already chasing keeps going a bit farther before giving up.
+            bool wasChasing = chasing;
+            chasing = false;
+            Vector3 dir;
+            float pace = 0.55f;
+            // The player's own kind just swims about the pool, wherever it likes.
+            if (scared)
+            {
+                dir = transform.position - scaredFrom;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
+                pace = 1f;
+            }
+            else if (kin) dir = Wander();
+            else if ((prey && dist < 9f * player.transform.localScale.x) || Time.time < fleeUntil)
+            {
+                dir = -toPlayer.normalized;
+                pace = 1f;
+            }
+            else if (hunter && Time.time >= game.safeUntil
+                     && dist < (wasChasing ? GiveUp : Notice) * player.transform.localScale.x)
+            {
+                chasing = true;
+                dir = toPlayer.normalized;
+                pace = 0.9f;
+                // A big cell roars as it starts the chase.
+                if (!wasChasing && entry.size == CreatureSize.Big && Time.time - lastRoar > 3f) Roar(game);
+            }
+            else if (NearestFood(game, 12f * Mathf.Max(1f, Scale), out var food))
+            {
+                dir = (food - transform.position).normalized;
+                pace = 0.7f;
+            }
+            else dir = Wander();
+            dir.y = 0f;
+            if (game.obstacles != null) dir = game.obstacles.Steer(transform.position, dir, body.Radius * Scale * 0.8f);
+
+            // Swim: a little slower than the player with the same parts, and never faster than a bit under the player's
+            // own top speed, whatever its parts, so the player can always get away.
+            float speed = Mathf.Min(stats.speed * 0.8f, player.stats.speed * MaxShareOfPlayer) * pace;
+            // Just spiked: it flies back and slows down by itself, still facing the way it was going.
+            bool jumping = Time.time < jumpUntil;
+            if (jumping) velocity = Vector3.Lerp(velocity, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
+            else velocity = Vector3.Lerp(velocity, dir * speed, 1f - Mathf.Exp(-2.5f * dt));
+            // Currents carry the cell along on top of its own swimming.
+            var pos = transform.position + (velocity + (game.currents != null ? game.currents.Flow(transform.position) : Vector3.zero)) * dt;
+            pos.y = 0f;
+            if (pos.magnitude > PlayerCell.ArenaRadius) pos = pos.normalized * PlayerCell.ArenaRadius;
+            transform.position = pos;
+            if (!jumping && velocity.sqrMagnitude > 0.02f)
+                transform.rotation = CellStats.Turn(transform.rotation, velocity, stats.turn, dt);
+            body.swim = Mathf.Clamp01(velocity.magnitude / Mathf.Max(0.1f, stats.speed));
+
+            if (!kin && game.mode == CellStageGame.Mode.Swimming)
+            {
+                EatFood(game);
+                BitePlayer(game, player, ratio);
+            }
+            if (stats.toxin > 0f && game.poison != null) game.poison.Leak(this, body, body.swim);
+
+            if (hurtFlash > 0f) hurtFlash -= dt;
+        }
+
+        /// Heads for a random spot in the pool, picking a new one every few seconds or on getting there.
+        Vector3 Wander()
+        {
+            if (Time.time > wanderUntil || (wanderTo - transform.position).sqrMagnitude < 1f)
+            {
+                var c = Random.insideUnitCircle * (PlayerCell.ArenaRadius - 4f);
+                wanderTo = new Vector3(c.x, 0f, c.y);
+                wanderUntil = Time.time + Random.Range(4f, 9f);
+            }
+            return (wanderTo - transform.position).normalized;
+        }
+
+        bool NearestFood(CellStageGame game, float range, out Vector3 at)
+        {
+            at = default;
+            if (game.food == null || stats.diet == Diet.None) return false;
+            float best = range * range;
+            bool found = false;
+            foreach (var f in game.food.items)
+            {
+                if (f.eaten || !f.gameObject.activeSelf) continue;
+                if (f.kind == FoodKind.Plant ? !stats.CanEatPlants : !stats.CanEatMeat) continue;
+                float d = (f.transform.position - transform.position).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    at = f.transform.position;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        void EatFood(CellStageGame game)
+        {
+            if (game.food == null) return;
+            foreach (var (def, tip, reach) in body.MouthTips())
+            {
+                foreach (var f in game.food.items)
+                {
+                    if (f.eaten || !f.gameObject.activeSelf) continue;
+                    if (f.kind == FoodKind.Plant ? !Combat.EatsPlants(def) : !Combat.EatsMeat(def)) continue;
+                    var m = f.transform.position - tip;
+                    m.y = 0f;
+                    if (m.magnitude > f.Radius + reach) continue;
+                    body.MouthAct(def, tip);
+                    f.Eat(transform);
+                }
+            }
+        }
+
+        void BitePlayer(CellStageGame game, PlayerCell player, float ratio)
+        {
+            if (Time.time < biteReady || !stats.CanEatMeat) return;
+            foreach (var (def, tip, reach) in body.MouthTips())
+            {
+                if (!Combat.EatsMeat(def)) continue;
+                // Spikes beat mouths: biting a spike does nothing to the player and hurts the biter.
+                if (player.body.SpikeAt(tip, reach))
+                {
+                    biteReady = Time.time + 0.9f;
+                    body.MouthAct(def, tip);
+                    Spiked(Combat.SpikeDamage, player.transform.position);
+                    // The spike sticks in: the player is knocked back too.
+                    player.Bumped(transform.position);
+                    return;
+                }
+                if (!player.body.Contains(tip, reach)) continue;
+                biteReady = Time.time + 0.9f;
+                body.MouthAct(def, tip);
+                player.Hurt(Combat.BiteDamage(stats) * Mathf.Clamp(ratio, 0.4f, 3f), transform.position);
+                // Biting spikes, toxin or spark hurts.
+                float thorns = Combat.Thorns(player.stats);
+                if (thorns > 0f)
+                {
+                    if (player.stats.spike > 0f)
+                    {
+                        Spiked(thorns, player.transform.position);
+                        player.Bumped(transform.position);
+                    }
+                    else Hurt(thorns, player.transform.position);
+                }
+                return;
+            }
+        }
+    }
+
+    /// Keeps the designer's creatures swimming: spawns each design (more of the small ones), brings dead ones back
+    /// after a while away from the player, resizes them when the player grows, and keeps bodies from overlapping.
+    public class CreatureSpawner : MonoBehaviour
+    {
+        public readonly List<CreatureCell> creatures = new List<CreatureCell>();
+        readonly List<(CreatureEntry entry, float at)> waiting = new List<(CreatureEntry, float)>();
+
+        CellStageGame game;
+
+        public void Init(CellStageGame g)
+        {
+            game = g;
+            Rebuild();
+        }
+
+        /// Throws away every creature and spawns the saved designs again.
+        public void Rebuild()
+        {
+            foreach (var c in creatures) if (c != null) CellAssets.Kill(c.gameObject);
+            creatures.Clear();
+            waiting.Clear();
+            foreach (var e in CreatureLibrary.All)
+            {
+                if (e.zone != game.zone) continue; // each level of the pool has its own creatures
+                int n = CreatureLibrary.SpawnCount(e.size);
+                for (int i = 0; i < n; i++)
+                    // Big cells start spread evenly round the edge of the pool, on opposite sides from each other.
+                    Spawn(e, e.size == CreatureSize.Big ? EdgeSpot(i * 360f / n + 90f) : (Vector3?)null);
+            }
+            SpawnKin();
+        }
+
+        /// How many of the player's own kind swim in the pool.
+        public const int KinCount = 4;
+
+        /// The player's own kind now in the pool.
+        public IEnumerable<CreatureCell> Kin => creatures.FindAll(c => c != null && c.kin);
+
+        /// Spawns the player's own kind, scattered at random round the pool, each looking just like the player's cell.
+        void SpawnKin()
+        {
+            if (game.design == null) return;
+            var e = KinEntry();
+            for (int i = 0; i < KinCount; i++) Spawn(e, FarSpot()).kin = true;
+        }
+
+        CreatureEntry KinEntry() => new CreatureEntry { design = game.design.Clone(), size = CreatureSize.Normal, zone = game.zone };
+
+        /// The player changed their cell: their kind change to match, staying where they are.
+        public void UpdateKin()
+        {
+            var e = KinEntry();
+            foreach (var old in Kin)
+            {
+                var at = old.transform.position;
+                var facing = old.transform.rotation;
+                creatures.Remove(old);
+                CellAssets.Kill(old.gameObject);
+                var c = Spawn(e, at);
+                c.kin = true;
+                c.transform.rotation = facing;
+            }
+        }
+
+        /// A point near the edge of the pool, at an angle (0 = +Z).
+        static Vector3 EdgeSpot(float angle)
+        {
+            float a = angle * Mathf.Deg2Rad, r = PlayerCell.ArenaRadius * 0.8f;
+            return new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
+        }
+
+        /// Where a big cell comes back: near the edge, on the far side from the player.
+        Vector3 FarEdgeSpot()
+        {
+            var p = game.player != null ? game.player.transform.position : Vector3.zero;
+            float away = Mathf.Atan2(-p.x, -p.z) * Mathf.Rad2Deg;
+            return EdgeSpot(away + Random.Range(-50f, 50f));
+        }
+
+        public CreatureCell Spawn(CreatureEntry e, Vector3? at = null)
+        {
+            var go = new GameObject(e.design.name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<CellBody>();
+            var c = go.AddComponent<CreatureCell>();
+            go.transform.position = at ?? FarSpot();
+            c.Init(e, PlayerScale);
+            creatures.Add(c);
+            return c;
+        }
+
+        float PlayerScale => game.player != null ? game.player.transform.localScale.x : 1f;
+
+        Vector3 FarSpot()
+        {
+            for (int tries = 0; tries < 30; tries++)
+            {
+                var c = Random.insideUnitCircle * (PlayerCell.ArenaRadius - 3f);
+                var p = new Vector3(c.x, 0f, c.y);
+                if (game.player == null || (p - game.player.transform.position).magnitude > 16f) return p;
+            }
+            return -game.player.transform.position.normalized * (PlayerCell.ArenaRadius - 3f);
+        }
+
+        /// Moves one of the player's own kind somewhere else, well away from a spot (they're never removed, just moved).
+        public void MoveAway(CreatureCell c, Vector3 from, float clear)
+        {
+            for (int tries = 0; tries < 40; tries++)
+            {
+                var r = Random.insideUnitCircle * (PlayerCell.ArenaRadius - 3f);
+                var p = new Vector3(r.x, 0f, r.y);
+                if ((p - from).magnitude < clear + 4f) continue;
+                c.transform.position = p;
+                return;
+            }
+        }
+
+        public void Remove(CreatureCell c, float respawnAfter = 25f)
+        {
+            creatures.Remove(c);
+            if (!c.kin) waiting.Add((c.entry, Time.time + respawnAfter));
+            CellAssets.Kill(c.gameObject);
+        }
+
+        public void ResizeAll()
+        {
+            foreach (var c in creatures) c.Resize(PlayerScale);
+        }
+
+        void Update()
+        {
+            if (game == null) return;
+            for (int i = waiting.Count - 1; i >= 0; i--)
+            {
+                if (Time.time < waiting[i].at) continue;
+                var e = waiting[i].entry;
+                Spawn(e, e.size == CreatureSize.Big ? FarEdgeSpot() : (Vector3?)null);
+                waiting.RemoveAt(i);
+            }
+            if (game.mode != CellStageGame.Mode.Swimming) return;
+
+            // Bodies push apart; the heavier one moves less.
+            var player = game.player;
+            for (int i = 0; i < creatures.Count; i++)
+            {
+                var a = creatures[i];
+                Separate(a.transform, a.body, a.Mass, player.transform, player.body, player.transform.localScale.x * player.transform.localScale.x);
+                for (int j = i + 1; j < creatures.Count; j++)
+                {
+                    var b = creatures[j];
+                    Separate(a.transform, a.body, a.Mass, b.transform, b.body, b.Mass);
+                }
+            }
+        }
+
+        static void Separate(Transform a, CellBody ab, float am, Transform b, CellBody bb, float bm)
+        {
+            float ra = ab.Radius * a.localScale.x * 0.8f, rb = bb.Radius * b.localScale.x * 0.8f;
+            var d = b.position - a.position;
+            d.y = 0f;
+            float gap = d.magnitude, need = ra + rb;
+            if (gap >= need || gap < 1e-4f) return;
+            var push = d / gap * (need - gap);
+            float share = bm / (am + bm);
+            a.position -= push * share;
+            b.position += push * (1f - share);
+        }
+    }
+}

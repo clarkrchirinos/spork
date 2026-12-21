@@ -17,7 +17,7 @@ namespace Spork.CreatureStage
         /// The picks, by their names on the page.
         public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum";
         /// Loudness before the effects volume. Steps are quiet: they play a lot.
-        public const float StepVolume = 0.16f, JumpVolume = 0.35f, FriendVolume = 0.5f;
+        public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f;
         /// Steps closer together than this don't each make a sound (many legs, or sprinting).
         public const float StepGap = 0.14f;
 

@@ -28,6 +28,15 @@ namespace Spork.CreatureStage
         public bool angry;
         /// Gone for good: its whole species was beaten and it has left.
         public bool gone;
+        /// Its little parts (eyes, claws, joints), which aren't drawn when it is too far off to see them.
+        public readonly List<Renderer> small = new List<Renderer>();
+        public bool smallShown = true;
+        public void ShowSmall(bool on)
+        {
+            if (on == smallShown) return;
+            smallShown = on;
+            foreach (var r in small) if (r != null) r.enabled = on;
+        }
         /// A number of its own, so creatures don't all wander the same way.
         public int seed;
         /// Befriended: it won't run, chase or be fought. Until interestAt it won't try making friends again.
@@ -40,7 +49,11 @@ namespace Spork.CreatureStage
         public bool Awake => state != State.Beaten && gameObject.activeSelf;
         public string Name => entry.design.name;
         public float Radius => body != null ? Mathf.Max(0.3f, Mathf.Max(body.Skin.MaxWidth, body.Skin.Length * 0.3f) * size) : 0.5f * size;
-        public float Speed => stats.speed * Mathf.Lerp(1f, size, 0.3f);
+        public float Speed => Giant ? stats.speed * Wildlife.GiantPace : stats.speed * Mathf.Lerp(1f, size, 0.3f);
+        /// Bites already taken out of its body since it was beaten, and how many there are in it.
+        public int bitesTaken;
+        public int Bites => Giant ? Wildlife.GiantBites : Mathf.Clamp(Mathf.RoundToInt(Wildlife.BodyBites * size), 2, 6);
+        public bool EatenUp => bitesTaken >= Bites;
         /// How hard it hits the player (health is 0..1).
         public float Damage => Giant ? Wildlife.GiantDamage : Mathf.Min(0.12f, 0.03f + 0.05f * Mathf.Max(0.3f, stats.Attack) * size);
         public Vector3 Position => transform.position;
@@ -66,7 +79,7 @@ namespace Spork.CreatureStage
     }
 
     /// The island's other species: their nests, the creatures (wandering, running away, chasing and biting), fighting
-    /// them, and the two giants. Shy ones run from a fast or biting player; calm ones ignore you until you bite them;
+    /// them, and the two giants. Shy ones run from a player sprinting at them or biting them; calm ones ignore you until you bite them;
     /// fierce ones attack anyone near their nest; giants roam the forest and hills and chase you if you come close.
     public partial class Wildlife : MonoBehaviour
     {
@@ -84,14 +97,23 @@ namespace Spork.CreatureStage
         public const float NestGap = 38f, NestFromHome = 45f, NestRoam = 9f;
         /// Things further than this from the camera are hidden and stand still.
         public const float ActiveDistance = 150f;
-        /// Shy ones run if the player comes this close fast; fierce ones guard this far round their nest and give up the
+        /// Parts smaller than this (metres across) aren't drawn further off than this: they'd be a dot or two.
+        public const float SmallPart = 0.3f, SmallPartDistance = 45f;
+        /// Shy ones run if the player sprints at them this close; fierce ones guard this far round their nest and give up the
         /// chase this far from it; giants notice the player this close and give up this far from where they roam.
-        public const float ShyNotice = 9f, ShyFastSpeed = 4.5f, GuardRadius = 14f, ChaseGiveUp = 30f, GiantNotice = 16f, GiantGiveUp = 45f;
+        public const float ShyNotice = 9f, GuardRadius = 14f, ChaseGiveUp = 30f, GiantNotice = 16f, GiantGiveUp = 45f;
         public const float FleeTime = 4f, AttackGap = 1.2f, AttackReach = 0.7f;
         /// Health: a normal creature has this much times its size, a giant a lot more. The player's hit is HitBase plus its
         /// attack.
         public const float BaseHealth = 3f, GiantHealth = 40f, HitBase = 1f, HitPerAttack = 1.2f;
         public const float GiantDamage = 0.22f;
+        /// Giants are slow and heavy: this share of the speed their legs would give, so you can walk away from one.
+        public const float GiantPace = 0.5f;
+        /// Eating a beaten creature: how many bites are in a normal-sized one (bigger ones have more) and in a giant.
+        public const float BodyBites = 3f;
+        public const int GiantBites = 12;
+        /// A shy creature runs only from a player sprinting this straight at it (1 = dead straight, 0 = sideways).
+        public const float ShyAim = 0.6f;
         /// How many of a fierce nest's creatures come after you at once when you come near.
         public const int Guards = 2;
         /// A beaten creature lies there this long, then gets up at its nest; a beaten giant comes back after this long.
@@ -203,11 +225,18 @@ namespace Spork.CreatureStage
             var w = go.AddComponent<WildCreature>();
             w.entry = e;
             w.body = body;
-            body.Build(e.design);
+            CellAssets.shareTints = true;
+            try { body.Build(e.design); }
+            finally { CellAssets.shareTints = false; }
             body.groundAt = p => Island.Height(p.x, p.z);
             w.stats = CreatureStats.From(e.design);
             w.size = SpeciesLibrary.Scale(e.kind);
             go.transform.localScale = Vector3.one * w.size;
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            {
+                var s = r.bounds.size;
+                if (Mathf.Max(s.x, Mathf.Max(s.y, s.z)) < SmallPart) w.small.Add(r);
+            }
             w.maxHealth = w.Giant ? GiantHealth : BaseHealth * w.size;
             w.health = w.maxHealth;
             w.home = home;
@@ -231,7 +260,9 @@ namespace Spork.CreatureStage
                 bool near = (w.Position - camAt).sqrMagnitude < ActiveDistance * ActiveDistance;
                 var r = w.gameObject;
                 if (w.gone) { if (r.activeSelf) r.SetActive(false); continue; }
-                if (r.activeSelf != near) r.SetActive(near);
+                bool show = near && !(w.state == WildCreature.State.Beaten && w.EatenUp);
+                if (r.activeSelf != show) r.SetActive(show);
+                if (show) w.ShowSmall((w.Position - camAt).sqrMagnitude < SmallPartDistance * SmallPartDistance);
                 if (w.inPack && w.Awake) { if (!r.activeSelf) r.SetActive(true); StepPack(w, dt, player); continue; }
                 if (!near) continue;
                 StepOne(w, dt, player);
@@ -270,11 +301,10 @@ namespace Spork.CreatureStage
             if (welcome && w.state == WildCreature.State.Chase && !w.angry) { w.state = WildCreature.State.Wander; w.goal = w.home; }
 
             // What it wants to do now.
-            float playerSpeed = new Vector3(player.velocity.x, 0f, player.velocity.z).magnitude;
             if (!welcome) switch (w.entry.kind)
             {
                 case CreatureKind.Shy:
-                    if (w.state != WildCreature.State.Flee && playerAround && dist < ShyNotice * w.size + player.Radius && (playerSpeed > ShyFastSpeed || w.angry))
+                    if (w.state != WildCreature.State.Flee && playerAround && dist < ShyNotice * w.size + player.Radius && (RunningAt(player, -toPlayer) || w.angry))
                         Flee(w);
                     break;
                 case CreatureKind.Calm:
@@ -366,7 +396,7 @@ namespace Spork.CreatureStage
             var step = to - from;
             if (step.sqrMagnitude > 1e-6f && (new Vector2(pos.x - from.x, pos.z - from.z)).sqrMagnitude < step.sqrMagnitude * 0.04f)
             {
-                foreach (float turn in new[] { 50f, -50f, 95f, -95f })
+                foreach (float turn in SideTurns)
                 {
                     var side = from + Quaternion.Euler(0f, turn, 0f) * step;
                     var tried = island.Move(from, side, w.Radius * 0.6f, false);
@@ -387,6 +417,8 @@ namespace Spork.CreatureStage
             w.body.Animate(w.clock);
         }
 
+        static readonly float[] SideTurns = { 50f, -50f, 95f, -95f };
+
         /// How many of a nest's creatures are chasing the player now.
         static int Chasers(Nest n)
         {
@@ -404,6 +436,13 @@ namespace Spork.CreatureStage
             int rank = 0;
             foreach (var m in w.nest.members) if (m != w && m.Awake && (m.Position - player).sqrMagnitude < mine) rank++;
             return rank;
+        }
+
+        /// Is the player sprinting toward something in this direction from it? (Walking up, or running past, doesn't count.)
+        static bool RunningAt(LandPlayer player, Vector3 way)
+        {
+            var v = new Vector3(player.velocity.x, 0f, player.velocity.z);
+            return player.Sprinting && v.sqrMagnitude > 0.25f && Vector3.Dot(v.normalized, way.normalized) > ShyAim;
         }
 
         void Flee(WildCreature w)
@@ -500,6 +539,8 @@ namespace Spork.CreatureStage
         void GetUp(WildCreature w)
         {
             w.state = WildCreature.State.Wander;
+            w.bitesTaken = 0;
+            w.transform.localScale = Vector3.one * w.size;
             w.health = w.maxHealth;
             w.angry = false;
             var at = w.home + new Vector3(Mathf.Cos(w.seed), 0f, Mathf.Sin(w.seed)) * 3f;
@@ -514,6 +555,34 @@ namespace Spork.CreatureStage
             foreach (var w in all)
                 if (w.state == WildCreature.State.Chase || w.state == WildCreature.State.Flee) { w.state = WildCreature.State.Wander; w.angry = false; w.goal = w.home; }
         }
+
+        // ---------- Eating the beaten ----------
+
+        /// The beaten creature's body the mouth can reach, or null. Friends aren't food.
+        public WildCreature BodyInReach(Vector3 mouth, float reach)
+        {
+            WildCreature best = null;
+            float bestD = float.MaxValue;
+            foreach (var w in all)
+            {
+                if (w.state != WildCreature.State.Beaten || w.friend || w.gone || w.EatenUp || !w.gameObject.activeSelf) continue;
+                float d = new Vector2(w.Position.x - mouth.x, w.Position.z - mouth.z).magnitude;
+                if (d < reach + w.Radius && d < bestD) { best = w; bestD = d; }
+            }
+            return best;
+        }
+
+        /// Takes one bite out of a beaten creature: it gets smaller, and after the last bite nothing is left. (Later
+        /// another one turns up at its nest, as with any beaten creature.) It stays lying there while it's being eaten.
+        public void EatBody(WildCreature w)
+        {
+            w.bitesTaken++;
+            w.until = Mathf.Max(w.until, w.clock + BodyStays);
+            if (w.EatenUp) { w.gameObject.SetActive(false); return; }
+            w.transform.localScale = Vector3.one * w.size * Mathf.Lerp(1f, 0.5f, w.bitesTaken / (float)w.Bites);
+        }
+        /// How long a body stays after a bite, at least.
+        public const float BodyStays = 6f;
 
         public int BeatenNests => nests.FindAll(n => n.beaten).Count;
         public Nest NestOf(string speciesName) => nests.Find(n => n.Name == speciesName);

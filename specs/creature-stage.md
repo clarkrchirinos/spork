@@ -85,7 +85,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 ### Other species and their nests
 - **20 species**, each living at its own nest (a ring of sticks or a burrow) somewhere on the island, 3 to 5 creatures each. The arrow at the screen edge points to the nearest nest you haven't met.
 - What a species does depends on its mouth and its kind (set in the maker):
-  - **Shy** plant-eaters run away if you come at them fast or bite them.
+  - **Shy** plant-eaters run away only if you run (sprint) at them or attack them. Walking up, or running past, is fine.
   - **Calm** plant-eaters and omnivores ignore you unless you fight them.
   - **Fierce** meat-eaters attack you if you come close to their nest, and hunt smaller creatures.
 - Walking up to a creature shows two choices over its head: **Make friends** (a heart) or **Fight** (a fist). Biting means Fight; doing a social move means Make friends.
@@ -103,6 +103,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 #### Fighting
 - Left click attacks with your best attack part: bite (mouth), claw (on a foot), horn (a charge: sprint into them), tail club (a swing behind you), spikes (hurt whoever bites you).
 - A creature at zero health is **beaten**: it falls down, drops meat and later goes back to its nest.
+- **Eating what you beat:** a mouth that eats meat can also eat the body itself, bite by bite, by walking into it (2 to 6 bites by size, 12 in a giant). Each bite counts as eating meat. The body shrinks, and nothing is left after the last bite. Friends can't be eaten.
 - **When all of a nest's creatures are beaten, the whole species is beaten**: big XP and a random part found. Its nest is left empty after that.
 - A beaten creature lies there for about 25 seconds, then gets up at its nest with full health. Each creature gives its XP only the first time it is beaten.
 - Your attacks stay on the creature you are fighting while it is in reach. Its name and health show in a bar under the brain bar.
@@ -116,7 +117,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - Any friend can be invited (it doesn't have to be at its nest). Pack friends walk in a line behind you, run to keep up, and jump to you if left more than 40 m behind. They attack whatever you attack, or whoever bites you. A creature chasing you bites the nearest of you and your pack. The top bar shows "Pack 2/3".
 
 #### Giants
-- **2 giants** roam the island, about 4 times your size. They chase you if you get close and hit very hard.
+- **2 giants** roam the island, about 4 times your size. They chase you if you get close and hit very hard, but they are slow: you can walk away from one.
 - They can't be befriended (social moves do nothing). They can be fought: they have a lot of health and take a long time, so a full pack helps. Beating one gives 155 XP and a part. A beaten giant comes back after a few minutes.
 
 ### Bone piles
@@ -286,7 +287,8 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckCreatureWalking`:** W walks forward on the ground, the mouse turns, it follows hills up and down; jump leaves the ground and lands; wings glide slower than falling; no legs = slow slither; sprint uses stamina; it can't walk into deep sea or up cliffs; click-to-walk reaches the clicked spot; the camera stays behind it and is never hidden.
 - **`CheckCreatureFood`:** shaking a tree drops fruit; a plant-eater eats fruit but not meat, a meat-eater the reverse, an omnivore both; eating heals and gives DNA and XP.
 - **`CheckCreatureSocial`:** a right copy fills the friendship bar, a wrong one lowers it; social parts and pack friends make it fill faster; befriending every creature at a nest befriends the species, gives XP and a part; giants can't be befriended.
-- **`CheckCreatureFighting`:** biting lowers health; a beaten creature drops meat; beating a whole nest beats the species; fighting a species blocks befriending it; a fierce species attacks near its nest; a giant takes many hits and gives 155 XP.
+- **`CheckCreatureSpeed`:** at four spots on the island, a step of the game stays under 4 ms and fewer than 1,200 separate things are drawn (trees, rocks and grass are joined into big meshes to keep it so).
+- **`CheckCreatureFighting`:** shy creatures run only from a sprint at them or an attack; giants are slower than walking; beaten creatures can be eaten; biting lowers health; a beaten creature drops meat; beating a whole nest beats the species; fighting a species blocks befriending it; a fierce species attacks near its nest; a giant takes many hits and gives 155 XP.
 - **`CheckCreaturePack`:** inviting works only with friends and stops at 3; the pack follows and attacks your target; a beaten pack friend goes home.
 - **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 800 XP starts the ending, which ends on the card.
 - **`CheckCreatureNest`:** E at the nest calls a mate → egg → editor → hatch; dying wakes you at the nest with a tenth less DNA; bone piles give a new part once each.

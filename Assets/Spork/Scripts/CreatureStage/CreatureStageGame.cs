@@ -424,6 +424,8 @@ namespace Spork.CreatureStage
             var s = player.stats;
             var mouth = player.body.MouthPoint;
             float reach = MouthReach * player.size;
+            var body = wild.BodyInReach(mouth, reach + 1f);
+            if (body != null) return s.CanEatMeat ? "Walk into the " + body.Name + " to eat it (" + (body.Bites - body.bitesTaken) + " bites left)" : "Your mouth can't eat meat";
             if (s.CanEatPlants && food.BushInReach(mouth, reach) != null) return "Walk into the bush to eat its berries";
             var tree = food.TreeInReach(player.transform.position, player.Radius);
             if (tree != null && tree.ripe)
@@ -485,6 +487,18 @@ namespace Spork.CreatureStage
                 food.Eat(f);
                 Ate(f.kind == LandFoodKind.Meat ? MeatDna : FruitDna);
                 return;
+            }
+            // A creature you have beaten: a mouth that eats meat takes bites out of it.
+            if (s.CanEatMeat && clock >= nextBite)
+            {
+                var body = wild.BodyInReach(mouth, reach);
+                if (body != null)
+                {
+                    nextBite = clock + BerryGap;
+                    wild.EatBody(body);
+                    Ate(MeatDna);
+                    return;
+                }
             }
             if (s.CanEatPlants && clock >= nextBite)
             {

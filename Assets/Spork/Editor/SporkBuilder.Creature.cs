@@ -1289,14 +1289,28 @@ namespace Spork.EditorTools
             // Shy: runs from a fast player.
             var shyNest = nests.First(n => n.entry.kind == CreatureKind.Shy);
             var shy = shyNest.members[0];
+            // Moves the player 4 m from the shy creature and presses W (looking `turn` degrees off it) for a moment.
+            bool Runs(bool sprint, float turn)
+            {
+                foreach (var m in shyNest.members) { m.state = WildCreature.State.Wander; m.angry = false; }
+                FaceUp(shy);
+                p.transform.position -= p.transform.forward * 3f;
+                p.stamina = 1f; p.tired = false;
+                game.cam.yaw = p.transform.eulerAngles.y + turn;
+                p.move = Vector2.up; p.sprintHeld = sprint;
+                bool ran = false;
+                for (int i = 0; i < 12; i++) { game.Step(dt); ran |= shy.state == WildCreature.State.Flee; }
+                p.move = Vector2.zero; p.sprintHeld = false; p.velocity = Vector3.zero;
+                return ran;
+            }
+            Expect("a shy creature stays when you walk up to it", !Runs(false, 0f));
+            Expect("and when you run past, not at it", !Runs(true, 120f));
+            Expect("it runs away when you run at it", Runs(true, 0f));
+            foreach (var m in shyNest.members) { m.state = WildCreature.State.Wander; m.angry = false; }
             FaceUp(shy);
-            p.transform.position -= p.transform.forward * 2f;
-            float d0 = (shy.Position - p.transform.position).magnitude;
-            p.velocity = p.transform.forward * 7f;
+            wild.Hit(shy, 0f);
             game.Step(dt);
-            p.velocity = Vector3.zero;
-            Run(1.5f);
-            Expect("a shy creature runs away when you rush at it", shy.state == WildCreature.State.Flee || (shy.Position - p.transform.position).magnitude > d0 + 2f);
+            Expect("and when you attack it", shy.state == WildCreature.State.Flee);
 
             // Fierce: attacks near its nest.
             var fierceNest = nests.First(n => n.entry.kind == CreatureKind.Fierce);
@@ -1334,8 +1348,47 @@ namespace Spork.EditorTools
             game.cam.Snap();
             Render(cam, Path.Combine(outDir, "66-creature-fight.png"));
 
+            // Eating what you beat: only with a mouth that eats meat, bite by bite.
+            var prey = nests.First(n => n.entry.kind == CreatureKind.Calm && n != calmNest).members[0];
+            foreach (var w in wild.all) { w.angry = false; if (w.state == WildCreature.State.Chase) w.state = WildCreature.State.Wander; }
+            // Away from the others at its nest, so they aren't in the way.
+            var quiet = prey.nest.at + new Vector3(16f, 0f, 0f);
+            prey.transform.position = new Vector3(quiet.x, Island.Height(quiet.x, quiet.z), quiet.z);
+            FaceUp(prey);
+            wild.Hit(prey, 999f);
+            foreach (var item in game.food.items.ToList()) game.food.Eat(item);
+            bool TryEat(string mouthId)
+            {
+                var d = fighter.Clone();
+                d.Add(mouthId, 1f, 0f);
+                p.Apply(d);
+                Stand(prey.Position);
+                var off = p.body.MouthPoint - p.transform.position; off.y = 0f;
+                Stand(prey.Position - off);
+                int bites = prey.bitesTaken;
+                game.Step(dt);
+                return prey.bitesTaken > bites;
+            }
+            Expect("a plant-eater can't eat a beaten creature", !TryEat("beak") && game.hud.Hint.Contains("can't eat meat"));
+            Run(CreatureStageGame.BerryGap);
+            p.health = 0.5f;
+            int eatDna = game.dna, eatXp = game.xp;
+            Expect("a meat-eater takes a bite out of it: health, DNA and XP", TryEat("maw") && p.health > 0.5f + CreatureStageGame.FoodHeal * 0.9f && game.dna == eatDna + CreatureStageGame.MeatDna && game.xp == eatXp + Brain.EatXp);
+            Expect("it gets smaller, and the hint says how many bites are left", prey.transform.localScale.x < prey.size * 0.95f && game.hud.Hint.Contains("bites left"));
+            Render(cam, Path.Combine(outDir, "72-creature-eating.png"));
+            for (int i = 0; i < 12 && !prey.EatenUp; i++) Run(CreatureStageGame.BerryGap);
+            game.Step(dt);
+            Expect("after the last bite nothing is left", prey.EatenUp && !prey.gameObject.activeSelf && prey.bitesTaken == prey.Bites);
+            int bitesDone = prey.bitesTaken;
+            Run(CreatureStageGame.BerryGap * 2f);
+            Expect("and it gives no more", prey.bitesTaken == bitesDone);
+            p.Apply(fighter);
+            Run(Wildlife.GetUpAfter + Wildlife.BodyStays);
+            Expect("later there is one at its nest again, whole", prey.Awake && prey.bitesTaken == 0 && Mathf.Approximately(prey.transform.localScale.x, prey.size));
+
             // Giants.
             var giant = wild.giants[0];
+            Expect($"giants are slow: walking gets you away (you {p.MaxSpeed:0.0}, giants {string.Join(", ", wild.giants.Select(g => (g.Speed * 1.15f).ToString("0.0")))} chasing)", wild.giants.All(g => g.Speed * 1.15f < p.MaxSpeed * 0.8f));
             p.health = 1f;
             xp0 = game.xp;
             unlocked0 = game.unlocked.Count;
@@ -1969,6 +2022,64 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] creature sounds check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: the stage runs smoothly. Times the game's thinking and the drawing at four spots, and counts the separate
+        /// things drawn (each one costs time, so there's a limit).
+        [MenuItem("Spork/Check Creature Speed")]
+        public static void CheckCreatureSpeed()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var p = game.player;
+            const float dt = 1f / 60f;
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
+            rt.Create();
+            var tiny = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var forestNest = game.wild.nests.First(n => Island.AreaAt(n.at.x, n.at.z) == Area.Forest);
+            var hillNest = game.wild.nests.First(n => Island.AreaAt(n.at.x, n.at.z) == Area.Hills);
+            foreach (var (name, at) in new[] { ("your nest", CreatureStageGame.NestFront), ("the forest", forestNest.at + Vector3.forward * 16f), ("the hills", hillNest.at + Vector3.forward * 16f), ("the hilltop", Island.HighestPoint), ("your nest again", CreatureStageGame.NestFront) })
+            {
+                p.transform.SetPositionAndRotation(new Vector3(at.x, Island.Height(at.x, at.z), at.z), Quaternion.identity);
+                p.velocity = Vector3.zero; p.move = Vector2.zero; p.grounded = true;
+                // Look at the middle of the island, where the most is.
+                game.cam.yaw = Quaternion.LookRotation(new Vector3(-at.x, 0f, -at.z)).eulerAngles.y;
+                game.cam.Snap();
+                for (int i = 0; i < 20; i++) game.Step(dt);
+                float Ms(int times, System.Action a)
+                {
+                    var w = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < times; i++) a();
+                    return (float)w.Elapsed.TotalMilliseconds / times;
+                }
+                float step = Ms(60, () => game.Step(dt)), camera = Ms(60, () => game.cam.Step(dt)), wild = Ms(60, () => game.wild.Step(dt, p, game.cam.Cam)), food = Ms(60, () => game.food.Step(dt, game.cam.Cam));
+                var cam = game.cam.Cam;
+                var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+                var seen = Object.FindObjectsByType<MeshRenderer>().Where(r => r.enabled && GeometryUtility.TestPlanesAABB(planes, r.bounds)).ToList();
+                int inWild = seen.Count(r => r.transform.IsChildOf(game.wild.transform)), inFood = seen.Count(r => r.transform.IsChildOf(game.food.transform)), inIsland = seen.Count(r => r.transform.IsChildOf(game.island.transform));
+                void Draw()
+                {
+                    var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                    // Reading a pixel back waits for the graphics card to finish.
+                    RenderTexture.active = rt;
+                    tiny.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                    RenderTexture.active = null;
+                }
+                Ms(5, Draw);
+                float draw = Ms(20, Draw);
+                Debug.Log($"[Spork] speed at {name}: thinking {step:0.00} ms (camera {camera:0.00}, creatures {wild:0.00}, food {food:0.00}), drawing {draw:0.00} ms, things drawn {seen.Count} (creatures {inWild}, food {inFood}, island {inIsland})");
+                Expect($"at {name} there aren't too many separate things to draw", seen.Count < SpeedMaxThings);
+                Expect($"at {name} thinking is quick", step < SpeedMaxStep);
+            }
+            RenderTexture.active = null;
+            rt.Release();
+            Debug.Log("[Spork] creature speed check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// The most separate things in view, and the longest one step of the game may take (ms).
+        const int SpeedMaxThings = 1200;
+        const float SpeedMaxStep = 4f;
+
         const float LandCamera_MouseTurn = Spork.CreatureStage.LandCamera.MouseTurn;
 
         /// Pictures of the island and the creature walking on it.
@@ -2043,7 +2154,7 @@ namespace Spork.EditorTools
         /// Runs just the creature stage's checks and pictures, in one go (CheckEverything runs these too).
         public static void CheckCreature()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial, CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial, CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureSpeed, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
         }
     }
 }

@@ -29,6 +29,7 @@ namespace Spork.Menu
         public SolarSystem system;
         /// The home planet (inside the solar system).
         public PlanetView planet;
+        public LogoFace face;
         public CanvasGroup[] uiGroups;
         Camera cam;
         Vector3 camStart;
@@ -91,14 +92,15 @@ namespace Spork.Menu
             cam = Camera.main;
             if (cam != null)
             {
-                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.clearFlags = CameraClearFlags.Skybox;
                 cam.backgroundColor = new Color(0.02f, 0.015f, 0.05f);
             }
+            RenderSettings.skybox = Cell.Sea.Look("SpaceSky");
             RenderSettings.fog = false;
 
             // The sun sits in the middle-right; the planets go round it, the stars are all round the camera behind it.
             var ss = new GameObject("Solar system");
-            ss.transform.position = new Vector3(3.7f, 0.55f, 0f);
+            ss.transform.position = new Vector3(3.9f, 0.35f, 0f);
             system = ss.AddComponent<SolarSystem>();
             var camPos = cam != null ? cam.transform.position : new Vector3(0f, 0f, -14f);
             system.Build(planetMaterial, flatMaterial, camPos);
@@ -113,11 +115,16 @@ namespace Spork.Menu
             var logoImg = UiKit.Rect("Logo", root).gameObject.AddComponent<RawImage>();
             logoImg.texture = logo;
             logoImg.raycastTarget = false;
-            logoImg.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(70f, -330f), new Vector2(670f, -30f));
+            logoImg.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -396f), new Vector2(800f, -16f));
             if (logo == null) UiKit.Label(logoImg.transform, "Spork", 110, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             logoImg.gameObject.AddComponent<CanvasGroup>();
+            if (logo != null)
+            {
+                face = logoImg.gameObject.AddComponent<LogoFace>();
+                face.Build();
+            }
 
-            var column = UiKit.Rect("Buttons", root).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -760f), new Vector2(470f, -360f));
+            var column = UiKit.Rect("Buttons", root).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(150f, -800f), new Vector2(490f, -410f));
             column.gameObject.AddComponent<CanvasGroup>();
             uiGroups = new[] { logoImg.GetComponent<CanvasGroup>(), column.GetComponent<CanvasGroup>() };
             newGame = Button(column, "New Game", 0, true, AskNewGame);
@@ -152,10 +159,56 @@ namespace Spork.Menu
 
         Button Button(RectTransform column, string label, int row, bool main, UnityEngine.Events.UnityAction click)
         {
-            var b = UiKit.Btn(column, label, label, 30, main ? UiKit.Accent : UiKit.ButtonBg, main ? UiKit.AccentInk : UiKit.Ink, click);
-            b.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -82f - row * 100f), new Vector2(0f, -row * 100f));
+            var b = UiKit.Btn(column, label, label, 30, main ? new Color(1f, 0.68f, 0.17f) : new Color(0.2f, 0.42f, 0.62f, 0.94f), main ? UiKit.AccentInk : Color.white, click, Pill);
+            b.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -86f - row * 97f), new Vector2(0f, -row * 97f));
+            if (!main)
+            {
+                var sh = b.GetComponentInChildren<Text>().gameObject.AddComponent<Shadow>();
+                sh.effectColor = new Color(0.02f, 0.04f, 0.12f, 0.7f);
+                sh.effectDistance = new Vector2(0f, -2f);
+            }
+            b.gameObject.AddComponent<MenuButton>().Init();
             buttons.Add(b);
             return b;
+        }
+
+        static Sprite pill;
+        /// A glossy, fully rounded button: lighter at the top with a soft shine, darker below, with a thin bright rim and a
+        /// shadow under it. (Grey, so the button's colour tints it.)
+        static Sprite Pill
+        {
+            get
+            {
+                if (pill != null) return pill;
+                const int n = 128;
+                const float edge = 10f, r = (n - edge * 2f) * 0.5f;
+                var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Pill", hideFlags = HideFlags.DontSave };
+                var px = new Color[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float dx = x + 0.5f - n * 0.5f, dy = y + 0.5f - n * 0.5f, d = Mathf.Sqrt(dx * dx + dy * dy) - r, up = dy / r;
+                        float body = Mathf.Clamp01(0.5f - d);
+                        float light = Mathf.Lerp(0.62f, 0.9f, Mathf.SmoothStep(0f, 1f, up * 0.5f + 0.5f));
+                        // The shine: the top half, just inside the edge.
+                        float ds = Mathf.Sqrt(dx * dx * 1.05f + (dy - r * 0.1f) * (dy - r * 0.1f) * 1.25f) - r * 0.86f;
+                        light += Mathf.Clamp01(-ds * 0.25f) * Mathf.SmoothStep(0f, 1f, (up - 0.12f) * 2.6f) * 0.22f;
+                        light += Mathf.Clamp01(1f - Mathf.Abs(d + 2f) / 1.8f) * Mathf.Lerp(0.05f, 0.4f, up * 0.5f + 0.5f);
+                        light = Mathf.Min(1f, light);
+                        float below = Mathf.Sqrt(dx * dx + (dy + 4f) * (dy + 4f)) - r;
+                        float shadow = 0.42f * Mathf.Clamp01(1f - below / 6f);
+                        float a = body + shadow * (1f - body);
+                        float c = a > 0f ? light * body / a : 0f;
+                        px[y * n + x] = new Color(c, c, c, a);
+                    }
+                t.SetPixels(px);
+                t.Apply();
+                float b = n * 0.5f - 1f;
+                // Scaled so its round ends are as tall as the button.
+                pill = Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f * n / 86f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+                pill.hideFlags = HideFlags.DontSave;
+                return pill;
+            }
         }
 
         static void AddTrigger(EventTrigger t, EventTriggerType type, System.Action a)

@@ -45,8 +45,8 @@ namespace Spork.EditorTools
             Blank(CutsceneArtDir + "/AsteroidRough.png", 512, 512);
             for (int i = 1; i <= 3; i++) Blank(CutsceneArtDir + "/PieceRough" + i + ".png", 512, 512);
 
-            if (!File.Exists(MenuArtDir + "/Planet.png")) PlanetPlaceholder().Save(MenuArtDir + "/Planet.png");
-            if (!File.Exists(MenuArtDir + "/Logo.png")) LogoPlaceholder().Save(MenuArtDir + "/Logo.png");
+            if (!File.Exists(MenuArtDir + "/Planet.png")) RefinePlanet();
+            if (!File.Exists(MenuArtDir + "/Logo.png")) PaintLogo();
             if (!File.Exists(CutsceneArtDir + "/Asteroid.png")) AsteroidPlaceholder().Save(CutsceneArtDir + "/Asteroid.png");
             for (int i = 1; i <= 3; i++)
                 if (!File.Exists(CutsceneArtDir + "/Piece" + i + ".png")) PiecePlaceholder(i).Save(CutsceneArtDir + "/Piece" + i + ".png");
@@ -150,27 +150,6 @@ namespace Spork.EditorTools
 
         static readonly Color RockFill = new Color(0.55f, 0.47f, 0.43f), RockLine = new Color(0.3f, 0.24f, 0.22f), RockDent = new Color(0.47f, 0.4f, 0.37f);
 
-        static Pic PlanetPlaceholder()
-        {
-            var p = new Pic(512, 512);
-            var c = new Vector2(256f, 256f);
-            System.Func<Vector2, float> ball = q => (q - c).magnitude - 256f * PlanetView.PlanetFill;
-            p.Shape(ball, new Color(0.27f, 0.56f, 0.93f), new Color(0.13f, 0.3f, 0.62f), 9f);
-            System.Func<Vector2, float> inner = q => ball(q) + 9f;
-            var purple = new Color(0.6f, 0.38f, 0.8f);
-            var purpleLine = new Color(0.38f, 0.21f, 0.55f);
-            p.Shape(Blob(new Vector2(175f, 320f), 72f, (3f, 0.16f, 0.4f), (5f, 0.08f, 1.9f)), purple, purpleLine, 5f, inner);
-            p.Shape(Blob(new Vector2(335f, 185f), 88f, (2f, 0.14f, 2.2f), (4f, 0.09f, 0.3f), (7f, 0.04f, 1f)), purple, purpleLine, 5f, inner);
-            p.Shape(Blob(new Vector2(318f, 380f), 36f, (3f, 0.2f, 0.9f)), purple, purpleLine, 4f, inner);
-            var wave = new Color(0.55f, 0.78f, 1f, 0.9f);
-            p.Line(V(110, 190, 135, 200, 160, 190), 3f, wave, inner);
-            p.Line(V(200, 120, 225, 130, 250, 120), 3f, wave, inner);
-            p.Line(V(395, 300, 420, 310, 445, 300), 3f, wave, inner);
-            p.Line(V(150, 300, 185, 340, 215, 330), 2.5f, purpleLine, inner);
-            p.Line(V(300, 170, 340, 200, 375, 185), 2.5f, purpleLine, inner);
-            return p;
-        }
-
         static Pic AsteroidPlaceholder()
         {
             var p = new Pic(512, 512);
@@ -198,40 +177,6 @@ namespace Spork.EditorTools
             return p;
         }
 
-        /// "SPORK" in thick round strokes, filled warm yellow with a darker outline.
-        static Pic LogoPlaceholder()
-        {
-            var p = new Pic(1024, 512);
-            const float W = 170f, H = 250f, Gap = 190f, Stroke = 44f;
-            float x0 = (1024f - (Gap * 4f + W)) * 0.5f, y0 = 130f;
-            var letters = new List<Vector2[]>();
-            void L(int slot, params float[] xy)
-            {
-                var pts = V(xy);
-                for (int k = 0; k < pts.Length; k++) pts[k] = new Vector2(x0 + slot * Gap + pts[k].x * W, y0 + pts[k].y * H);
-                letters.Add(pts);
-            }
-            L(0, 0.9f, 0.86f, 0.62f, 1f, 0.28f, 0.97f, 0.1f, 0.78f, 0.25f, 0.56f, 0.75f, 0.45f, 0.92f, 0.24f, 0.74f, 0.03f, 0.4f, 0f, 0.1f, 0.14f);
-            L(1, 0.15f, 0f, 0.15f, 1f, 0.62f, 1f, 0.88f, 0.84f, 0.88f, 0.64f, 0.62f, 0.5f, 0.15f, 0.5f);
-            var o = new List<float>();
-            for (int k = 0; k <= 32; k++) { float a = k / 32f * Mathf.PI * 2f; o.Add(0.5f + Mathf.Cos(a) * 0.42f); o.Add(0.5f + Mathf.Sin(a) * 0.5f); }
-            L(2, o.ToArray());
-            L(3, 0.15f, 0f, 0.15f, 1f, 0.62f, 1f, 0.88f, 0.84f, 0.88f, 0.64f, 0.62f, 0.5f, 0.15f, 0.5f);
-            L(3, 0.45f, 0.5f, 0.88f, 0f);
-            L(4, 0.15f, 0f, 0.15f, 1f);
-            L(4, 0.88f, 1f, 0.18f, 0.42f);
-            L(4, 0.4f, 0.6f, 0.88f, 0f);
-            System.Func<Vector2, float> ink = q =>
-            {
-                float d = float.MaxValue;
-                foreach (var pts in letters)
-                    for (int k = 1; k < pts.Length; k++) d = Mathf.Min(d, MenuArt.SegmentDistance(q, pts[k - 1], pts[k]));
-                return d - Stroke * 0.5f;
-            };
-            p.Shape(ink, new Color(1f, 0.74f, 0.22f), new Color(0.55f, 0.28f, 0.06f), 7f);
-            return p;
-        }
-
         static Texture2D ImportSpriteSized(string path, int maxSize)
         {
             var tex = ImportSprite(path);
@@ -251,19 +196,23 @@ namespace Spork.EditorTools
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/SporkSprite.shader");
             var noShadow = new Color(0f, 0f, 0f, 0f);
             var planetTex = ImportSpriteSized(MenuArtDir + "/Planet.png", 512);
+            // (The planet's map holds numbers, not colours.)
+            var map = (TextureImporter)AssetImporter.GetAtPath(MenuArtDir + "/Planet.png");
+            if (map.sRGBTexture) { map.sRGBTexture = false; map.SaveAndReimport(); planetTex = AssetDatabase.LoadAssetAtPath<Texture2D>(MenuArtDir + "/Planet.png"); }
             var asteroidTex = ImportSpriteSized(CutsceneArtDir + "/Asteroid.png", 512);
             var m = new MenuMaterials
             {
-                logo = ImportSpriteSized(MenuArtDir + "/Logo.png", 1024),
-                planet = Mat("Planet", shader, x =>
+                logo = ImportSpriteSized(MenuArtDir + "/Logo.png", 2048),
+                planet = Mat("Planet", SeaShader("SpaceBody"), x =>
                 {
                     x.SetTexture("_BaseMap", planetTex);
-                    x.SetFloat("_WaveAmp", 0f);
-                    x.SetFloat("_ShadeStrength", 1.8f);
-                    x.SetFloat("_ShadeRadius", 0.03f);
-                    x.SetFloat("_Highlight", 0.22f);
-                    x.SetFloat("_RimDark", 0.3f);
-                    x.SetColor("_ShadowColor", noShadow);
+                    x.SetFloat("_Kind", 2f);
+                    x.SetFloat("_Fill", PlanetView.PlanetFill);
+                    // The drawing's blue seas and purple land, with pale pink beaches and a pink sky.
+                    x.SetColor("_A", new Color(0.03f, 0.3f, 0.72f));
+                    x.SetColor("_B", new Color(0.64f, 0.29f, 0.66f));
+                    x.SetColor("_C", new Color(1f, 0.74f, 0.8f));
+                    x.SetColor("_Air", new Color(1f, 0.5f, 0.78f, 1f));
                 }),
                 flat = Mat("MenuFlat", shader, x =>
                 {
@@ -400,6 +349,32 @@ namespace Spork.EditorTools
             return p;
         }
 
+        /// How long one picture takes to draw (ms), once everything has been handed to the graphics card.
+        static float DrawTime(Camera cam)
+        {
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
+            rt.Create();
+            var tiny = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            float best = float.MaxValue;
+            for (int go = 0; go < 6; go++)
+            {
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 12; i++)
+                {
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt });
+                    // Reading a pixel back waits for the graphics card to finish.
+                    RenderTexture.active = rt;
+                    tiny.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                    RenderTexture.active = null;
+                }
+                best = Mathf.Min(best, (float)w.Elapsed.TotalMilliseconds / 12f);
+            }
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tiny);
+            return best;
+        }
+
         // ---------- Checks ----------
 
         static readonly string[] FloatKeys = { GameSettings.MasterKey, GameSettings.MusicKey, GameSettings.EffectsKey };
@@ -502,6 +477,29 @@ namespace Spork.EditorTools
                 var cam = Camera.main;
                 UiKit_Capture(menu.canvas, cam);
                 Render(cam, Path.Combine(outDir, "23-main-menu.png"));
+
+                // The title is alive: the O's eyes follow the mouse, and blink. Buttons swell under the mouse.
+                Vector2 Look(Vector2 at) { for (int i = 0; i < 40; i++) menu.face.Step(0.05f, at); return menu.face.pupils[0].anchoredPosition; }
+                Vector2 left = Look(new Vector2(0f, 300f)), right = Look(new Vector2(cam.pixelWidth, 300f));
+                Expect("the eyes in the title follow the mouse", left.x < -1f && right.x > 1f);
+                float shut = 0f, open = 1f;
+                for (int i = 0; i < 400; i++) { menu.face.Step(0.02f, Vector2.zero); shut = Mathf.Max(shut, menu.face.lids[0].fillAmount); open = Mathf.Min(open, menu.face.lids[0].fillAmount); }
+                Expect("and blink", shut > 0.8f && open == 0f);
+                var swell = menu.newGame.GetComponent<MenuButton>();
+                swell.OnPointerEnter(null);
+                for (int i = 0; i < 20; i++) swell.Step(0.05f);
+                bool grew = menu.newGame.transform.localScale.x > 1.03f;
+                swell.OnPointerExit(null);
+                for (int i = 0; i < 20; i++) swell.Step(0.05f);
+                Expect("a button swells under the mouse, and goes back", grew && menu.newGame.transform.localScale == Vector3.one);
+                var hoverSoon = menu.continueGame.GetComponent<MenuButton>();
+                hoverSoon.OnPointerEnter(null);
+                hoverSoon.Step(0.5f);
+                Expect("but a greyed out one doesn't", menu.continueGame.transform.localScale == Vector3.one);
+                hoverSoon.OnPointerExit(null);
+                float drawing = DrawTime(cam);
+                Debug.Log($"[Spork] menu: drawing {drawing:0.00} ms");
+                Expect("the menu is quick to draw", drawing < 10f);
 
                 // The hidden joke: clicking a planet blows it up; it comes back a few seconds later.
                 var amber = sys.bodies[1];

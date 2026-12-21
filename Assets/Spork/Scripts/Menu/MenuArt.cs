@@ -242,38 +242,19 @@ namespace Spork.Menu
             return new Color(blot, blot, blot, Mathf.Clamp01((0.98f - d) * 40f));
         });
 
-        /// A big gas planet: soft stripes across a disc.
-        public static Texture2D Bands => Make("Bands", 128, 128, (u, v) =>
-        {
-            float d = R(u, v), y = v * 2f - 1f;
-            float s = 0.78f + 0.22f * Mathf.Sin(y * 13f + Mathf.Sin(u * 9f) * 0.4f) + 0.08f * Mathf.Sin(y * 31f);
-            return new Color(s, s * 0.97f, s * 0.92f, Mathf.Clamp01((0.98f - d) * 40f));
-        });
-
-        /// The night side of a planet: dark on the left half, fading across the middle (turn it to face away from the sun).
-        public static Texture2D Shade => Make("Shade", 128, 128, (u, v) =>
-        {
-            float d = R(u, v), x = u * 2f - 1f;
-            float night = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, -0.3f, x));
-            return new Color(0f, 0f, 0f, 0.9f * night * Mathf.Clamp01((0.985f - d) * 40f));
-        });
-
-        /// A thin circle: a planet's path round the sun (squashed into an oval, it looks tilted).
-        public static Texture2D Orbit => Make("Orbit", 512, 512, (u, v) =>
-        {
-            float d = R(u, v);
-            return new Color(1f, 1f, 1f, Mathf.Clamp01(1f - Mathf.Abs(d - 0.985f) * 220f));
-        });
-
         /// A planet's ring, cut in two: the back half (top) is drawn behind the planet, the front half over it.
-        public static Texture2D RingBack => Make("Ring back", 256, 256, (u, v) => HalfRing(u, v, v >= 0.5f));
-        public static Texture2D RingFront => Make("Ring front", 256, 256, (u, v) => HalfRing(u, v, v < 0.5f));
+        public static Texture2D RingBack => Make("Ring back", 1024, 1024, (u, v) => HalfRing(u, v, v >= 0.5f));
+        public static Texture2D RingFront => Make("Ring front", 1024, 1024, (u, v) => HalfRing(u, v, v < 0.5f));
 
         static Color HalfRing(float u, float v, bool keep)
         {
             float d = R(u, v);
-            float a = Mathf.Clamp01((d - 0.58f) * 60f) * Mathf.Clamp01((0.97f - d) * 60f) * (0.7f + 0.3f * Mathf.Sin(d * 70f));
-            return new Color(1f, 1f, 1f, keep ? a : 0f);
+            // Many fine bands of ice, with one dark gap.
+            float band = 0.45f + 0.75f * Mathf.PerlinNoise(d * 34f, 0.5f) * (0.75f + 0.5f * Mathf.PerlinNoise(d * 120f, 7.5f));
+            float gap = Mathf.Clamp01(Mathf.Abs(d - 0.81f) * 70f - 0.4f);
+            float a = Mathf.Clamp01((d - 0.6f) * 40f) * Mathf.Clamp01((0.97f - d) * 60f) * Mathf.Clamp01(band) * Mathf.Lerp(0.1f, 1f, gap);
+            float warm = Mathf.PerlinNoise(d * 21f, 3.5f), light = 0.75f + 0.4f * warm;
+            return new Color(light, light * Mathf.Lerp(0.86f, 0.97f, warm), light * Mathf.Lerp(0.8f, 1f, warm), keep ? a : 0f);
         }
 
         public static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)

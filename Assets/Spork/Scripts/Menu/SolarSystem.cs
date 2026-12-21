@@ -1,10 +1,12 @@
 using System.Collections.Generic;
+using Spork.Cell;
 using UnityEngine;
 
 namespace Spork.Menu
 {
     /// The menu's solar system: a glowing sun with five planets going round it on tilted paths, among twinkling
-    /// stars. The third planet out is home: the planet drawing, with its pink sky, lit from the sun.
+    /// stars, with a belt of rocks between the last two and a comet now and then. The third planet out is home: the
+    /// planet drawing's seas and lands, with its pink sky, lit from the sun.
     public class SolarSystem : MonoBehaviour
     {
         /// How far the paths are tipped toward the camera from edge-on (degrees): small, so they look like flat ovals.
@@ -29,19 +31,32 @@ namespace Spork.Menu
         public readonly List<Body> bodies = new List<Body>();
         public readonly List<Transform> stars = new List<Transform>();
         readonly List<(float size, float phase, float speed)> twinkle = new List<(float size, float phase, float speed)>();
-        public Transform sun, corona;
+        public Transform sun, belt, comet, cometHead;
+        /// The sun's ball covers this share of its card (the rest is its light).
+        public const float SunFill = 0.2f, SunRadius = 0.8f;
         public float clock;
 
         /// The planets: name, distance from the sun, size, colour, picture, and where on its path it starts (degrees;
         /// 270 is nearest the camera).
         static readonly (string name, float orbit, float radius, Color color, int look, float start)[] Planets =
         {
-            ("Cinder", 1.45f, 0.15f, new Color(0.74f, 0.64f, 0.58f), 0, 30f),
-            ("Amber", 2.3f, 0.25f, new Color(0.98f, 0.74f, 0.4f), 0, 160f),
-            ("Home", 3.3f, 0.36f, Color.white, 2, 250f),
-            ("Coral", 4.3f, 0.2f, new Color(0.9f, 0.48f, 0.44f), 0, 330f),
-            ("Giant", 5.4f, 0.55f, new Color(0.6f, 0.76f, 0.98f), 1, 120f),
+            ("Cinder", 1.5f, 0.2f, new Color(0.62f, 0.34f, 0.26f), 0, 30f),
+            ("Amber", 2.35f, 0.3f, new Color(0.98f, 0.74f, 0.4f), 1, 160f),
+            ("Home", 3.35f, 0.5f, Color.white, 2, 222f),
+            ("Coral", 4.3f, 0.29f, new Color(0.9f, 0.48f, 0.44f), 3, 330f),
+            ("Giant", 5.7f, 0.74f, new Color(0.6f, 0.76f, 0.98f), 4, 104f),
         };
+
+        /// Each kind of planet's colours: two for its ground, one for its details, and its air.
+        static readonly Color[][] Looks =
+        {
+            new[] { new Color(0.2f, 0.13f, 0.14f), new Color(0.46f, 0.33f, 0.31f), new Color(1f, 0.36f, 0.08f), new Color(1f, 0.4f, 0.15f, 0.25f) },
+            new[] { new Color(0.72f, 0.38f, 0.14f), new Color(0.98f, 0.72f, 0.34f), new Color(1f, 0.93f, 0.72f), new Color(1f, 0.72f, 0.36f, 0.6f) },
+            null,
+            new[] { new Color(0.6f, 0.2f, 0.18f), new Color(0.95f, 0.5f, 0.4f), new Color(1f, 0.94f, 0.92f), new Color(1f, 0.55f, 0.5f, 0.4f) },
+            new[] { new Color(0.2f, 0.4f, 0.72f), new Color(0.5f, 0.75f, 0.96f), new Color(0.93f, 0.95f, 1f), new Color(0.5f, 0.78f, 1f, 0.6f) },
+        };
+        readonly Dictionary<Body, (Material ball, Material path)> mats = new Dictionary<Body, (Material, Material)>();
 
         public Body Home => bodies[HomeIndex];
 
@@ -51,10 +66,10 @@ namespace Spork.Menu
             flatMat = flat;
             PlanetView.AddStars(transform, flat, starCount, camPos - transform.position, 70f, 11, stars, twinkle);
 
-            corona = MenuArt.Card("Sun glow", transform, flat, MenuArt.Dot, new Color(1f, 0.55f, 0.22f, 0.75f), -5);
-            corona.localScale = Vector3.one * 4.2f;
-            sun = MenuArt.Card("Sun", transform, flat, MenuArt.SkyGlow, new Color(2.6f, 1.8f, 0.85f, 1f), 0);
-            sun.localScale = Vector3.one * 1.55f;
+            sun = MenuArt.Card("Sun", transform, Sea.Look("SpaceSun"), null, Color.white, 0);
+            sun.localScale = Vector3.one * SunRadius * 2f / SunFill;
+            comet = MenuArt.Card("Comet", transform, flat, MenuArt.Trail, new Color(0.7f, 0.9f, 1f, 0.5f), -860);
+            cometHead = MenuArt.Card("Comet head", transform, flat, MenuArt.Dot, new Color(1.6f, 1.9f, 2.2f, 1f), -859);
 
             var plane = Quaternion.Euler(90f - Tilt, 0f, 0f);
             foreach (var p in Planets)
@@ -62,10 +77,13 @@ namespace Spork.Menu
                 var b = new Body { name = p.name, orbit = p.orbit, radius = p.radius, angle = p.start, speed = 30f / Mathf.Pow(p.orbit, 1.5f),
                     color = p.look == 2 ? new Color(0.36f, 0.58f, 0.95f) : p.color };
                 // The path: a thin circle lying in the tipped plane, so it shows as an oval.
-                b.path = MenuArt.Card(p.name + " path", transform, flat, MenuArt.Orbit, new Color(0.7f, 0.76f, 1f, 0.16f), -800);
+                var line = new Material(Sea.Look("SpacePath")) { name = p.name + " path" };
+                line.SetColor("_BaseColor", Color.Lerp(new Color(0.6f, 0.72f, 1f), p.look == 2 ? new Color(1f, 0.6f, 0.85f) : p.color, 0.6f));
+                b.path = MenuArt.Card(p.name + " path", transform, line, null, line.GetColor("_BaseColor"), -800);
                 b.path.localRotation = plane;
                 b.path.localScale = Vector3.one * p.orbit * 2f / 0.985f;
 
+                Material ground = null;
                 b.holder = new GameObject(p.name).transform;
                 b.holder.SetParent(transform, false);
                 if (p.look == 2)
@@ -76,11 +94,20 @@ namespace Spork.Menu
                 }
                 else
                 {
-                    b.ball = MenuArt.Card("Ball", b.holder, flat, p.look == 1 ? MenuArt.Bands : MenuArt.Ball, p.color, 0);
-                    b.ball.localScale = Vector3.one * p.radius * 2f / 0.98f;
-                    b.shade = MenuArt.Card("Night side", b.holder, flat, MenuArt.Shade, Color.white, 0);
-                    b.shade.localScale = b.ball.localScale * 1.01f;
-                    if (p.look == 1)
+                    ground = new Material(Sea.Look("SpaceBody")) { name = p.name };
+                    var look = Looks[p.look];
+                    ground.SetFloat("_Kind", p.look);
+                    ground.SetColor("_A", look[0]);
+                    ground.SetColor("_B", look[1]);
+                    ground.SetColor("_C", look[2]);
+                    ground.SetColor("_Air", look[3]);
+                    ground.SetFloat("_Lean", p.look == 4 ? 0.24f : 0.3f);
+                    b.ball = MenuArt.Card("Ball", b.holder, ground, null, Color.white, 0);
+                    b.ball.localScale = Vector3.one * p.radius * 2f / PlanetView.PlanetFill;
+                    // Its right side is turned to the sun: the ball takes its light from there.
+                    b.shade = new GameObject("Toward the sun").transform;
+                    b.shade.SetParent(b.holder, false);
+                    if (p.look == 4)
                     {
                         var ringCol = new Color(0.92f, 0.86f, 0.74f, 0.75f);
                         b.ringBack = MenuArt.Card("Ring (back)", b.holder, flat, MenuArt.RingBack, ringCol, 0);
@@ -92,9 +119,42 @@ namespace Spork.Menu
                         }
                     }
                 }
+                mats[b] = (ground, line);
                 bodies.Add(b);
             }
+            // The belt of rocks, between the last two planets.
+            var rocks = new Material(Sea.Look("SpacePath")) { name = "Belt" };
+            rocks.SetFloat("_Belt", 0.055f);
+            belt = MenuArt.Card("Belt", transform, rocks, null, new Color(0.62f, 0.52f, 0.5f, 0.95f), -790);
+            belt.localRotation = plane;
+            belt.localScale = Vector3.one * 5.15f * 2f;
             Step(0f);
+        }
+
+        /// How often a comet passes, and how long it takes to cross (seconds).
+        public const float CometEvery = 17f, CometTime = 5f;
+
+        /// The comet: every so often it slides across the sky far behind the planets, each time along another line.
+        void StepComet()
+        {
+            float t = clock + CometEvery - 6f, k = t % CometEvery / CometTime;
+            int pass = Mathf.FloorToInt(t / CometEvery);
+            bool on = k < 1f;
+            comet.gameObject.SetActive(on);
+            cometHead.gameObject.SetActive(on);
+            if (!on) return;
+            float up = Mathf.PerlinNoise(pass * 3.7f + 0.5f, 0.3f), side = pass % 2 == 0 ? 1f : -1f;
+            var from = new Vector3(-21f * side, 4f + 8f * up, 18f);
+            var dir = new Vector3(side, -0.18f - 0.25f * up, 0f).normalized;
+            var at = from + dir * 44f * k;
+            float len = 5f, a = Mathf.Sin(k * Mathf.PI);
+            cometHead.localPosition = at;
+            cometHead.localScale = Vector3.one * 0.5f;
+            comet.localPosition = at - dir * len * 0.5f;
+            comet.localRotation = Quaternion.LookRotation(Vector3.forward, dir);
+            comet.localScale = new Vector3(0.4f, len, 1f);
+            MenuArt.Tint(comet, new Color(0.7f, 0.9f, 1f, 0.5f * a));
+            MenuArt.Tint(cometHead, new Color(1.6f, 1.9f, 2.2f, a));
         }
 
         /// One frame, dt seconds long: the planets move along their paths (inner ones faster), turn to the sun's
@@ -104,6 +164,7 @@ namespace Spork.Menu
             clock += dt;
             PlanetView.Twinkle(stars, twinkle, clock);
             StepBlasts();
+            StepComet();
             float s = Mathf.Sin(Tilt * Mathf.Deg2Rad), c = Mathf.Cos(Tilt * Mathf.Deg2Rad);
             foreach (var b in bodies)
             {
@@ -125,12 +186,15 @@ namespace Spork.Menu
                 else
                 {
                     SetOrder(b.ball, order);
-                    SetOrder(b.shade, order + 1);
                     SetOrder(b.ringBack, order - 2);
                     SetOrder(b.ringFront, order + 2);
                     // The shade's light side is its right: turn it to face the sun.
                     b.shade.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(toSun.y, toSun.x) * Mathf.Rad2Deg);
+                    mats[b].ball.SetVector("_Light", PlanetView.SunFrom(b.shade.localRotation * Vector3.right));
+                    mats[b].ball.SetFloat("_Spin", clock * (b.ringBack != null ? 0.12f : 0.07f));
                 }
+                // The path glows just behind its planet.
+                mats[b].path.SetFloat("_Angle", a);
             }
         }
 

@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using Spork.Cell;
 using Spork.Fish;
+using Spork.Menu;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -235,6 +236,11 @@ namespace Spork.EditorTools
                 m.SetFloat("_Top", Spork.FishStage.Bay.WaterY);
             });
             Look("SeaPlant", "SeaPlant", m => { });
+            // Space: the menu, and the start of the cutscene.
+            Look("SpaceSky", "SpaceSky", m => m.SetFloat("_Strength", 0.8f));
+            Look("SpaceSun", "SpaceSun", m => m.SetFloat("_Fill", SolarSystem.SunFill));
+            Look("SpacePath", "SpacePath", m => { });
+            Look("SpaceBody", "SpaceBody", m => m.SetFloat("_Fill", PlanetView.PlanetFill));
             // The ground under the purple grass on the beach (its colour comes from the bay).
             Look("SeaTurf", "SeaGround", m => { m.SetFloat("_Sand", 0f); m.SetFloat("_Weed", 0f); });
         }

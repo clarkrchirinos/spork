@@ -20,8 +20,8 @@ The game now opens on a main menu instead of dropping straight into the new-game
 ## Player experience
 
 ### Main menu
-- The planet fills the middle-right of the screen, turning slowly, with twinkling stars and a soft pink glow round it.
-- The title logo is at the top-left, with the buttons in a column below it, all in the HUD's button style.
+- A solar system fills the middle-right: a boiling sun, five round, lit, turning planets of different kinds on glowing paths, a belt of rocks, a comet now and then, and stars and coloured space clouds behind. The third planet is home, with the seas and lands of the user's drawing.
+- The title logo is at the top-left: glossy letters, a K that stands on a spork, and a living cell in the O whose eyes follow the mouse and blink. The buttons are in a column below it, glossy, and swell when the mouse is over them.
 - Calm space music plays at the chosen volume.
 - **New Game** fades to black and starts the cutscene.
 - **Continue** is greyed out, and hovering it says "Coming soon".

@@ -1,0 +1,283 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Spork.Menu;
+using UnityEditor;
+using UnityEngine;
+
+namespace Spork.EditorTools
+{
+    /// Paints the menu's pictures: the logo, and the home planet's map made from the user's drawing.
+    public static partial class SporkBuilder
+    {
+        /// Paints both again, remakes the materials that use them, and saves close-up pictures of them.
+        [MenuItem("Spork/Build Menu Look")]
+        public static void BuildMenuLook()
+        {
+            PaintLogo();
+            RefinePlanet();
+            AssetDatabase.Refresh();
+            MakeSeaMaterials();
+            MakeMenuMaterials();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Spork] Built the menu look");
+        }
+
+        /// The home planet's map from PlanetRough.png: red = land (soft at the coast), green = the mountains drawn on it,
+        /// blue = how near land is (for the pale shallows).
+        static void RefinePlanet()
+        {
+            var rough = new Texture2D(2, 2);
+            rough.LoadImage(File.ReadAllBytes(MenuArtDir + "/PlanetRough.png"));
+            const int n = 512;
+            var land = new float[n * n];
+            var hill = new float[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    // Outside the drawn circle, carry its edge outward, so nothing dark bleeds in.
+                    var p = new Vector2((x + 0.5f) / n * 2f - 1f, (y + 0.5f) / n * 2f - 1f);
+                    if (p.magnitude > 0.985f) p = p.normalized * 0.985f;
+                    var c = rough.GetPixelBilinear(p.x * 0.5f + 0.5f, p.y * 0.5f + 0.5f);
+                    bool isLand = c.a > 0.5f && c.r > 0.32f;
+                    land[y * n + x] = isLand ? 1f : 0f;
+                    hill[y * n + x] = isLand && c.r < 0.6f ? 1f : 0f;
+                }
+            float[] Blur(float[] from, int r, int times)
+            {
+                var a = (float[])from.Clone();
+                var b = new float[a.Length];
+                for (int t = 0; t < times * 2; t++)
+                {
+                    int step = t % 2 == 0 ? 1 : n;
+                    for (int y = 0; y < n; y++)
+                        for (int x = 0; x < n; x++)
+                        {
+                            float s = 0f;
+                            int at = step == 1 ? x : y, i0 = y * n + x;
+                            for (int k = -r; k <= r; k++) s += a[i0 + (Mathf.Clamp(at + k, 0, n - 1) - at) * step];
+                            b[i0] = s / (2 * r + 1);
+                        }
+                    (a, b) = (b, a);
+                }
+                return a;
+            }
+            var coast = Blur(land, 2, 2);
+            var peaks = Blur(hill, 5, 2);
+            var near = Blur(land, 14, 3);
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            var px = new Color[n * n];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(coast[i], Mathf.Clamp01(peaks[i] * 3.4f), Mathf.Clamp01(near[i] * 1.6f), 1f);
+            tex.SetPixels(px);
+            File.WriteAllBytes(MenuArtDir + "/Planet.png", tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            Object.DestroyImmediate(rough);
+        }
+
+        /// A stroke of the logo: a line of points with a thickness at each.
+        class Stroke
+        {
+            public Vector2[] p;
+            public float[] r;
+            public float Distance(Vector2 q)
+            {
+                float best = 9f;
+                for (int i = 1; i < p.Length; i++)
+                {
+                    var ab = p[i] - p[i - 1];
+                    float k = Mathf.Clamp01(Vector2.Dot(q - p[i - 1], ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                    best = Mathf.Min(best, (q - p[i - 1] - ab * k).magnitude - Mathf.Lerp(r[i - 1], r[i], k));
+                }
+                return best;
+            }
+        }
+
+        /// SPORK in fat, glossy letters. The K stands on a spork, and the O holds a living cell (its pupils and eyelids are
+        /// put on by LogoFace, so they can move).
+        static void PaintLogo()
+        {
+            const int W = LogoFace.Width, H = LogoFace.Height;
+            const float U = LogoFace.Letter, Fat = 0.118f;
+            var letters = new List<(Vector2 at, float turn, float size, List<Stroke> strokes)>();
+            List<Stroke> Letter(float x, float y, float turn, float size = 1f)
+            {
+                var l = new List<Stroke>();
+                letters.Add((LogoFace.CellMiddle + new Vector2(x, y) * U, turn * Mathf.Deg2Rad, size, l));
+                return l;
+            }
+            Stroke Line(float r, params float[] xy) => Tapered(new[] { r }, xy);
+            Stroke Tapered(float[] r, params float[] xy)
+            {
+                var s = new Stroke { p = V(xy) };
+                s.r = new float[s.p.Length];
+                for (int i = 0; i < s.r.Length; i++) s.r[i] = r[Mathf.Min(i, r.Length - 1)];
+                return s;
+            }
+            // A curve round (cx, cy) from one angle to another (degrees), wide by high.
+            Stroke Arc(float cx, float cy, float rx, float ry, float a0, float a1, float r = Fat, float rEnd = -1f)
+            {
+                int n = Mathf.Max(28, Mathf.RoundToInt(Mathf.Abs(a1 - a0) / 3f));
+                var s = new Stroke { p = new Vector2[n + 1], r = new float[n + 1] };
+                for (int i = 0; i <= n; i++)
+                {
+                    float a = Mathf.Lerp(a0, a1, i / (float)n) * Mathf.Deg2Rad;
+                    s.p[i] = new Vector2(cx + Mathf.Cos(a) * rx, cy + Mathf.Sin(a) * ry);
+                    s.r[i] = rEnd < 0f ? r : Mathf.Lerp(r, rEnd, i / (float)n);
+                }
+                return s;
+            }
+
+            var S = Letter(-1.8f, 0f, -5f);
+            S.Add(Arc(0f, 0.235f, 0.25f, 0.235f, 28f, 270f));
+            S.Add(Arc(0f, -0.255f, 0.27f, 0.255f, 90f, -148f));
+            // A bowl: from the stem out, round and back again, in one stroke.
+            Stroke Bowl(float x, float y, float rx, float ry)
+            {
+                var s = Arc(x, y, rx, ry, 90f, -90f);
+                var p = new List<Vector2>(s.p);
+                p.Insert(0, new Vector2(0f, y + ry));
+                p.Add(new Vector2(0f, y - ry));
+                s.p = p.ToArray();
+                s.r = new float[s.p.Length];
+                for (int i = 0; i < s.r.Length; i++) s.r[i] = Fat;
+                return s;
+            }
+            var P = Letter(-1.21f, -0.02f, 3f);
+            P.Add(Line(Fat, 0f, -0.47f, 0f, 0.46f));
+            P.Add(Bowl(0.17f, 0.18f, 0.26f, 0.28f));
+            var O = Letter(0f, 0f, 0f);
+            O.Add(Arc(0f, 0f, 0.48f, 0.48f, 0f, 360f, Fat * 0.9f));
+            var R = Letter(0.81f, -0.01f, -3f);
+            R.Add(Line(Fat, 0f, -0.47f, 0f, 0.46f));
+            R.Add(Bowl(0.17f, 0.19f, 0.25f, 0.27f));
+            R.Add(Line(Fat, 0.13f, -0.05f, 0.4f, -0.47f));
+            // The K: its stem is the handle of a spork, growing up into the bowl and three points.
+            var K = Letter(1.57f, 0f, 4f);
+            K.Add(Tapered(new[] { 0.135f, 0.105f, 0.07f, 0.075f }, 0f, -0.46f, 0f, 0.1f, 0f, 0.5f, 0f, 0.58f));
+            K.Add(Line(Fat, 0.06f, -0.08f, 0.42f, 0.3f));
+            K.Add(Line(Fat, 0.17f, 0.02f, 0.45f, -0.46f));
+            K.Add(Tapered(new[] { 0.085f, 0.185f, 0.2f, 0.19f }, 0f, 0.6f, 0f, 0.74f, 0f, 0.83f, 0f, 0.9f));
+            foreach (float x in new[] { -1f, 0f, 1f })
+                K.Add(Tapered(new[] { 0.062f, 0.055f, 0.032f }, x * 0.128f, 0.92f, x * 0.136f, 1.08f, x * 0.14f, 1.23f));
+
+            var K0 = letters[4].at;
+            float KTurn = letters[4].turn;
+            var d = new float[W * H];
+            Parallel.For(0, H, y =>
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    var q = new Vector2(x + 0.5f, y + 0.5f);
+                    float best = 9f;
+                    foreach (var (at, turn, size, strokes) in letters)
+                    {
+                        var v = (q - at) / (U * size);
+                        if (v.x < -1.1f || v.x > 1.2f || Mathf.Abs(v.y) > 1.9f) continue;
+                        float c = Mathf.Cos(-turn), s = Mathf.Sin(-turn);
+                        v = new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
+                        // The strokes of a letter melt softly into each other.
+                        double sum = 0.0;
+                        foreach (var k in strokes) sum += System.Math.Exp(-k.Distance(v) * 85f);
+                        best = Mathf.Min(best, -(float)System.Math.Log(System.Math.Max(sum, 1e-300)) / 85f * size);
+                    }
+                    d[y * W + x] = best * U;
+                }
+            });
+            float D(int x, int y) => d[Mathf.Clamp(y, 0, H - 1) * W + Mathf.Clamp(x, 0, W - 1)];
+
+            Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
+            Color outline = Hex("#3a1247"), side = Hex("#a8321f"), cellRim = Hex("#0d4a63");
+            Color[] ramp = { Hex("#ff6a2b"), Hex("#ffa928"), Hex("#ffd94a"), Hex("#fff3a0") };
+            Color Ramp(float k) { k = Mathf.Clamp01(k) * 3f; int i = Mathf.Min(2, (int)k); return Color.Lerp(ramp[i], ramp[i + 1], k - i); }
+            var mid = LogoFace.CellMiddle;
+            var light = new Vector3(-0.45f, 0.72f, 0.55f).normalized;
+            var px = new Color[W * H];
+            Color Over(Color under, Color over, float a)
+            {
+                a = Mathf.Clamp01(a) * over.a;
+                float outA = a + under.a * (1f - a);
+                if (outA <= 1e-5f) return new Color(over.r, over.g, over.b, 0f);
+                var c = Color.Lerp(under, over, a / outA);
+                c.a = outA;
+                return c;
+            }
+            float Smooth(float a, float b, float x) { float k = Mathf.Clamp01((x - a) / (b - a)); return k * k * (3f - 2f * k); }
+            Parallel.For(0, H, y =>
+            {
+                for (int x = 0; x < W; x++)
+                {
+                    float at = D(x, y);
+                    // A warm glow behind everything.
+                    var c = new Color(1f, 0.5f, 0.2f, 0.42f * Mathf.Exp(-Mathf.Max(0f, at - 20f) / 34f) * Smooth(120f, 40f, at));
+                    // The cell inside the O.
+                    var v = (new Vector2(x + 0.5f, y + 0.5f) - mid) / U;
+                    float o = v.magnitude;
+                    if (o < 0.5f)
+                    {
+                        float k = o / 0.4f;
+                        var jelly = Color.Lerp(Hex("#4fe3cf"), Hex("#12808f"), Smooth(0.25f, 1f, k + (0.25f - v.y) * 0.45f));
+                        // Little organs drifting in it.
+                        foreach (var (ox, oy, or, oc) in new[] { (-0.23f, -0.17f, 0.035f, "#ff9ab8"), (0.25f, -0.13f, 0.04f, "#ffd36b"), (0.03f, -0.27f, 0.032f, "#b7f06b"), (-0.1f, 0.27f, 0.027f, "#ffd36b"), (0.13f, 0.27f, 0.034f, "#ff9ab8"), (-0.29f, 0.09f, 0.02f, "#b7f06b") })
+                        {
+                            float od = (v - new Vector2(ox, oy)).magnitude - or;
+                            jelly = Color.Lerp(jelly, Color.Lerp(Hex(oc), Color.white, Smooth(0f, -or, od) * 0.35f), Smooth(0.006f, -0.004f, od) * 0.85f);
+                        }
+                        // A smile.
+                        var m = v - new Vector2(0f, -0.085f);
+                        float smile = Mathf.Abs(m.magnitude - 0.09f) - 0.013f * Smooth(0.09f, 0.045f, Mathf.Abs(m.x) * 0.8f);
+                        if (m.y < -0.035f) jelly = Color.Lerp(jelly, cellRim, Smooth(0.005f, -0.003f, smile));
+                        // The whites of its eyes.
+                        for (int e = -1; e <= 1; e += 2)
+                        {
+                            float ed = (v - new Vector2(e * LogoFace.EyeSide, LogoFace.EyeUp)).magnitude;
+                            jelly = Color.Lerp(jelly, cellRim, Smooth(LogoFace.EyeRadius + 0.021f, LogoFace.EyeRadius + 0.013f, ed));
+                            var white = Color.Lerp(Color.white, Hex("#b9d9e6"), Smooth(0.05f, -0.13f, v.y - LogoFace.EyeUp));
+                            jelly = Color.Lerp(jelly, white, Smooth(LogoFace.EyeRadius + 0.004f, LogoFace.EyeRadius - 0.004f, ed));
+                        }
+                        c = Over(c, jelly, 1f);
+                    }
+                    // The letters' thick side, seen from a little above, and the dark line round it all.
+                    float deep = at;
+                    for (int s = 4; s <= 30; s += 4) deep = Mathf.Min(deep, D(x, y + s));
+                    c = Over(c, outline, 0.5f - (deep - 17f) / 1.6f);
+                    c = Over(c, side, 0.5f - deep / 1.6f);
+                    // The front: a bevel worked out from how far each point is from the letter's edge.
+                    if (at < 2f)
+                    {
+                        float fat = Fat * U, k = Mathf.Clamp01(-at / (fat * 0.8f));
+                        var g = new Vector2(D(x + 3, y) - D(x - 3, y), D(x, y + 3) - D(x, y - 3)) / 6f;
+                        float lean = Mathf.Pow(1f - k, 1.5f) * 0.92f;
+                        var n = new Vector3(g.x * lean, g.y * lean, 1f);
+                        n.z = Mathf.Sqrt(Mathf.Max(0.05f, 1f - lean * lean * Mathf.Min(1f, g.sqrMagnitude)));
+                        n.Normalize();
+                        var face = Ramp((y - mid.y) / (U * 1.24f) + 0.5f);
+                        float lit = Mathf.Max(0f, Vector3.Dot(n, light));
+                        var front = face * Mathf.Lerp(0.8f, 1.14f, lit);
+                        // Light coming through from below, and a wet shine on top.
+                        front = Color.Lerp(front, Hex("#ff8f4a"), Smooth(0.2f, 0.9f, -n.y) * 0.45f);
+                        float spec = Mathf.Pow(Mathf.Max(0f, Vector3.Dot(n, (light + Vector3.forward).normalized)), 46f);
+                        front = Color.Lerp(front, new Color(1f, 1f, 0.94f), Mathf.Clamp01(spec * 0.95f));
+                        // The spork's bowl is scooped out: shaded where it dips away from the light, bright on the far side.
+                        var b = (new Vector2(x + 0.5f, y + 0.5f) - K0) / U;
+                        b = new Vector2(b.x * Mathf.Cos(KTurn) + b.y * Mathf.Sin(KTurn), b.y * Mathf.Cos(KTurn) - b.x * Mathf.Sin(KTurn)) - new Vector2(0f, 0.77f);
+                        var e = new Vector2(b.x / 0.125f, b.y / 0.185f);
+                        float dip = Smooth(1.04f, 0.9f, e.magnitude);
+                        if (dip > 0f)
+                        {
+                            float facing = Vector2.Dot(e, new Vector2(-0.53f, 0.85f)) * e.magnitude;
+                            var scoop = Color.Lerp(face * 1.04f, facing > 0f ? Hex("#d9791f") : new Color(1f, 1f, 0.9f), Mathf.Abs(facing) * (facing > 0f ? 0.75f : 0.8f));
+                            front = Color.Lerp(front, scoop, dip);
+                        }
+                        front.a = 1f;
+                        c = Over(c, front, 0.5f - at / 1.6f);
+                    }
+                    px[y * W + x] = c;
+                }
+            });
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            tex.SetPixels(px);
+            File.WriteAllBytes(MenuArtDir + "/Logo.png", tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+    }
+}

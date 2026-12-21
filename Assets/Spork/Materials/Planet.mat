@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Planet
-  m_Shader: {fileID: 4800000, guid: 4ee97f636cc0c27438666a0023d2ade8, type: 3}
+  m_Shader: {fileID: 4800000, guid: d10a1818ec510ac409834a2683b64d7d, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -29,17 +29,27 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Fade: 1
+    - _Fill: 0.62
     - _Highlight: 0.22
+    - _Kind: 2
+    - _Lean: 0.3
     - _Phase: 0
     - _RimDark: 0.3
     - _ShadeRadius: 0.03
     - _ShadeStrength: 1.8
+    - _Spin: 0
     - _WaveAmp: 0
     - _WaveFreq: 8
     - _WaveRoot: 0.14
     - _WaveSpeed: 2
     m_Colors:
+    - _A: {r: 0.03, g: 0.3, b: 0.72, a: 1}
+    - _Air: {r: 1, g: 0.5, b: 0.78, a: 1}
+    - _B: {r: 0.64, g: 0.29, b: 0.66, a: 1}
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _C: {r: 1, g: 0.74, b: 0.8, a: 1}
+    - _Light: {r: -0.55, g: 0.55, b: 0.62, a: 0}
     - _LightDir: {r: -0.55, g: 0.7, b: 0, a: 0}
     - _ShadowColor: {r: 0, g: 0, b: 0, a: 0}
     - _ShadowOffset: {r: 0.018, g: -0.026, b: 0, a: 0}

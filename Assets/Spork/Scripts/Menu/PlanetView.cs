@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace Spork.Menu
 {
-    /// The planet in space: the planet drawing turning slowly, a soft pink sky glowing round its edge, and a field
+    /// The planet in space: a round ball with the drawing's seas and lands, turning slowly, a soft pink sky glowing round its edge, and a field
     /// of twinkling stars. The menu shows it behind the buttons, and the cutscene starts on it.
     public class PlanetView : MonoBehaviour
     {
         /// How fast the planet turns (degrees a second).
         public const float Spin = 3f;
-        public static readonly Color Sky = new Color(1f, 0.56f, 0.8f, 0.95f), Haze = new Color(1f, 0.7f, 0.88f, 1f);
+        public static readonly Color Sky = new Color(1f, 0.5f, 0.76f, 0.16f), Haze = new Color(1f, 0.7f, 0.88f, 0.12f);
 
         public Transform planet, glow, rim;
         public readonly List<Transform> stars = new List<Transform>();
@@ -27,13 +27,13 @@ namespace Spork.Menu
         public void Build(Material planetMaterial, Material flat, float planetRadius, int starCount, Vector3 starCentre, float starDistance, int seed = 11)
         {
             radius = planetRadius;
-            // Each planet gets its own copy of the material, so its light can stay put while the drawing turns.
+            // Each planet gets its own copy of the material, with its own light and turning.
             planetMat = planetMaterial != null ? new Material(planetMaterial) { name = "Planet (turning)" } : null;
-            lightDir = planetMat != null && planetMat.HasProperty("_LightDir") ? planetMat.GetVector("_LightDir") : new Vector4(-0.55f, 0.7f, 0f, 0f);
+            lightDir = planetMat != null && planetMat.HasProperty("_Light") ? planetMat.GetVector("_Light") : new Vector4(-0.55f, 0.55f, 0.62f, 0f);
 
-            glow = MenuArt.Card("Sky glow", transform, flat, MenuArt.SkyGlow, Sky, -50);
+            glow = MenuArt.Card("Sky glow", transform, flat, MenuArt.Dot, Sky, -50);
             glow.localPosition = new Vector3(0f, 0f, radius * 0.02f);
-            glow.localScale = Vector3.one * radius * 2f * MenuArt.GlowScale;
+            glow.localScale = Vector3.one * radius * 5f;
 
             planet = new GameObject("Planet").transform;
             planet.SetParent(transform, false);
@@ -43,7 +43,7 @@ namespace Spork.Menu
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             r.sortingOrder = -40;
-            // The drawing's circle fills most of its square; scale so that circle is the planet's size.
+            // The ball fills only part of its card (the rest is its air); scale so the ball is the planet's size.
             planet.localScale = Vector3.one * radius * 2f / PlanetFill;
 
             rim = MenuArt.Card("Pink haze", transform, flat, MenuArt.Rim, Haze, -30);
@@ -54,8 +54,8 @@ namespace Spork.Menu
             Step(0f);
         }
 
-        /// The planet's circle in its drawing covers this share of the square (the rough pictures are drawn that way).
-        public const float PlanetFill = 0.9f;
+        /// The ball covers this share of its card.
+        public const float PlanetFill = 0.62f;
 
         /// Set when something else steps the view (the cutscene), so it does not also step itself.
         public bool manual;
@@ -70,21 +70,26 @@ namespace Spork.Menu
         {
             clock += dt;
             turned = (turned + Spin * dt) % 360f;
-            if (planet != null) planet.localRotation = Quaternion.Euler(0f, 0f, turned);
-            // The drawing turns, but its light stays at the top left: turn the light the other way in the drawing's own space.
             if (planetMat != null)
             {
-                float a = -turned * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);
-                planetMat.SetVector("_LightDir", new Vector4(lightDir.x * c - lightDir.y * s, lightDir.x * s + lightDir.y * c, lightDir.z, lightDir.w));
+                planetMat.SetFloat("_Spin", turned * Mathf.Deg2Rad);
+                planetMat.SetVector("_Light", lightDir);
             }
             Twinkle(stars, twinkle, clock);
+        }
+
+        /// A light from a side of the screen that also comes a little from the front, so a planet nearer than the sun
+        /// still shows its face.
+        public static Vector4 SunFrom(Vector2 dir)
+        {
+            var d = dir.normalized * 0.8f;
+            return new Vector4(d.x, d.y, 0.6f, 0f);
         }
 
         /// The light on the planet comes from this direction (on screen: x right, y up); the menu points it at the sun.
         public void LightFrom(Vector2 dir)
         {
-            var d = dir.normalized * new Vector2(lightDir.x, lightDir.y).magnitude;
-            lightDir = new Vector4(d.x, d.y, lightDir.z, lightDir.w);
+            lightDir = SunFrom(dir);
         }
 
         /// Draws the planet's glow, drawing and haze around this order (so it can pass in front of or behind other things).

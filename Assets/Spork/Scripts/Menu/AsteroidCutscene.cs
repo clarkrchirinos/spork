@@ -103,6 +103,7 @@ namespace Spork.Menu
         Color savedFogColor;
         float savedFogDensity;
         FogMode savedFogMode;
+        Material savedSky;
 
         public bool Active => phase != Phase.None && phase != Phase.Done;
 
@@ -126,6 +127,7 @@ namespace Spork.Menu
             savedFogColor = RenderSettings.fogColor;
             savedFogDensity = RenderSettings.fogDensity;
             savedFogMode = RenderSettings.fogMode;
+            savedSky = RenderSettings.skybox;
 
             hidden = g.cam != null ? g.cam.Cam : Camera.main;
             var cgo = new GameObject("Cutscene camera");
@@ -468,10 +470,12 @@ namespace Spork.Menu
         {
             if (inSpace)
             {
-                cam.backgroundColor = SpaceDark;
+                cam.clearFlags = CameraClearFlags.Skybox;
+                RenderSettings.skybox = Cell.Sea.Look("SpaceSky");
                 RenderSettings.fog = false;
                 return;
             }
+            cam.clearFlags = CameraClearFlags.SolidColor;
             sky.gameObject.SetActive(!underwater);
             foreach (var l in land) l.gameObject.SetActive(!underwater);
             seaFloor.gameObject.SetActive(underwater);
@@ -668,6 +672,7 @@ namespace Spork.Menu
             RenderSettings.fogColor = savedFogColor;
             RenderSettings.fogDensity = savedFogDensity;
             RenderSettings.fogMode = savedFogMode;
+            RenderSettings.skybox = savedSky;
             if (hidden != null) hidden.enabled = true;
             var d = done;
             done = null;

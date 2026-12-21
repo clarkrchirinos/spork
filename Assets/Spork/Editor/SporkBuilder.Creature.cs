@@ -2154,7 +2154,19 @@ namespace Spork.EditorTools
         /// Runs just the creature stage's checks and pictures, in one go (CheckEverything runs these too).
         public static void CheckCreature()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial, CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureSpeed, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
+            CheckCreatureA();
+            CheckCreatureB();
+        }
+
+        /// The two halves of CheckCreature. They share nothing, so they can run at the same time in two copies of the project.
+        public static void CheckCreatureA()
+        {
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial });
+        }
+
+        public static void CheckCreatureB()
+        {
+            RunChecks(new System.Action[] { CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureUpgrades, CheckCreatureSpeed, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
         }
     }
 }

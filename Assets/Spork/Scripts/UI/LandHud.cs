@@ -27,6 +27,50 @@ namespace Spork.UI
         public int xp;
 
         public Canvas Canvas => canvas;
+        public ScreenPointer pointer;
+
+        // Damage numbers: they pop up over what was hit, rise and fade.
+        class Number { public Text text; public Vector3 at; public float age = 9f; }
+        readonly System.Collections.Generic.List<Number> numbers = new System.Collections.Generic.List<Number>();
+        public const float NumberTime = 0.9f, NumberRise = 1.3f;
+        /// How many damage numbers are showing (for the checks).
+        public int NumbersShowing => numbers.FindAll(n => n.age < NumberTime).Count;
+
+        /// Shows how hard a hit was over the creature that took it.
+        public void Damage(Vector3 at, float amount, Camera cam)
+        {
+            var n = numbers.Find(x => x.age >= NumberTime);
+            if (n == null)
+            {
+                n = new Number { text = UiKit.Label(canvas.transform, "", 30, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold) };
+                n.text.raycastTarget = false;
+                n.text.gameObject.AddComponent<Outline>().effectColor = new Color(0.35f, 0f, 0.02f, 0.9f);
+                n.text.rectTransform.anchorMin = n.text.rectTransform.anchorMax = Vector2.zero;
+                n.text.rectTransform.sizeDelta = new Vector2(140f, 44f);
+                numbers.Add(n);
+            }
+            n.at = at;
+            n.age = 0f;
+            n.text.text = Mathf.Max(1, Mathf.RoundToInt(amount * 10f)).ToString();
+            StepDamage(0f, cam);
+        }
+
+        public void StepDamage(float dt, Camera cam)
+        {
+            float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+            foreach (var n in numbers)
+            {
+                n.age += dt;
+                var sp = cam != null ? cam.WorldToScreenPoint(n.at + Vector3.up * NumberRise * n.age) : Vector3.back;
+                bool on = n.age < NumberTime && sp.z > 0f;
+                if (n.text.gameObject.activeSelf != on) n.text.gameObject.SetActive(on);
+                if (!on) continue;
+                float k = n.age / NumberTime;
+                n.text.rectTransform.anchoredPosition = new Vector2(sp.x, sp.y) / scale;
+                n.text.rectTransform.localScale = Vector3.one * (1f + 0.6f * Mathf.Max(0f, 1f - k * 5f));
+                n.text.color = new Color(1f, 0.93f, 0.75f, Mathf.Clamp01((1f - k) * 2f));
+            }
+        }
 
         public void Build()
         {
@@ -63,6 +107,9 @@ namespace Spork.UI
             healthFill = Meter(root, "Health", 16f, new Color(0.93f, 0.3f, 0.32f));
             staminaFill = StaminaBar(root, out staminaFillImage);
             staminaGroup.alpha = 0f;
+
+            // The way to the nearest nest not met yet.
+            pointer = new ScreenPointer(canvas);
 
             // What left click (or E) does right here: shake the tree, eat berries, ...
             hintBox = UiKit.Box(root, "Hint", UiKit.Panel, UiKit.Round);
@@ -285,7 +332,7 @@ namespace Spork.UI
                 if (k >= 1f) { popTime = -1f; popText.text = ""; }
             }
             hurtNow = Mathf.Max(0f, hurtNow - dt);
-            hurt.color = new Color(0.9f, 0.05f, 0.08f, hurtNow);
+            hurt.color = new Color(0.9f, 0.05f, 0.08f, Mathf.Max(hurtNow, UiKit.LowHealthGlow(health, clock)));
             for (int i = 0; i < Segments; i++)
             {
                 if (pulse[i] <= 0f) { brainRt[i].localScale = Vector3.one; continue; }

@@ -131,6 +131,15 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - When you die you wake at the nest with full health, but lose a tenth of your DNA.
 - The mate comes from up the beach. If it can't reach you within 25 seconds, it comes straight to you. Being beaten while it's coming calls it off. E with a friend next to you still goes to the friend (the pack) first.
 
+### Finding your way, the creature book and the time of day
+- The arrow points to the nearest nest you haven't met, then to the nearest bone pile you haven't dug. It hides while you fight or make friends.
+- Coming within 20 m of a nest for the first time "meets" the species and says how it acts.
+- **B** opens the creature book: every species (??? until met), its kind, friends and beaten counts, and places, bone piles and parts found. The game stands still while it's open.
+- Now and then a fierce creature hunts a shy or calm one nearby. The prey runs; if caught it leaves meat. Friends and species with a friend in them are never hunted, and the player gets no XP for it.
+- Fierce creatures leave you alone once you have a friend in their nest.
+- Hits show a number, squash the creature for a moment and push it back a little (not giants). The screen edge glows red below 30% health.
+- A day lasts 13 minutes: a long day, golden evening, moonlit night with fireflies, dawn. The editor always has daylight, and the ending is at sunset.
+
 ### The ending
 - When the 8th segment fills: the creature walks up onto the nearest hilltop, its pack gathers round, and the camera rises and turns slowly (about 6 seconds).
 - As built: a quick fade, then the creature stands on the island's hilltop (it doesn't walk there, so it can't get stuck on the way), looking out, with the pack in a half ring behind it.
@@ -237,7 +246,7 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 
 ## Saving
 
-- Save (pause panel) and Continue (main menu) cover the new stage, using the same one save file.
+- Save (pause panel) and Continue (main menu) cover the new stage, using the same one save file. The game also saves itself (`AutoSave`): a few seconds in, every 2 minutes, after hatching, and on leaving; the save before is kept as a backup.
 - Species are saved by nest and place ("4.2"). A beaten species loads with its nest empty. The pack is invited again and stands next to you. A spot in deep water or off the island loads at the nest instead.
 - `SaveData.stage = "CreatureStage"`, plus: the creature design, DNA, XP, found parts, befriended and beaten species, dug bone piles, places found, pack members, position and facing, health.
 

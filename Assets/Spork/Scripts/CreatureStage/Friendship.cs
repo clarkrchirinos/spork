@@ -90,12 +90,21 @@ namespace Spork.CreatureStage
         void Ask()
         {
             // Each creature has its own order of moves, so it isn't the same every time.
-            int r = Mathf.Abs(with.seed * 31 + turn * 17 + turn * turn * 5) % 3;
-            asked = (SocialMove)(r + 1);
+            asked = MoveAt(with.seed, turn);
             askedFor = 0f;
             turn++;
             with.body.move = (int)asked;
             with.body.moveTime = 0f;
+        }
+
+        /// The move a creature with this seed asks for on a turn: every three turns it does all three, in an order that
+        /// keeps changing.
+        public static SocialMove MoveAt(int seed, int turn)
+        {
+            var r = new System.Random(seed * 977 + turn / 3 * 131);
+            int a = r.Next(3), b = (a + 1 + r.Next(2)) % 3;
+            int pick = turn % 3 == 0 ? a : turn % 3 == 1 ? b : 3 - a - b;
+            return (SocialMove)(pick + 1);
         }
 
         void Next()

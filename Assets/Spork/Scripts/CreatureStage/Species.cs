@@ -44,6 +44,12 @@ namespace Spork.CreatureStage
         public float interestAt;
         /// In the player's pack: it follows the player and helps in fights (see Pack.cs).
         public bool inPack;
+        /// Hunting: the creature a fierce one is after (and until when), or the one running from it.
+        public WildCreature prey, hunter;
+        public float huntUntil, nextHunt;
+        /// How much it is flinching from a hit (1 just hit, 0 not).
+        public float flinch;
+        public float Height => body != null ? body.Height * size : size;
 
         public bool Giant => entry.kind == CreatureKind.Giant;
         public bool Awake => state != State.Beaten && gameObject.activeSelf;
@@ -71,6 +77,8 @@ namespace Spork.CreatureStage
         public bool beaten;
         /// The player has fought this species (so it can't be befriended any more).
         public bool fought;
+        /// The player has been to this nest (or met its creatures): the arrow no longer points here.
+        public bool met;
         /// The whole species befriended (every creature at the nest is a friend).
         public bool befriended;
         /// Any of its creatures a friend? Then the species can't be fought any more.
@@ -118,6 +126,12 @@ namespace Spork.CreatureStage
         public const int Guards = 2;
         /// A beaten creature lies there this long, then gets up at its nest; a beaten giant comes back after this long.
         public const float GetUpAfter = 25f, GiantBackAfter = 180f;
+
+        /// Fierce creatures go hunting shy and calm ones now and then: how long between hunts, how far they look, how long a
+        /// chase lasts, how close the prey notices, and how fast the hunter runs (times its speed).
+        public const float HuntGap = 45f, HuntSight = 65f, HuntTime = 22f, PreyNotice = 9f, HuntPace = 1.55f;
+        /// How long a flinch takes to settle, and how much the body squashes.
+        public const float FlinchTime = 0.25f, FlinchSquash = 0.14f;
 
         public void Init(CreatureStageGame g, int seed = 41)
         {
@@ -245,6 +259,7 @@ namespace Spork.CreatureStage
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, (all.Count * 73f) % 360f, 0f));
             w.goal = at;
             w.nextGoal = all.Count * 0.37f % 3f;
+            w.nextHunt = HuntGap * (0.6f + all.Count * 0.29f % 1f);
             all.Add(w);
             return w;
         }
@@ -277,6 +292,13 @@ namespace Spork.CreatureStage
             var toPlayer = new Vector3(p.x - w.Position.x, 0f, p.z - w.Position.z);
             float dist = toPlayer.magnitude;
             bool playerAround = player.health > 0f;
+            if (w.flinch > 0f && w.state != WildCreature.State.Beaten)
+            {
+                // A hit squashes it for a moment.
+                w.flinch = Mathf.Max(0f, w.flinch - dt / FlinchTime);
+                float q = Mathf.Sin(w.flinch * Mathf.PI) * FlinchSquash;
+                w.transform.localScale = new Vector3(1f + q, 1f - q, 1f + q) * w.size;
+            }
 
             if (w.state == WildCreature.State.Beaten)
             {
@@ -296,9 +318,11 @@ namespace Spork.CreatureStage
                 w.body.Animate(w.clock);
                 return;
             }
-            // Making friends with one of their nest: the others don't mind you being there.
-            bool welcome = w.friend || (socialWith != null && socialWith.nest != null && socialWith.nest == w.nest && !w.angry);
-            if (welcome && w.state == WildCreature.State.Chase && !w.angry) { w.state = WildCreature.State.Wander; w.goal = w.home; }
+            // Making friends with one of their nest, or having a friend there: the others don't mind you being there. (You
+            // can't fight a species you have a friend in, so it mustn't fight you either.)
+            bool welcome = w.friend || (w.nest != null && w.nest.HasFriend) || (socialWith != null && socialWith.nest != null && socialWith.nest == w.nest && !w.angry);
+            if (welcome && w.state == WildCreature.State.Chase && (!w.angry || w.nest.HasFriend)) { w.state = WildCreature.State.Wander; w.angry = false; w.goal = w.home; }
+            if (w.entry.kind == CreatureKind.Fierce) StepHunt(w);
 
             // What it wants to do now.
             if (!welcome) switch (w.entry.kind)
@@ -319,7 +343,7 @@ namespace Spork.CreatureStage
                     if (playerAround && (w.angry || dist < GiantNotice)) w.state = WildCreature.State.Chase;
                     break;
             }
-            if (w.state == WildCreature.State.Flee && w.clock > w.until) { w.state = WildCreature.State.Wander; w.angry = false; }
+            if (w.state == WildCreature.State.Flee && w.clock > w.until) { w.state = WildCreature.State.Wander; w.angry = false; w.hunter = null; }
             if (w.state == WildCreature.State.Chase)
             {
                 float fromHome = new Vector3(p.x - w.home.x, 0f, p.z - w.home.z).magnitude;
@@ -342,9 +366,22 @@ namespace Spork.CreatureStage
                     }
                     var toGoal = w.goal - w.Position; toGoal.y = 0f;
                     if (toGoal.magnitude > 0.8f) wish = toGoal.normalized;
+                    if (w.prey != null)
+                    {
+                        // Hunting: straight at the prey, and a bite when it gets there.
+                        var tp = w.prey.Position - w.Position; tp.y = 0f;
+                        wish = tp.normalized;
+                        speed = w.Speed * HuntPace;
+                        if (tp.magnitude < w.Radius + w.prey.Radius + AttackReach * w.size) Catch(w);
+                    }
                     break;
                 case WildCreature.State.Flee:
                     wish = dist > 0.01f ? -toPlayer / dist : w.transform.forward;
+                    if (w.hunter != null)
+                    {
+                        var th = w.Position - w.hunter.Position; th.y = 0f;
+                        if (th.sqrMagnitude > 1e-4f) wish = th.normalized;
+                    }
                     speed = w.Speed * 1.5f;
                     break;
                 case WildCreature.State.Chase:
@@ -367,7 +404,8 @@ namespace Spork.CreatureStage
                     float reach = w.Radius + player.Radius + AttackReach * w.size;
                     if (dist > reach * 0.85f) wish = toPlayer / Mathf.Max(0.01f, dist);
                     speed = w.Speed * 1.15f;
-                    if (dist < reach)
+                    // (Not if the player is up in the air, out of its reach.)
+                    if (dist < reach && p.y - w.Position.y < w.Height + AttackReach * w.size)
                     {
                         // Face the player and bite.
                         if (dist > 0.01f) w.transform.rotation = Quaternion.RotateTowards(w.transform.rotation, Quaternion.LookRotation(toPlayer / dist), 400f * dt);
@@ -449,6 +487,67 @@ namespace Spork.CreatureStage
         {
             w.state = WildCreature.State.Flee;
             w.until = w.clock + FleeTime;
+            w.hunter = null;
+        }
+
+        // ---------- Hunting ----------
+
+        /// May this creature be hunted by a fierce one? Never a friend, a species with a friend in it, or one being befriended.
+        static bool Huntable(WildCreature o) => o.Awake && !o.friend && !o.inPack && !o.gone && o.state != WildCreature.State.Social
+            && (o.entry.kind == CreatureKind.Shy || o.entry.kind == CreatureKind.Calm) && (o.nest == null || !o.nest.HasFriend);
+
+        /// Now and then a fierce creature with nothing better to do goes after the nearest shy or calm one. Its prey runs.
+        void StepHunt(WildCreature w)
+        {
+            if (w.prey != null)
+            {
+                bool over = w.state != WildCreature.State.Wander || !Huntable(w.prey) || w.clock > w.huntUntil;
+                if (!over)
+                {
+                    float d = (w.prey.Position - w.Position).magnitude;
+                    if (d < PreyNotice && w.prey.state == WildCreature.State.Wander)
+                    {
+                        Flee(w.prey);
+                        w.prey.hunter = w;
+                    }
+                    return;
+                }
+                EndHunt(w);
+                return;
+            }
+            if (w.clock < w.nextHunt || w.state != WildCreature.State.Wander || w.friend) return;
+            w.nextHunt = w.clock + HuntGap;
+            float best = HuntSight * HuntSight;
+            foreach (var o in all)
+            {
+                if (!Huntable(o)) continue;
+                float d = (o.Position - w.Position).sqrMagnitude;
+                if (d < best) { best = d; w.prey = o; }
+            }
+            if (w.prey != null) w.huntUntil = w.clock + HuntTime;
+        }
+
+        void EndHunt(WildCreature w)
+        {
+            if (w.prey != null && w.prey.hunter == w) w.prey.hunter = null;
+            w.prey = null;
+            w.nextHunt = w.clock + HuntGap;
+            w.goal = w.home;
+            w.nextGoal = w.clock + 12f;
+        }
+
+        /// A hunter got its prey: it falls over and leaves meat. The player gets nothing for it (except the meat, if quick),
+        /// and it is back at its nest later like any beaten creature.
+        public void Catch(WildCreature w)
+        {
+            var o = w.prey;
+            EndHunt(w);
+            if (o == null) return;
+            w.body.MouthVisual?.Act(w.clock);
+            o.hunter = null;
+            o.health = 0f;
+            Topple(o, GetUpAfter);
+            game.food.DropMeat(o.Position);
         }
 
         /// Creatures and the player don't walk through each other: the smaller one is pushed out.
@@ -459,6 +558,8 @@ namespace Spork.CreatureStage
             {
                 if (!w.Awake || w.inPack) continue;
                 var d = new Vector3(p.x - w.Position.x, 0f, p.z - w.Position.z);
+                // (Jumping or gliding over one doesn't push it.)
+                if (p.y - w.Position.y > w.Height) continue;
                 float min = (w.Radius + player.Radius) * 0.8f;
                 if (d.sqrMagnitude > min * min || d.sqrMagnitude < 1e-6f) continue;
                 float m = d.magnitude;
@@ -508,21 +609,29 @@ namespace Spork.CreatureStage
             float dmg = HitBase + HitPerAttack * attack;
             w.health = Mathf.Max(0f, w.health - dmg);
             w.angry = true;
+            w.flinch = 1f;
             if (w.nest != null) w.nest.fought = true;
             if (w.entry.kind == CreatureKind.Shy) Flee(w);
             if (w.health <= 0f) Beat(w);
             return dmg;
         }
 
-        void Beat(WildCreature w)
+        /// Falls over onto its side, and lies there for a while.
+        void Topple(WildCreature w, float lies)
         {
             w.state = WildCreature.State.Beaten;
-            w.until = w.clock + (w.Giant ? GiantBackAfter : GetUpAfter);
+            w.until = w.clock + lies;
             w.velocity = Vector3.zero;
-            // It topples over onto its side.
+            w.flinch = 0f;
+            w.transform.localScale = Vector3.one * w.size;
             w.transform.rotation = Quaternion.LookRotation(w.transform.forward) * Quaternion.Euler(0f, 0f, 80f);
             w.transform.position += Vector3.up * w.Radius * 0.4f;
             w.body.walk = 0f;
+        }
+
+        void Beat(WildCreature w)
+        {
+            Topple(w, w.Giant ? GiantBackAfter : GetUpAfter);
             game.food.DropMeat(w.Position);
             if (w.Giant) game.BeatGiant(w);
             else

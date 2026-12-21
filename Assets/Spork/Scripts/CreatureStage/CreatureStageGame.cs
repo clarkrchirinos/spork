@@ -51,6 +51,9 @@ namespace Spork.CreatureStage
         public readonly HashSet<string> unlocked = new HashSet<string>();
         bool hasWalked;
         public PausePanel pause;
+        public SpeciesBook book;
+        public DayCycle day;
+        public readonly Gameplay.AutoSave autoSave = new Gameplay.AutoSave();
         /// The places the creature has found (by name).
         public readonly HashSet<string> found = new HashSet<string>();
         float clock, nextPlaceCheck, nextBite;
@@ -124,6 +127,10 @@ namespace Spork.CreatureStage
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
+            book = new GameObject("Creature book").AddComponent<SpeciesBook>();
+            book.Build(this);
+            day = new GameObject("Time of day").AddComponent<DayCycle>();
+            day.Init(camera, glowMaterial);
             ending = new GameObject("Hilltop ending").AddComponent<HilltopEnding>();
             ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
@@ -208,6 +215,7 @@ namespace Spork.CreatureStage
                 var n = wild.nests[i];
                 if (n.fought) s.foughtNests.Add(i);
                 if (n.beaten) s.beatenNests.Add(i);
+                if (n.met) s.metNests.Add(i);
                 foreach (var w in n.members)
                 {
                     if (w.friend) s.friends.Add(Id(w));
@@ -232,6 +240,7 @@ namespace Spork.CreatureStage
             found.Clear();
             foreach (var p in s.places) found.Add(p);
             foreach (int i in s.foughtNests) if (i >= 0 && i < wild.nests.Count) wild.nests[i].fought = true;
+            foreach (int i in s.metNests) if (i >= 0 && i < wild.nests.Count) wild.nests[i].met = true;
             foreach (var id in s.beatenOnce) { var w = FromId(id); if (w != null) w.beatenOnce = true; }
             foreach (var id in s.friends) { var w = FromId(id); if (w != null) w.friend = true; }
             foreach (var n in wild.nests) if (n.members.Count > 0 && n.members.TrueForAll(m => m.friend)) n.befriended = true;
@@ -288,6 +297,8 @@ namespace Spork.CreatureStage
         public void OpenEditor(bool newCreature = false)
         {
             mode = Mode.Editing;
+            // Always good light to work in, whatever the time outside.
+            day.Noon();
             cam.follow = false;
             hud.Show(false);
             editor.Open(design, dna, unlocked, newCreature);
@@ -298,6 +309,7 @@ namespace Spork.CreatureStage
         public void OpenMaker()
         {
             mode = Mode.Editing;
+            day.Noon();
             cam.follow = false;
             hud.Show(false);
             maker.Show(true);
@@ -328,6 +340,7 @@ namespace Spork.CreatureStage
         {
             dna = dnaLeft;
             hud.Show(true);
+            autoSave.Soon();
             StartWalking(d);
             mating.Hatch();
             if (!hasWalked)
@@ -400,6 +413,53 @@ namespace Spork.CreatureStage
                 if (found.Count > 1 || name != "the purple beach") hud.Toast("You found " + name + "!", 4f);
                 AddXp(Brain.PlaceXp, "new place");
             }
+        }
+
+        // ---------- Finding the way ----------
+
+        /// How close to a nest counts as having met the species.
+        public const float MeetWithin = 20f;
+
+        /// Coming near a nest for the first time: say who lives there and how they act.
+        void CheckNests()
+        {
+            var p = player.transform.position;
+            foreach (var n in wild.nests)
+            {
+                if (n.met) continue;
+                bool near = n.fought || n.HasFriend || new Vector2(p.x - n.at.x, p.z - n.at.z).magnitude < MeetWithin;
+                if (!near) continue;
+                n.met = true;
+                if (!n.beaten && !hud.ToastShowing) hud.Toast("You met the " + n.Name + "! " + Tip(n.entry.kind) + "  (B: creature book)", 5f);
+            }
+        }
+
+        /// How a kind of creature acts, in a few words.
+        public static string Tip(CreatureKind k) => k switch
+        {
+            CreatureKind.Shy => "Shy: walk up to them, don't run.",
+            CreatureKind.Fierce => "Fierce: they guard their nest. Copy a move (1, 2, 3) to calm one down, or fight.",
+            CreatureKind.Giant => "Giant: huge and strong, but slow.",
+            _ => "Calm: they only fight if you do.",
+        };
+
+        /// Where the arrow points: the nearest nest you haven't met, then the nearest bone pile you haven't dug. Null while
+        /// you're busy fighting or making friends, and when everything is found.
+        public (Vector3? at, string what) Way()
+        {
+            if (social.Active || fighting != null || mating.Active) return (null, "");
+            var p = player.transform.position;
+            Vector3? best = null;
+            string what = "";
+            float bestD = float.MaxValue;
+            void Try(Vector3 at, string name)
+            {
+                float d = (at - p).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = at; what = name; }
+            }
+            foreach (var n in wild.nests) if (!n.met && !n.beaten) Try(n.at + Vector3.up * 1.5f, "new nest");
+            if (best == null) foreach (var b in bones.piles) if (!b.dug) Try(b.at + Vector3.up, "bone pile");
+            return (best, what);
         }
 
         // ---------- Eating ----------
@@ -665,6 +725,8 @@ namespace Spork.CreatureStage
         public const float AttackGap = 0.45f, TargetShowTime = 6f;
         /// A tenth of the DNA is lost when the creature is beaten.
         public const float DeathDnaLoss = 0.1f;
+        /// How fast a hit pushes a creature back.
+        public const float KnockBack = 2.5f;
 
         /// The player's best attack right now: bite, claw or tail club, or a horn charge while sprinting.
         public float AttackPower
@@ -685,7 +747,11 @@ namespace Spork.CreatureStage
             if (social.with == w) EndSocial();
             nextAttack = clock + AttackGap;
             player.body.MouthVisual?.Act(player.clock);
-            wild.Hit(w, AttackPower);
+            float dmg = wild.Hit(w, AttackPower);
+            hud.Damage(w.Position + Vector3.up * (w.Height + 0.4f), dmg, cam.Cam);
+            // The hit knocks it back a little (giants don't budge).
+            var away = w.Position - player.transform.position; away.y = 0f;
+            if (w.Awake && !w.Giant && away.sqrMagnitude > 1e-4f) w.velocity += away.normalized * KnockBack;
             if (w.stats.spikes > 0f && player.stats.bite >= Mathf.Max(player.stats.claw, player.stats.club)) HurtPlayer(0.03f * w.stats.spikes);
             wild.packTarget = w;
             fighting = w;
@@ -705,7 +771,8 @@ namespace Spork.CreatureStage
 
         void HurtPlayer(float amount)
         {
-            if (player.health <= 0f) return;
+            // (The ending or the egg may have started earlier in this same moment: nothing can hurt it then.)
+            if (player.health <= 0f || mode != Mode.Walking) return;
             player.Hurt(amount);
             hud.Hurt();
             hud.SetHealth(player.health);
@@ -798,14 +865,16 @@ namespace Spork.CreatureStage
 
         public void Step(float dt)
         {
-            if (Paused) return;
+            if (Paused || (book != null && book.IsOpen)) return;
             clock += dt;
             food.Step(dt, cam.Cam);
             hud.Step(dt);
             mating.Step(dt);
-            if (mode == Mode.Ending) { ending.Step(dt); return; }
+            hud.StepDamage(dt, cam.Cam);
+            if (mode == Mode.Ending) { day.Sunset(); ending.Step(dt); return; }
             if (mode == Mode.Walking)
             {
+                day.Step(dt, player.transform.position);
                 StepPicking(dt);
                 player.Step(dt);
                 StepSounds();
@@ -823,7 +892,10 @@ namespace Spork.CreatureStage
                 StepFighting();
                 StepEating();
                 hud.SetHint(Hint());
-                if (clock >= nextPlaceCheck) { nextPlaceCheck = clock + 0.5f; CheckPlaces(); }
+                if (clock >= nextPlaceCheck) { nextPlaceCheck = clock + 0.5f; CheckPlaces(); CheckNests(); }
+                var way = Way();
+                hud.pointer.note = way.what;
+                hud.pointer.PointAt(way.at, cam.Cam, dt, player.transform.position);
                 hud.SetHealth(player.health);
                 hud.SetStamina(player.stamina, player.tired);
                 hud.StepStamina(player.Sprinting, dt);
@@ -863,15 +935,29 @@ namespace Spork.CreatureStage
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
-                if (pause.IsOpen) pause.Escape();
+                if (book.IsOpen) book.Show(false);
+                else if (pause.IsOpen) pause.Escape();
                 else if (mode == Mode.Walking) pause.Open();
             }
+            if (kb != null && kb.bKey.wasPressedThisFrame && !Paused && (book.IsOpen || mode == Mode.Walking)) book.Show(!book.IsOpen);
             // The mouse turns the creature while walking, so the pointer is hidden and held; it shows in pointer mode (Tab) and menus.
             bool locked = mode == Mode.Walking && !Paused && !player.pointerMode && Application.isFocused;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
-            if (mode == Mode.Walking && !Paused) player.ReadInput();
+            if (mode == Mode.Walking && !Paused && !book.IsOpen) player.ReadInput();
             Step(Time.deltaTime);
+            StepAutoSave(Time.deltaTime);
+        }
+
+        /// Saves the game by itself now and then, while walking.
+        public void StepAutoSave(float dt)
+        {
+            if (mode == Mode.Walking && !Paused && !book.IsOpen && autoSave.Step(dt, Save)) hud.Pop("Game saved");
+        }
+
+        void OnApplicationQuit()
+        {
+            if (Gameplay.AutoSave.On && mode == Mode.Walking) Save();
         }
     }
 }

@@ -17,6 +17,10 @@ namespace Spork.CreatureStage
         public const float ZoomTime = 2.6f, FadeFrom = 2.1f, EditorAt = 2.9f, EggView = 2.2f;
         /// How close to the nest counts as "at your nest".
         public const float NestRadius = 4.5f;
+        /// Walk this far from the nest and the mate gives up and goes.
+        public const float LeaveNest = 25f;
+        /// The golden marker over the nest is gone when the camera is this close to it, and full size from this far.
+        public const float MarkerHide = 3f, MarkerClear = 7f;
         public const int Hearts = 5;
         public const float HeartSpin = 140f;
         public static readonly Color Wash = new Color(1f, 0.9f, 0.96f);
@@ -176,9 +180,14 @@ namespace Spork.CreatureStage
             if (marker != null)
             {
                 marker.position = NestAt + Vector3.up * (3.2f + Mathf.Sin(Time.time * 2f) * 0.25f);
+                // Right by the camera it would fill the screen: it shrinks away there.
+                float near = game.cam != null ? Vector3.Distance(game.cam.transform.position, marker.position) : MarkerClear;
+                marker.localScale = Vector3.one * Mathf.Clamp01((near - MarkerHide) / (MarkerClear - MarkerHide));
                 marker.rotation = Quaternion.Euler(0f, Time.time * 60f, 0f);
             }
             if (phase == Phase.None || phase == Phase.Hatching) return;
+            // While something else is open (the species maker), a mate on its way waits.
+            if (phase == Phase.Approach && game.mode != CreatureStageGame.Mode.Walking) return;
             clock += dt;
             if (phase == Phase.Approach) Approach(dt);
             else if (phase == Phase.Leaving) Leave(dt);
@@ -220,6 +229,13 @@ namespace Spork.CreatureStage
         void Approach(float dt)
         {
             var player = game.player;
+            var away = player.transform.position - NestAt; away.y = 0f;
+            if (away.magnitude > LeaveNest)
+            {
+                Cancel();
+                game.hud.Toast("You left your nest, so your mate went away. Come back and press E to call again.", 5f);
+                return;
+            }
             if ((player.transform.position - mate.position).magnitude <= TouchDistance) { LayEgg(); return; }
             // Stuck behind something for too long: it comes straight over.
             if (clock > GiveUpTime)

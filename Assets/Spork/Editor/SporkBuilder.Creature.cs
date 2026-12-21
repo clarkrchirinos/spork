@@ -298,6 +298,50 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] Creature previews saved to " + outDir);
         }
 
+        /// Pictures of every wild species side by side in the studio (62x-wild-*.png), and one close up.
+        public static void RenderWildLineup()
+        {
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            ReleaseUiInput();
+            EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            UseCellMaterials();
+            var cam = Camera.main;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.62f, 0.78f, 0.9f);
+            cam.fieldOfView = 30f;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.55f, 0.55f, 0.6f);
+            Object.FindAnyObjectByType<Light>().transform.rotation = Quaternion.Euler(45f, -30f, 0f);
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.transform.localScale = Vector3.one * 5f;
+            ground.GetComponent<Renderer>().sharedMaterial = CellAssets.part;
+            CellAssets.Tint(ground.GetComponent<Renderer>(), new Color(0.6f, 0.72f, 0.5f));
+            SpeciesLibrary.Load();
+            var all = SpeciesLibrary.All;
+            for (int page = 0; page * 6 < all.Count; page++)
+            {
+                var made = new List<GameObject>();
+                for (int k = 0; k < 6 && page * 6 + k < all.Count; k++)
+                {
+                    var go = new GameObject("wild");
+                    var body = go.AddComponent<CreatureBody>();
+                    body.Build(all[page * 6 + k].design);
+                    body.Animate(1.3f);
+                    float fit = 1.5f / Mathf.Max(1.5f, Mathf.Max(body.Length * 0.8f, body.Height));
+                    go.transform.localScale = Vector3.one * fit;
+                    go.transform.SetPositionAndRotation(new Vector3((k % 3 - 1) * 2.5f, 0f, k < 3 ? 2.6f : 0f), Quaternion.Euler(0f, 140f, 0f));
+                    made.Add(go);
+                }
+                cam.transform.position = new Vector3(0f, 4.2f, -9.5f);
+                cam.transform.LookAt(new Vector3(0f, 0.75f, 1f));
+                if (page == 0) Render(cam, Path.Combine(outDir, "62-wild-0.png"));
+                Render(cam, Path.Combine(outDir, "62-wild-" + page + ".png"));
+                foreach (var go in made) Object.DestroyImmediate(go);
+            }
+            Debug.Log("[Spork] Wild line-up saved to " + outDir);
+        }
+
         const string CreatureScenePath = Root + "/Scenes/CreatureStage.unity";
 
         /// Builds the creature stage's scene: a camera, the sun, post-processing and the stage's runner (which builds the
@@ -312,6 +356,7 @@ namespace Spork.EditorTools
                 m.SetColor("_BaseColor", new Color(0.22f, 0.52f, 0.72f, 0.72f));
             });
             var groundMat = Mat("LandGround", AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/LandGround.shader"), m => m.SetColor("_BaseColor", Color.white));
+            var skinMat = Mat("CreatureSkin", AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/CreatureSkin.shader"), m => { });
             Material M(string n) => AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/" + n + ".mat");
             var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(Root + "/Settings/CellStagePost.asset");
 
@@ -345,6 +390,7 @@ namespace Spork.EditorTools
             var game = new GameObject("Creature stage").AddComponent<Spork.CreatureStage.CreatureStageGame>();
             game.partMaterial = M("CellPart");
             game.glowMaterial = M("Glow");
+            game.skinMaterial = skinMat;
             game.meatMaterial = M("Meat");
             game.waterMaterial = water;
             game.groundMaterial = groundMat;
@@ -379,54 +425,46 @@ namespace Spork.EditorTools
             rim.transform.rotation = Quaternion.Euler(20f, 60f, 0f);
             var cam = new GameObject("icon camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Spork.UI.UiKit.Well;
+            cam.backgroundColor = Spork.UI.CreatorLook.Tile;
             cam.fieldOfView = 30f;
             cam.nearClipPlane = 0.01f;
             cam.farClipPlane = 50f;
             var data = cam.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             data.renderPostProcessing = false;
             data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            var legColor = new Color(0.45f, 0.86f, 0.74f) * 0.88f;
-            legColor.a = 1f;
             foreach (var def in CreaturePartCatalog.All)
             {
                 GameObject root;
-                if (def.group == CreaturePartGroup.Feet) root = CreaturePartFactory.Foot(def.id, null, legColor, 1.6f);
+                if (def.group == CreaturePartGroup.Feet) root = CreaturePartFactory.Foot(def.id, null, null, 1.6f);
                 else if (def.id == "leg")
                 {
-                    // A bent leg: hip ball, thigh, knee, shin and a plain foot.
-                    root = new GameObject("leg");
-                    var hip = new Vector3(0f, 0.62f, 0f);
-                    var knee = new Vector3(0f, 0.34f, 0.12f);
-                    var foot = new Vector3(0f, 0.02f, 0f);
-                    void Bit(Mesh mesh, Vector3 at, Quaternion rot, Vector3 scale, Color c)
-                    {
-                        var go = new GameObject("bit");
-                        go.transform.SetParent(root.transform, false);
-                        go.transform.SetLocalPositionAndRotation(at, rot);
-                        go.transform.localScale = scale;
-                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                        var r = go.AddComponent<MeshRenderer>();
-                        r.sharedMaterial = CellAssets.part;
-                        CellAssets.Tint(r, c);
-                    }
-                    var bone = MeshKit.Cached("legBone", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.75f));
-                    var ball = CreaturePartFactory.Ball("joint", 8, 5);
-                    Bit(ball, hip, Quaternion.identity, Vector3.one * 0.11f, legColor);
-                    Bit(bone, hip, Quaternion.LookRotation(knee - hip), new Vector3(0.09f, 0.09f, (knee - hip).magnitude), legColor);
-                    Bit(ball, knee, Quaternion.identity, Vector3.one * 0.085f, legColor * 0.85f);
-                    Bit(bone, knee, Quaternion.LookRotation(foot - knee), new Vector3(0.07f, 0.07f, (foot - knee).magnitude), legColor);
-                    CreaturePartFactory.Foot("foot_plain", root.transform, legColor, 1.1f).transform.localPosition = foot;
+                    root = CreaturePartFactory.LegModel(null, null);
                 }
                 else root = CreaturePartFactory.Build(def, null);
                 var view = def.mount == CreaturePartDef.Mount.Tip || def.mount == CreaturePartDef.Mount.Tail
                     ? new Vector3(0.7f, 0.5f, 0.95f).normalized : new Vector3(0.95f, 0.45f, 0.35f).normalized;
+                if (def.group == CreaturePartGroup.Eyes && root.TryGetComponent<CreatureEye>(out var eye))
+                {
+                    // Eyes look (nearly) straight out of the picture, wide open.
+                    eye.phase = 1f;
+                    eye.Animate(0f, eye.frame.TransformPoint(new Vector3(-0.2f, 0.1f, 1f)));
+                    for (int k = 0; k < 20; k++) eye.Animate(0f, eye.frame.TransformPoint(new Vector3(-0.2f, 0.1f, 1f)));
+                    view = def.id == "eye_stalk" ? (eye.frame.forward + eye.frame.right * 0.9f).normalized : (eye.frame.forward + eye.frame.right * -0.35f + eye.frame.up * 0.2f).normalized;
+                    cam.transform.rotation = Quaternion.LookRotation(-view, eye.frame.up);
+                }
+                // Flat parts are seen from the side that shows their shape.
+                if (def.group == CreaturePartGroup.Wings || def.id == "frill")
+                {
+                    var j = root.transform.GetChild(0);
+                    view = (j.right + j.up * 0.15f + j.forward * 0.25f).normalized;
+                }
+                if (def.id == "plume") view = new Vector3(0.95f, 0.25f, 0.35f).normalized;
                 var renderers = root.GetComponentsInChildren<Renderer>();
                 var bounds = renderers[0].bounds;
                 foreach (var r in renderers) bounds.Encapsulate(r.bounds);
-                float dist = bounds.extents.magnitude / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 0.95f;
+                float dist = bounds.extents.magnitude / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * (def.group == CreaturePartGroup.Eyes ? 0.58f : 0.72f);
                 cam.transform.position = bounds.center + view * dist;
-                cam.transform.LookAt(bounds.center);
+                cam.transform.LookAt(bounds.center, def.group == CreaturePartGroup.Eyes ? cam.transform.up : Vector3.up);
                 Render(cam, Path.GetFullPath(LandPartsDir + "/" + def.id + ".png"), 256, 256);
                 Object.DestroyImmediate(root);
             }
@@ -652,6 +690,8 @@ namespace Spork.EditorTools
             ed.Refresh();
             ed.OpenFolder(1);
             Spork.UI.UiKit.CaptureWith(ed.Canvas, cam);
+            // (The first frame drawn can have mixed-up colours, so it is drawn twice.)
+            Render(cam, Path.Combine(outDir, "60-creature-editor.png"));
             Render(cam, Path.Combine(outDir, "60-creature-editor.png"));
             ed.yaw = 90f; ed.pitch = 6f; ed.PlaceCamera();
             ed.HoverAt(ed.HandleScreen(mid));
@@ -682,6 +722,106 @@ namespace Spork.EditorTools
                 && game.player.body.LegCount == made.legs.Count && Mathf.Abs(game.player.body.Lift - ed.body.Lift) < 0.001f);
             Expect("its legs are as long as shaped", Mathf.Abs(game.player.stats.legLength - CreatureStats.From(made).legLength) < 0.001f);
             Debug.Log("[Spork] creature editor check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: the creatures' looks (two colours and a pattern, blinking eyes, one material each) and the creator's three
+        /// modes, its handles that show only near the cursor, and undo and redo. Pictures of each mode.
+        [MenuItem("Spork/Check Creature Look")]
+        public static void CheckCreatureLook()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var ed = game.editor;
+            var cam = game.cam.Cam;
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+
+            // Colours and patterns.
+            var d = CreatureDesign.Starter();
+            d.pattern = CreaturePattern.Stripes;
+            d.accentColor = new Color(0.2f, 0.3f, 0.9f, 1f);
+            var back = d.Clone();
+            Expect("the pattern and second colour are saved with the creature", back.pattern == CreaturePattern.Stripes && back.accentColor == d.accentColor);
+            var old = JsonUtility.FromJson<CreatureDesign>("{\"name\":\"Old one\",\"bodyColor\":{\"r\":0.9,\"g\":0.6,\"b\":0.3,\"a\":1.0}}");
+            Expect("a creature saved before patterns gets one that goes with its colour", old.pattern == CreaturePattern.Auto && old.Pattern > CreaturePattern.Plain && old.Accent.a == 1f && old.Accent != old.bodyColor);
+            Expect("the wild creatures wear at least 4 different patterns", SpeciesLibrary.All.Select(e => e.design.Pattern).Distinct().Count() >= 4);
+            var body = game.player.body;
+            Expect("a whole creature shares one skin material", body.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterial != CellAssets.glow).Select(r => r.sharedMaterial).Distinct().Count() == 1);
+            Expect("two creatures in the same colours share it too", CreatureSkins.Of(d) == CreatureSkins.Of(back) && CreatureSkins.Of(d) != CreatureSkins.Of(old));
+            bool closed = false, wide = false, together = true;
+            for (int i = 0; i < 400; i++)
+            {
+                body.Animate(i * 0.02f);
+                closed |= body.eyes[0].Closed > 0.8f;
+                wide |= body.eyes[0].Closed == 0f;
+                together &= body.eyes.All(e => Mathf.Abs(e.Closed - body.eyes[0].Closed) < 0.001f);
+            }
+            Expect("it blinks now and then, both eyes together", body.eyes.Count == 2 && closed && wide && together);
+            var head = body.Mount(new CreaturePart { id = "beak", along = 1f, around = 0f }).rot * Vector3.forward;
+            Expect("a mouth on the nose points forward", head.z > 0.95f);
+
+            // The creator.
+            game.dna = 90;
+            game.OpenEditor();
+            Expect("it opens in Build", ed.Mode == Spork.UI.CreatureEditor.EditMode.Build && !ed.CanUndo && !ed.CanRedo);
+            ed.yaw = 90f; ed.pitch = 6f; ed.PlaceCamera();
+            var leg = ed.working.legs.First(l => !l.Left);
+            ed.HoverAt(new Vector2(-5000f, -5000f));
+            Expect("no handles show when the cursor is away", Enumerable.Range(0, 3).All(j => !ed.LegHandleShowing(leg.uid, j)));
+            ed.HoverAt(ed.LegHandleScreen(leg.uid, 1));
+            Expect("a leg's three handles show when the cursor is near it", Enumerable.Range(0, 3).All(j => ed.LegHandleShowing(leg.uid, j)));
+
+            int parts0 = ed.working.parts.Count;
+            var wings = CreaturePartCatalog.Get("wings_small");
+            ed.PlacePart(wings, 0.6f, 70f);
+            Expect("the creature does a little bounce when a part goes on", ed.body.bounce > 0.5f);
+            ed.SetColor(new Color(0.92f, 0.36f, 0.33f));
+            Expect("Undo takes the last change back", ed.CanUndo && ed.Undo() && ed.working.parts.Count == parts0 && ed.budget == 90);
+            ed.PlacePart(wings, 0.6f, 70f);
+            int afterWings = ed.budget;
+            Expect("with its DNA, and it stays undone", ed.Undo() && ed.budget == 90 && ed.working.parts.Count == parts0);
+            Expect("Redo puts it on again", ed.CanRedo && ed.Redo() && ed.working.parts.Count == parts0 + 2 && ed.budget == afterWings);
+            ed.working.name = "Keepname";
+            ed.Raise(0.1f);
+            float raised = ed.body.Lift;
+            ed.Undo();
+            Expect("undoing a change of shape puts the shape back but not the name", ed.body.Lift < raised - 0.05f && ed.working.name == "Keepname");
+            ed.Raise(0.1f);
+            Expect("a new change clears Redo", ed.Undo() && ed.CanRedo && ed.AddLegs(0.45f, 120f) && ed.Undo() && ed.Redo() && !ed.CanRedo);
+            while (ed.Undo()) { }
+            Expect("Undo goes all the way back to the start", ed.working.parts.Count == parts0 && ed.budget == 90 && ed.working.LegPairs == 2 && !ed.CanUndo);
+
+            Spork.UI.UiKit.CaptureWith(ed.Canvas, cam);
+            ed.yaw = 140f; ed.pitch = 12f; ed.PlaceCamera();
+            ed.OpenFolder(6);
+            ed.PointAt("wings_small");
+            Render(cam, Path.Combine(outDir, "60g-creator-build.png"));
+            Render(cam, Path.Combine(outDir, "60g-creator-build.png"));
+            ed.PointAt(null);
+
+            ed.SetMode(Spork.UI.CreatureEditor.EditMode.Paint);
+            ed.SetColor(new Color(1f, 0.6f, 0.35f));
+            ed.SetAccent(new Color(0.62f, 0.36f, 0.66f));
+            ed.SetPattern(CreaturePattern.Spots);
+            var worn = ed.body.SkinMaterial;
+            Expect("Paint changes the body colour, second colour and pattern at once", ed.working.bodyColor.r == 1f && ed.working.Accent.b > 0.6f && ed.working.Pattern == CreaturePattern.Spots
+                && worn.GetColor("_BaseColor").r > 0.99f && worn.GetFloat("_Pattern") == (float)CreaturePattern.Spots
+                && ed.body.GetComponentsInChildren<MeshRenderer>().Where(r => r.sharedMaterial != CellAssets.glow).All(r => r.sharedMaterial == worn));
+            Render(cam, Path.Combine(outDir, "60h-creator-paint.png"));
+            ed.SetMode(Spork.UI.CreatureEditor.EditMode.Try);
+            ed.Try(0);
+            Expect("Try it: Walk walks on the spot", ed.testWalk);
+            ed.Try(2);
+            Expect("and Dance dances", !ed.testWalk && ed.body.move == 2);
+            for (int i = 0; i < 10; i++) { ed.body.Tick(0.05f, 0f); ed.body.Animate(i * 0.05f); }
+            Render(cam, Path.Combine(outDir, "60i-creator-try.png"));
+            ed.SetMode(Spork.UI.CreatureEditor.EditMode.Build);
+            Expect("going back to Build stops it", !ed.testWalk && ed.body.move == 0);
+            ed.Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            ed.Close();
+            Expect("the paint job walks off with it", game.design.pattern == CreaturePattern.Spots && game.player.body.SkinMaterial == worn);
+            Debug.Log("[Spork] creature look check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
         /// Check: typing the secret code while walking opens the species maker; it lists the 20 placeholder species and
@@ -2166,7 +2306,13 @@ namespace Spork.EditorTools
 
         public static void CheckCreatureB()
         {
-            RunChecks(new System.Action[] { CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureUpgrades, CheckCreatureSpeed, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
+            RunChecks(new System.Action[] { CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureUpgrades, CheckCreatureSpeed, CheckCreatureEditor, CheckCreatureLook, CheckSpeciesMaker, RenderCreatureStagePreviews });
+        }
+
+        /// Just the creator and the creatures' looks: builds the scene (and the part pictures), then checks them.
+        public static void CheckCreator()
+        {
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureLook, CheckCreatureEditor, CheckSpeciesMaker });
         }
     }
 }

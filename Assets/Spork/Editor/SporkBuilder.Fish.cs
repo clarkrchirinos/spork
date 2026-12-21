@@ -1548,6 +1548,7 @@ namespace Spork.EditorTools
             CellAssets.glow = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/Glow.mat");
             CellAssets.body = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/CellMembrane.mat");
             CellAssets.nucleus = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/Nucleus.mat");
+            Spork.Creature.CreatureSkins.template = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/CreatureSkin.mat");
         }
 
         /// Check: cells become the right fish, the spine keeps to its limits, fish save and load, and the parts give the right stats.

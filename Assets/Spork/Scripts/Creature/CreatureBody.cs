@@ -31,6 +31,14 @@ namespace Spork.Creature
 
         public const float StepHeight = 0.12f, AirTuck = 0.25f;
 
+        /// The one material the whole creature is drawn with.
+        public Material SkinMaterial { get; private set; }
+        /// Its eyes: they blink, and look at lookAt (a point in the world) if there is one.
+        public readonly List<CreatureEye> eyes = new List<CreatureEye>();
+        public Vector3? lookAt;
+        /// A happy little bounce (the editor starts one when a part goes on): 1 just started, 0 done.
+        public float bounce;
+
         class Leg
         {
             public CreatureLeg d;
@@ -61,12 +69,15 @@ namespace Spork.Creature
             for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
             parts.Clear();
             legs.Clear();
+            eyes.Clear();
+            SkinMaterial = CreatureSkins.Of(d);
             Torso = new GameObject("torso").transform;
             Torso.SetParent(transform, false);
             var skinGo = new GameObject("spine");
             skinGo.transform.SetParent(Torso, false);
             Skin = skinGo.AddComponent<FishBody>();
             Skin.wiggle = false;
+            Skin.landSkin = SkinMaterial;
             Skin.Build(d.Spine());
             partSize = Mathf.Lerp(0.85f, 1.25f, Mathf.InverseLerp(0.25f, 0.8f, Skin.MaxHeight));
             foreach (var p in d.parts) AddPart(p);
@@ -92,7 +103,10 @@ namespace Spork.Creature
                 int k = pairOf.TryGetValue(l.d.uid, out var n) ? n : 0;
                 l.phase = (k * 0.5f + (l.d.Left ? 0.5f : 0f)) * 2f * Mathf.PI;
             }
-            ApplyColor();
+            // Meat eaters have a frown.
+            float frown = CreatureStats.From(d).diet == Diet.Carnivore ? 1f : 0f;
+            // Both eyes blink together.
+            foreach (var e in eyes) { e.frown = frown; e.phase = eyes[0].phase; }
             Animate(0f);
         }
 
@@ -144,19 +158,15 @@ namespace Spork.Creature
             Lift = d.lift;
         }
 
+        /// Puts the design's colours on without building the body again.
         public void ApplyColor()
         {
             if (Skin == null) return;
-            Skin.design.bodyColor = design.bodyColor;
-            Skin.ApplyColor();
-            var c = LegColor;
-            foreach (var l in legs)
-                foreach (var r in new[] { l.thigh, l.shin, l.kneeBall, l.hipBall })
-                    if (r != null) CellAssets.Tint(r.GetComponent<Renderer>(), r == l.kneeBall ? Dark(c, 0.85f) : c);
+            var old = SkinMaterial;
+            SkinMaterial = CreatureSkins.Of(design);
+            foreach (var r in GetComponentsInChildren<MeshRenderer>(true)) if (r.sharedMaterial == old) r.sharedMaterial = SkinMaterial;
+            Skin.landSkin = SkinMaterial;
         }
-
-        Color LegColor => Dark(design.bodyColor, 0.88f);
-        static Color Dark(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
 
         /// Where a part sits and which way it faces, in the torso's space.
         /// A point on the skin: along runs from the tip of the tail (0) to the tip of the nose (1), around is degrees round
@@ -176,6 +186,10 @@ namespace Spork.Creature
                 Inside(p + Vector3.forward * h) - Inside(p - Vector3.forward * h));
             if (normal.sqrMagnitude < 1e-10f) normal = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f);
             normal.Normalize();
+            // Right at the nose and the tail's tip the skin comes to a point: things there face straight on along the spine.
+            float nose = Mathf.InverseLerp(0.965f, 1f, along), rump = Mathf.InverseLerp(0.035f, 0f, along);
+            if (nose > 0f) normal = Vector3.Slerp(normal, new Vector3(0f, 0.06f, 1f).normalized, nose);
+            if (rump > 0f) normal = Vector3.Slerp(normal, new Vector3(0f, 0.3f, -1f).normalized, rump);
             return p;
         }
 
@@ -210,10 +224,11 @@ namespace Spork.Creature
             if (def == null) return;
             var (pos, rot) = Mount(p);
             bool left = Mathf.DeltaAngle(0f, p.around) < -1f;
-            var go = CreaturePartFactory.Build(def, Torso, left, design.bodyColor);
+            var go = CreaturePartFactory.Build(def, Torso, left, SkinMaterial);
             go.transform.SetLocalPositionAndRotation(pos, rot);
             go.transform.localScale = Vector3.one * p.scale * partSize;
             go.AddComponent<FishPartHit>().uid = p.uid;
+            if (go.TryGetComponent<CreatureEye>(out var eye)) eyes.Add(eye);
             parts.Add((go.transform, go.GetComponent<FishPartVisual>(), p, pos, rot));
         }
 
@@ -223,7 +238,7 @@ namespace Spork.Creature
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = CellAssets.part;
+            r.sharedMaterial = SkinMaterial;
             go.AddComponent<FishPartHit>().uid = uid;
             return go.transform;
         }
@@ -234,19 +249,17 @@ namespace Spork.Creature
             l.hip = Surface(d.along, d.around, out _);
             var root = new GameObject("leg " + d.uid).transform;
             root.SetParent(Torso, false);
-            // A unit-long tapered bone along +Z, stretched to length each frame.
-            var bone = MeshKit.Cached("legBone", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.75f));
-            var ball = CreaturePartFactory.Ball("joint", 8, 5);
+            // Unit-long limbs along +Z, stretched to length each frame.
             float r = 0.075f * d.thickness * partSize;
-            l.hipBall = Segment("hip", root, ball, d.uid);
-            l.hipBall.localScale = Vector3.one * r * 1.3f;
-            l.thigh = Segment("thigh", root, bone, d.uid);
-            l.thigh.localScale = new Vector3(r * 1.1f, r * 1.1f, 1f);
-            l.kneeBall = Segment("knee", root, ball, d.uid);
-            l.kneeBall.localScale = Vector3.one * r * 1.05f;
-            l.shin = Segment("shin", root, bone, d.uid);
-            l.shin.localScale = new Vector3(r * 0.85f, r * 0.85f, 1f);
-            var foot = CreaturePartFactory.Foot(d.footId, root, LegColor, Mathf.Lerp(0.85f, 1.3f, Mathf.InverseLerp(0.6f, 1.8f, d.thickness)) * partSize);
+            l.hipBall = Segment("hip", root, CreaturePartFactory.Hip, d.uid);
+            l.hipBall.localScale = Vector3.one * r * CreaturePartFactory.HipSize;
+            l.thigh = Segment("thigh", root, CreaturePartFactory.Thigh, d.uid);
+            l.thigh.localScale = new Vector3(r * CreaturePartFactory.ThighSize, r * CreaturePartFactory.ThighSize, 1f);
+            l.kneeBall = Segment("knee", root, CreaturePartFactory.Joint, d.uid);
+            l.kneeBall.localScale = Vector3.one * r * CreaturePartFactory.KneeSize;
+            l.shin = Segment("shin", root, CreaturePartFactory.Shin, d.uid);
+            l.shin.localScale = new Vector3(r * CreaturePartFactory.ShinSize, r * CreaturePartFactory.ShinSize, 1f);
+            var foot = CreaturePartFactory.Foot(d.footId, root, SkinMaterial, Mathf.Lerp(0.85f, 1.3f, Mathf.InverseLerp(0.6f, 1.8f, d.thickness)) * partSize);
             foot.AddComponent<FishPartHit>().uid = d.uid;
             l.foot = foot.transform;
             l.footNow = RestFoot(l);
@@ -373,6 +386,10 @@ namespace Spork.Creature
             bobNow = bob;
             Torso.localPosition = new Vector3(0f, Lift + bob + (airborne ? AirTuck * 0.3f : 0f), 0f);
             ActMove(t);
+            // Breathing, and the happy bounce: a gentle squash and stretch.
+            float puff = Mathf.Sin(t * 1.9f) * 0.008f + Mathf.Sin((1f - bounce) * 3f * Mathf.PI) * 0.07f * bounce;
+            if (legs.Count > 0) Skin.transform.localScale = new Vector3(1f + puff, 1f + puff, 1f);
+            foreach (var e in eyes) if (e != null) e.Animate(t, lookAt);
             if (legs.Count == 0) Skin.Animate(t);
             foreach (var e in parts)
             {
@@ -431,7 +448,7 @@ namespace Spork.Creature
             l.footNow = target;
             var knee = SolveKnee(l.hip, target, l.d.Upper, l.d.Lower, l.hip + Mirror(l.d.knee, l.d.Left));
             Place(l.thigh, l.hip, knee);
-            Place(l.shin, knee, target + Vector3.up * 0.03f);
+            Place(l.shin, knee, target + Vector3.up * 0.07f);
             l.hipBall.localPosition = l.hip;
             l.kneeBall.localPosition = knee;
             l.foot.SetLocalPositionAndRotation(target, Quaternion.identity);

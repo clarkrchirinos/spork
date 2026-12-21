@@ -18,6 +18,8 @@ namespace Spork.CreatureStage
         [Header("Shared with the other stages")]
         public Material partMaterial;
         public Material glowMaterial;
+        /// The creatures' skin (each creature gets a copy in its own colours).
+        public Material skinMaterial;
         public Material meatMaterial;
         public Material waterMaterial;
         /// The ground's material (Spork/LandGround: coloured smoothly from the ground mesh's corners).
@@ -91,6 +93,7 @@ namespace Spork.CreatureStage
             Instance = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
+            CreatureSkins.template = skinMaterial;
             Atmosphere(Camera.main);
             island = new GameObject("Island").AddComponent<Island>();
             island.Build(partMaterial, waterMaterial, groundMaterial);

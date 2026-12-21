@@ -1,0 +1,220 @@
+// The land creatures' skin and parts. One material draws a whole creature: each corner of a mesh says whether it is skin
+// (coloured by the creature's own colours and pattern) or painted (teeth, eyes, horns: its own colour).
+//   COLOR      rgb = paint colour (or shading, for skin), a = 1 for skin, 0 for painted
+//   TEXCOORD0  x = -1 back .. +1 belly, y = how much pattern, z = how much second colour, w = shine
+//   TEXCOORD1  xyz = where the point is on the resting creature (the pattern sticks to it), w = 0 head .. 1 tail
+Shader "Spork/CreatureSkin"
+{
+    Properties
+    {
+        [MainColor] _BaseColor ("Body", Color) = (0.45, 0.86, 0.74, 1)
+        _AccentColor ("Second colour", Color) = (0.2, 0.45, 0.5, 1)
+        _BellyColor ("Belly", Color) = (0.9, 0.95, 0.85, 1)
+        _Pattern ("Pattern", Float) = 0
+        _Shine ("Shine", Range(0, 1)) = 0.3
+        _Glow ("Lit up (editor)", Range(0, 1)) = 0
+        _Unlit ("No shading (backdrops)", Range(0, 1)) = 0
+    }
+
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor, _AccentColor, _BellyColor;
+            half _Pattern, _Shine, _Glow, _Unlit;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "Creature"
+            Tags { "LightMode"="UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 skin : TEXCOORD0; float4 rest : TEXCOORD1; };
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                half4 color : COLOR;
+                float4 skin : TEXCOORD2;
+                float4 rest : TEXCOORD3;
+                float fog : TEXCOORD4;
+            };
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o;
+                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                o.positionCS = p.positionCS;
+                o.positionWS = p.positionWS;
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.color = v.color;
+                o.skin = v.skin;
+                o.rest = v.rest;
+                o.fog = ComputeFogFactor(p.positionCS.z);
+                return o;
+            }
+
+            float3 Hash3(float3 p)
+            {
+                p = frac(p * float3(0.1031, 0.1030, 0.0973));
+                p += dot(p, p.yxz + 33.33);
+                return frac((p.xxy + p.yxx) * p.zyx);
+            }
+
+            float Noise(float3 p)
+            {
+                float3 i = floor(p), f = p - i;
+                f = f * f * (3 - 2 * f);
+                float4 a = float4(Hash3(i).x, Hash3(i + float3(1, 0, 0)).x, Hash3(i + float3(0, 1, 0)).x, Hash3(i + float3(1, 1, 0)).x);
+                float4 b = float4(Hash3(i + float3(0, 0, 1)).x, Hash3(i + float3(1, 0, 1)).x, Hash3(i + float3(0, 1, 1)).x, Hash3(i + float3(1, 1, 1)).x);
+                float4 z = lerp(a, b, f.z);
+                float2 y = lerp(z.xy, z.zw, f.y);
+                return lerp(y.x, y.y, f.x);
+            }
+
+            // The distance to the nearest and second nearest scattered point.
+            float2 Cells(float3 p, out float size)
+            {
+                float3 i = floor(p), f = p - i;
+                float2 d = 8;
+                size = 0;
+                for (int x = -1; x <= 1; x++)
+                    for (int y = -1; y <= 1; y++)
+                        for (int z = -1; z <= 1; z++)
+                        {
+                            float3 g = float3(x, y, z), h = Hash3(i + g + 17);
+                            float3 r = g + 0.15 + h * 0.7 - f;
+                            float m = dot(r, r);
+                            if (m < d.x) { d.y = d.x; d.x = m; size = h.x; }
+                            else if (m < d.y) d.y = m;
+                        }
+                return sqrt(d);
+            }
+
+            // How much of the second colour there is at a point of the skin.
+            float PatternAt(float3 p, float back, float along)
+            {
+                int kind = (int)round(_Pattern);
+                float belly = smoothstep(0.75, 0.1, -back);
+                if (kind == 2)
+                {
+                    float size;
+                    float2 c = Cells(p * 4.6, size);
+                    float r = lerp(0.2, 0.42, size);
+                    return smoothstep(r + 0.04, r - 0.04, c.x) * belly;
+                }
+                if (kind == 3)
+                {
+                    float w = sin(p.z * 17 + (Noise(p * 3.5) - 0.5) * 5.0);
+                    return smoothstep(0.1, 0.38, w - (1 - belly) * 1.2 + back * 0.25);
+                }
+                if (kind == 4)
+                {
+                    float size;
+                    float2 c = Cells(p * 2.9 + 5, size);
+                    return smoothstep(0.05, 0.13, c.y - c.x) * smoothstep(0.55, -0.1, -back);
+                }
+                if (kind == 5) return smoothstep(0.12, 0.42, back + (Noise(p * 6) - 0.5) * 0.45);
+                if (kind == 6) return smoothstep(-0.15, 0.15, sin(along * 34)) * smoothstep(0.35, 0.62, along);
+                return 0;
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                float3 n = normalize(i.normalWS);
+                float3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+
+                float back = -i.skin.x;
+                half3 body = _BaseColor.rgb * (0.94 + 0.12 * Noise(i.rest.xyz * 9));
+                body = lerp(body, _BellyColor.rgb, smoothstep(0.15, 0.85, i.skin.x));
+                body = lerp(body, _AccentColor.rgb, saturate(PatternAt(i.rest.xyz, back, i.rest.w) * i.skin.y) * 0.92);
+                body = lerp(body, _AccentColor.rgb, saturate(i.skin.z));
+                half3 c = lerp(i.color.rgb, body * i.color.rgb, i.color.a);
+                if (_Unlit > 0.5) return half4(MixFog(c, i.fog), 1);
+
+                half shine = lerp(i.skin.w, _Shine, i.color.a);
+                Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                float nl = dot(n, sun.direction);
+                // Light wraps softly round, as it does on skin.
+                half wrap = saturate((nl + 0.3) / 1.3);
+                half shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.6));
+                half3 light = sun.color * wrap * wrap * shade;
+                // Light bounced up off the ground keeps the belly from going grey.
+                half3 around = SampleSH(n) + sun.color * half3(0.2, 0.17, 0.11) * saturate(0.35 - n.y * 0.65);
+                half3 lit = c * (light + around);
+                float3 h = normalize(sun.direction + v);
+                half gleam = pow(saturate(dot(n, h)), lerp(14, 160, shine)) * shine * 0.9;
+                lit += sun.color * gleam * sun.shadowAttenuation * saturate(nl * 5);
+                // A soft bright edge against the sky.
+                half edge = pow(1 - saturate(dot(n, v)), 3.5);
+                lit += (c * 0.6 + 0.12) * around * edge * saturate(n.y * 0.6 + 0.6);
+                lit = lerp(lit, half3(1, 0.95, 0.7), _Glow * (0.16 + 0.5 * edge));
+                return half4(MixFog(lit, i.fog), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection;
+            float4 vert(float4 pos : POSITION, float3 nrm : NORMAL) : SV_POSITION
+            {
+                float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(pos.xyz), TransformObjectToWorldNormal(nrm), _LightDirection));
+                #if UNITY_REVERSED_Z
+                    p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return p;
+            }
+            half4 frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 vert(float4 pos : POSITION) : SV_POSITION { return TransformObjectToHClip(pos.xyz); }
+            half4 frag(float4 p : SV_POSITION) : SV_Target { return p.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
+            V vert(float4 pos : POSITION, float3 nrm : NORMAL) { V o; o.pos = TransformObjectToHClip(pos.xyz); o.n = TransformObjectToWorldNormal(nrm); return o; }
+            half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
+    }
+}

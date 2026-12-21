@@ -190,19 +190,24 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 
 ## Creature editor
 
-- Same look as the fish editor: DNA costs and padlocks for parts not yet found, body colour, skin texture buttons, and **Walk!**
-- **Folders:** the parts are in tabs on the left: Mouths, Eyes, Legs (legs and feet), Arms, Attack, Social, More (wings, defence, decoration). Each folder has room for 21 parts, so none go off the screen.
+- **Its own look, not the fish editor's:** the creature stands in a small meadow with light cream panels round it and very little text. Parts not found yet are dark with a padlock; each part shows its DNA cost; **Walk!** is the big button at the top right.
+- **Three modes** at the top:
+  - **Build:** parts and shape (below);
+  - **Paint:** body colour, a second colour (Auto picks one that goes with the body), a pattern (plain, spots, stripes, patches, dark back, tail bands) and the skin (shiny, soft, chunky, blocky);
+  - **Try it:** Walk, Sing, Dance and Pose.
+- **Undo and Redo:** buttons, or Ctrl+Z and Ctrl+Y. DNA goes back too. The name isn't undone.
+- **It feels alive:** the creature watches the cursor, blinks, and does a little bounce when a part goes on. The part you point at lights up.
+- **Folders:** the parts are in round picture tabs on the left: Mouths, Eyes, Legs (legs and feet), Arms, Attack, Social, More (wings, defence, decoration). Each folder has room for 21 parts, so none go off the screen. Pointing at a part shows a small card with its name, cost and what it does.
 - **Placing:** a part dragged out of a folder sticks to the cursor until you let go. Over the body it snaps onto the skin right where the cursor is: **every part can go anywhere on the body** (with Mirror on, a part off the middle line gets a twin on the other side). Let go off the body to put it back. Drag a part on the body to move it.
 - **Body:** the fish's spine of round sections (3 to 9). Dots on the spine sit in the skin and only show when the cursor comes near: **scroll** on a dot to make the body thicker or thinner there, **drag** it up or down to bend the spine. The arrows at the ends make the body longer or shorter.
 - **Height:** click and drag the body up or down to make the creature stand taller or lower. The feet stay on the floor, so the legs get longer or shorter.
 - **Legs (bendy):**
   1. drag a leg from the list onto the underside or side of the body; it sticks there with its mirror twin;
-  2. three round handles appear: **hip**, **knee** and **foot**. Drag them to make the leg longer, shorter or bent differently;
+  2. three round handles appear when the cursor is near the leg: **hip**, **knee** and **foot**. Drag them to make the leg longer, shorter or bent differently;
   3. drag a foot (plain, hoof, spring, claw) from the Legs folder onto a leg: both legs of that pair get it;
   4. up to 4 pairs of legs.
-  Feet always stand on the floor of the stand. Dragging a foot up lifts it off the floor (it stays lifted); dragging it back down stands it on the floor again.
-- **Try it:** a small "Test walk" button makes it walk on the spot so you can see the legs move.
-- **Camera:** the creature turns on a stand; drag empty space to spin it.
+  Feet always stand on the ground. Dragging a foot up lifts it off the floor (it stays lifted); dragging it back down stands it on the floor again.
+- **Camera:** drag empty space to go round the creature; scroll to zoom.
 - **Stats panel:** speed, jump, bite, sing, dance, pose, glide, shown as small bars.
 
 ## Secret species maker
@@ -215,6 +220,7 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 
 ## Art
 
+- **Creatures:** smooth, rounded bodies with a light belly, a second colour and a pattern; legs with thighs and calves, feet with toes, glossy eyes that blink and look about, mouths with teeth and a tongue. Meat eaters frown. The Chunky and Blocky skins stay faceted. One skin material per creature (`Shaders/CreatureSkin.shader`), shapes built in `Sculpt.cs` and `CreaturePartFactory.cs`.
 - **Made in code:** the creatures and parts, the island's shape, the sea, fruit, nests, bone piles, the stink cloud.
 - **Drawn by the user:** rough versions; Claude refines each into a clean copy. The roughs are never overwritten. Until a picture is drawn, a placeholder made in code is used.
 

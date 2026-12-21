@@ -8,6 +8,9 @@ namespace Spork.Creature
 {
     public enum CreaturePartGroup { Mouth, Eyes, Legs, Feet, Attack, Social, Wings, Defence, Decoration, Arms }
 
+    /// What is drawn on the skin in the second colour. Auto: picked from the body colour (creatures made before patterns).
+    public enum CreaturePattern { Auto, Plain, Spots, Stripes, Patches, Saddle, Bands }
+
     /// One kind of land creature part: what it costs and what it adds.
     public class CreaturePartDef
     {
@@ -26,10 +29,6 @@ namespace Spork.Creature
         public bool starter;
         /// Only in the secret species maker.
         public bool devOnly;
-        /// Borrow a fish part's model (by fish part id), recoloured.
-        public string fishModel;
-        /// Borrow another creature part's model (by id), recoloured.
-        public string model;
         /// Arms: hands that pick fruit off trees.
         public bool grab;
         /// Eyes made here: the iris colour, and a slit pupil (like a lizard's) instead of a round one.
@@ -88,6 +87,34 @@ namespace Spork.Creature
         public string name = "Walker";
         public Color bodyColor = new Color(0.45f, 0.86f, 0.74f, 1f);
         public BodyTexture bodyTexture = BodyTexture.Normal;
+        /// The second colour (see-through = worked out from the body colour) and the pattern it makes.
+        public Color accentColor = new Color(0f, 0f, 0f, 0f);
+        public CreaturePattern pattern = CreaturePattern.Auto;
+
+        int ColorHash
+        {
+            get
+            {
+                uint h = (uint)(Mathf.RoundToInt(bodyColor.r * 63f) * 4096 + Mathf.RoundToInt(bodyColor.g * 63f) * 64 + Mathf.RoundToInt(bodyColor.b * 63f));
+                return (int)((h * 2654435761u) >> 17);
+            }
+        }
+        /// The pattern really worn.
+        public CreaturePattern Pattern => pattern != CreaturePattern.Auto ? pattern : (CreaturePattern)(2 + ColorHash % 5);
+        /// The second colour really worn: by default a deeper shade of the body, a little further round the rainbow.
+        public Color Accent
+        {
+            get
+            {
+                if (accentColor.a > 0.5f) return accentColor;
+                Color.RGBToHSV(bodyColor, out float h, out float s, out float v);
+                // Yellows and browns lean to red (leaning to green turns them to mud).
+                h = Mathf.Repeat(h + (h > 0.05f && h < 0.24f ? -0.055f : ColorHash % 2 == 0 ? 0.08f : -0.08f), 1f);
+                return Color.HSVToRGB(h, Mathf.Clamp01(s * 1.05f + 0.1f), v * 0.6f);
+            }
+        }
+        /// The belly: a pale, warm shade of the body.
+        public Color Belly => Color.Lerp(bodyColor, new Color(1f, 0.96f, 0.84f), 0.62f);
         public FishShape shape = FishShape.Normal;
         /// The same spine as the fish: from the head (index 0) to the tail.
         public List<SpineSection> sections = new List<SpineSection>();
@@ -211,11 +238,22 @@ namespace Spork.Creature
         public static CreatureDesign Starter()
         {
             var d = Bare();
+            // A big head held up on a short neck, a round belly and a little tail.
+            d.Form(0.29f, 0.3f, 0.3f, 0.25f, 0.29f, 0.17f, 0.34f, 0.4f, 0f, 0.32f, 0.37f, 0f, 0.14f, 0.15f, 0.1f);
+            d.pattern = CreaturePattern.Saddle;
             d.Add("snout_land", 1f, 0f);
-            d.AddPair("eye_blue", 0.86f, 58f);
-            d.AddLegs(0.72f);
-            d.AddLegs(0.24f);
+            d.AddPair("eye_blue", 0.9f, 56f, 1.1f);
+            d.AddLegs(0.64f);
+            d.AddLegs(0.28f);
             return d;
+        }
+
+        /// Sets the spine from the head to the tail: width, height and rise for each section.
+        public CreatureDesign Form(params float[] whr)
+        {
+            sections.Clear();
+            for (int i = 0; i + 2 < whr.Length; i += 3) sections.Add(new SpineSection(whr[i], whr[i + 1], whr[i + 2]));
+            return this;
         }
 
         /// Turns the fish into a land creature: spine, colour and skin kept, every fish part becomes its land part, and the fins
@@ -229,6 +267,7 @@ namespace Spork.Creature
                 bodyColor = new Color(fish.bodyColor.r, fish.bodyColor.g, fish.bodyColor.b, 1f),
                 bodyTexture = fish.bodyTexture,
                 shape = fish.shape,
+                pattern = CreaturePattern.Saddle,
             };
             foreach (var s in fish.sections) d.sections.Add(new SpineSection(s.width, s.height));
             if (d.sections.Count < FishDesign.MinSections) d.SetShape(d.shape, FishDesign.StartSections);
@@ -365,28 +404,28 @@ namespace Spork.Creature
             // Mouths: the diet.
             new CreaturePartDef { id = "beak", name = "Grazer beak", group = CreaturePartGroup.Mouth, cost = 15, color = C("#d9b25a"), diet = Diet.Herbivore, bite = 0.3f, fromFish = "lips", mount = CreaturePartDef.Mount.Tip,
                 description = "A blunt beak for snipping fruit and leaves. Eats plants." },
-            new CreaturePartDef { id = "maw", name = "Fang maw", group = CreaturePartGroup.Mouth, cost = 15, color = C("#e8735a"), diet = Diet.Carnivore, bite = 1f, fromFish = "fangs", mount = CreaturePartDef.Mount.Tip, fishModel = "fangs",
+            new CreaturePartDef { id = "maw", name = "Fang maw", group = CreaturePartGroup.Mouth, cost = 15, color = C("#e8735a"), diet = Diet.Carnivore, bite = 1f, fromFish = "fangs", mount = CreaturePartDef.Mount.Tip,
                 description = "A big jaw full of fangs. Eats meat and bites hard (left click)." },
-            new CreaturePartDef { id = "snout_land", name = "Snout mouth", group = CreaturePartGroup.Mouth, cost = 25, color = C("#e0b04f"), diet = Diet.Omnivore, bite = 0.5f, fromFish = "snout", mount = CreaturePartDef.Mount.Tip, fishModel = "snout",
+            new CreaturePartDef { id = "snout_land", name = "Snout mouth", group = CreaturePartGroup.Mouth, cost = 25, color = C("#e0b04f"), diet = Diet.Omnivore, bite = 0.5f, fromFish = "snout", mount = CreaturePartDef.Mount.Tip,
                 description = "A snuffling snout that eats anything: fruit and meat, with a weaker bite." },
             // Better mouths (found): they sing too.
-            new CreaturePartDef { id = "beak_song", name = "Song beak", group = CreaturePartGroup.Mouth, cost = 25, color = C("#7ac0e8"), diet = Diet.Herbivore, bite = 0.35f, sing = 1f, mount = CreaturePartDef.Mount.Tip, model = "beak",
+            new CreaturePartDef { id = "beak_song", name = "Song beak", group = CreaturePartGroup.Mouth, cost = 25, color = C("#7ac0e8"), diet = Diet.Herbivore, bite = 0.35f, sing = 1f, mount = CreaturePartDef.Mount.Tip,
                 description = "A fine beak that trills and whistles. Eats plants, and much better at Sing." },
-            new CreaturePartDef { id = "maw_howl", name = "Howler jaws", group = CreaturePartGroup.Mouth, cost = 25, color = C("#b0405a"), diet = Diet.Carnivore, bite = 1.1f, sing = 1f, mount = CreaturePartDef.Mount.Tip, fishModel = "fangs",
+            new CreaturePartDef { id = "maw_howl", name = "Howler jaws", group = CreaturePartGroup.Mouth, cost = 25, color = C("#b0405a"), diet = Diet.Carnivore, bite = 1.1f, sing = 1f, mount = CreaturePartDef.Mount.Tip,
                 description = "Deep jaws that howl and bite hard. Eats meat, and much better at Sing." },
-            new CreaturePartDef { id = "snout_croon", name = "Crooner snout", group = CreaturePartGroup.Mouth, cost = 30, color = C("#c88ad8"), diet = Diet.Omnivore, bite = 0.55f, sing = 1f, mount = CreaturePartDef.Mount.Tip, fishModel = "snout",
+            new CreaturePartDef { id = "snout_croon", name = "Crooner snout", group = CreaturePartGroup.Mouth, cost = 30, color = C("#c88ad8"), diet = Diet.Omnivore, bite = 0.55f, sing = 1f, mount = CreaturePartDef.Mount.Tip,
                 description = "A soft snout that hums a tune. Eats anything, and much better at Sing." },
 
             // Eyes.
-            new CreaturePartDef { id = "eye_blue", name = "Blue eye", group = CreaturePartGroup.Eyes, cost = 10, color = C("#3a8fa0"), sight = 1f, fromFish = "fisheye", mount = CreaturePartDef.Mount.Side, fishModel = "fisheye",
+            new CreaturePartDef { id = "eye_blue", name = "Blue eye", group = CreaturePartGroup.Eyes, cost = 10, color = C("#3a8fa0"), sight = 1f, fromFish = "fisheye", mount = CreaturePartDef.Mount.Side,
                 description = "A round eye with a blue iris. Without any eyes your creature is blind." },
-            new CreaturePartDef { id = "eye_brown", name = "Brown eye", group = CreaturePartGroup.Eyes, cost = 10, color = C("#7a4a24"), sight = 1f, fromFish = "fisheye_brown", mount = CreaturePartDef.Mount.Side, fishModel = "fisheye_brown",
+            new CreaturePartDef { id = "eye_brown", name = "Brown eye", group = CreaturePartGroup.Eyes, cost = 10, color = C("#7a4a24"), sight = 1f, fromFish = "fisheye_brown", mount = CreaturePartDef.Mount.Side,
                 description = "A round eye with a brown iris. Without any eyes your creature is blind." },
             new CreaturePartDef { id = "eye_green", name = "Green eye", group = CreaturePartGroup.Eyes, cost = 10, color = C("#4caf50"), sight = 1f, starter = true, mount = CreaturePartDef.Mount.Side,
                 description = "A round eye with a green iris. Without any eyes your creature is blind." },
             new CreaturePartDef { id = "eye_reptile", name = "Reptile eye", group = CreaturePartGroup.Eyes, cost = 15, color = C("#e0b020"), sight = 1f, slit = true, mount = CreaturePartDef.Mount.Side,
                 description = "A golden eye with a thin slit pupil, like a lizard's." },
-            new CreaturePartDef { id = "eye_stalk", name = "Stalk eye", group = CreaturePartGroup.Eyes, cost = 15, color = C("#b89c6c"), sight = 1f, fromFish = "fisheye_stalk", mount = CreaturePartDef.Mount.Side, fishModel = "fisheye_stalk",
+            new CreaturePartDef { id = "eye_stalk", name = "Stalk eye", group = CreaturePartGroup.Eyes, cost = 15, color = C("#b89c6c"), sight = 1f, fromFish = "fisheye_stalk", mount = CreaturePartDef.Mount.Side,
                 description = "An eye on a long, bendy stalk." },
 
             // Legs and feet. A leg is a pair; the foot is chosen per pair.
@@ -408,7 +447,7 @@ namespace Spork.Creature
             // Attack.
             new CreaturePartDef { id = "horn", name = "Horn", group = CreaturePartGroup.Attack, cost = 20, color = C("#efe6cf"), charge = 1.2f, mount = CreaturePartDef.Mount.Top,
                 description = "A strong horn. Sprint into a creature to charge it." },
-            new CreaturePartDef { id = "backspikes", name = "Back spikes", group = CreaturePartGroup.Attack, cost = 15, color = C("#f2ede0"), spikes = 1f, fromFish = "spines", mount = CreaturePartDef.Mount.Top, fishModel = "spines",
+            new CreaturePartDef { id = "backspikes", name = "Back spikes", group = CreaturePartGroup.Attack, cost = 15, color = C("#f2ede0"), spikes = 1f, fromFish = "spines", mount = CreaturePartDef.Mount.Top,
                 description = "A row of sharp spikes. Whoever bites you gets hurt." },
             new CreaturePartDef { id = "tailclub", name = "Tail club", group = CreaturePartGroup.Attack, cost = 20, color = C("#9c8a74"), club = 1.1f, mount = CreaturePartDef.Mount.Tail,
                 description = "A heavy knob on the end of your tail. Swing it at creatures behind you." },
@@ -428,9 +467,9 @@ namespace Spork.Creature
                 description = "Broad wings. Glide much farther, and flap once upward in the air." },
 
             // Defence and looks.
-            new CreaturePartDef { id = "stink", name = "Stink gland", group = CreaturePartGroup.Defence, cost = 20, color = C("#8aa040"), stink = 1f, fromFish = "inksack", mount = CreaturePartDef.Mount.Side, fishModel = "inksack",
+            new CreaturePartDef { id = "stink", name = "Stink gland", group = CreaturePartGroup.Defence, cost = 20, color = C("#8aa040"), stink = 1f, fromFish = "inksack", mount = CreaturePartDef.Mount.Side,
                 description = "Press Q to puff a stinky cloud. Creatures chasing you lose track of you for a few seconds." },
-            new CreaturePartDef { id = "bulb_land", name = "Glow bulb", group = CreaturePartGroup.Decoration, cost = 15, color = C("#ffd34d"), fromFish = "bulb", mount = CreaturePartDef.Mount.Top, fishModel = "bulb",
+            new CreaturePartDef { id = "bulb_land", name = "Glow bulb", group = CreaturePartGroup.Decoration, cost = 15, color = C("#ffd34d"), fromFish = "bulb", mount = CreaturePartDef.Mount.Top,
                 description = "A softly glowing lure on a stalk. Just for looks." },
         };
 

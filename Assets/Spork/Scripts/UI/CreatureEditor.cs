@@ -10,22 +10,32 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The creature editor: the creature stands on a grassy stand. The parts are in folders on the left (mouths, eyes,
-    /// legs, arms, attack, social, and more); a part dragged out sticks to the cursor until you let go, and goes on
-    /// anywhere on the body. Click and drag the body up or down to make it stand higher or lower: the feet stay on the
-    /// floor (unless you lift one). Each leg has three round handles, hip, knee and foot. Near the cursor, dots show on the
-    /// spine: scroll on one to make the body thicker or thinner there, drag it to bend the spine. The arrows at the ends
-    /// make the body longer or shorter. Parts not found yet have a padlock. The same screen is the secret species maker.
+    /// The creature creator: the creature stands in a little meadow with very little on the screen round it. Three modes:
+    /// Build (picture tabs down the left; a part dragged out sticks to the cursor until you let go, and goes on anywhere on
+    /// the body), Paint (two colours, a pattern and the kind of skin) and Try it (walk, sing, dance, pose).
+    /// In Build, click and drag the body up or down to make it stand higher or lower: the feet stay on the floor (unless you
+    /// lift one). Handles show only near the cursor: hip, knee and foot on a leg, dots along the spine (scroll to make the
+    /// body thicker or thinner there, drag to bend it) and arrows at the ends that make the body longer or shorter.
+    /// Every change can be undone. The same screen is the secret species maker.
     public class CreatureEditor : MonoBehaviour
     {
         /// The stand is far off over the sea, out of sight of the island.
         public static readonly Vector3 StagePos = new Vector3(1500f, 40f, 0f);
 
-        static readonly Color[] Swatches =
+        public static readonly Color[] Swatches =
         {
-            new Color(0.45f, 0.86f, 0.74f), new Color(0.45f, 0.76f, 0.96f), new Color(0.66f, 0.9f, 0.42f), new Color(1f, 0.62f, 0.74f),
-            new Color(1f, 0.6f, 0.45f), new Color(0.72f, 0.6f, 0.98f), new Color(1f, 0.85f, 0.42f), new Color(0.9f, 0.95f, 0.95f),
+            new Color(0.45f, 0.86f, 0.74f), new Color(0.45f, 0.76f, 0.96f), new Color(0.36f, 0.5f, 0.86f), new Color(0.72f, 0.6f, 0.98f), new Color(0.62f, 0.36f, 0.66f), new Color(1f, 0.62f, 0.74f),
+            new Color(0.92f, 0.36f, 0.33f), new Color(1f, 0.6f, 0.35f), new Color(1f, 0.85f, 0.42f), new Color(0.66f, 0.9f, 0.42f), new Color(0.32f, 0.6f, 0.38f), new Color(0.62f, 0.45f, 0.32f),
+            new Color(0.9f, 0.95f, 0.95f), new Color(0.6f, 0.62f, 0.66f), new Color(0.26f, 0.27f, 0.34f),
         };
+        static readonly (CreaturePattern pattern, string name)[] Patterns =
+        {
+            (CreaturePattern.Plain, "Plain"), (CreaturePattern.Spots, "Spots"), (CreaturePattern.Stripes, "Stripes"),
+            (CreaturePattern.Patches, "Patches"), (CreaturePattern.Saddle, "Dark back"), (CreaturePattern.Bands, "Tail bands"),
+        };
+
+        public enum EditMode { Build, Paint, Try }
+        public EditMode Mode { get; private set; }
 
         /// The part folders: a name on its tab, and the groups of parts inside.
         public static readonly (string name, CreaturePartGroup[] groups)[] Folders =
@@ -46,12 +56,14 @@ namespace Spork.UI
             return Folders.Length - 1;
         }
 
-        public const string Help = "Drag a part onto your creature. Drag the body up or down to make it taller. Drag the round handles on a leg to shape it. Drag empty space to turn it.";
+        public const string Help = "Drag parts onto your creature. Point at its legs or back to shape it. Drag the background to turn it.";
+        public const string PaintHelp = "Pick your colours and a pattern. Drag to turn your creature.";
+        public const string TryHelp = "See your creature move. Drag to turn it.";
+        /// The tip for the mode you're in, when there's nothing else to say.
+        string ModeHelp => Mode == EditMode.Paint ? PaintHelp : Mode == EditMode.Try ? TryHelp : Help;
         public const string NoMouth = "Your creature needs a mouth to eat. Add one before you walk.";
         public const string Locked = "You haven't found this part yet. Make friends, win fights and dig in bone piles to find parts.";
-        static readonly Color WarnRed = new Color(1f, 0.5f, 0.45f);
-        static readonly Color TooDear = new Color(0.95f, 0.16f, 0.2f, 1f);
-        public static readonly Color HipColor = new Color(1f, 0.85f, 0.3f), KneeColor = new Color(0.55f, 0.85f, 1f), FootColor = new Color(1f, 0.5f, 0.7f);
+        static readonly Color HandleColor = new Color(1f, 1f, 1f, 1f);
 
         class Held
         {
@@ -64,7 +76,9 @@ namespace Spork.UI
         {
             public CreaturePartDef def;
             public GameObject go;
-            public Image bg, padlock;
+            public Image bg, padlock, cost;
+            public Text costText;
+            public RawImage pic;
         }
 
         /// A leg handle: which pair of legs (its right-hand leg's uid) and which joint (0 hip, 1 knee, 2 foot).
@@ -87,7 +101,7 @@ namespace Spork.UI
         public bool Holding => held != null;
         Transform ghostA, ghostB;
         readonly List<Tile> tiles = new List<Tile>();
-        readonly List<(Button button, Text label)> folderTabs = new List<(Button, Text)>();
+        readonly List<(Button button, Image ring)> folderTabs = new List<(Button, Image)>();
         /// The folder open on the left.
         public int folder;
         RectTransform partsPanel;
@@ -95,12 +109,19 @@ namespace Spork.UI
         public readonly List<(Button button, BodyTexture value)> textureButtons = new List<(Button, BodyTexture)>();
         public readonly List<(Button button, FishShape value)> shapeButtons = new List<(Button, FishShape)>();
         readonly List<(CreatureKind kind, Image bg, Text label)> kindButtons = new List<(CreatureKind, Image, Text)>();
-        Text dnaText, infoText, dietText, legsText, newHint, mirrorLabel, testLabel;
+        readonly List<(Button button, EditMode mode)> modeTabs = new List<(Button, EditMode)>();
+        readonly List<(Color color, Image ring)> bodySwatches = new List<(Color, Image)>(), accentSwatches = new List<(Color, Image)>();
+        readonly List<(CreaturePattern pattern, Image ring, Image body, Image marks)> patternButtons = new List<(CreaturePattern, Image, Image, Image)>();
+        Image autoAccent;
+        Text dnaText, infoText, dietText, legsText, newHint, mirrorLabel, folderTitle, cardName, cardCost, cardText;
+        Button walkBtn, undoBtn, redoBtn;
+        RectTransform buildUi, paintUi, tryUi, statsCard, shapeBox, hoverCard;
         InputField nameField;
         Button doneBtn;
         RectTransform dnaBox, kindBox;
         float warnUntil;
         Transform stage;
+        Material handleMat;
 
         // The spine: a dot on each section (shown when the cursor is near), an arrow at each end.
         readonly List<Transform> dots = new List<Transform>();
@@ -110,7 +131,7 @@ namespace Spork.UI
         float dragStretch;
         Vector2 lastMouse;
         /// How close (on the screen) the cursor has to be for a spine dot to show.
-        public const float DotShowPixels = 90f;
+        public const float DotShowPixels = 90f, LegShowPixels = 100f, ArrowShowPixels = 170f;
         /// How far a section of the spine can be bent up or down.
         public const float MaxRise = 0.6f;
 
@@ -141,26 +162,11 @@ namespace Spork.UI
             stage = new GameObject("Creature editor stage").transform;
             stage.position = StagePos;
 
-            // A round grassy stand: the creature stands on its top (y = 0).
-            var stand = new GameObject("stand");
-            stand.transform.SetParent(stage, false);
-            stand.transform.localPosition = new Vector3(0f, -0.3f, 0f);
-            stand.transform.localScale = new Vector3(2.6f, 0.3f, 2.6f);
-            stand.AddComponent<MeshFilter>().sharedMesh = MeshKit.Cached("creatureStand", b =>
-                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, -1f, 0f), new Vector3(-90f, 0f, 0f), Vector3.one), 28, 1f, 2f, 1f));
-            var sr = stand.AddComponent<MeshRenderer>();
-            sr.sharedMaterial = CellAssets.part;
-            CellAssets.Tint(sr, new Color(0.62f, 0.4f, 0.78f));
-            var dirt = new GameObject("stand base");
-            dirt.transform.SetParent(stage, false);
-            dirt.transform.localPosition = new Vector3(0f, -0.62f, 0f);
-            dirt.transform.localScale = new Vector3(2.5f, 0.35f, 2.5f);
-            dirt.AddComponent<MeshFilter>().sharedMesh = MeshKit.Cached("creatureStandBase", b =>
-                MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one), 28, 1f, 1f, 0.7f));
-            var dr = dirt.AddComponent<MeshRenderer>();
-            dr.sharedMaterial = CellAssets.part;
-            CellAssets.Tint(dr, new Color(0.42f, 0.32f, 0.3f));
-
+            var skin = game.skinMaterial != null ? game.skinMaterial : new Material(Shader.Find("Spork/CreatureSkin"));
+            CreatorMeadow.Build(stage, skin);
+            // Handles are plain bright shapes, the same from every side.
+            handleMat = new Material(skin) { name = "handles" };
+            handleMat.SetFloat("_Unlit", 1f);
             var go = new GameObject("Editor creature");
             go.transform.SetParent(stage, false);
             body = go.AddComponent<CreatureBody>();
@@ -174,12 +180,9 @@ namespace Spork.UI
             canvas.enabled = false;
         }
 
-        static Mesh ArrowMesh => MeshKit.Cached("fishSpineArrow", b =>
-        {
-            MeshKit.Cone(b, Matrix4x4.identity, 4, 0.13f, 0.24f);
-            MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.13f), Vector3.zero, Vector3.one), 6, 0.045f, 0.15f, 0.045f);
-        });
-        static Mesh DotMesh => MeshKit.Cached("fishSpineDot", b => MeshKit.Sphere(b, Matrix4x4.identity, 8, 5));
+        static Mesh ArrowMesh => Sculpt.Cached("creatorArrow", s =>
+            s.Tube(new[] { new Vector3(0f, 0f, -0.14f), new Vector3(0f, 0f, 0.02f), new Vector3(0f, 0f, 0.03f), new Vector3(0f, 0f, 0.22f) }, new[] { 0.045f, 0.045f, 0.12f, 0.012f }, (k, o) => Sculpt.Ink.Skin(-1f), 14, 3));
+        static Mesh DotMesh => Sculpt.Cached("creatorDot", s => s.Ball(Vector3.zero, 1f, Sculpt.Ink.Skin(-1f), 16, 10));
 
         Transform Handle(Transform parent, string name, bool arrow)
         {
@@ -187,7 +190,7 @@ namespace Spork.UI
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = arrow ? ArrowMesh : DotMesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = CellAssets.part;
+            r.sharedMaterial = handleMat;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (!arrow) go.transform.localScale = Vector3.one * 0.075f;
             return go.transform;
@@ -195,206 +198,422 @@ namespace Spork.UI
 
         // ---------- UI ----------
 
+        static readonly Vector2 TopLeft = new Vector2(0f, 1f), TopRight = Vector2.one, BottomMid = new Vector2(0.5f, 0f), TopMid = new Vector2(0.5f, 1f);
+
+        static RectTransform At(Component c, Vector2 anchor, float x0, float y0, float x1, float y1) =>
+            ((RectTransform)c.transform).Place(anchor, anchor, new Vector2(x0, y0), new Vector2(x1, y1));
+
         void BuildUi(Transform root)
         {
-            dnaBox = UiKit.Box(root, "DNA", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -100f), new Vector2(316f, -12f));
-            UiKit.Label(dnaBox, "DNA to spend", 15, UiKit.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform
-                .Place(Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-16f, -12f));
-            dnaText = UiKit.Label(dnaBox, "0", 40, UiKit.Accent, TextAnchor.LowerLeft, FontStyle.Bold);
-            dnaText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20f, 6f), new Vector2(-16f, 0f));
-
-            // The species maker's kind picker sits where the DNA does.
-            kindBox = UiKit.Box(root, "Kind", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -100f), new Vector2(316f, -12f));
-            UiKit.Label(kindBox, "Kind of creature", 15, UiKit.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform
-                .Place(Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-16f, -10f));
+            // Top left: the DNA (or, in the species maker, the kind of creature).
+            dnaBox = At(CreatorLook.Card(root, "DNA"), TopLeft, 16f, -72f, 196f, -16f);
+            dnaText = UiKit.Label(dnaBox, "0", 32, CreatorLook.Coral, TextAnchor.MiddleLeft, FontStyle.Bold);
+            dnaText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-64f, 0f));
+            UiKit.Label(dnaBox, "DNA", 18, CreatorLook.Muted, TextAnchor.MiddleRight, FontStyle.Bold).rectTransform
+                .Place(Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-18f, 0f));
+            kindBox = At(CreatorLook.Card(root, "Kind"), TopLeft, 16f, -72f, 386f, -16f);
             var kinds = new[] { CreatureKind.Shy, CreatureKind.Calm, CreatureKind.Fierce, CreatureKind.Giant };
             for (int i = 0; i < kinds.Length; i++)
             {
                 var k = kinds[i];
-                var b = UiKit.Btn(kindBox, k.ToString(), k.ToString(), 15, UiKit.ButtonBg, UiKit.Ink, () => { if (entry != null) entry.kind = k; Refresh(); });
-                b.GetComponent<RectTransform>().Place(new Vector2(i / 4f, 0f), new Vector2((i + 1) / 4f, 0f), new Vector2(i == 0 ? 12f : 3f, 12f), new Vector2(i == 3 ? -12f : -3f, 52f));
+                var b = CreatorLook.Btn(kindBox, k.ToString(), k.ToString(), 16, () => { if (entry != null) entry.kind = k; Refresh(); });
+                b.GetComponent<RectTransform>().Place(new Vector2(i / 4f, 0f), new Vector2((i + 1) / 4f, 1f), new Vector2(i == 0 ? 8f : 3f, 8f), new Vector2(i == 3 ? -8f : -3f, -8f));
                 kindButtons.Add((k, b.GetComponent<Image>(), b.GetComponentInChildren<Text>()));
             }
             kindBox.gameObject.SetActive(false);
 
-            var nameBox = UiKit.Rect("Name", root).Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-170f, -84f), new Vector2(170f, -24f));
-            var nameBg = UiKit.Box(nameBox, "input", UiKit.Panel, UiKit.Round);
-            nameBg.rectTransform.Fill();
-            var nameText = UiKit.Label(nameBg.transform, "", 30, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // Top middle: the three modes.
+            var modes = At(CreatorLook.Card(root, "Modes"), TopMid, -210f, -72f, 210f, -16f);
+            var modeNames = new[] { "Build", "Paint", "Try it" };
+            for (int i = 0; i < 3; i++)
+            {
+                var m = (EditMode)i;
+                var b = CreatorLook.Btn(modes, modeNames[i], modeNames[i], 20, () => SetMode(m));
+                b.GetComponent<RectTransform>().Place(new Vector2(i / 3f, 0f), new Vector2((i + 1) / 3f, 1f), new Vector2(i == 0 ? 7f : 3f, 7f), new Vector2(i == 2 ? -7f : -3f, -7f));
+                modeTabs.Add((b, m));
+            }
+            newHint = UiKit.Label(root, "Your fish has grown legs! Change it as you like, then press Walk!", 20, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            At(newHint, TopMid, -360f, -112f, 360f, -80f);
+            newHint.gameObject.SetActive(false);
+
+            // Top right: undo, redo, mirror and the way out.
+            doneBtn = UiKit.Btn(root, "Done", "Walk!", 26, CreatorLook.Coral, CreatorLook.OnCoral, Close);
+            At(doneBtn, TopRight, -156f, -76f, -16f, -16f);
+            CreatorLook.Lift(doneBtn.gameObject);
+            Button Small(string name, string label, float x0, float x1, UnityEngine.Events.UnityAction a)
+            {
+                var b = UiKit.Btn(root, name, label, 17, CreatorLook.Panel, CreatorLook.Ink, a);
+                At(b, TopRight, x0, -68f, x1, -24f);
+                CreatorLook.Lift(b.gameObject);
+                return b;
+            }
+            mirrorLabel = Small("Mirror", "Mirror on", -274f, -168f, () => { mirror = !mirror; Refresh(); }).GetComponentInChildren<Text>();
+            redoBtn = Small("Redo", "Redo", -354f, -282f, () => Redo());
+            undoBtn = Small("Undo", "Undo", -432f, -360f, () => Undo());
+
+            // Bottom middle: the creature's name, and one line of help.
+            var nameBox = At(CreatorLook.Card(root, "Name"), BottomMid, -190f, 66f, 190f, 118f);
+            var nameBg = UiKit.Box(nameBox, "input", CreatorLook.Tile, UiKit.Round);
+            nameBg.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(6f, 6f), new Vector2(-56f, -6f));
+            var nameText = UiKit.Label(nameBg.transform, "", 25, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             nameText.supportRichText = false;
-            nameText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f));
+            nameText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14f, 0f), new Vector2(-14f, 0f));
             nameField = nameBg.gameObject.AddComponent<InputField>();
             nameField.textComponent = nameText;
             nameField.characterLimit = 24;
             nameField.targetGraphic = nameBg;
+            nameField.customCaretColor = true;
+            nameField.caretColor = CreatorLook.Coral;
             nameField.onValueChanged.AddListener(v => { if (working != null) working.name = v; });
-
-            var dice = UiKit.Btn(root, "Random name", "", 12, new Color(0.96f, 0.97f, 0.93f), UiKit.Ink, RollName);
-            var die = dice.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-232f, -80f), new Vector2(-180f, -28f));
-            foreach (var (px, py) in new[] { (0.27f, 0.27f), (0.73f, 0.27f), (0.5f, 0.5f), (0.27f, 0.73f), (0.73f, 0.73f) })
+            var dice = UiKit.Btn(nameBox, "Random name", "", 12, Color.white, CreatorLook.Ink, RollName);
+            var die = At(dice, new Vector2(1f, 0.5f), -47f, -20f, -7f, 20f);
+            foreach (var (px, py) in new[] { (0.28f, 0.28f), (0.72f, 0.28f), (0.5f, 0.5f), (0.28f, 0.72f), (0.72f, 0.72f) })
             {
-                var pip = UiKit.Box(die, "pip", new Color(0.08f, 0.2f, 0.22f), UiKit.Circle);
+                var pip = UiKit.Box(die, "pip", CreatorLook.Ink, UiKit.Circle);
                 pip.raycastTarget = false;
-                pip.rectTransform.Place(new Vector2(px, py), new Vector2(px, py), new Vector2(-5f, -5f), new Vector2(5f, 5f));
+                At(pip, new Vector2(px, py), -4f, -4f, 4f, 4f);
             }
+            var info = CreatorLook.Card(root, "Tip");
+            At(info, BottomMid, -390f, 12f, 390f, 58f);
+            info.GetComponent<Image>().raycastTarget = false;
+            infoText = UiKit.Label(info, Help, 16, CreatorLook.Ink, TextAnchor.MiddleCenter);
+            infoText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14f, 2f), new Vector2(-14f, -2f));
 
-            newHint = UiKit.Label(root, "Your fish has grown legs! Change it as you like, then press Walk!", 19, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            newHint.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-360f, -124f), new Vector2(360f, -92f));
-            newHint.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.6f);
-            newHint.gameObject.SetActive(false);
-
-            doneBtn = UiKit.Btn(root, "Done", "Walk!", 24, UiKit.Accent, UiKit.AccentInk, Close);
-            doneBtn.GetComponent<RectTransform>().Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-148f, -88f), new Vector2(-16f, -24f));
-            var mirrorBtn = UiKit.Btn(root, "Mirror", "Mirror on", 19, UiKit.Panel, UiKit.Ink, () => { mirror = !mirror; Refresh(); });
-            mirrorBtn.GetComponent<RectTransform>().Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-290f, -88f), new Vector2(-158f, -24f));
-            mirrorLabel = mirrorBtn.GetComponentInChildren<Text>();
-            var testBtn = UiKit.Btn(root, "Test walk", "Test walk", 19, UiKit.Panel, UiKit.Ink, () => { testWalk = !testWalk; Refresh(); });
-            testBtn.GetComponent<RectTransform>().Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-432f, -88f), new Vector2(-300f, -24f));
-            testLabel = testBtn.GetComponentInChildren<Text>();
-
-            // Left: the folder tabs, and the open folder's parts under them.
-            partsPanel = UiKit.Box(root, "Parts", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(Vector2.zero, new Vector2(0f, 1f), new Vector2(16f, 16f), new Vector2(316f, -112f));
-            const float tabH = 36f, tabGap = 5f;
-            for (int i = 0; i < Folders.Length; i++)
-            {
-                int row = i < 4 ? 0 : 1, col = i < 4 ? i : i - 4, perRow = row == 0 ? 4 : 3;
-                float w = (300f - 24f - tabGap * (perRow - 1)) / perRow;
-                float x0 = 12f + col * (w + tabGap), y0 = -10f - row * (tabH + tabGap);
-                int f = i;
-                var b = UiKit.Btn(partsPanel, Folders[i].name, Folders[i].name, 15, UiKit.ButtonBg, UiKit.Ink, () => OpenFolder(f));
-                b.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, y0 - tabH), new Vector2(x0 + w, y0));
-                folderTabs.Add((b, b.GetComponentInChildren<Text>()));
-            }
-            foreach (var def in CreaturePartCatalog.All) tiles.Add(MakeTile(partsPanel, def));
-            UiKit.Box(partsPanel, "divider", new Color(UiKit.Muted.r, UiKit.Muted.g, UiKit.Muted.b, 0.35f)).rectTransform
-                .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(16f, -TilesTop + 7f), new Vector2(-16f, -TilesTop + 9f));
-
-            // Right: what the creature can do, its colour, skin and shape.
-            var right = UiKit.Box(root, "Creature", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(1f, 0f), Vector2.one, new Vector2(-316f, 16f), new Vector2(-16f, -112f));
-            float ry = -14f;
-            RectTransform Row(float h)
-            {
-                var r = UiKit.Rect("row", right).Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(18f, ry - h), new Vector2(-18f, ry));
-                ry -= h + 6f;
-                return r;
-            }
-            dietText = UiKit.Label(Row(26f), "", 19, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            legsText = UiKit.Label(Row(22f), "", 15, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
+            // Right: what the creature can do.
+            statsCard = At(CreatorLook.Card(root, "Creature"), new Vector2(1f, 0.5f), -236f, -160f, -16f, 200f);
+            dietText = UiKit.Label(statsCard, "", 16, CreatorLook.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            dietText.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, -34f), new Vector2(-12f, -12f));
+            legsText = UiKit.Label(statsCard, "", 14, CreatorLook.Muted, TextAnchor.UpperLeft, FontStyle.Bold);
+            legsText.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, -72f), new Vector2(-12f, -36f));
+            float y = -80f;
             foreach (var stat in new[] { "Speed", "Jump", "Bite", "Sing", "Dance", "Pose", "Glide" })
             {
-                var r = Row(32f);
-                UiKit.Label(r, stat, 15, UiKit.Muted, TextAnchor.UpperLeft).rectTransform.Place(Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                var val = UiKit.Label(r, "", 15, UiKit.Ink, TextAnchor.UpperRight, FontStyle.Bold);
-                var fill = UiKit.Meter(r, UiKit.FillColor, out _);
-                fill.parent.GetComponent<RectTransform>().Place(Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 12f));
-                meters.Add((stat, fill, val));
+                var r = UiKit.Rect(stat, statsCard).Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, y - 24f), new Vector2(-14f, y));
+                y -= 28f;
+                UiKit.Label(r, stat, 15, CreatorLook.Muted);
+                var val = UiKit.Label(r, "", 14, CreatorLook.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+                var well = UiKit.Box(r, "meter", CreatorLook.Tile, UiKit.Round);
+                well.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(54f, -6f), new Vector2(-34f, 6f));
+                var fill = UiKit.Box(well.transform, "fill", CreatorLook.Leaf, UiKit.Round);
+                foreach (var g in new[] { well, fill }) { g.raycastTarget = false; g.pixelsPerUnitMultiplier = 3f; }
+                meters.Add((stat, fill.rectTransform, val));
             }
-            ry -= 2f;
-            UiKit.Label(Row(20f), "Body colour", 15, UiKit.Muted, TextAnchor.LowerLeft, FontStyle.Bold);
-            for (int row = 0; row < 2; row++)
-            {
-                var r = Row(40f);
-                for (int i = 0; i < 4; i++)
-                {
-                    var c = Swatches[row * 4 + i];
-                    var sw = UiKit.Btn(r, "swatch", "", 10, c, Color.clear, () => SetColor(c), UiKit.Circle);
-                    float x0 = i * 0.25f;
-                    sw.GetComponent<RectTransform>().Place(new Vector2(x0, 0f), new Vector2(x0, 1f), new Vector2(6f, 0f), new Vector2(46f, 0f));
-                }
-            }
-            RectTransform ChoiceRow(string title)
-            {
-                UiKit.Label(Row(20f), title, 15, UiKit.Muted, TextAnchor.LowerLeft, FontStyle.Bold);
-                return Row(42f);
-            }
-            Button Choice(RectTransform r, int i, string label, UnityEngine.Events.UnityAction a)
-            {
-                var b = UiKit.Btn(r, label, label, 14, UiKit.ButtonBg, UiKit.Ink, a);
-                b.GetComponent<RectTransform>().Place(new Vector2(i * 0.25f, 0f), new Vector2((i + 1) * 0.25f, 1f), new Vector2(2f, 0f), new Vector2(-2f, 0f));
-                return b;
-            }
-            var texRow = ChoiceRow("Skin texture");
-            string[] texNames = { "Smooth", "Normal", "Polygon", "More\npolygon" };
-            BodyTexture[] texValues = { BodyTexture.Smooth, BodyTexture.Normal, BodyTexture.Polygon, BodyTexture.MorePolygon };
-            for (int i = 0; i < 4; i++)
-            {
-                var v = texValues[i];
-                textureButtons.Add((Choice(texRow, i, texNames[i], () => SetTexture(v)), v));
-            }
-            var shapeRow = ChoiceRow("Body shape");
+            shapeBox = UiKit.Rect("Shapes", statsCard).Place(new Vector2(0f, 1f), Vector2.one, new Vector2(12f, y - 70f), new Vector2(-12f, y - 4f));
+            UiKit.Label(shapeBox, "Start from a shape", 14, CreatorLook.Muted, TextAnchor.UpperLeft, FontStyle.Bold).rectTransform.Fill(3f);
             FishShape[] shapes = { FishShape.Normal, FishShape.Eel, FishShape.Round, FishShape.Flat };
-            string[] shapeNames = { "Normal", "Long", "Round", "Flat" };
+            string[] shapeNames = { "Egg", "Long", "Round", "Tall" };
             for (int i = 0; i < 4; i++)
             {
                 var v = shapes[i];
-                shapeButtons.Add((Choice(shapeRow, i, shapeNames[i], () => SetShape(v)), v));
+                var b = CreatorLook.Btn(shapeBox, shapeNames[i], shapeNames[i], 13, () => SetShape(v));
+                b.GetComponent<RectTransform>().Place(new Vector2(i * 0.25f, 0f), new Vector2((i + 1) * 0.25f, 0f), new Vector2(2f, 2f), new Vector2(-2f, 40f));
+                shapeButtons.Add((b, v));
             }
 
-            var info = UiKit.Box(root, "Info", UiKit.Panel, UiKit.Round);
-            info.raycastTarget = false;
-            info.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-340f, 16f), new Vector2(340f, 104f));
-            infoText = UiKit.Label(info.transform, Help, 17, UiKit.Ink, TextAnchor.MiddleCenter);
-            infoText.rectTransform.Fill(14f);
+            // Build: picture tabs down the side, and the open folder's parts next to them.
+            buildUi = UiKit.Rect("Build", root).Fill();
+            string[] faces = { "snout_land", "eye_blue", "leg", "arms", "horn", "plume", "wings_small" };
+            for (int i = 0; i < Folders.Length; i++)
+            {
+                int f = i;
+                float y0 = -92f - i * 76f;
+                var ring = UiKit.Box(buildUi, "tab " + Folders[i].name, CreatorLook.Panel, UiKit.Circle);
+                ring.type = Image.Type.Simple;
+                At(ring, TopLeft, 16f, y0 - 68f, 84f, y0);
+                CreatorLook.Lift(ring.gameObject);
+                var b = UiKit.Btn(ring.transform, Folders[i].name, "", 12, CreatorLook.Tile, CreatorLook.Ink, () => OpenFolder(f), UiKit.Circle);
+                b.GetComponent<Image>().type = Image.Type.Simple;
+                b.GetComponent<RectTransform>().Fill(5f);
+                var tex = game != null ? game.Icon(faces[i]) : null;
+                if (tex != null)
+                {
+                    var pic = UiKit.Rect("image", b.transform).Fill(6f).gameObject.AddComponent<RawImage>();
+                    pic.texture = tex;
+                    pic.raycastTarget = false;
+                }
+                folderTabs.Add((b, ring));
+            }
+            partsPanel = CreatorLook.Card(buildUi, "Parts");
+            folderTitle = UiKit.Label(partsPanel, "", 19, CreatorLook.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            folderTitle.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, -TilesTop), new Vector2(-12f, 0f));
+            foreach (var def in CreaturePartCatalog.All) tiles.Add(MakeTile(partsPanel, def));
+            hoverCard = CreatorLook.Card(buildUi, "Part card");
+            hoverCard.GetComponent<Image>().raycastTarget = false;
+            cardName = UiKit.Label(hoverCard, "", 19, CreatorLook.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            cardName.rectTransform.Fill(14f);
+            cardCost = UiKit.Label(hoverCard, "", 16, CreatorLook.Coral, TextAnchor.UpperRight, FontStyle.Bold);
+            cardCost.rectTransform.Fill(14f);
+            cardText = UiKit.Label(hoverCard, "", 15, CreatorLook.Muted, TextAnchor.UpperLeft);
+            cardText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(14f, 10f), new Vector2(-14f, -42f));
+            hoverCard.gameObject.SetActive(false);
+
+            BuildPaint(root);
+
+            // Try it: what the creature can do on the spot.
+            tryUi = At(CreatorLook.Card(root, "Try"), BottomMid, -250f, 128f, 250f, 192f);
+            string[] acts = { "Walk", "Sing", "Dance", "Pose" };
+            for (int i = 0; i < 4; i++)
+            {
+                int m = i;
+                var b = CreatorLook.Btn(tryUi, acts[i], acts[i], 20, () => Try(m));
+                b.GetComponent<RectTransform>().Place(new Vector2(i * 0.25f, 0f), new Vector2((i + 1) * 0.25f, 1f), new Vector2(i == 0 ? 8f : 4f, 8f), new Vector2(i == 3 ? -8f : -4f, -8f));
+                if (i == 0) walkBtn = b;
+            }
+            SetMode(EditMode.Build);
         }
 
-        public const float TileW = 86f, TileH = 86f, TileGap = 6f;
-        /// Where the tiles start under the folder tabs.
-        const float TilesTop = 104f;
+        void BuildPaint(Transform root)
+        {
+            paintUi = At(CreatorLook.Card(root, "Paint"), TopLeft, 16f, -778f, 316f, -92f);
+            float y = -14f;
+            RectTransform Row(float h, float gap = 8f)
+            {
+                var r = UiKit.Rect("row", paintUi).Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, y - h), new Vector2(-16f, y));
+                y -= h + gap;
+                return r;
+            }
+            void Title(string t) => UiKit.Label(Row(24f, 4f), t, 17, CreatorLook.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            Image Dot(RectTransform r, int i, Color c, UnityEngine.Events.UnityAction a, out Image face)
+            {
+                const float step = 44.5f;
+                var ring = UiKit.Box(r, "swatch", Color.clear, UiKit.Circle);
+                ring.type = Image.Type.Simple;
+                ring.raycastTarget = false;
+                At(ring, TopLeft, (i % 6) * step, -(i / 6) * 48f - 45f, (i % 6) * step + 45f, -(i / 6) * 48f);
+                var b = UiKit.Btn(ring.transform, "colour", "", 10, c, Color.clear, a, UiKit.Circle);
+                face = b.GetComponent<Image>();
+                face.type = Image.Type.Simple;
+                b.GetComponent<RectTransform>().Fill(5f);
+                return ring;
+            }
+            Title("Body colour");
+            var body = Row(141f, 10f);
+            for (int i = 0; i < Swatches.Length; i++) { var c = Swatches[i]; bodySwatches.Add((c, Dot(body, i, c, () => SetColor(c), out _))); }
+            Title("Second colour");
+            var second = Row(141f, 10f);
+            accentSwatches.Add((new Color(0f, 0f, 0f, 0f), Dot(second, 0, Color.white, () => SetAccent(new Color(0f, 0f, 0f, 0f)), out autoAccent)));
+            UiKit.Label(autoAccent.transform, "Auto", 12, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            for (int i = 0; i < Swatches.Length; i++) { var c = Swatches[i]; accentSwatches.Add((c, Dot(second, i + 1, c, () => SetAccent(c), out _))); }
+            Title("Pattern");
+            var pats = Row(186f, 10f);
+            for (int i = 0; i < Patterns.Length; i++)
+            {
+                var (p, name) = Patterns[i];
+                float x0 = (i % 3) * 91f, y0 = -(i / 3) * 94f;
+                var ring = UiKit.Box(pats, name, Color.clear, UiKit.Circle);
+                ring.type = Image.Type.Simple;
+                ring.raycastTarget = false;
+                At(ring, TopLeft, x0 + 8f, y0 - 70f, x0 + 78f, y0);
+                var b = UiKit.Btn(ring.transform, "face", "", 10, Color.white, Color.clear, () => SetPattern(p), UiKit.Circle);
+                var face = b.GetComponent<Image>();
+                face.type = Image.Type.Simple;
+                b.GetComponent<RectTransform>().Fill(5f);
+                var marks = UiKit.Box(b.transform, "marks", Color.white, CreatorLook.PatternSprite(p));
+                marks.type = Image.Type.Simple;
+                marks.raycastTarget = false;
+                marks.rectTransform.Fill();
+                At(UiKit.Label(pats, name, 14, CreatorLook.Muted, TextAnchor.MiddleCenter, FontStyle.Bold), TopLeft, x0, y0 - 90f, x0 + 86f, y0 - 70f);
+                patternButtons.Add((p, ring, face, marks));
+            }
+            Title("Skin");
+            var skins = Row(40f);
+            string[] names = { "Shiny", "Soft", "Chunky", "Blocky" };
+            BodyTexture[] values = { BodyTexture.Smooth, BodyTexture.Normal, BodyTexture.Polygon, BodyTexture.MorePolygon };
+            for (int i = 0; i < 4; i++)
+            {
+                var v = values[i];
+                var b = CreatorLook.Btn(skins, names[i], names[i], 14, () => SetTexture(v));
+                b.GetComponent<RectTransform>().Place(new Vector2(i * 0.25f, 0f), new Vector2((i + 1) * 0.25f, 1f), new Vector2(2f, 0f), new Vector2(-2f, 0f));
+                textureButtons.Add((b, v));
+            }
+        }
+
+        public const float TileW = 88f, TileH = 88f, TileGap = 6f;
+        const float PanelTop = 92f, PanelX = 96f, PanelPad = 11f;
+        /// Where the tiles start under the folder's name.
+        const float TilesTop = 44f;
         /// How many parts a folder can show: 3 across, 7 down.
         public const int FolderRoom = 21;
 
         Tile MakeTile(RectTransform parent, CreaturePartDef def)
         {
-            var bg = UiKit.Box(parent, def.name, UiKit.ButtonBg, UiKit.Round);
+            var bg = UiKit.Box(parent, def.name, CreatorLook.Tile, UiKit.Round);
             var rt = bg.rectTransform;
-            var picFrame = UiKit.Box(rt, "picture", UiKit.Well, UiKit.Round).rectTransform
-                .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(5f, -60f), new Vector2(-5f, -5f));
+            var t = new Tile { def = def, go = bg.gameObject, bg = bg };
             var tex = game != null ? game.Icon(def.id) : null;
             if (tex != null)
             {
-                var pic = UiKit.Rect("image", picFrame).Fill(3f).gameObject.AddComponent<RawImage>();
-                pic.texture = tex;
-                pic.raycastTarget = false;
+                t.pic = UiKit.Rect("image", rt).Fill(6f).gameObject.AddComponent<RawImage>();
+                t.pic.texture = tex;
+                t.pic.raycastTarget = false;
             }
             else
-                UiKit.Box(picFrame, "dot", def.color, UiKit.Circle).rectTransform
-                    .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-20f, -20f), new Vector2(20f, 20f));
-            var cost = UiKit.Box(picFrame, "cost", UiKit.Accent, UiKit.Circle).rectTransform
-                .Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-24f, 1f), new Vector2(-1f, 24f));
-            UiKit.Label(cost, def.cost.ToString(), 12, UiKit.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
-            var padlock = UiKit.Box(picFrame, "Padlock", Color.white, FishHud.PadlockSprite());
-            padlock.raycastTarget = false;
-            padlock.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-17f, -19f), new Vector2(17f, 19f));
-            UiKit.Label(rt, def.name, 12, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform
-                .Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(2f, 1f), new Vector2(-2f, 24f));
+                At(UiKit.Box(rt, "dot", def.color, UiKit.Circle), new Vector2(0.5f, 0.5f), -20f, -20f, 20f, 20f);
+            t.cost = UiKit.Box(rt, "cost", CreatorLook.Panel, UiKit.Circle);
+            t.cost.type = Image.Type.Simple;
+            t.cost.raycastTarget = false;
+            At(t.cost, new Vector2(1f, 0f), -28f, 3f, -3f, 28f);
+            t.costText = UiKit.Label(t.cost.transform, def.cost.ToString(), 13, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.padlock = UiKit.Box(rt, "Padlock", Color.white, FishHud.PadlockSprite());
+            t.padlock.type = Image.Type.Simple;
+            t.padlock.raycastTarget = false;
+            At(t.padlock, new Vector2(1f, 0f), -29f, 4f, -4f, 32f);
 
-            var d = def;
             var trigger = bg.gameObject.AddComponent<EventTrigger>();
-            AddTrigger(trigger, EventTriggerType.PointerDown, () => Pick(d, true));
-            AddTrigger(trigger, EventTriggerType.PointerEnter, () => { if (held == null) infoText.text = Unlocked(d) ? d.name + " (" + d.cost + " DNA): " + d.description : d.name + ": " + Locked; });
-            AddTrigger(trigger, EventTriggerType.PointerExit, () => { if (held == null) infoText.text = Help; });
-            return new Tile { def = def, go = bg.gameObject, bg = bg, padlock = padlock };
+            AddTrigger(trigger, EventTriggerType.PointerDown, () => Pick(def, true));
+            AddTrigger(trigger, EventTriggerType.PointerEnter, () => ShowCard(t));
+            AddTrigger(trigger, EventTriggerType.PointerExit, () => HideCard(t));
+            return t;
+        }
+
+        Tile pointed;
+
+        /// The little card about a part, next to the parts while you point at one.
+        void ShowCard(Tile t)
+        {
+            if (held != null) return;
+            pointed = t;
+            bool have = Unlocked(t.def);
+            cardName.text = t.def.name;
+            cardCost.text = MakerMode || t.def.cost == 0 ? "" : t.def.cost + " DNA";
+            cardText.text = have ? t.def.description : Locked;
+            float w = 290f, h = 46f + Mathf.Ceil(cardText.text.Length / 36f) * 19f + 12f;
+            float x = PanelX + partsPanel.rect.width + 10f, y = -PanelTop + t.bg.rectTransform.offsetMax.y;
+            At(hoverCard, TopLeft, x, y - h, x + w, y);
+            hoverCard.gameObject.SetActive(true);
+            Refresh();
+        }
+
+        /// Points at a part in the open folder as the mouse would (null: at none), for the checks and pictures.
+        public void PointAt(string id)
+        {
+            var t = tiles.Find(x => x.def.id == id);
+            if (t != null) ShowCard(t);
+            else HideCard(pointed);
+        }
+
+        void HideCard(Tile t)
+        {
+            if (pointed != t || t == null) return;
+            pointed = null;
+            hoverCard.gameObject.SetActive(false);
+            Refresh();
         }
 
         /// Opens a folder of parts on the left (the others' parts are hidden).
         public void OpenFolder(int f)
         {
             folder = Mathf.Clamp(f, 0, Folders.Length - 1);
+            pointed = null;
+            hoverCard.gameObject.SetActive(false);
+            folderTitle.text = Folders[folder].name;
             int n = 0;
             foreach (var t in tiles)
             {
                 bool show = FolderOf(t.def) == folder && (!t.def.devOnly || MakerMode) && n < FolderRoom;
                 t.go.SetActive(show);
                 if (!show) continue;
-                float x0 = 12f + (n % 3) * (TileW + TileGap), y0 = -TilesTop - (n / 3) * (TileH + TileGap);
-                t.bg.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, y0 - TileH), new Vector2(x0 + TileW, y0));
+                float x0 = PanelPad + (n % 3) * (TileW + TileGap), y0 = -TilesTop - (n / 3) * (TileH + TileGap);
+                At(t.bg, TopLeft, x0, y0 - TileH, x0 + TileW, y0);
                 n++;
             }
-            for (int i = 0; i < folderTabs.Count; i++) Lit(folderTabs[i].button, i == folder);
+            // The panel is only as big as its parts need.
+            int rows = Mathf.Max(1, Mathf.CeilToInt(n / 3f));
+            At(partsPanel, TopLeft, PanelX, -PanelTop - (TilesTop + rows * (TileH + TileGap) - TileGap + PanelPad), PanelX + PanelPad * 2f + 3f * TileW + 2f * TileGap, -PanelTop);
+            for (int i = 0; i < folderTabs.Count; i++) folderTabs[i].ring.color = i == folder ? CreatorLook.Coral : CreatorLook.Panel;
+        }
+
+        // ---------- Modes ----------
+
+        public void SetMode(EditMode m)
+        {
+            Mode = m;
+            DropHeld();
+            Point(null);
+            if (m != EditMode.Try) { testWalk = false; if (body != null) body.move = 0; }
+            buildUi.gameObject.SetActive(m == EditMode.Build);
+            paintUi.gameObject.SetActive(m == EditMode.Paint);
+            tryUi.gameObject.SetActive(m == EditMode.Try);
+            statsCard.gameObject.SetActive(m != EditMode.Paint);
+            shapeBox.gameObject.SetActive(m == EditMode.Build);
+            At(statsCard, new Vector2(1f, 0.5f), -236f, m == EditMode.Build ? -160f : -86f, -16f, 200f);
+            foreach (var (b, mode) in modeTabs) CreatorLook.Lit(b, mode == m);
+            infoText.text = ModeHelp;
+            if (!open) return;
+            PlaceCamera();
+            Refresh();
+        }
+
+        /// Try it: 0 walks on the spot (press again to stop), 1 sings, 2 dances, 3 poses.
+        public void Try(int act)
+        {
+            if (act == 0) { testWalk = !testWalk; body.move = 0; }
+            else { testWalk = false; body.move = act; body.moveTime = 0f; }
+            Refresh();
+        }
+
+        /// How long singing, dancing or posing goes on.
+        public const float TryTime = 2.6f;
+
+        // ---------- Undo ----------
+
+        struct Snapshot { public string design; public int dna; }
+        readonly List<Snapshot> undo = new List<Snapshot>(), redo = new List<Snapshot>();
+        Snapshot now;
+        bool changed;
+        float changedAt;
+        public const int MostUndo = 80;
+        public bool CanUndo => changed || undo.Count > 0;
+        public bool CanRedo => redo.Count > 0;
+
+        Snapshot Take()
+        {
+            // The name isn't part of it: undoing a leg shouldn't rename the creature.
+            string name = working.name;
+            working.name = "";
+            var s = new Snapshot { design = JsonUtility.ToJson(working), dna = budget };
+            working.name = name;
+            return s;
+        }
+
+        /// Notes the change just made as one step that can be undone.
+        void Record()
+        {
+            changed = false;
+            var s = Take();
+            if (s.design == now.design) { now = s; return; }
+            undo.Add(now);
+            if (undo.Count > MostUndo) undo.RemoveAt(0);
+            redo.Clear();
+            now = s;
+        }
+
+        public bool Undo() => Step(undo, redo);
+        public bool Redo() => Step(redo, undo);
+
+        bool Step(List<Snapshot> from, List<Snapshot> to)
+        {
+            DropHeld();
+            if (changed) Record();
+            if (from.Count == 0) return false;
+            to.Add(now);
+            now = from[from.Count - 1];
+            from.RemoveAt(from.Count - 1);
+            string name = working.name;
+            working = JsonUtility.FromJson<CreatureDesign>(now.design);
+            working.name = name;
+            budget = now.dna;
+            Rebuild();
+            changed = false;
+            PlaceCamera();
+            Refresh();
+            return true;
+        }
+
+        void Changed()
+        {
+            changed = true;
+            changedAt = Time.unscaledTime;
         }
 
         /// The parts shown in the open folder (for the checks).
@@ -410,9 +629,9 @@ namespace Spork.UI
         public (float roomBottom, float panelHeight) FolderFit()
         {
             int rows = Mathf.CeilToInt(FolderRoom / 3f);
-            float bottom = TilesTop + rows * (TileH + TileGap) - TileGap + 8f;
+            float bottom = TilesTop + rows * (TileH + TileGap) - TileGap + PanelPad;
             float screen = canvas.GetComponent<CanvasScaler>().referenceResolution.y;
-            return (bottom, screen - 112f - 16f);
+            return (bottom, screen - PanelTop - 16f);
         }
 
         static void AddTrigger(EventTrigger trigger, EventTriggerType type, System.Action action)
@@ -420,12 +639,6 @@ namespace Spork.UI
             var e = new EventTrigger.Entry { eventID = type };
             e.callback.AddListener(_ => action());
             trigger.triggers.Add(e);
-        }
-
-        static void Lit(Button b, bool on)
-        {
-            b.GetComponent<Image>().color = on ? UiKit.Accent : UiKit.ButtonBg;
-            b.GetComponentInChildren<Text>().color = on ? UiKit.AccentInk : UiKit.Ink;
         }
 
         // ---------- Open / close ----------
@@ -447,7 +660,13 @@ namespace Spork.UI
             NewCreature = newCreature;
             open = true;
             stage.gameObject.SetActive(true);
+            body.move = 0;
+            body.bounce = 0f;
             Rebuild();
+            undo.Clear();
+            redo.Clear();
+            changed = false;
+            now = Take();
             nameField.gameObject.SetActive(true);
             nameField.SetTextWithoutNotify(working.name);
             newHint.gameObject.SetActive(newCreature);
@@ -460,8 +679,7 @@ namespace Spork.UI
             RenderSettings.fogStartDistance = 400f;
             RenderSettings.fogEndDistance = 900f;
             OpenFolder(folder);
-            PlaceCamera();
-            Refresh();
+            SetMode(EditMode.Build);
         }
 
         /// Opens the editor on one of the wild species (every part, no DNA). Done hands the edited species back.
@@ -481,7 +699,7 @@ namespace Spork.UI
                 DropHeld();
                 warnUntil = Time.unscaledTime + 4f;
                 infoText.text = NoMouth;
-                infoText.color = WarnRed;
+                infoText.color = CreatorLook.Warn;
                 return;
             }
             warnUntil = 0f;
@@ -518,7 +736,9 @@ namespace Spork.UI
             var rot = Quaternion.Euler(pitch, yaw, 0f);
             float size = Mathf.Max(1f, body.Length / 2.2f, body.Height / 1.4f);
             float dist = ViewDistance * zoom * size;
-            var look = StagePos + Vector3.up * body.Height * 0.5f;
+            // In the middle of the room left between the panels.
+            float aside = Mode == EditMode.Try ? 0f : Mode == EditMode.Paint ? 0.16f : 0.08f;
+            var look = StagePos + Vector3.up * body.Height * 0.45f - rot * Vector3.right * dist * aside;
             cam.transform.SetPositionAndRotation(look - rot * Vector3.forward * dist, rot);
             if (working != null) PlaceHandles(-1, default, null);
         }
@@ -527,8 +747,10 @@ namespace Spork.UI
 
         void Rebuild()
         {
+            lit = null;
             body.Build(working);
             RebuildHandles();
+            Changed();
             Refresh();
         }
 
@@ -544,10 +766,30 @@ namespace Spork.UI
 
         public string ShownName => nameField.text;
 
-        void SetColor(Color c)
+        public void SetColor(Color c)
         {
             working.bodyColor = new Color(c.r, c.g, c.b, 1f);
-            Rebuild();
+            Recolour();
+        }
+
+        /// The second colour (see-through: picked to go with the body colour).
+        public void SetAccent(Color c)
+        {
+            working.accentColor = c;
+            Recolour();
+        }
+
+        public void SetPattern(CreaturePattern p)
+        {
+            working.pattern = p;
+            Recolour();
+        }
+
+        void Recolour()
+        {
+            body.ApplyColor();
+            Changed();
+            Refresh();
         }
 
         public void SetTexture(BodyTexture t)
@@ -579,6 +821,8 @@ namespace Spork.UI
                 return;
             }
             DropHeld();
+            hoverCard.gameObject.SetActive(false);
+            Point(null);
             held = new Held { def = def, dragging = dragging };
             ghostA = Ghost(def, false);
             ghostB = def.group == CreaturePartGroup.Feet || def.group == CreaturePartGroup.Legs ? null : Ghost(def, true);
@@ -592,13 +836,13 @@ namespace Spork.UI
         /// The part being dragged: it hangs on the cursor, and snaps onto the body when over it.
         Transform Ghost(CreaturePartDef def, bool mirrored)
         {
-            var legColor = new Color(working.bodyColor.r * 0.88f, working.bodyColor.g * 0.88f, working.bodyColor.b * 0.88f, 1f);
+            var skin = CreatureSkins.Of(working);
             GameObject go;
-            if (def.group == CreaturePartGroup.Feet) go = CreaturePartFactory.Foot(def.id, stage, legColor, 1.3f * body.PartSize);
-            else if (def.group == CreaturePartGroup.Legs) go = CreaturePartFactory.LegModel(stage, legColor);
+            if (def.group == CreaturePartGroup.Feet) go = CreaturePartFactory.Foot(def.id, stage, skin, 1.3f * body.PartSize);
+            else if (def.group == CreaturePartGroup.Legs) go = CreaturePartFactory.LegModel(stage, skin);
             else
             {
-                go = CreaturePartFactory.Build(def, stage, mirrored, working.bodyColor);
+                go = CreaturePartFactory.Build(def, stage, mirrored, skin);
                 go.transform.localScale = Vector3.one * body.PartSize;
             }
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -669,6 +913,7 @@ namespace Spork.UI
             budget += refund - cost;
             if (twin) working.AddPair(def.id, along, around, scale);
             else working.Add(def.id, along, around, scale);
+            body.bounce = 1f;
             Rebuild();
             return true;
         }
@@ -689,6 +934,7 @@ namespace Spork.UI
                 working.ShapeLeg(leg.uid, new Vector3(0.1f, -0.3f, 0.1f), new Vector3(0.14f, -0.6f, 0f));
             }
             infoText.text = Help;
+            body.bounce = 1f;
             Rebuild();
             return true;
         }
@@ -704,6 +950,7 @@ namespace Spork.UI
             if (Cost(def) > budget + refund) return false;
             budget += refund - Cost(def);
             working.SetFoot(legUid, footId);
+            body.bounce = 1f;
             Rebuild();
             return true;
         }
@@ -944,39 +1191,56 @@ namespace Spork.UI
             return h.joint == 0 ? hip : h.joint == 1 ? knee : foot;
         }
 
-        /// Places every handle. Spine dots show only near the cursor (mouse: the cursor's screen spot, or null for none).
+        Transform lit;
+
+        /// Lights up the part (or leg) being pointed at, and puts the last one back.
+        void Point(Transform part)
+        {
+            if (lit == part) return;
+            CreatureSkins.Light(lit, 0f);
+            lit = part;
+            CreatureSkins.Light(lit, 1f);
+        }
+
+        /// Places every handle. They show only near the cursor (mouse: the cursor's screen spot, or null for none).
         void PlaceHandles(int hot, LegHandle hotLeg, Vector2? mouse)
         {
-            var white = new Color(1f, 1f, 1f, 0.95f);
             var cam = game.cam.Cam;
+            float near1 = Mathf.Max(0.6f, Screen.height / 1080f);
+            bool Near(Vector3 w, float pixels)
+            {
+                if (!mouse.HasValue) return false;
+                var s = cam.WorldToScreenPoint(w);
+                return s.z > 0f && Vector2.Distance(mouse.Value, s) < pixels * near1;
+            }
             for (int i = 0; i < working.sections.Count; i++)
             {
                 var w = DotWorld(i);
                 dots[i].position = w;
-                bool near = hot == i;
-                if (!near && mouse.HasValue)
-                {
-                    var s = cam.WorldToScreenPoint(w);
-                    near = s.z > 0f && Vector2.Distance(mouse.Value, s) < DotShowPixels * Mathf.Max(0.6f, Screen.height / 1080f);
-                }
+                bool near = hot == i || Near(w, DotShowPixels);
                 dots[i].gameObject.SetActive(near);
-                dots[i].localScale = Vector3.one * (hot == i ? 0.1f : 0.07f);
-                Tint(dots[i], hot == i ? UiKit.Accent : white);
+                dots[i].localScale = Vector3.one * (hot == i ? 0.085f : 0.055f);
+                Tint(dots[i], hot == i ? CreatorLook.Sun : HandleColor);
             }
             var t = body.Skin.transform;
             headArrow.position = t.TransformPoint(new Vector3(0f, working.sections[0].rise, body.HeadZ + 0.55f));
             headArrow.rotation = t.rotation;
             tailArrow.position = t.TransformPoint(new Vector3(0f, working.sections[working.sections.Count - 1].rise, body.TailZ - 0.75f));
             tailArrow.rotation = t.rotation * Quaternion.Euler(0f, 180f, 0f);
-            Tint(headArrow, hot == 100 ? UiKit.Accent : white);
-            Tint(tailArrow, hot == 101 ? UiKit.Accent : white);
+            Tint(headArrow, hot == 100 ? CreatorLook.Sun : HandleColor);
+            Tint(tailArrow, hot == 101 ? CreatorLook.Sun : HandleColor);
+            headArrow.gameObject.SetActive(hot == 100 || Near(headArrow.position, ArrowShowPixels));
+            tailArrow.gameObject.SetActive(hot == 101 || Near(tailArrow.position, ArrowShowPixels));
             foreach (var (tr, h) in legHandles)
             {
                 if (!h.Valid) continue;
                 bool isHot = hotLeg.uid == h.uid && hotLeg.joint == h.joint;
                 tr.position = LegHandleWorld(h);
-                tr.localScale = Vector3.one * (isHot ? 0.13f : 0.1f);
-                Tint(tr, isHot ? UiKit.Accent : h.joint == 0 ? HipColor : h.joint == 1 ? KneeColor : FootColor);
+                tr.localScale = Vector3.one * (isHot ? 0.095f : 0.065f);
+                Tint(tr, isHot ? CreatorLook.Sun : HandleColor);
+                bool show = hotLeg.uid == h.uid;
+                for (int j = 0; j < 3 && !show; j++) show = Near(LegJointWorld(new LegHandle { uid = h.uid, joint = j }), LegShowPixels);
+                tr.gameObject.SetActive(show);
             }
         }
 
@@ -1002,6 +1266,9 @@ namespace Spork.UI
             Try(tailArrow.position, 101);
             return best;
         }
+
+        /// Is this leg handle on the screen? (for the checks)
+        public bool LegHandleShowing(int uid, int joint) => legHandles.Exists(e => e.h.uid == uid && e.h.joint == joint && e.t.gameObject.activeSelf);
 
         public bool DotShowing(int i) => i >= 0 && i < dots.Count && dots[i].gameObject.activeSelf;
 
@@ -1039,39 +1306,59 @@ namespace Spork.UI
             if (working == null) return;
             dnaText.text = budget.ToString();
             mirrorLabel.text = mirror ? "Mirror on" : "Mirror off";
-            testLabel.text = testWalk ? "Stop walk" : "Test walk";
-            foreach (var (b, v) in textureButtons) Lit(b, working.bodyTexture == v);
-            foreach (var (b, v) in shapeButtons) Lit(b, working.shape == v);
+            CreatorLook.Lit(walkBtn, testWalk);
+            undoBtn.interactable = CanUndo;
+            redoBtn.interactable = CanRedo;
+            foreach (var (b, v) in textureButtons) CreatorLook.Lit(b, working.bodyTexture == v);
+            foreach (var (b, v) in shapeButtons) CreatorLook.Lit(b, working.shape == v);
+            bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;
+            foreach (var (c, ring) in bodySwatches) ring.color = Same(c, working.bodyColor) ? CreatorLook.Coral : Color.clear;
+            bool auto = working.accentColor.a < 0.5f;
+            foreach (var (c, ring) in accentSwatches) ring.color = (c.a < 0.5f ? auto : !auto && Same(c, working.accentColor)) ? CreatorLook.Coral : Color.clear;
+            var picked = working.Clone();
+            picked.accentColor = new Color(0f, 0f, 0f, 0f);
+            autoAccent.color = picked.Accent;
+            foreach (var (p, ring, face, marks) in patternButtons)
+            {
+                ring.color = working.Pattern == p ? CreatorLook.Coral : Color.clear;
+                face.color = working.bodyColor;
+                marks.color = working.Accent;
+            }
             foreach (var (k, bg, label) in kindButtons)
             {
                 bool on = entry != null && entry.kind == k;
-                bg.color = on ? UiKit.Accent : UiKit.ButtonBg;
-                label.color = on ? UiKit.AccentInk : UiKit.Ink;
+                bg.color = on ? CreatorLook.Coral : CreatorLook.Tile;
+                label.color = on ? CreatorLook.OnCoral : CreatorLook.Ink;
             }
             foreach (var t in tiles)
             {
-                bool have = Unlocked(t.def);
+                bool have = Unlocked(t.def), afford = Cost(t.def) <= budget;
                 t.padlock.gameObject.SetActive(!have);
-                t.bg.color = !have ? new Color(UiKit.ButtonBg.r * 0.7f, UiKit.ButtonBg.g * 0.7f, UiKit.ButtonBg.b * 0.7f, 1f)
-                    : Cost(t.def) <= budget ? UiKit.ButtonBg : TooDear;
+                t.cost.gameObject.SetActive(have && !MakerMode && t.def.cost > 0);
+                t.cost.color = afford ? CreatorLook.Panel : CreatorLook.Coral;
+                t.costText.color = afford ? CreatorLook.Ink : CreatorLook.OnCoral;
+                // Parts not found yet are dark shapes; the one you point at is bright.
+                float dim = have ? 1f : 0.62f;
+                t.bg.color = t == pointed ? CreatorLook.Sun : new Color(CreatorLook.Tile.r * dim, CreatorLook.Tile.g * dim, CreatorLook.Tile.b * dim, 1f);
+                if (t.pic != null) t.pic.color = have ? (afford ? Color.white : new Color(1f, 1f, 1f, 0.55f)) : new Color(dim, dim, dim, 1f);
             }
             var s = CreatureStats.From(working);
             dietText.text = s.diet switch
             {
                 Diet.Herbivore => "Eats fruit and berries",
                 Diet.Carnivore => "Eats meat",
-                Diet.Omnivore => "Eats fruit, berries and meat",
+                Diet.Omnivore => "Eats plants and meat",
                 _ => "Needs a mouth to eat",
             };
-            dietText.color = s.diet == Diet.None ? WarnRed : UiKit.Ink;
+            dietText.color = s.diet == Diet.None ? CreatorLook.Warn : CreatorLook.Ink;
             string legs = s.legPairs == 0 ? "No legs: it slithers (slow)" : s.legPairs + (s.legPairs == 1 ? " pair of legs" : " pairs of legs");
             if (s.grab) legs += ", arms";
             if (s.sight <= 0f) legs += ".  Blind: add an eye";
             legsText.text = legs;
-            legsText.color = s.sight > 0f && s.legPairs > 0 ? UiKit.Muted : WarnRed;
+            legsText.color = s.sight > 0f && s.legPairs > 0 ? CreatorLook.Muted : CreatorLook.Warn;
             bool blocked = !MakerMode && s.diet == Diet.None;
-            doneBtn.GetComponent<Image>().color = blocked ? UiKit.ButtonBg : UiKit.Accent;
-            doneBtn.GetComponentInChildren<Text>().color = blocked ? UiKit.Muted : UiKit.AccentInk;
+            doneBtn.GetComponent<Image>().color = blocked ? CreatorLook.Tile : CreatorLook.Coral;
+            doneBtn.GetComponentInChildren<Text>().color = blocked ? CreatorLook.Muted : CreatorLook.OnCoral;
             foreach (var (stat, fill, value) in meters)
             {
                 float v, max;
@@ -1085,7 +1372,7 @@ namespace Spork.UI
                     case "Pose": v = s.pose; max = 3f; break;
                     default: v = s.glide; max = 1.6f; break;
                 }
-                UiKit.SetMeter(fill, v / max, 2f);
+                UiKit.SetMeter(fill, v / max, 0f);
                 value.text = stat == "Glide" ? (v <= 0f ? "No" : v > 1.2f ? "Far" : "Yes") : v.ToString("0.0");
             }
         }
@@ -1106,11 +1393,23 @@ namespace Spork.UI
             float along = 0f, around = 0f;
             bool onBody = !overUi && HitBody(ray, out along, out around);
             body.walk = Mathf.MoveTowards(body.walk, testWalk ? 1f : 0f, Time.deltaTime * 2f);
+            body.bounce = Mathf.MoveTowards(body.bounce, 0f, Time.deltaTime * 1.8f);
+            if (body.move != 0 && body.moveTime > TryTime) body.move = 0;
             body.Tick(Time.deltaTime, 2.5f);
+            // It watches the cursor.
+            body.lookAt = overUi && held == null ? (Vector3?)null : ray.GetPoint(Vector3.Distance(cam.transform.position, body.transform.position) * 0.55f);
             body.Animate(Time.time);
 
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame) DropHeld();
+            bool busy = held != null || DraggingBody || dragLeg.Valid || dragHandle >= 0;
+            if (kb != null && !busy && !nameField.isFocused && (kb.ctrlKey.isPressed || kb.leftCommandKey.isPressed))
+            {
+                if (kb.yKey.wasPressedThisFrame || (kb.zKey.wasPressedThisFrame && kb.shiftKey.isPressed)) Redo();
+                else if (kb.zKey.wasPressedThisFrame) Undo();
+            }
+            // One drag, or one run of scrolling, is one step to undo.
+            if (changed && !busy && Time.unscaledTime - changedAt > 0.3f) { Record(); Refresh(); }
 
             if (held != null) StepHeld(mouse, ray, overUi, onBody, along, around);
             else if (DraggingBody) StepBodyDrag(mouse, ray);
@@ -1120,14 +1419,14 @@ namespace Spork.UI
 
             bool warn = Time.unscaledTime < warnUntil;
             if (warn) infoText.text = NoMouth;
-            infoText.color = warn ? WarnRed : UiKit.Ink;
+            infoText.color = warn ? CreatorLook.Warn : CreatorLook.Ink;
 
             if (!mouse.leftButton.isPressed) orbiting = false;
             if (orbiting)
             {
                 var d = mouse.delta.ReadValue();
                 yaw += d.x * 0.3f;
-                pitch = Mathf.Clamp(pitch - d.y * 0.2f, -10f, 60f);
+                pitch = Mathf.Clamp(pitch - d.y * 0.2f, 1f, 60f);
                 PlaceCamera();
             }
             lastMouse = mp;
@@ -1218,7 +1517,7 @@ namespace Spork.UI
             var d = PlaneDelta(ray);
             if (Mathf.Abs(d.y) > 1e-5f) Raise(d.y);
             var (min, max) = body.LiftRange();
-            infoText.text = "Body height " + body.Lift.ToString("0.00") + " m (" + min.ToString("0.0") + " to " + max.ToString("0.0") + "). The feet stay on the ground: higher means longer legs, which run faster and jump higher.";
+            infoText.text = "Body height " + body.Lift.ToString("0.00") + " m (" + min.ToString("0.0") + " to " + max.ToString("0.0") + "). Longer legs run faster and jump higher.";
             if (!mouse.leftButton.isPressed) { DraggingBody = false; PlaceCamera(); }
             PlaceHandles(-1, default, null);
         }
@@ -1290,12 +1589,14 @@ namespace Spork.UI
 
         void StepHover(Mouse mouse, Vector2 mp, Ray ray, bool overUi, bool onBody)
         {
-            bool free = !overUi && !orbiting;
+            bool free = !overUi && !orbiting && Mode == EditMode.Build;
             var legH = free ? LegHandleAt(mp) : default;
             int handle = free && !legH.Valid ? HandleAt(mp) : -1;
             var leg = free && !legH.Valid && handle < 0 ? LegUnder(ray) : null;
             var hover = free && !legH.Valid && handle < 0 && leg == null ? PartUnder(ray) : null;
             PlaceHandles(handle, legH, free ? mp : (Vector2?)null);
+            var legRoot = leg != null ? body.PartModel(leg.uid) : null;
+            Point(hover != null ? body.PartModel(hover.uid) : legRoot != null ? legRoot.parent : null);
             float scroll = mouse.scroll.ReadValue().y;
             if (legH.Valid)
             {
@@ -1313,7 +1614,7 @@ namespace Spork.UI
             else if (leg != null)
             {
                 var foot = CreaturePartCatalog.Get(leg.footId);
-                infoText.text = "Legs with " + (foot != null ? foot.name.ToLower() : "plain foot") + ". Scroll to make them thicker or thinner, right-click to remove them. Drag a foot from the Legs folder onto them to change it.";
+                infoText.text = (foot != null ? foot.name : "Plain foot") + " legs. Scroll: thicker or thinner. Right-click: remove. Drop a foot on them to change it.";
                 if (Mathf.Abs(scroll) > 0.01f) Thicken(leg, scroll > 0 ? 0.1f : -0.1f);
                 if (mouse.rightButton.wasPressedThisFrame) RemoveLegs(leg);
                 else if (mouse.leftButton.wasPressedThisFrame) orbiting = true;
@@ -1321,7 +1622,7 @@ namespace Spork.UI
             else if (hover != null)
             {
                 var def = CreaturePartCatalog.Get(hover.id);
-                infoText.text = def.name + ": " + def.description + "  Drag to move, right-click to remove, scroll to resize.";
+                infoText.text = def.name + ". Drag: move. Scroll: resize. Right-click: remove.";
                 if (Mathf.Abs(scroll) > 0.01f) Resize(hover, scroll > 0 ? 0.1f : -0.1f);
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
@@ -1332,7 +1633,7 @@ namespace Spork.UI
                 }
                 else if (mouse.rightButton.wasPressedThisFrame) RemovePart(hover);
             }
-            else if (onBody)
+            else if (onBody && free)
             {
                 infoText.text = "Drag the body up or down to make your creature stand taller or lower.";
                 if (mouse.leftButton.wasPressedThisFrame && HitBody(ray, out float a, out float r))
@@ -1340,7 +1641,7 @@ namespace Spork.UI
             }
             else
             {
-                if (free && Time.unscaledTime > warnUntil) infoText.text = Help;
+                if (!orbiting && !overUi && Time.unscaledTime > warnUntil) infoText.text = ModeHelp;
                 if (mouse.leftButton.wasPressedThisFrame && !overUi) orbiting = true;
                 if (!overUi && Mathf.Abs(scroll) > 0.01f)
                 {

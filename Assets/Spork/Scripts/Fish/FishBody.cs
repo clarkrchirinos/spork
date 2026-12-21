@@ -40,8 +40,12 @@ namespace Spork.Fish
         public float Radius => Mathf.Max(Length * 0.42f, Mathf.Max(MaxWidth, MaxHeight));
         public Renderer Skin => skin;
 
-        int Sides => design.bodyTexture switch { BodyTexture.Smooth => 18, BodyTexture.Polygon => 7, BodyTexture.MorePolygon => 5, _ => 11 };
-        int Steps => design.bodyTexture switch { BodyTexture.Smooth => 5, BodyTexture.Polygon => 2, BodyTexture.MorePolygon => 1, _ => 3 };
+        /// A land creature wearing this body: drawn with its skin material, rounder, and coloured for the pattern.
+        public Material landSkin;
+        bool Land => landSkin != null;
+
+        int Sides => Land ? (design.bodyTexture switch { BodyTexture.Polygon => 9, BodyTexture.MorePolygon => 6, _ => 24 }) : design.bodyTexture switch { BodyTexture.Smooth => 18, BodyTexture.Polygon => 7, BodyTexture.MorePolygon => 5, _ => 11 };
+        int Steps => Land ? (design.bodyTexture switch { BodyTexture.Polygon => 2, BodyTexture.MorePolygon => 1, _ => 6 }) : design.bodyTexture switch { BodyTexture.Smooth => 5, BodyTexture.Polygon => 2, BodyTexture.MorePolygon => 1, _ => 3 };
 
         /// Where section i sits along the spine (z).
         public float SectionZ(int i) => ((design.sections.Count - 1) * 0.5f - i) * FishDesign.Gap;
@@ -55,7 +59,7 @@ namespace Spork.Fish
             go.transform.SetParent(transform, false);
             skinFilter = go.AddComponent<MeshFilter>();
             skin = go.AddComponent<MeshRenderer>();
-            skin.sharedMaterial = CellAssets.part;
+            skin.sharedMaterial = Land ? landSkin : CellAssets.part;
             go.AddComponent<FishPartHit>().uid = 0;
             BuildSkin();
             foreach (var p in d.parts) AddPart(p);
@@ -66,6 +70,7 @@ namespace Spork.Fish
         public void ApplyColor()
         {
             if (skin == null) return;
+            if (Land) { skin.sharedMaterial = landSkin; return; }
             var c = design.bodyColor;
             CellAssets.Tint(skin, new Color(c.r, c.g, c.b, 1f));
         }
@@ -76,6 +81,18 @@ namespace Spork.Fish
             var s = design.sections;
             int n = s.Count;
             float z0 = SectionZ(0), zn = SectionZ(n - 1);
+            if (Land && (z >= z0 || z <= zn))
+            {
+                // Round ends that carry on the body's own slope, so there is no ridge where they start.
+                bool head = z >= z0;
+                var a = head ? s[0] : s[n - 1];
+                var b = head ? s[1] : s[n - 2];
+                float len = head ? headZ - z0 : zn - tailZ;
+                float k = Mathf.Clamp01((head ? z - z0 : zn - z) / Mathf.Max(0.001f, len));
+                float go = len * k * 0.5f / FishDesign.Gap, f = Mathf.Sqrt(Mathf.Max(0f, 1f - k * k));
+                float R(float at, float before) => Mathf.Max(at * 0.35f, at + (at - before) * go) * f;
+                return new Vector2(Mathf.Max(0.004f, R(a.width, b.width)), Mathf.Max(0.004f, R(a.height, b.height)));
+            }
             if (z >= z0)
             {
                 // The head: a rounded cap in front of the first section.
@@ -107,6 +124,8 @@ namespace Spork.Fish
             var s = design.sections;
             int n = s.Count;
             float z0 = SectionZ(0), zn = SectionZ(n - 1);
+            if (Land && z >= z0) return s[0].rise + (s[0].rise - s[1].rise) * 0.5f * Ease((z - z0) / Mathf.Max(0.001f, headZ - z0)) * (headZ - z0) / FishDesign.Gap;
+            if (Land && z <= zn) return s[n - 1].rise + (s[n - 1].rise - s[n - 2].rise) * 0.5f * Ease((zn - z) / Mathf.Max(0.001f, zn - tailZ)) * (zn - tailZ) / FishDesign.Gap;
             if (z >= z0) return s[0].rise;
             if (z <= zn) return s[n - 1].rise;
             float u = (z0 - z) / FishDesign.Gap;
@@ -116,12 +135,16 @@ namespace Spork.Fish
             return 0.5f * (2f * P(i) + (P(i + 1) - P(i - 1)) * tt + (2f * P(i - 1) - 5f * P(i) + 4f * P(i + 1) - P(i + 2)) * tt * tt + (3f * P(i) - P(i - 1) - 3f * P(i + 1) + P(i + 2)) * tt * tt * tt);
         }
 
+        /// Starts off straight and levels out.
+        static float Ease(float k) { k = Mathf.Clamp01(k); return k - k * k * 0.5f; }
+
         void BuildSkin()
         {
             var s = design.sections;
             int n = s.Count;
             headZ = SectionZ(0) + Mathf.Max(s[0].width, s[0].height) * 0.95f;
             tailZ = SectionZ(n - 1) - Mathf.Max(0.22f, s[n - 1].height * 0.9f);
+            if (Land) tailZ = SectionZ(n - 1) - Mathf.Max(0.2f, Mathf.Max(s[n - 1].width, s[n - 1].height) * 1.1f);
             MaxWidth = 0f;
             MaxHeight = 0f;
             foreach (var sec in s) { MaxWidth = Mathf.Max(MaxWidth, sec.width); MaxHeight = Mathf.Max(MaxHeight, sec.height); }
@@ -137,7 +160,7 @@ namespace Spork.Fish
             for (int i = 0; i < n - 1; i++)
                 for (int k = 0; k < Steps; k++)
                     zs.Add(Mathf.Lerp(SectionZ(i), SectionZ(i + 1), k / (float)Steps));
-            for (int k = 0; k < capRings; k++) zs.Add(Mathf.Lerp(SectionZ(n - 1), tailZ, k / (float)capRings * 0.97f));
+            for (int k = 0; k < capRings; k++) zs.Add(Mathf.Lerp(SectionZ(n - 1), tailZ, Land ? Mathf.Sin(k / (float)capRings * Mathf.PI * 0.5f) : k / (float)capRings * 0.97f));
             // Strip any ring right on the head point (the head tip is added as a single point).
             zs.RemoveAll(z => z >= headZ - 0.001f);
             int sides = Sides;
@@ -156,10 +179,10 @@ namespace Spork.Fish
                 }
                 rings.Add(ring);
             }
-            var tip = new Vector3(0f, s[0].height * 0.05f + s[0].rise, headZ);
-            var end = new Vector3(0f, s[n - 1].rise, tailZ);
+            var tip = new Vector3(0f, Land ? RiseAt(headZ) : s[0].height * 0.05f + s[0].rise, headZ);
+            var end = new Vector3(0f, RiseAt(tailZ), tailZ);
 
-            bool smooth = design.bodyTexture == BodyTexture.Smooth;
+            bool smooth = design.bodyTexture == BodyTexture.Smooth || (Land && design.bodyTexture == BodyTexture.Normal);
             var verts = new List<Vector3>();
             var tris = new List<int>();
             void Tri(Vector3 a, Vector3 b, Vector3 c)
@@ -208,20 +231,44 @@ namespace Spork.Fish
                 var axis = new Vector3(0f, RiseAt(mid.z), Mathf.Clamp(mid.z, tailZ, headZ));
                 var nrm = Vector3.Cross(b - a, c - a);
                 var outDir = mid - axis;
-                if (mid.z >= SectionZ(0)) outDir = mid - new Vector3(0f, s[0].rise, SectionZ(0) - 0.2f);
-                if (mid.z <= SectionZ(n - 1) - 0.01f) outDir = mid - new Vector3(0f, s[n - 1].rise, SectionZ(n - 1) + 0.2f);
+                if (mid.z >= SectionZ(0)) outDir = mid - new Vector3(0f, RiseAt(mid.z), SectionZ(0) - 0.2f);
+                if (mid.z <= SectionZ(n - 1) - 0.01f) outDir = mid - new Vector3(0f, RiseAt(mid.z), SectionZ(n - 1) + 0.2f);
                 if (Vector3.Dot(nrm, outDir) < 0f) { int t0 = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = t0; }
             }
             if (mesh == null) mesh = new Mesh { name = "fish skin" };
             mesh.Clear();
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
+            if (Land) ColourSkin(verts);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             mesh.MarkDynamic();
             skinFilter.sharedMesh = mesh;
             baseVerts = verts.ToArray();
             liveVerts = new Vector3[baseVerts.Length];
+        }
+
+        /// Tells the creature skin shader where each corner is on the body: how near the belly, and how far along.
+        void ColourSkin(List<Vector3> verts)
+        {
+            var colors = new Color[verts.Count];
+            var skins = new Vector4[verts.Count];
+            var rests = new Vector4[verts.Count];
+            for (int i = 0; i < verts.Count; i++)
+            {
+                var v = verts[i];
+                var r = RadiiAt(v.z);
+                float up = Mathf.Clamp((v.y - RiseAt(v.z)) / Mathf.Max(0.02f, r.y), -1f, 1f);
+                // The tips have no top or bottom: they count as the back.
+                if (r.y < 0.05f) up = 0.2f;
+                float shade = Mathf.Lerp(0.95f, 1f, Mathf.InverseLerp(-1f, -0.2f, up));
+                colors[i] = new Color(shade, shade, shade, 1f);
+                skins[i] = new Vector4(-up, 1f, 0f, 0.3f);
+                rests[i] = new Vector4(v.x, v.y - RiseAt(v.z), v.z, Mathf.InverseLerp(headZ, tailZ, v.z));
+            }
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, skins);
+            mesh.SetUVs(1, rests);
         }
 
         /// A point on the skin: along (0 tail .. 1 head) and around (degrees, 0 top, 90 right). Also gives the outward direction.

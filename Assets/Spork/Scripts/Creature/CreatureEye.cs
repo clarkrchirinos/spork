@@ -1,0 +1,48 @@
+using UnityEngine;
+
+namespace Spork.Creature
+{
+    /// An eye that looks about and blinks: a glossy ball under an upper and a lower eyelid. In "frame" the eye looks out
+    /// along +Z with +Y up.
+    public class CreatureEye : MonoBehaviour
+    {
+        public Transform frame, ball, upper, lower;
+        /// Which way the front of the creature is, across the eye (-1 or 1): a frowning lid hangs lower there.
+        public float front = -1f;
+        public float phase;
+        /// 0 = wide open and friendly, 1 = a frown (meat eaters).
+        public float frown;
+
+        public const float BlinkTime = 0.18f, MaxTurn = 24f;
+        /// How closed the lids are right now, 0..1.
+        public float Closed { get; private set; }
+
+        /// target: a point in the world to look at (null = straight ahead, glancing about now and then).
+        public void Animate(float t, Vector3? target)
+        {
+            t += phase;
+            float every = 3.1f + phase % 1.9f;
+            float k = Mathf.Repeat(t, every) / BlinkTime;
+            Closed = k < 1f ? Mathf.Sin(k * Mathf.PI) : 0f;
+            float open = Mathf.Lerp(51f, 38f, frown);
+            float roll = -front * 15f * frown;
+            upper.localRotation = Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(Mathf.Lerp(-open, 6f, Closed), 0f, 0f);
+            lower.localRotation = Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(60f, 50f, frown), 4f, Closed), 0f, 0f);
+
+            Quaternion want;
+            if (target.HasValue)
+            {
+                var d = frame.InverseTransformPoint(target.Value).normalized;
+                want = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Vector3.forward, d), MaxTurn);
+            }
+            else
+            {
+                // A glance to one side, held for a moment.
+                float g = Mathf.Floor(t * 0.45f);
+                float gx = Mathf.Sin(g * 12.9f) * 9f, gy = Mathf.Sin(g * 7.3f) * 14f;
+                want = Quaternion.Euler(gx, gy, 0f);
+            }
+            ball.localRotation = Quaternion.Slerp(ball.localRotation, want, 0.25f);
+        }
+    }
+}

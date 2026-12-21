@@ -9,8 +9,8 @@ namespace Spork.Gameplay
     /// and the player and their own kind never sting each other.
     public class PoisonTrail : MonoBehaviour
     {
-        /// Time between clouds while swimming, how long a cloud lasts, and its size (times the cell's size).
-        public const float Gap = 0.18f, Life = 4f, CloudSize = 1.5f;
+        /// How long a puff lasts, and its size (times the cell's size).
+        public const float Life = 4f, CloudSize = 1.5f;
         /// How much smaller (on top of its size) a small creature's trail is.
         public const float SmallTrail = 0.5f;
         /// How often a cell sitting in poison gets stung, and how much a sting hurts a creature (the player loses PlayerCell.PoisonShare).
@@ -23,7 +23,7 @@ namespace Spork.Gameplay
         public class Cloud
         {
             public Vector3 at;
-            public float radius, age;
+            public float radius, age, life = Life;
             /// Who left it: the player or a creature.
             public Component owner;
             public bool ownerIsFriend;
@@ -32,26 +32,58 @@ namespace Spork.Gameplay
         }
 
         public readonly List<Cloud> clouds = new List<Cloud>();
-        readonly Dictionary<Component, float> nextLeak = new Dictionary<Component, float>(), nextSting = new Dictionary<Component, float>();
+        readonly Dictionary<Component, float> nextSting = new Dictionary<Component, float>();
         CellStageGame game;
         float clock;
 
         public void Init(CellStageGame g) => game = g;
 
-        /// Called every frame by a swimming cell with a toxin gland: drops a cloud behind it now and then.
+        /// How far apart the puffs sit, as a share of their radius: well under 2, so they overlap into one steady stream.
+        public const float Spacing = 0.6f;
+        /// The most puffs one cell can add in one frame (filling in behind a fast swimmer).
+        const int MaxPerFrame = 8;
+
+        static bool IsSmall(Component owner) => owner is CreatureCell small && small.entry != null && small.entry.size == CreatureSize.Small;
+
+        /// How long a puff from this cell lasts: a small creature's trail is shorter as well as thinner.
+        public static float LifeFor(Component owner) => IsSmall(owner) ? Life * SmallTrail : Life;
+
+        /// Called every frame by a swimming cell with a toxin gland: lays puffs behind it, close enough together that
+        /// they join into one steady stream whatever the cell's size.
         public void Leak(Component owner, CellBody body, float swim)
         {
-            if (swim < LeakSwim) return;
-            if (nextLeak.TryGetValue(owner, out var next) && clock < next) return;
-            nextLeak[owner] = clock + Gap;
+            if (swim < LeakSwim)
+            {
+                // Sitting still: the next swim starts a fresh stream rather than joining across the gap.
+                lastDrop.Remove(owner);
+                return;
+            }
             var ot = owner.transform;
             float s = ot.localScale.x;
-            var at = ot.position - ot.forward * body.L * s * 0.95f;
-            at.y = 0f;
-            bool friend = owner is PlayerCell || (owner is CreatureCell c && c.kin);
+            var tail = ot.position - ot.forward * body.L * s * 0.95f;
+            tail.y = 0f;
             // A small creature leaves a smaller trail still: thin puffs that fit its little body.
-            float size = owner is CreatureCell small && small.entry != null && small.entry.size == CreatureSize.Small ? s * SmallTrail : s;
-            var cloud = new Cloud { at = at, radius = CloudSize * 0.5f * size, owner = owner, ownerIsFriend = friend };
+            float size = IsSmall(owner) ? s * SmallTrail : s;
+            float radius = CloudSize * 0.5f * size, step = Mathf.Max(0.05f, radius * Spacing);
+            if (!lastDrop.TryGetValue(owner, out var last) || (tail - last).magnitude > step * 20f)
+            {
+                Drop(owner, tail, radius);
+                return;
+            }
+            for (int i = 0; i < MaxPerFrame && (tail - last).magnitude >= step; i++)
+            {
+                last += (tail - last).normalized * step;
+                Drop(owner, last, radius);
+            }
+        }
+
+        readonly Dictionary<Component, Vector3> lastDrop = new Dictionary<Component, Vector3>();
+
+        void Drop(Component owner, Vector3 at, float radius)
+        {
+            lastDrop[owner] = at;
+            bool friend = owner is PlayerCell || (owner is CreatureCell c && c.kin);
+            var cloud = new Cloud { at = at, radius = radius, life = LifeFor(owner), owner = owner, ownerIsFriend = friend };
             if (game != null && game.blobMaterial != null)
             {
                 var go = new GameObject("poison");
@@ -76,7 +108,7 @@ namespace Spork.Gameplay
         void Show(Cloud c)
         {
             if (c.t == null) return;
-            float k = c.age / Life;
+            float k = c.age / c.life;
             // Puffs up a little as it spreads, and fades out toward the end.
             c.t.localScale = Vector3.one * c.radius * 2f * (0.8f + 0.4f * Mathf.Sqrt(k));
             var cam = game != null && game.cam != null ? game.cam.Cam : null;
@@ -98,7 +130,7 @@ namespace Spork.Gameplay
             {
                 var c = clouds[i];
                 c.age += dt;
-                if (c.age >= Life || c.owner == null)
+                if (c.age >= c.life || c.owner == null)
                 {
                     if (c.t != null) CellAssets.Kill(c.t.gameObject);
                     clouds.RemoveAt(i);
@@ -147,6 +179,7 @@ namespace Spork.Gameplay
         {
             foreach (var c in clouds) if (c.t != null) CellAssets.Kill(c.t.gameObject);
             clouds.Clear();
+            lastDrop.Clear();
         }
     }
 }

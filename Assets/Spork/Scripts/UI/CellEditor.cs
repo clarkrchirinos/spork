@@ -10,7 +10,7 @@ namespace Spork.UI
 {
     /// The cell editor, laid out like a creature editor: part pictures on the left (one list, thin lines between groups), the cell floating in
     /// the middle over blurry water, name and DNA along the top, stats and colours on the right.
-    /// Drag a part picture onto the cell (or click it, then click the cell). With Mirror on, a twin goes on the
+    /// Drag a part picture onto the cell and let go (letting go anywhere else puts it back). With Mirror on, a twin goes on the
     /// other side. Click a placed part to move it, drop it off the cell (or right-click it) to remove it and get its
     /// DNA back, scroll over it to resize it. Drag empty space to turn the view.
     public class CellEditor : MonoBehaviour
@@ -64,6 +64,8 @@ namespace Spork.UI
         float yaw;
         int hoverUid;
         Held held;
+        /// True while a part is being dragged.
+        public bool Holding => held != null;
         Transform ghostA, ghostB;
 
         Text dnaText, infoText, dietText, sightText;
@@ -335,12 +337,15 @@ namespace Spork.UI
                 textureButtons.Add((Choice(texRow, i, texNames[i], () => SetTexture(v)), v));
             }
             var typeRow = ChoiceRow("Body type");
-            string[] typeNames = { "Normal", "U shape", "Sideways", "Noodle" };
-            BodyType[] typeValues = { BodyType.Normal, BodyType.UShaped, BodyType.Sideways, BodyType.Noodle };
-            for (int i = 0; i < 4; i++)
+            // (The U shape is no longer offered; an old U-shaped cell opens as a normal one.)
+            string[] typeNames = { "Normal", "Sideways", "Noodle" };
+            BodyType[] typeValues = { BodyType.Normal, BodyType.Sideways, BodyType.Noodle };
+            for (int i = 0; i < 3; i++)
             {
                 var v = typeValues[i];
-                typeButtons.Add((Choice(typeRow, i, typeNames[i], () => SetBodyType(v)), v));
+                var b = Choice(typeRow, i, typeNames[i], () => SetBodyType(v));
+                b.GetComponent<RectTransform>().Place(new Vector2(i / 3f, 0f), new Vector2((i + 1) / 3f, 1f), new Vector2(2f, 0f), new Vector2(-2f, 0f));
+                typeButtons.Add((b, v));
             }
 
             // Bottom: help, or the part under the cursor
@@ -526,6 +531,7 @@ namespace Spork.UI
         public void Open(CellDesign design, int dna)
         {
             working = design.Clone();
+            if (working.bodyType == BodyType.UShaped) working.bodyType = BodyType.Normal;
             budget = dna;
             held = null;
             yaw = 0f;
@@ -682,7 +688,17 @@ namespace Spork.UI
 
         // ---------- Editing ----------
 
-        void Pick(PartDef def, bool dragging)
+        /// Letting go of the part being dragged: on the cell it goes on there; a part taken off the cell and let go
+        /// elsewhere is removed (DNA back); a new part let go anywhere else is put back.
+        public void LetGo(bool onCell, float angle)
+        {
+            if (held == null) return;
+            if (onCell) Place(angle);
+            else if (held.moving) RemoveHeld();
+            else DropHeld(false);
+        }
+
+        public void Pick(PartDef def, bool dragging)
         {
             if (Locked(def))
             {
@@ -976,14 +992,7 @@ namespace Spork.UI
                 }
 
                 if (mouse.rightButton.wasPressedThisFrame) DropHeld(true);
-                else if (held.dragging && mouse.leftButton.wasReleasedThisFrame)
-                {
-                    // Dragged from a picture or picked up from the cell: let go to drop it.
-                    if (onCell) Place(angle);
-                    else if (held.moving) RemoveHeld();
-                    else if (!overUi) DropHeld(false);
-                    else held.dragging = false; // released over the picture: it was a click, keep holding
-                }
+                else if (held.dragging && mouse.leftButton.wasReleasedThisFrame) LetGo(onCell, angle);
                 else if (mouse.leftButton.wasPressedThisFrame && !overUi)
                 {
                     if (onCell) Place(angle);

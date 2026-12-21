@@ -92,11 +92,11 @@ namespace Spork.Gameplay
     /// Scatters seaweed and meat around the pool and puts eaten food back after a while.
     public class FoodSpawner : MonoBehaviour
     {
-        public float radius = 55f;
+        public float radius = 80f;
         public readonly List<FoodItem> items = new List<FoodItem>();
 
         /// Seaweed grows mostly in patches; the rest are stragglers anywhere in the pool.
-        public int patchCount = 15;
+        public int patchCount = 22;
         public float patchRadius = 5f, stragglerShare = 0.2f;
         public readonly List<Vector3> patches = new List<Vector3>();
 
@@ -119,7 +119,7 @@ namespace Spork.Gameplay
             }
         }
 
-        public void Init(Material plant, Material meat, Transform player, int plants = 95, int meats = 13)
+        public void Init(Material plant, Material meat, Transform player, int plants = 110, int meats = 15)
         {
             plantMat = plant;
             meatMat = meat;

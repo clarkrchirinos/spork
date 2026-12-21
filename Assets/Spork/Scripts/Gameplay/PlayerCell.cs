@@ -9,7 +9,7 @@ namespace Spork.Gameplay
     [RequireComponent(typeof(CellBody))]
     public class PlayerCell : MonoBehaviour
     {
-        public const float ArenaRadius = 90f;
+        public const float ArenaRadius = 130f;
 
         public CellBody body;
         public CellStats stats;
@@ -215,6 +215,13 @@ namespace Spork.Gameplay
                 {
                     // The player's own kind are friends: no biting them, and their spikes don't hurt.
                     if (c == null || !c.Alive || c.kin) continue;
+                    // Jaw against jaw: both bounce back and nobody is bitten.
+                    if (!c.Jumping && Combat.JawsClash(body, c.body, out _))
+                    {
+                        biteReady = Time.time + 0.7f;
+                        c.JawBounced(this);
+                        return;
+                    }
                     // Spikes beat mouths here too: biting a creature's spike hurts the player instead.
                     if (c.body.SpikeAt(tip, reach))
                     {

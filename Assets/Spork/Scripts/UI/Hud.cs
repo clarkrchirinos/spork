@@ -98,16 +98,14 @@ namespace Spork.UI
             // "!" pressed: ready to leave the pool
             advance = UiKit.Box(root, "Advance screen", new Color(0f, 0.05f, 0.06f, 0.72f)).rectTransform.Fill();
             var card = UiKit.Box(advance, "card", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-320f, -190f), new Vector2(320f, 190f));
+                .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-320f, -150f), new Vector2(320f, 150f));
             var big = UiKit.Box(card, "mark", UiKit.Accent, UiKit.Circle).rectTransform
                 .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-46f, -126f), new Vector2(46f, -34f));
             UiKit.Label(big, "!", 64, UiKit.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UiKit.Label(card, "Ready to leave the pool", 32, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
+            UiKit.Label(card, "Leaving the pool", 32, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -180f), new Vector2(-24f, -138f));
-            UiKit.Label(card, "Your cell has grown enough to evolve. The fish stage comes next, but it isn't built yet.", 19, UiKit.Muted, TextAnchor.UpperCenter).rectTransform
+            UiKit.Label(card, "Your cell has grown enough to evolve. It swims out of the pool into the sea, where it becomes a fish.", 19, UiKit.Muted, TextAnchor.UpperCenter).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(40f, -260f), new Vector2(-40f, -192f));
-            UiKit.Btn(card, "Keep swimming", "Keep swimming", 20, UiKit.ButtonBg, UiKit.Ink, game.KeepSwimming).GetComponent<RectTransform>()
-                .Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-120f, 28f), new Vector2(120f, 84f));
             advance.gameObject.SetActive(false);
 
             // Red flash when bitten

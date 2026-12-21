@@ -145,7 +145,7 @@ namespace Spork.Gameplay
     /// bubbles, slows anything inside a snowflake, and pops bubbles that spikes touch. Popped bubbles come back later.
     public class ObstacleField : MonoBehaviour
     {
-        public int bubbles = 22, snowflakes = 16, stones = 20, shells = 6;
+        public int bubbles = 44, snowflakes = 32, stones = 40, shells = 12;
         /// How heavy stones and shells are for their size (a cell weighs about 1 for its size). Shoved obstacles slow down this fast in the water.
         public const float StoneWeight = 0.75f, ShellWeight = 10f, SlideDrag = 3f;
         /// How hard a current pushes a stone (it ends up drifting at about CurrentPush / SlideDrag of the water's speed).

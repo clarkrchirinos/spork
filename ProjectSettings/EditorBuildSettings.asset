@@ -11,5 +11,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Spork/Scenes/CellStage.unity
     guid: 87f2d03e47f6384468ce52cbaad6188d
+  - enabled: 1
+    path: Assets/Spork/Scenes/FishStage.unity
+    guid: 393c00124a26aa443ace4471d2e0ac6c
+  - enabled: 1
+    path: Assets/Spork/Scenes/CreatureStage.unity
+    guid: 81d98b4abff00e34fb0cafb38c33d8aa
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

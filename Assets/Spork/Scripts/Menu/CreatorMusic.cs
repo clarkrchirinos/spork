@@ -18,9 +18,16 @@ namespace Spork.Menu
         /// Asked every frame: is the creator open? (When set, it decides wanted.)
         public System.Func<bool> isOpen;
 
-        public void Build()
+        public void Build() => Build("Tune " + MenuSounds.CreatorTuneName, MenuSounds.Tune(MenuSounds.CreatorNotes()), Base);
+
+        /// The tune's own loudness before the music volume.
+        public float baseVolume = Base;
+
+        /// Builds it with any tune (the fish stage uses this for its sea music).
+        public void Build(string name, float[] samples, float loudness)
         {
-            clip = Gameplay.CellSounds.Clip("Tune " + MenuSounds.CreatorTuneName, MenuSounds.Tune(MenuSounds.CreatorNotes()));
+            baseVolume = loudness;
+            clip = Gameplay.CellSounds.Clip(name, samples);
             source = gameObject.AddComponent<AudioSource>();
             source.clip = clip;
             source.loop = true;
@@ -37,7 +44,7 @@ namespace Spork.Menu
             if (source == null) return;
             if (isOpen != null) wanted = isOpen();
             level = Mathf.MoveTowards(level, wanted ? 1f : 0f, dt / FadeTime);
-            source.volume = Base * level * GameSettings.Music;
+            source.volume = baseVolume * level * GameSettings.Music;
             if (!Application.isPlaying) return;
             // Start from the top each time the creator opens; stop once it has faded right out.
             if (level > 0f && !source.isPlaying) source.Play();

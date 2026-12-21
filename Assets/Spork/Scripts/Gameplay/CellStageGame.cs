@@ -73,6 +73,7 @@ namespace Spork.Gameplay
         public CreatureMaker maker;
         public ObstacleField obstacles;
         public CurrentField currents;
+        public RenderDistance renderDistance;
         public CellSounds sounds;
         /// The creature creator's music: plays while the creator is open.
         public CreatorMusic creatorMusic;
@@ -90,6 +91,8 @@ namespace Spork.Gameplay
         public const int LevelUpDna = 25;
         /// Typing this while swimming takes the cell straight back down to the zone before, with no swim animation (for testing).
         public const string LevelDownCode = "lvld";
+        /// Typing this while swimming skips straight to the fish stage with the cell as it is now (for testing).
+        public const string FishCode = "gofish";
 
         /// Hunters leave the player alone until this time (a few seconds after starting or coming back).
         public float safeUntil;
@@ -99,7 +102,41 @@ namespace Spork.Gameplay
         string typed = "";
         Dictionary<string, Texture2D> icons;
 
-        void Start() => Begin(MainMenu.TakeNewGameRequest());
+        void Start()
+        {
+            var saved = SaveGame.TakePending(MainMenu.GameScene);
+            if (saved != null) { if (player == null) BuildWorld(); LoadSave(saved); }
+            else Begin(MainMenu.TakeNewGameRequest());
+        }
+
+        /// Save (pause menu): writes the cell, DNA, the bar, the zone and the unlocked parts.
+        public bool Save() => SaveGame.Write(new SaveData
+        {
+            stage = MainMenu.GameScene, cell = design.Clone(), dna = dna, progress = progress, zone = zone,
+            unlocked = new List<string>(unlocked)
+        });
+
+        /// Continue: carries on from a save, swimming in the middle of the zone it was saved in.
+        public void LoadSave(SaveData s)
+        {
+            design = s.cell ?? CellDesign.Starter();
+            dna = s.dna;
+            progress = s.progress;
+            unlocked = new HashSet<string>(StartingParts);
+            if (s.unlocked != null) unlocked.UnionWith(s.unlocked);
+            readyAnnounced = progress >= 1f;
+            player.Apply(design);
+            creatures.UpdateKin();
+            player.Heal();
+            EnterZone(Mathf.Clamp(s.zone, 0, Zones.All.Length - 1));
+            cam.follow = true;
+            mode = Mode.Swimming;
+            safeUntil = Time.time + SafeTime;
+            hud.Show(true);
+            ApplySight(true);
+            hud.Refresh();
+            hud.Toast("Welcome back! " + design.name + " carries on where you saved.");
+        }
 
         /// Starts the cell stage. Opened by New Game on the main menu (intro), the asteroid cutscene plays first;
         /// opened straight from the editor, it goes right to the new-game screen.
@@ -249,8 +286,11 @@ namespace Spork.Gameplay
             shocks.Init(this);
             drops = new GameObject("Part drops").AddComponent<PartDrops>();
             drops.Init(this);
+            renderDistance = new GameObject("Render distance").AddComponent<RenderDistance>();
+            renderDistance.Init(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
+            pause.onSave = Save;
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
 
             mode = Mode.Swimming;
@@ -507,6 +547,8 @@ namespace Spork.Gameplay
             design = newDesign;
             dna = newDna;
             player.Apply(design);
+            // Leaving the editor (after mating) heals the cell fully.
+            player.Heal();
             creatures.UpdateKin();
             Decor.Atmosphere(cam.Cam, zone);
             cam.follow = true;
@@ -523,7 +565,31 @@ namespace Spork.Gameplay
         {
             if (mode != Mode.Swimming || progress < 1f) return;
             mode = Mode.Advanced;
+            // The cell leaves the pool: it goes on to the fish stage, which turns it into a fish.
+            StageHandoff.Store(design, dna);
             hud.ShowAdvance(true);
+            if (Application.isPlaying) StartCoroutine(LeavePool());
+        }
+
+        /// Leaves for the fish stage straight away, whatever the bar says.
+        public void SkipToFish()
+        {
+            if (mode != Mode.Swimming) return;
+            progress = 1f;
+            Advance();
+        }
+
+        /// How long the fade to the fish stage takes after ! is pressed.
+        public const float LeaveTime = 1.2f;
+
+        IEnumerator LeavePool()
+        {
+            for (float t = 0f; t < LeaveTime; t += Time.unscaledDeltaTime)
+            {
+                hud.SetFade(new Color(0.06f, 0.3f, 0.38f), t / LeaveTime);
+                yield return null;
+            }
+            MainMenu.Load(StageHandoff.FishScene);
         }
 
         public void KeepSwimming()
@@ -559,6 +625,11 @@ namespace Spork.Gameplay
             {
                 typed = "";
                 LevelUp();
+            }
+            else if (typed.EndsWith(FishCode))
+            {
+                typed = "";
+                SkipToFish();
             }
             else if (typed.EndsWith(LevelDownCode))
             {

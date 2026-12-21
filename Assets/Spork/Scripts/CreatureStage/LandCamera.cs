@@ -1,0 +1,115 @@
+using UnityEngine;
+
+namespace Spork.CreatureStage
+{
+    /// The camera behind the creature, as in the fish stage: the mouse turns it, the scroll wheel zooms, it stays above
+    /// the ground and comes in toward the creature when a tree or rock would hide it.
+    public class LandCamera : MonoBehaviour
+    {
+        public Camera Cam { get; private set; }
+        public Transform target;
+        public Island island;
+        public bool follow = true;
+        public float yaw, pitch = 16f;
+        public float distance = 2.6f;
+        /// The creature's size (its length times its growth), so the camera backs off as it grows.
+        public float creatureSize = 2.4f;
+        /// How high above its feet to look (the creature's middle).
+        public float lookHeight = 0.8f;
+        public const float MouseTurn = 0.14f, MinPitch = -20f, MaxPitch = 70f, Catch = 9f;
+        public const float MinDistance = 1.1f, MaxDistance = 6f, ZoomPerNotch = 0.12f, CamRadius = 0.35f;
+
+        public Quaternion Look => Quaternion.Euler(pitch, yaw, 0f);
+        public Vector3 Flat => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+
+        public void Init(Camera cam, Transform followTarget, Island i)
+        {
+            Cam = cam;
+            target = followTarget;
+            island = i;
+            if (target != null) yaw = target.eulerAngles.y;
+            Snap();
+        }
+
+        public void Turn(Vector2 mouseDelta)
+        {
+            yaw += mouseDelta.x * MouseTurn;
+            pitch = Mathf.Clamp(pitch - mouseDelta.y * MouseTurn, MinPitch, MaxPitch);
+        }
+
+        public void Zoom(float scroll)
+        {
+            if (Mathf.Abs(scroll) < 0.01f) return;
+            float notches = Mathf.Abs(scroll) >= 20f ? scroll / 120f : scroll;
+            distance = Mathf.Clamp(distance * (1f - notches * ZoomPerNotch), MinDistance, MaxDistance);
+        }
+
+        public Vector3 Focus => target.position + Vector3.up * lookHeight;
+
+        public Vector3 Wanted()
+        {
+            var focus = Focus;
+            float back = creatureSize * distance + 1.2f;
+            var p = focus - Look * Vector3.forward * back;
+            if (island == null) return p;
+            p.y = Mathf.Max(p.y, Island.Height(p.x, p.z) + 0.6f);
+            // Come in toward the creature until nothing solid is between them.
+            var last = focus;
+            bool clear = false;
+            const int steps = 24;
+            for (int i = 1; i <= steps; i++)
+            {
+                var q = Vector3.Lerp(focus, p, i / (float)steps);
+                bool blocked = island.Blocked(q, CamRadius);
+                if (blocked && clear) { p = last; break; }
+                if (!blocked) { clear = true; last = q; }
+            }
+            p.y = Mathf.Max(p.y, Island.Height(p.x, p.z) + 0.4f);
+            return p;
+        }
+
+        public void Snap()
+        {
+            if (Cam == null || target == null) return;
+            Cam.transform.position = Wanted();
+            Cam.transform.rotation = Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up);
+        }
+
+        public void Step(float dt)
+        {
+            if (!follow || Cam == null || target == null) return;
+            Cam.transform.position = Vector3.Lerp(Cam.transform.position, Wanted(), 1f - Mathf.Exp(-Catch * dt));
+            Cam.transform.rotation = Quaternion.Slerp(Cam.transform.rotation, Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up), 1f - Mathf.Exp(-Catch * 1.5f * dt));
+        }
+
+        /// Where a point on the screen lands on the ground (for click-to-walk), by stepping along the ray.
+        public bool GroundUnder(Vector2 screen, out Vector3 hit)
+        {
+            hit = Vector3.zero;
+            if (Cam == null) return false;
+            var ray = Cam.ScreenPointToRay(screen);
+            float t = 0f, prev = 0f;
+            for (int i = 0; i < 600; i++)
+            {
+                var p = ray.GetPoint(t);
+                if (p.y <= Island.Height(p.x, p.z))
+                {
+                    // Narrow it down between the last two steps.
+                    float a = prev, b = t;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        float m = (a + b) * 0.5f;
+                        var q = ray.GetPoint(m);
+                        if (q.y <= Island.Height(q.x, q.z)) b = m; else a = m;
+                    }
+                    hit = ray.GetPoint(b);
+                    return true;
+                }
+                prev = t;
+                t += 0.5f + t * 0.01f;
+                if (t > 400f) break;
+            }
+            return false;
+        }
+    }
+}

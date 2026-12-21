@@ -52,9 +52,9 @@ namespace Spork.Cell
         /// How many of each design swim around at once.
         public static int SpawnCount(CreatureSize s) => s switch
         {
-            CreatureSize.Small => 14,
-            CreatureSize.Big => 5,
-            _ => 9,
+            CreatureSize.Small => 20,
+            CreatureSize.Big => 7,
+            _ => 13,
         };
 
         static string ProjectFile => Path.Combine(Application.dataPath, "Spork/Resources/Creatures.json");

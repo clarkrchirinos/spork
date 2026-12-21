@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-7582234508492061404
+--- !u!114 &-2649719283239869416
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -40,7 +40,7 @@ MonoBehaviour:
   maxNits:
     m_OverrideState: 1
     m_Value: 1000
---- !u!114 &-4663144246548882977
+--- !u!114 &-2228976594401566947
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -81,10 +81,10 @@ MonoBehaviour:
   m_Name: MenuPost
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: 9159708830946769458}
-  - {fileID: -4663144246548882977}
-  - {fileID: -7582234508492061404}
---- !u!114 &9159708830946769458
+  - {fileID: 5761487892218587092}
+  - {fileID: -2228976594401566947}
+  - {fileID: -2649719283239869416}
+--- !u!114 &5761487892218587092
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

@@ -4,12 +4,15 @@ using UnityEngine.UI;
 
 namespace Spork.Menu
 {
-    /// The pause panel in the cell stage (Esc while swimming): Resume, Settings and Main Menu.
+    /// The pause panel in the cell and fish stages (Esc while swimming): Resume, Save, Settings and Main Menu.
     /// While it is open the game stands still and its sounds are paused.
     public class PausePanel : MonoBehaviour
     {
         public Canvas canvas;
-        public Button resume, settingsButton, mainMenu;
+        public Button resume, saveButton, settingsButton, mainMenu;
+        /// What Save does (the stage fills this in): writes the game and returns true if it worked.
+        public System.Func<bool> onSave;
+        public Text savedText;
         public SettingsPanel settings;
         RectTransform root;
 
@@ -21,12 +24,15 @@ namespace Spork.Menu
             root = UiKit.Rect("Pause", canvas.transform).Fill();
             root.gameObject.AddComponent<Image>().color = new Color(0f, 0.03f, 0.05f, 0.55f);
             var panel = UiKit.Box(root, "Panel", UiKit.Panel, UiKit.Round).rectTransform;
-            panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -210f), new Vector2(200f, 210f));
+            panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -270f), new Vector2(200f, 270f));
             UiKit.Label(panel, "Paused", 36, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -76f), new Vector2(0f, -22f));
             resume = Row(panel, "Resume", 0, true, Close);
-            settingsButton = Row(panel, "Settings", 1, false, () => settings.Open());
-            mainMenu = Row(panel, "Main Menu", 2, false, GoToMenu);
+            saveButton = Row(panel, "Save", 1, false, Save);
+            settingsButton = Row(panel, "Settings", 2, false, () => settings.Open());
+            mainMenu = Row(panel, "Main Menu", 3, false, GoToMenu);
+            savedText = UiKit.Label(panel, "", 20, UiKit.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
+            savedText.rectTransform.Place(new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(10f, 14f), new Vector2(-10f, 54f));
             settings = new GameObject("Settings panel").AddComponent<SettingsPanel>();
             settings.transform.SetParent(canvas.transform, false);
             settings.Build(canvas.transform, null);
@@ -40,10 +46,18 @@ namespace Spork.Menu
             return b;
         }
 
+        /// Save: writes the game, so Continue on the main menu carries on from here.
+        public void Save()
+        {
+            bool ok = onSave != null && onSave();
+            savedText.text = ok ? "Game saved!" : "Couldn't save the game.";
+        }
+
         public void Open()
         {
             if (root == null) return;
             root.gameObject.SetActive(true);
+            if (savedText != null) savedText.text = "";
             Time.timeScale = 0f;
             AudioListener.pause = true;
         }

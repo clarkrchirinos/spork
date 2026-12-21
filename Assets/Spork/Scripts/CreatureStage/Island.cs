@@ -1,0 +1,549 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using UnityEngine;
+
+namespace Spork.CreatureStage
+{
+    public enum Area { Beach, Forest, Hills }
+
+    /// The island of the creature stage, built in code: a height map with three areas (purple beach in the south, blue
+    /// forest in the middle and east, orange hills in the north and west), cliffs in the hills, a lake in the forest, and
+    /// the sea all round. Trees and rocks stand on it. It also keeps creatures on the ground, out of deep water, off
+    /// cliffs they can't climb and out of tree trunks and rocks.
+    public class Island : MonoBehaviour
+    {
+        /// The island's size: the coast is about this far from the middle (it wobbles in and out).
+        public const float CoastRadius = 225f, SeaY = 0f, Extent = 270f;
+        /// How deep water can be before a creature can't wade any further (metres).
+        public const float WadeDepth = 0.9f;
+        /// The steepest slope a creature can walk up (rise over run). Cliffs are steeper.
+        public const float MaxClimb = 1.15f;
+        /// The lake in the forest: its middle, size and water level.
+        public static readonly Vector2 LakeSpot = new Vector2(70f, 20f);
+        public const float LakeRadius = 30f, LakeY = 3.2f;
+        /// Where the player's nest is: on the purple beach, a little up from the water.
+        public static readonly Vector2 NestSpot = new Vector2(0f, -178f);
+        /// The grid the ground mesh is built on.
+        public const float Step = 2.5f;
+        public const int ChunkCells = 24;
+
+        public static readonly Color Sky = new Color(0.66f, 0.82f, 0.95f);
+        public static readonly Color Haze = new Color(0.78f, 0.86f, 0.93f);
+
+        /// The ground's colours: a few shades of each, blended smoothly over the ground (see GroundColor).
+        public static readonly Color[] BeachGrass = { new Color(0.42f, 0.24f, 0.58f), new Color(0.48f, 0.28f, 0.64f), new Color(0.38f, 0.21f, 0.53f) };
+        public static readonly Color[] ForestFloor = { new Color(0.16f, 0.34f, 0.52f), new Color(0.2f, 0.4f, 0.6f), new Color(0.13f, 0.3f, 0.46f) };
+        public static readonly Color[] HillGrass = { new Color(0.86f, 0.5f, 0.2f), new Color(0.92f, 0.58f, 0.25f), new Color(0.78f, 0.44f, 0.17f) };
+        public static readonly Color[] Sand = { new Color(0.9f, 0.82f, 0.62f), new Color(0.85f, 0.76f, 0.56f) };
+        public static readonly Color[] Cliff = { new Color(0.48f, 0.42f, 0.4f), new Color(0.55f, 0.48f, 0.44f) };
+        public static readonly Color WetSand = new Color(0.62f, 0.58f, 0.46f);
+
+        public struct Obstacle
+        {
+            public Vector2 at;
+            public float radius, top;
+            public Transform model;
+            public bool tree;
+            /// For trees: 0 beach plum, 1 blue forest, 2 orange hills.
+            public int kind;
+            /// For trees: does it grow fruit? Fruit trees have their own leaf colour so they stand out.
+            public bool fruit;
+            /// For trees: the height (world y) where the leaves start, and how far they spread.
+            public float crown, spread;
+        }
+
+        public readonly List<Obstacle> obstacles = new List<Obstacle>();
+        public Transform ground, sea, lake;
+        /// The places to find (named), for exploring.
+        public readonly List<(string name, Vector3 at, float radius)> places = new List<(string, Vector3, float)>();
+
+        // ---------- The shape of the land ----------
+
+        static float Fbm(float x, float z, int octaves, float seed)
+        {
+            float sum = 0f, amp = 1f, freq = 1f, norm = 0f;
+            for (int i = 0; i < octaves; i++)
+            {
+                sum += (Mathf.PerlinNoise(x * freq + seed + i * 17.3f, z * freq - seed + i * 9.1f) - 0.5f) * amp;
+                norm += amp;
+                amp *= 0.5f;
+                freq *= 2.03f;
+            }
+            return sum / norm * 2f;
+        }
+
+        /// How far the coast is from the middle in the direction of (x, z).
+        public static float CoastAt(float x, float z)
+        {
+            float a = Mathf.Atan2(z, x);
+            return CoastRadius + 16f * Mathf.Sin(3f * a + 1f) + 9f * Mathf.Sin(5f * a + 2.3f) + 6f * Mathf.Sin(8f * a + 0.4f);
+        }
+
+        /// 0 at the middle, 1 at the coast.
+        public static float Out(float x, float z) => new Vector2(x, z).magnitude / CoastAt(x, z);
+
+        /// How much each area there is at a point (they add up to 1). The beach is the south, the hills the north and west,
+        /// the forest the middle and east; the borders wander.
+        public static Vector3 Weights(float x, float z)
+        {
+            float wob = Fbm(x * 0.012f, z * 0.012f, 3, 3.3f) * 80f;
+            float beach = Smooth(-70f, -110f, z + wob);
+            float hills = Smooth(10f, 70f, 0.75f * z - 0.65f * x + wob) * (1f - beach);
+            float forest = Mathf.Max(0f, 1f - beach - hills);
+            return new Vector3(beach, forest, hills);
+        }
+
+        static float Smooth(float a, float b, float v) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, v));
+
+        public static Area AreaAt(float x, float z)
+        {
+            var w = Weights(x, z);
+            return w.x >= w.y && w.x >= w.z ? Area.Beach : w.z >= w.y ? Area.Hills : Area.Forest;
+        }
+
+        /// The height of the ground at (x, z). Sea level is 0.
+        public static float Height(float x, float z)
+        {
+            float t = Out(x, z);
+            if (t >= 1f)
+            {
+                // Under the sea: a shallow shelf you can wade into, then a drop to deep water.
+                float k = (t - 1f) * CoastRadius;
+                return k < 6f ? -k * 0.12f : -0.72f - (k - 6f) * 0.5f;
+            }
+            var w = Weights(x, z);
+            float beach = 1.2f + 2.5f * (1f - t) + Fbm(x * 0.03f, z * 0.03f, 2, 1.1f) * 0.6f;
+            // Forest ground always stays above the lake, so only the lake bowl holds water.
+            float forest = Mathf.Max(LakeY + 0.9f, 5f + Fbm(x * 0.018f, z * 0.018f, 3, 5.7f) * 5f);
+            // The lake: a bowl in the forest.
+            float ld = (new Vector2(x, z) - LakeSpot).magnitude / LakeRadius;
+            if (ld < 1.6f) forest = Mathf.Lerp(LakeY - 2.5f, forest, Smooth(0.55f, 1.6f, ld));
+            float hillRaw = 7f + Mathf.Max(0f, Fbm(x * 0.011f, z * 0.011f, 4, 9.2f) + 0.35f) * 34f;
+            // Terraces: flat steps with steep risers make cliffs.
+            const float riser = 6f;
+            float f = hillRaw / riser;
+            float terr = (Mathf.Floor(f) + Smooth(0.72f, 0.98f, f - Mathf.Floor(f))) * riser;
+            float hills = Mathf.Lerp(hillRaw, terr, 0.8f);
+            float h = w.x * beach + w.y * forest + w.z * hills;
+            // Down to the sea at the coast: the land slopes over the last stretch into a sand beach at the water.
+            float coast = Smooth(1f, 0.86f, t);
+            float shore = Mathf.Min(h, 1.2f) * (1f - t) / 0.14f;
+            return Mathf.Lerp(shore, h, coast);
+        }
+
+        public static Vector3 Normal(float x, float z)
+        {
+            const float e = 0.6f;
+            float hx = Height(x + e, z) - Height(x - e, z), hz = Height(x, z + e) - Height(x, z - e);
+            return new Vector3(-hx, 2f * e, -hz).normalized;
+        }
+
+        /// How high the water is at (x, z): the sea, or the lake. Below the ground means dry.
+        public static float WaterY(float x, float z) => (new Vector2(x, z) - LakeSpot).magnitude < LakeRadius * 1.5f ? LakeY : SeaY;
+        public static float Depth(float x, float z) => WaterY(x, z) - Height(x, z);
+
+        // ---------- Building ----------
+
+        /// The ground uses a material whose shader colours it from the mesh corners (Spork/LandGround).
+        Material groundMaterial;
+
+        public void Build(Material part, Material water, Material groundMat = null, int seed = 7)
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
+            obstacles.Clear();
+            places.Clear();
+            groundMaterial = groundMat != null ? groundMat : part;
+            ground = new GameObject("Ground").transform;
+            ground.SetParent(transform, false);
+            int n = Mathf.CeilToInt(Extent * 2f / Step / ChunkCells);
+            for (int cx = 0; cx < n; cx++)
+                for (int cz = 0; cz < n; cz++)
+                    BuildChunk(cx, cz);
+            sea = Sheet("Sea", water, Vector3.zero, Extent * 3f, SeaY);
+            lake = Sheet("Lake", water, new Vector3(LakeSpot.x, 0f, LakeSpot.y), LakeRadius * 3.2f, LakeY, true);
+            var rnd = new System.Random(seed);
+            PlantTrees(part, rnd);
+            PlaceRocks(part, rnd);
+            BuildGrass(rnd);
+            FindPlaces();
+        }
+
+        /// The colour of the ground at (x, z). It changes smoothly: soft patches of each area's shades, areas fading
+        /// into each other at their borders, sand by the water and rock on the steep bits. The ground mesh takes it at
+        /// every corner and blends between corners, so there are no blocky edges.
+        public static Color GroundColor(float x, float z)
+        {
+            float y = Height(x, z);
+            var nrm = Normal(x, z);
+            float patch = Mathf.InverseLerp(0.2f, 0.8f, Mathf.PerlinNoise(x * 0.022f + 11.3f, z * 0.022f + 3.7f));
+            Color Shade(Color[] p)
+            {
+                float t = patch * (p.Length - 1);
+                int k = Mathf.Min(Mathf.FloorToInt(t), p.Length - 2);
+                return Color.Lerp(p[k], p[k + 1], t - k);
+            }
+            // The areas, with a little smooth wobble so their borders aren't straight, blended where they meet.
+            var w = Weights(x, z);
+            float jit = (Mathf.PerlinNoise(x * 0.04f + 5f, z * 0.04f + 9f) - 0.5f) * 0.45f;
+            w.x += jit; w.z -= jit;
+            w = new Vector3(Mathf.Pow(Mathf.Max(0f, w.x), 4f), Mathf.Pow(Mathf.Max(0f, w.y), 4f), Mathf.Pow(Mathf.Max(0f, w.z), 4f));
+            float sum = Mathf.Max(1e-4f, w.x + w.y + w.z);
+            var c = (Shade(BeachGrass) * w.x + Shade(ForestFloor) * w.y + Shade(HillGrass) * w.z) / sum;
+            // Sand along the water, wet sand right at it.
+            float water = WaterY(x, z);
+            float sandLine = water + 1.1f + Fbm(x * 0.05f, z * 0.05f, 1, 2f) * 0.6f;
+            c = Color.Lerp(c, Shade(Sand), Mathf.InverseLerp(sandLine + 0.35f, sandLine - 0.35f, y));
+            c = Color.Lerp(c, WetSand, Mathf.InverseLerp(water + 0.4f, water - 0.1f, y));
+            // Rock on cliffs.
+            c = Color.Lerp(c, Shade(Cliff), Mathf.InverseLerp(0.72f, 0.58f, nrm.y));
+            c.a = 1f;
+            return c;
+        }
+
+        void BuildChunk(int cx, int cz)
+        {
+            float x0 = -Extent + cx * ChunkCells * Step, z0 = -Extent + cz * ChunkCells * Step;
+            // Each corner of the grid once: its height, the ground's slope there (for smooth light) and its colour.
+            int n = ChunkCells + 1;
+            var verts = new Vector3[n * n];
+            var normals = new Vector3[n * n];
+            var colors = new Color[n * n];
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    float x = x0 + i * Step, z = z0 + j * Step;
+                    int k = i * n + j;
+                    verts[k] = new Vector3(x, Height(x, z), z);
+                    normals[k] = Normal(x, z);
+                    var c = GroundColor(x, z);
+                    colors[k] = linear ? c.linear : c;
+                }
+            var tris = new List<int>();
+            for (int i = 0; i < ChunkCells; i++)
+                for (int j = 0; j < ChunkCells; j++)
+                {
+                    int a = i * n + j, b = (i + 1) * n + j, c = i * n + j + 1, d = (i + 1) * n + j + 1;
+                    // Skip squares deep under the sea: nobody sees them.
+                    if (Mathf.Max(Mathf.Max(verts[a].y, verts[b].y), Mathf.Max(verts[c].y, verts[d].y)) < -6f) continue;
+                    tris.Add(a); tris.Add(c); tris.Add(b);
+                    tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            if (tris.Count == 0) return;
+            var mesh = new Mesh { name = $"island {cx},{cz}" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.colors = colors;
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var go = new GameObject(mesh.name);
+            go.transform.SetParent(ground, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = groundMaterial;
+        }
+
+        /// A flat sheet of water: a square, or a round disc (for the lake).
+        Transform Sheet(string name, Material mat, Vector3 centre, float size, float y, bool round = false)
+        {
+            var mesh = new Mesh { name = name };
+            float h = size * 0.5f;
+            mesh.vertices = new[] { new Vector3(-h, 0f, -h), new Vector3(-h, 0f, h), new Vector3(h, 0f, h), new Vector3(h, 0f, -h) };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
+            if (round)
+            {
+                const int n = 40;
+                var v = new Vector3[n + 1];
+                var tr = new int[n * 3];
+                for (int i = 0; i < n; i++)
+                {
+                    float a = -2f * Mathf.PI * i / n;
+                    v[i + 1] = new Vector3(Mathf.Cos(a) * h, 0f, Mathf.Sin(a) * h);
+                    tr[i * 3] = 0; tr[i * 3 + 1] = i + 1; tr[i * 3 + 2] = (i + 1) % n + 1;
+                }
+                mesh.Clear();
+                mesh.vertices = v;
+                mesh.triangles = tr;
+            }
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(centre.x, y, centre.z);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        // ---------- Grass ----------
+
+        /// The grass blades of each area, in three shades: purple on the beach (like the fish stage's beach), blue in the
+        /// forest, orange in the hills.
+        public static readonly Color[][] Blades =
+        {
+            new[] { new Color(0.58f, 0.32f, 0.82f), new Color(0.72f, 0.42f, 0.92f), new Color(0.46f, 0.22f, 0.7f) },
+            new[] { new Color(0.24f, 0.5f, 0.78f), new Color(0.32f, 0.6f, 0.88f), new Color(0.18f, 0.4f, 0.66f) },
+            new[] { new Color(0.98f, 0.62f, 0.25f), new Color(1f, 0.72f, 0.35f), new Color(0.86f, 0.5f, 0.18f) },
+        };
+        public const int GrassTufts = 6000;
+        /// The grass is built in squares this many metres across (so far-off squares can be skipped by the camera).
+        public const float GrassCell = 60f;
+        public int grassTufts;
+
+        /// Little tufts of three thin blades, scattered over the dry ground (not sand, cliffs or water).
+        void BuildGrass(System.Random rnd)
+        {
+            var root = new GameObject("Grass").transform;
+            root.SetParent(transform, false);
+            int cells = Mathf.CeilToInt(Extent * 2f / GrassCell);
+            var builders = new Dictionary<int, MeshKit.Builder>();
+            grassTufts = 0;
+            for (int tries = 0; grassTufts < GrassTufts && tries < GrassTufts * 4; tries++)
+            {
+                float x = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius;
+                float y = Height(x, z);
+                if (y < WaterY(x, z) + 1.4f || Normal(x, z).y < 0.75f) continue;
+                int area = (int)AreaAt(x, z);
+                int shade = rnd.Next(3);
+                int cx = Mathf.FloorToInt((x + Extent) / GrassCell), cz = Mathf.FloorToInt((z + Extent) / GrassCell);
+                int key = ((cx * cells + cz) * 3 + area) * 3 + shade;
+                if (!builders.TryGetValue(key, out var b)) builders[key] = b = new MeshKit.Builder();
+                var at = new Vector3(x, y - 0.03f, z);
+                for (int k = 0; k < 3; k++)
+                {
+                    float h = 0.3f + (float)rnd.NextDouble() * 0.4f;
+                    var off = new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.4f, 0f, ((float)rnd.NextDouble() - 0.5f) * 0.4f);
+                    var lean = new Vector3(-90f + ((float)rnd.NextDouble() - 0.5f) * 30f, (float)rnd.NextDouble() * 360f, 0f);
+                    MeshKit.Cone(b, MeshKit.TRS(at + off, lean, Vector3.one), 3, 0.05f, h);
+                }
+                grassTufts++;
+            }
+            foreach (var kv in builders)
+            {
+                int area = kv.Key / 3 % 3, shade = kv.Key % 3;
+                var go = new GameObject("grass " + kv.Key);
+                go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = kv.Value.Build("grass " + kv.Key);
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = CellAssets.part;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                CellAssets.Tint(r, Blades[area][shade]);
+            }
+        }
+
+        // ---------- Trees and rocks ----------
+
+        /// The trees of each area: leaf colours (plain trees vary a little round these), and the bark.
+        public static readonly Color PlumLeaves = new Color(0.62f, 0.3f, 0.75f), BlueLeaves = new Color(0.25f, 0.5f, 0.9f), OrangeLeaves = new Color(0.95f, 0.62f, 0.2f);
+        /// Fruit trees wear their own colour so they're easy to spot: pink blossom on the beach, light blue in the
+        /// blue forest, yellow in the orange hills (so the red fruit shows).
+        public static readonly Color[] FruitLeaves = { new Color(1f, 0.55f, 0.78f), new Color(0.55f, 0.85f, 1f), new Color(1f, 0.9f, 0.3f) };
+        public static readonly Color Bark = new Color(0.36f, 0.25f, 0.22f);
+        public const int ForestTrees = 430, BeachTrees = 55, HillTrees = 50, Rocks = 70;
+        /// About this share of trees grow fruit; the rest are plain.
+        public const float FruitShare = 0.3f;
+        /// Tree sizes: short ones are about half the usual height, tall ones nearly twice.
+        public const float ShortSize = 0.55f, TallSize = 1.8f;
+
+        static Transform Piece(Transform parent, string name, Mesh mesh, Color c)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = CellAssets.part;
+            CellAssets.Tint(r, c);
+            return go.transform;
+        }
+
+        /// How tall a tree's trunk is, and how wide its leaves spread, for its kind and size.
+        public static float TrunkHeight(int kind, float size) => (kind == 1 ? 6.5f : kind == 0 ? 3.6f : 3f) * size;
+        public static float LeafSpread(int kind, float size) => (kind == 1 ? 2.2f : kind == 0 ? 1.7f : 1.3f) * Mathf.Lerp(1f, size, 0.75f);
+
+        /// A tree standing at foot: a tapering trunk and a few lumpy leaf blobs. Kind: 0 beach plum, 1 forest, 2 hills.
+        /// A fruit tree has its own leaf colour; plain trees vary their area's colour a little.
+        public Transform Tree(Vector3 foot, int kind, float size, int seed, bool fruit = false)
+        {
+            var root = new GameObject((fruit ? "fruit " : "") + (kind == 0 ? "plum tree" : kind == 1 ? "blue tree" : "orange tree")).transform;
+            root.SetParent(transform, false);
+            root.position = foot;
+            root.rotation = Quaternion.Euler(0f, seed * 47f % 360f, 0f);
+            float trunkH = TrunkHeight(kind, size);
+            // Tall trees get thicker trunks, but not as much as they get taller.
+            float trunkR = (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f);
+            var trunk = Piece(root, "trunk", MeshKit.Cached("treeTrunk", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.55f)), Bark);
+            trunk.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            trunk.localScale = new Vector3(trunkR, trunkR, trunkH);
+            var leaves = fruit ? FruitLeaves[kind] : kind == 0 ? PlumLeaves : kind == 1 ? BlueLeaves : OrangeLeaves;
+            if (!fruit)
+            {
+                // Plain trees: a slightly different shade each, so a forest isn't all one colour.
+                float v = (seed % 7) / 6f;
+                leaves = Color.Lerp(leaves, v < 0.5f ? Color.black : Color.white, Mathf.Abs(v - 0.5f) * 0.35f);
+            }
+            int blobs = kind == 1 ? 4 : 3;
+            float wide = LeafSpread(kind, size);
+            for (int i = 0; i < blobs; i++)
+            {
+                var mesh = MeshKit.Cached("leafBlob" + (seed + i) % 6, b => MeshKit.Sphere(b, Matrix4x4.identity, 7, 5, 0.22f, (seed + i) % 6 + 1));
+                var blob = Piece(root, "leaves", mesh, Color.Lerp(leaves, i % 2 == 0 ? Color.white : Color.black, 0.08f * (i % 3)));
+                float a = i * 2.4f + seed;
+                float spread = (kind == 1 ? 1.3f : 1f) * Mathf.Lerp(1f, size, 0.75f);
+                blob.localPosition = new Vector3(Mathf.Cos(a) * spread * (i == 0 ? 0f : 1f), trunkH * (kind == 1 ? 0.92f : 0.95f) + (i == 0 ? 0.6f : 0f) * size, Mathf.Sin(a) * spread * (i == 0 ? 0f : 1f));
+                float r = wide * (i == 0 ? 1.15f : 0.85f);
+                blob.localScale = new Vector3(r, r * (kind == 2 ? 0.7f : 0.85f), r);
+            }
+            return root;
+        }
+
+        bool Free(Vector2 p, float gap)
+        {
+            foreach (var o in obstacles) if ((o.at - p).magnitude < o.radius + gap) return false;
+            if ((p - NestSpot).magnitude < 14f) return false;
+            return true;
+        }
+
+        void PlantTrees(Material part, System.Random rnd)
+        {
+            int[] want = { BeachTrees, ForestTrees, HillTrees };
+            for (int kind = 0; kind < 3; kind++)
+            {
+                int made = 0;
+                for (int tries = 0; made < want[kind] && tries < want[kind] * 40; tries++)
+                {
+                    float x = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius;
+                    if (Out(x, z) > 0.9f || (int)AreaAt(x, z) != kind) continue;
+                    float y = Height(x, z);
+                    if (y < WaterY(x, z) + 1.2f || Normal(x, z).y < 0.8f) continue;
+                    // Forest trees grow in clumps with clearings between.
+                    if (kind == 1 && Mathf.PerlinNoise(x * 0.03f + 40f, z * 0.03f) < 0.38f) continue;
+                    var p = new Vector2(x, z);
+                    // A mix of short, middling and tall trees.
+                    double roll = rnd.NextDouble();
+                    float size = roll < 0.3 ? Mathf.Lerp(ShortSize, 0.8f, (float)rnd.NextDouble())
+                        : roll < 0.75 ? Mathf.Lerp(0.85f, 1.25f, (float)rnd.NextDouble())
+                        : Mathf.Lerp(1.35f, TallSize, (float)rnd.NextDouble());
+                    if (!Free(p, (kind == 1 ? 1.8f : 2.5f) * Mathf.Lerp(1f, size, 0.6f))) continue;
+                    bool fruit = rnd.NextDouble() < FruitShare;
+                    var t = Tree(new Vector3(x, y - 0.1f, z), kind, size, rnd.Next(1000), fruit);
+                    float trunkR = (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f);
+                    obstacles.Add(new Obstacle { at = p, radius = trunkR + 0.1f, top = y + 50f, model = t, tree = true, kind = kind, fruit = fruit, crown = y - 0.1f + TrunkHeight(kind, size) * 0.9f, spread = LeafSpread(kind, size) });
+                    made++;
+                }
+            }
+        }
+
+        public static readonly Color RockColor = new Color(0.56f, 0.5f, 0.48f);
+
+        void PlaceRocks(Material part, System.Random rnd)
+        {
+            int made = 0;
+            for (int tries = 0; made < Rocks && tries < Rocks * 40; tries++)
+            {
+                float x = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius;
+                if (Out(x, z) > 0.95f) continue;
+                var area = AreaAt(x, z);
+                // Mostly in the hills.
+                if (area != Area.Hills && rnd.NextDouble() < 0.7) continue;
+                float y = Height(x, z);
+                if (y < WaterY(x, z) + 0.5f) continue;
+                var p = new Vector2(x, z);
+                float r = 1f + (float)rnd.NextDouble() * (area == Area.Hills ? 2.6f : 1.4f);
+                if (!Free(p, r + 2f)) continue;
+                var mesh = MeshKit.Cached("islandRock" + made % 8, b => MeshKit.Sphere(b, Matrix4x4.identity, 8, 6, 0.28f, made % 8 + 3));
+                var go = Piece(transform, "rock", mesh, Color.Lerp(RockColor, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
+                float h = r * (0.6f + (float)rnd.NextDouble() * 0.5f);
+                go.position = new Vector3(x, y + h * 0.25f, z);
+                go.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
+                go.localScale = new Vector3(r, h, r * (0.8f + (float)rnd.NextDouble() * 0.4f));
+                obstacles.Add(new Obstacle { at = p, radius = r * 0.85f, top = y + h * 1.2f, model = go });
+                made++;
+            }
+        }
+
+        void FindPlaces()
+        {
+            places.Add(("the purple beach", new Vector3(NestSpot.x, 0f, NestSpot.y), 40f));
+            places.Add(("the blue forest", new Vector3(40f, Height(40f, -10f), -10f), 40f));
+            places.Add(("the orange hills", new Vector3(-90f, Height(-90f, 90f), 90f), 45f));
+            places.Add(("the lake", new Vector3(LakeSpot.x, LakeY, LakeSpot.y), LakeRadius + 6f));
+            // The highest point is the hilltop.
+            var best = Vector3.zero;
+            for (float x = -CoastRadius; x <= CoastRadius; x += 5f)
+                for (float z = -CoastRadius; z <= CoastRadius; z += 5f)
+                {
+                    float y = Height(x, z);
+                    if (y > best.y) best = new Vector3(x, y, z);
+                }
+            places.Add(("the hilltop", best, 14f));
+            HighestPoint = best;
+        }
+
+        public static Vector3 HighestPoint { get; private set; }
+
+        // ---------- Keeping creatures where they can be ----------
+
+        /// Can a creature stand here? Not in deep water and not inside a tree trunk or rock.
+        public bool Walkable(Vector3 p, float radius)
+        {
+            if (Depth(p.x, p.z) > WadeDepth) return false;
+            return !InObstacle(p, radius, out _);
+        }
+
+        public bool InObstacle(Vector3 p, float radius, out Obstacle hit)
+        {
+            var q = new Vector2(p.x, p.z);
+            foreach (var o in obstacles)
+                if ((o.at - q).magnitude < o.radius + radius && p.y < o.top) { hit = o; return true; }
+            hit = default;
+            return false;
+        }
+
+        /// Moves a creature from `from` toward `to` on the ground: it can't walk into deep water, up a slope steeper than
+        /// MaxClimb (unless it's in the air above it), or into trunks and rocks (it slides round them). Returns where it ends.
+        public Vector3 Move(Vector3 from, Vector3 to, float radius, bool airborne)
+        {
+            var p = to;
+            // Push out of trunks and rocks.
+            var q = new Vector2(p.x, p.z);
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var o in obstacles)
+                {
+                    var d = q - o.at;
+                    float min = o.radius + radius;
+                    if (d.sqrMagnitude < min * min && p.y < o.top)
+                    {
+                        if (d.sqrMagnitude < 1e-6f) d = Vector2.right;
+                        q = o.at + d.normalized * min;
+                    }
+                }
+            p.x = q.x;
+            p.z = q.y;
+            float run = new Vector2(p.x - from.x, p.z - from.z).magnitude;
+            if (run > 1e-4f)
+            {
+                float rise = Height(p.x, p.z) - Height(from.x, from.z);
+                bool tooSteep = rise / run > MaxClimb && (!airborne || from.y < Height(p.x, p.z));
+                bool tooDeep = Depth(p.x, p.z) > WadeDepth && Depth(p.x, p.z) > Depth(from.x, from.z);
+                bool offIsland = Out(p.x, p.z) > 1.25f;
+                if (tooSteep || tooDeep || offIsland) { p.x = from.x; p.z = from.z; }
+            }
+            return p;
+        }
+
+        /// Is something (a tree, a rock) between a and b? For the camera.
+        public bool Blocked(Vector3 p, float radius)
+        {
+            if (p.y < Height(p.x, p.z) + radius) return true;
+            var q = new Vector2(p.x, p.z);
+            foreach (var o in obstacles)
+            {
+                float top = o.tree ? Height(o.at.x, o.at.y) + 4f : o.top;
+                if ((o.at - q).magnitude < o.radius + radius && p.y < top) return true;
+            }
+            return false;
+        }
+    }
+}

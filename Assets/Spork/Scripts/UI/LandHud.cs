@@ -1,0 +1,247 @@
+using Spork.CreatureStage;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Spork.UI
+{
+    /// The creature stage's screen: the brain bar of 8 segments along the top (each fills with XP, shown as a fill inside
+    /// the segment, with the XP count under the bar), DNA at the top right, health at the bottom left, stamina at the
+    /// bottom middle while sprinting, a hint line saying what left click or E does here, messages, and the hurt flash.
+    public class LandHud : MonoBehaviour
+    {
+        public const int Segments = Brain.Segments;
+        public static readonly Color BrainPink = FishHud.BrainPink;
+
+        Canvas canvas;
+        public readonly Image[] brainFill = new Image[Segments];
+        readonly RectTransform[] brainRt = new RectTransform[Segments];
+        readonly float[] pulse = new float[Segments];
+        public Text xpText, dnaText, toastText, popText, hintText;
+        public Image hintBox;
+        Image toastBox, hurt, fade;
+        RectTransform healthFill, staminaFill, popRt;
+        Image staminaFillImage;
+        public CanvasGroup staminaGroup;
+        float toastUntil, hurtNow, popTime = -1f, staminaShownUntil = -1f, clock;
+        public float health = 1f, stamina = 1f;
+        public int xp;
+
+        public Canvas Canvas => canvas;
+
+        public void Build()
+        {
+            canvas = UiKit.MakeCanvas(gameObject, 10);
+            var root = canvas.transform;
+
+            // Top: 8 brain-shaped segments in a row, the XP under them.
+            const float step = 74f, size = 58f;
+            float width = 96f + Segments * step + 150f;
+            var top = UiKit.Box(root, "Top bar", UiKit.Panel, UiKit.Round).rectTransform
+                .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-width * 0.5f, -112f), new Vector2(width * 0.5f, -12f));
+            UiKit.Label(top, "Brain", 17, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform
+                .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -56f), new Vector2(90f, -10f));
+            var brain = FishHud.BrainSprite();
+            for (int i = 0; i < Segments; i++)
+            {
+                float x0 = 92f + i * step;
+                var empty = UiKit.Box(top, "brain " + (i + 1), UiKit.Well, brain);
+                brainRt[i] = empty.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -10f - size * 0.8f), new Vector2(x0 + size, -10f));
+                var fill = UiKit.Box(empty.transform, "fill", BrainPink, brain);
+                fill.rectTransform.Fill(3f);
+                fill.type = Image.Type.Filled;
+                fill.fillMethod = Image.FillMethod.Horizontal;
+                fill.fillAmount = 0f;
+                brainFill[i] = fill;
+            }
+            dnaText = UiKit.Label(top, "DNA 0", 22, UiKit.Accent, TextAnchor.MiddleRight, FontStyle.Bold);
+            dnaText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -58f), new Vector2(-18f, -12f));
+            xpText = UiKit.Label(top, "", 18, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            xpText.rectTransform.Place(new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 6f), new Vector2(-14f, 40f));
+
+            healthFill = Meter(root, "Health", 16f, new Color(0.93f, 0.3f, 0.32f));
+            staminaFill = StaminaBar(root, out staminaFillImage);
+            staminaGroup.alpha = 0f;
+
+            // What left click (or E) does right here: shake the tree, eat berries, ...
+            hintBox = UiKit.Box(root, "Hint", UiKit.Panel, UiKit.Round);
+            hintBox.raycastTarget = false;
+            hintBox.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-220f, 100f), new Vector2(220f, 146f));
+            hintText = UiKit.Label(hintBox.transform, "", 18, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            hintText.rectTransform.Fill(6f);
+            hintBox.gameObject.SetActive(false);
+
+            popText = UiKit.Label(root, "", 22, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+            popText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.6f);
+            popRt = popText.rectTransform;
+            popRt.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -160f), new Vector2(200f, -124f));
+
+            toastBox = UiKit.Box(root, "Message", UiKit.Panel, UiKit.Round);
+            toastBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-420f, -212f), new Vector2(420f, -136f));
+            toastText = UiKit.Label(toastBox.transform, "", 19, UiKit.Ink, TextAnchor.MiddleCenter);
+            toastText.rectTransform.Fill(8f);
+            toastText.resizeTextForBestFit = true;
+            toastText.resizeTextMinSize = 13;
+            toastText.resizeTextMaxSize = 19;
+            toastBox.raycastTarget = false;
+            toastBox.gameObject.SetActive(false);
+
+            // The creature being fought: its name and a health bar, under the brain bar.
+            targetBox = UiKit.Box(root, "Target", UiKit.Panel, UiKit.Round);
+            targetBox.raycastTarget = false;
+            targetBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -270f), new Vector2(200f, -220f));
+            targetText = UiKit.Label(targetBox.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
+            targetText.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -24f), new Vector2(-8f, -3f));
+            var twell = UiKit.Box(targetBox.transform, "meter", UiKit.Well, UiKit.Round).rectTransform
+                .Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 7f), new Vector2(-14f, 21f));
+            targetFill = UiKit.Box(twell, "fill", new Color(0.93f, 0.3f, 0.32f), UiKit.Round).rectTransform;
+            targetBox.gameObject.SetActive(false);
+
+            hurt = UiKit.Box(root, "Hurt", new Color(0.9f, 0.05f, 0.08f, 0f));
+            hurt.rectTransform.Fill();
+            hurt.raycastTarget = false;
+            fade = UiKit.Box(root, "Fade", new Color(0f, 0f, 0f, 0f));
+            fade.rectTransform.Fill();
+            fade.raycastTarget = false;
+            SetHealth(1f);
+            SetStamina(1f, false);
+        }
+
+        static RectTransform Meter(Transform root, string name, float x, Color color)
+        {
+            var box = UiKit.Box(root, name, UiKit.Panel, UiKit.Round).rectTransform
+                .Place(Vector2.zero, Vector2.zero, new Vector2(x, 16f), new Vector2(x + 84f, 300f));
+            UiKit.Label(box, name, 15, UiKit.Muted, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
+                .Place(new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -34f), new Vector2(0f, -10f));
+            var well = UiKit.Box(box, "meter", UiKit.Well, UiKit.Round).rectTransform
+                .Place(Vector2.zero, Vector2.one, new Vector2(18f, 16f), new Vector2(-18f, -42f));
+            return UiKit.Box(well, "fill", color, UiKit.Round).rectTransform;
+        }
+
+        RectTransform StaminaBar(Transform root, out Image fillImage)
+        {
+            var box = UiKit.Box(root, "Stamina", UiKit.Panel, UiKit.Round).rectTransform
+                .Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-200f, 24f), new Vector2(200f, 86f));
+            staminaGroup = box.gameObject.AddComponent<CanvasGroup>();
+            staminaGroup.blocksRaycasts = false;
+            UiKit.Label(box, "Stamina", 15, UiKit.Muted, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
+                .Place(new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -26f), new Vector2(0f, -4f));
+            var well = UiKit.Box(box, "meter", UiKit.Well, UiKit.Round).rectTransform
+                .Place(Vector2.zero, Vector2.one, new Vector2(14f, 10f), new Vector2(-14f, -28f));
+            fillImage = UiKit.Box(well, "fill", FishHud.StaminaColor, UiKit.Round);
+            return fillImage.rectTransform;
+        }
+
+        public void SetHealth(float frac)
+        {
+            health = Mathf.Clamp01(frac);
+            healthFill.gameObject.SetActive(health > 0.005f);
+            healthFill.Place(Vector2.zero, new Vector2(1f, health), new Vector2(4f, 4f), new Vector2(-4f, -4f));
+        }
+
+        public void SetStamina(float frac, bool tired)
+        {
+            stamina = Mathf.Clamp01(frac);
+            staminaFill.gameObject.SetActive(stamina > 0.005f);
+            staminaFill.Place(Vector2.zero, new Vector2(stamina, 1f), new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            staminaFillImage.color = tired ? FishHud.TiredColor : FishHud.StaminaColor;
+        }
+
+        public void StepStamina(bool sprinting, float dt)
+        {
+            if (sprinting) staminaShownUntil = clock + FishHud.StaminaLinger;
+            float want = clock < staminaShownUntil ? 1f : 0f;
+            staminaGroup.alpha = Mathf.MoveTowards(staminaGroup.alpha, want, dt / FishHud.StaminaFade);
+        }
+
+        public bool StaminaShowing => staminaGroup.alpha > 0.01f;
+
+        /// The brain bar: whole segments full, the next one part full with the XP toward it. A segment that has just
+        /// filled pulses.
+        public void SetXp(int total)
+        {
+            xp = total;
+            for (int i = 0; i < Segments; i++)
+            {
+                float f = Brain.SegmentFill(total, i);
+                if (f >= 1f && brainFill[i].fillAmount < 1f) pulse[i] = 1f;
+                brainFill[i].fillAmount = f;
+            }
+            xpText.text = Brain.LevelOf(total) >= Segments ? "Your brain is full!" : $"XP  {Brain.IntoSegment(total)} / {Brain.PerSegment}";
+        }
+
+        public void SetDna(int dna) => dnaText.text = "DNA  " + dna;
+
+        public void SetHint(string text)
+        {
+            bool on = !string.IsNullOrEmpty(text);
+            hintBox.gameObject.SetActive(on);
+            if (on) hintText.text = text;
+        }
+
+        public string Hint => hintBox.gameObject.activeSelf ? hintText.text : "";
+
+        public void Hurt() => hurtNow = 0.35f;
+
+        Image targetBox;
+        Text targetText;
+        RectTransform targetFill;
+        /// The health shown in the target bar (for the checks), and its label.
+        public float TargetHealth { get; private set; }
+        public string TargetName => targetBox.gameObject.activeSelf ? targetText.text : "";
+
+        /// Shows the creature being fought (name, health 0..1), or hides the bar with null.
+        public void SetTarget(string name, float frac)
+        {
+            bool on = !string.IsNullOrEmpty(name);
+            targetBox.gameObject.SetActive(on);
+            if (!on) return;
+            targetText.text = name;
+            TargetHealth = Mathf.Clamp01(frac);
+            targetFill.anchorMin = Vector2.zero;
+            targetFill.anchorMax = new Vector2(TargetHealth, 1f);
+            targetFill.offsetMin = targetFill.offsetMax = Vector2.zero;
+        }
+
+        public void Toast(string text, float secs = 4f)
+        {
+            toastText.text = text;
+            toastBox.gameObject.SetActive(true);
+            toastUntil = clock + secs;
+        }
+
+        public string LastToast => toastText.text;
+        public bool ToastShowing => toastBox.gameObject.activeSelf;
+
+        public void Pop(string text)
+        {
+            popText.text = text;
+            popTime = 0f;
+        }
+
+        public void SetFade(Color c, float alpha) => fade.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha));
+        public void Show(bool on) => canvas.enabled = on;
+
+        /// Moves the messages, the pop-up, the hurt flash and the pulses on (the game calls this every step).
+        public void Step(float dt)
+        {
+            clock += dt;
+            if (toastBox.gameObject.activeSelf && clock > toastUntil) toastBox.gameObject.SetActive(false);
+            if (popTime >= 0f)
+            {
+                popTime += dt;
+                float k = popTime / 1.2f;
+                popRt.anchoredPosition = new Vector2(0f, -142f + k * 30f);
+                popText.color = new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 1f - k);
+                if (k >= 1f) { popTime = -1f; popText.text = ""; }
+            }
+            hurtNow = Mathf.Max(0f, hurtNow - dt);
+            hurt.color = new Color(0.9f, 0.05f, 0.08f, hurtNow);
+            for (int i = 0; i < Segments; i++)
+            {
+                if (pulse[i] <= 0f) { brainRt[i].localScale = Vector3.one; continue; }
+                pulse[i] = Mathf.Max(0f, pulse[i] - dt * 0.6f);
+                brainRt[i].localScale = Vector3.one * (1f + Mathf.Sin(pulse[i] * Mathf.PI * 4f) * 0.18f * pulse[i]);
+            }
+        }
+    }
+}

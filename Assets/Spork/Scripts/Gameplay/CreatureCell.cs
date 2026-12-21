@@ -21,6 +21,31 @@ namespace Spork.Gameplay
         public static bool EatsPlants(PartDef d) => d.diet == Diet.Herbivore || d.diet == Diet.Omnivore;
 
         public static float HealthFor(float scale) => 60f * Mathf.Max(0.3f, scale * scale);
+
+        /// How hard two cells bounce apart when their snapper jaws hit each other.
+        public const float JawBounce = 7f;
+
+        /// Whether a snapper jaw on one cell touches a snapper jaw on the other: jaw meets jaw, so nobody bites.
+        public static bool JawsClash(CellBody a, CellBody b, out Vector3 at)
+        {
+            at = default;
+            foreach (var (da, ta, ra) in a.MouthTips())
+            {
+                if (da.id != "jaw") continue;
+                foreach (var (db, tb, rb) in b.MouthTips())
+                {
+                    if (db.id != "jaw") continue;
+                    var d = ta - tb;
+                    d.y = 0f;
+                    if (d.magnitude > ra + rb) continue;
+                    at = (ta + tb) * 0.5f;
+                    a.MouthAct(da, ta);
+                    b.MouthAct(db, tb);
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /// One of the designer's creatures swimming in the pool. It wanders, grazes or hunts depending on its mouths,
@@ -46,6 +71,88 @@ namespace Spork.Gameplay
         Vector3 wanderTo;
         bool chasing;
         float wanderUntil, biteReady, fleeUntil, hurtFlash;
+        /// Where whatever last hurt it was (it runs from there).
+        Vector3 fleeFrom;
+
+        /// Meat-eaters sometimes hunt other cells: every few seconds there's this chance one picks a cell nearby (not its
+        /// own kind, and not much bigger than itself) and chases it for up to HuntTime seconds.
+        public const float HuntChance = 0.35f, HuntRollGap = 4f, HuntTime = 9f, HuntBiggest = 1.4f;
+        /// The cell this one is hunting now (null when it isn't).
+        public CreatureCell huntTarget;
+        public float huntUntil, nextHuntRoll;
+        public float HuntRange => Notice * 1.2f * Mathf.Max(1f, Scale);
+
+        /// Every few seconds, maybe picks another cell to hunt.
+        void MaybeStartHunt(CellStageGame game)
+        {
+            if (Time.time < nextHuntRoll) return;
+            nextHuntRoll = Time.time + HuntRollGap * Random.Range(0.6f, 1.4f);
+            if (Random.value > HuntChance) return;
+            huntTarget = PickPrey(game);
+            if (huntTarget != null) huntUntil = Time.time + HuntTime;
+        }
+
+        /// The nearest other cell this one could hunt, or null.
+        public CreatureCell PickPrey(CellStageGame game)
+        {
+            if (game.creatures == null || !stats.CanEatMeat || kin) return null;
+            CreatureCell best = null;
+            float bestD = HuntRange;
+            foreach (var c in game.creatures.creatures)
+            {
+                if (c == null || c == this || !c.Alive || c.entry == entry || c.Scale > Scale * HuntBiggest) continue;
+                float d = (c.transform.position - transform.position).magnitude;
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            return best;
+        }
+
+        bool Hunting => huntTarget != null && huntTarget.Alive && Time.time < huntUntil
+                        && (huntTarget.transform.position - transform.position).magnitude < HuntRange * 1.6f;
+
+        /// Bites the hunted cell when a meat mouth touches it. Jaw meets jaw: both bounce. Biting a spike hurts the biter.
+        void BiteHunted(CellStageGame game)
+        {
+            var t = huntTarget;
+            if (t == null || Time.time < biteReady) return;
+            if (!Jumping && !t.Jumping && Combat.JawsClash(body, t.body, out _))
+            {
+                biteReady = Time.time + 0.9f;
+                Bounce(t.transform.position, Combat.JawBounce);
+                t.Bounce(transform.position, Combat.JawBounce);
+                return;
+            }
+            foreach (var (def, tip, reach) in body.MouthTips())
+            {
+                if (!Combat.EatsMeat(def)) continue;
+                if (t.body.SpikeAt(tip, reach))
+                {
+                    biteReady = Time.time + 0.9f;
+                    body.MouthAct(def, tip);
+                    Spiked(Combat.SpikeDamage, t.transform.position);
+                    huntTarget = null;
+                    return;
+                }
+                if (!t.body.Contains(tip, reach)) continue;
+                biteReady = Time.time + 0.9f;
+                body.MouthAct(def, tip);
+                float thorns = Combat.Thorns(t.stats);
+                t.Hurt(Combat.BiteDamage(stats) * Mathf.Clamp(Scale / Mathf.Max(0.01f, t.Scale), 0.4f, 3f), transform.position);
+                if (thorns > 0f) Hurt(thorns, t.transform.position);
+                if (!t.Alive) huntTarget = null;
+                return;
+            }
+        }
+
+        /// Knocked straight back from a spot (jaw against jaw), without being hurt.
+        public void Bounce(Vector3 from, float strength)
+        {
+            var away = transform.position - from;
+            away.y = 0f;
+            if (away.sqrMagnitude < 1e-4f) away = -transform.forward;
+            velocity = away.normalized * strength * (entry.size == CreatureSize.Big ? BigSpikeJump : 1f);
+            jumpUntil = Time.time + JumpTime;
+        }
 
         public float Scale => transform.localScale.x;
         /// The fastest any creature swims, as a share of the player's top speed (so the player is always a little faster).
@@ -107,6 +214,7 @@ namespace Spork.Gameplay
             if (entry.size != CreatureSize.Big)
             {
                 fleeUntil = Time.time + 2.5f;
+                fleeFrom = from;
                 var away = transform.position - from;
                 away.y = 0f;
                 velocity += away.normalized * 2f;
@@ -156,7 +264,21 @@ namespace Spork.Gameplay
             else nextCall = Time.time + Random.Range(3f, 6f);
         }
 
-        void Update() => Step(Time.deltaTime);
+        /// True while it is past the render distance (see RenderDistance): hidden, and thinking only every few frames.
+        public bool far;
+        float farTime;
+        int farFrames;
+
+        void Update()
+        {
+            if (!far) { farTime = 0f; farFrames = 0; Step(Time.deltaTime); return; }
+            // Far away and unseen: think less often, catching up on the time in one go.
+            farTime += Time.deltaTime;
+            if (++farFrames < RenderDistance.FarThinkEvery) return;
+            Step(Mathf.Min(farTime, 0.2f));
+            farTime = 0f;
+            farFrames = 0;
+        }
 
         /// One frame of swimming, dt seconds long.
         public void Step(float dt)
@@ -197,9 +319,17 @@ namespace Spork.Gameplay
                 pace = 1f;
             }
             else if (kin) dir = Wander();
-            else if ((prey && dist < 9f * player.transform.localScale.x) || Time.time < fleeUntil)
+            else if (prey && dist < 9f * player.transform.localScale.x)
             {
                 dir = -toPlayer.normalized;
+                pace = 1f;
+            }
+            else if (Time.time < fleeUntil)
+            {
+                // Just hurt: run from whatever did it (the player or another cell).
+                dir = transform.position - fleeFrom;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : -toPlayer.normalized;
                 pace = 1f;
             }
             else if (hunter && Time.time >= game.safeUntil
@@ -210,6 +340,24 @@ namespace Spork.Gameplay
                 pace = 0.9f;
                 // A big cell roars as it starts the chase.
                 if (!wasChasing && entry.size == CreatureSize.Big && Time.time - lastRoar > 3f) Roar(game);
+            }
+            else if (stats.CanEatMeat)
+            {
+                // Not after the player: maybe hunting another cell.
+                if (!Hunting) { huntTarget = null; MaybeStartHunt(game); }
+                if (Hunting)
+                {
+                    dir = huntTarget.transform.position - transform.position;
+                    dir.y = 0f;
+                    dir = dir.normalized;
+                    pace = 0.85f;
+                }
+                else if (NearestFood(game, 12f * Mathf.Max(1f, Scale), out var meatFood))
+                {
+                    dir = (meatFood - transform.position).normalized;
+                    pace = 0.7f;
+                }
+                else dir = Wander();
             }
             else if (NearestFood(game, 12f * Mathf.Max(1f, Scale), out var food))
             {
@@ -240,6 +388,7 @@ namespace Spork.Gameplay
             {
                 EatFood(game);
                 BitePlayer(game, player, ratio);
+                if (Hunting) BiteHunted(game);
             }
             if (stats.toxin > 0f && game.poison != null) game.poison.Leak(this, body, body.swim);
 
@@ -297,8 +446,26 @@ namespace Spork.Gameplay
             }
         }
 
+        /// The player's jaw hit this cell's jaw: both bounce backwards and nobody is bitten.
+        public void JawBounced(PlayerCell player)
+        {
+            var away = transform.position - player.transform.position;
+            away.y = 0f;
+            if (away.sqrMagnitude < 1e-4f) away = -transform.forward;
+            velocity = away.normalized * Combat.JawBounce * (entry.size == CreatureSize.Big ? BigSpikeJump : 1f);
+            jumpUntil = Time.time + JumpTime;
+            biteReady = Time.time + 0.9f;
+            player.Bumped(transform.position, Combat.JawBounce);
+            CellStageGame.Instance?.sounds?.Hurt(false, (transform.position + player.transform.position) * 0.5f);
+        }
+
         void BitePlayer(CellStageGame game, PlayerCell player, float ratio)
         {
+            if (!Jumping && Combat.JawsClash(body, player.body, out _))
+            {
+                JawBounced(player);
+                return;
+            }
             if (Time.time < biteReady || !stats.CanEatMeat) return;
             foreach (var (def, tip, reach) in body.MouthTips())
             {

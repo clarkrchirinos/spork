@@ -14,6 +14,8 @@ namespace Spork.Gameplay
         {
             public Vector3 centre, dir;
             public float length, width, strength;
+            /// Past the render distance: its bubbles are hidden and stop moving.
+            public bool far;
             public readonly List<(Transform t, float along, float side, float speed, float size)> bubbles =
                 new List<(Transform, float, float, float, float)>();
             public Transform root;
@@ -36,7 +38,7 @@ namespace Spork.Gameplay
         }
 
         /// How many currents each level has, their size, and how fast they flow (the player swims at about 3.4).
-        public const int Count = 8;
+        public const int Count = 16;
         public const float Length = 42f, Width = 8f, Speed = 2.2f;
         /// Tiny bubbles per square unit of current, and their size range.
         const float BubbleDensity = 0.2f, MinBubble = 0.16f, MaxBubble = 0.34f;
@@ -139,7 +141,19 @@ namespace Spork.Gameplay
             // The rushing water gets louder the closer the player is to a current (and goes quiet in the editor).
             if (game != null && game.sounds != null && game.player != null)
                 game.sounds.NearCurrent(swimming ? DistanceTo(game.player.transform.position) : float.MaxValue);
-            foreach (var c in currents) Step(c, dt);
+            var me = game != null && game.player != null ? game.player.transform.position : Vector3.zero;
+            foreach (var c in currents)
+            {
+                var d = c.centre - me;
+                d.y = 0f;
+                bool far = game != null && game.player != null && d.magnitude > RenderDistance.Distance + c.length * 0.5f;
+                if (far != c.far)
+                {
+                    c.far = far;
+                    foreach (var b in c.bubbles) if (b.t != null) b.t.gameObject.SetActive(!far);
+                }
+                if (!far) Step(c, dt);
+            }
         }
 
         /// Moves a current's bubbles on downstream, starting them again at the top when they reach the end.

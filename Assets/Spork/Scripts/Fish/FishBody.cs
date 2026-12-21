@@ -1,0 +1,360 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using UnityEngine;
+
+namespace Spork.Fish
+{
+    /// Marks a part's model so the editor can tell which part was clicked.
+    public class FishPartHit : MonoBehaviour
+    {
+        public int uid;
+    }
+
+    /// The 3D body of a fish: round rings lofted along its spine (head at +Z), with its parts stuck on the surface.
+    /// Swimming sends a wave down the body from head to tail; the parts ride along with it.
+    public class FishBody : MonoBehaviour
+    {
+        public FishDesign design;
+        /// 0 = drifting, 1 = swimming hard.
+        public float swim;
+        public bool wiggle = true;
+        /// The swimming wave's phase. Advanced by Tick.
+        public float beat;
+
+        public const float WaveSway = 0.16f, WaveLength = 2.4f, BeatRest = 2.2f, BeatSwim = 7f;
+
+        MeshFilter skinFilter;
+        MeshRenderer skin;
+        Mesh mesh;
+        Vector3[] baseVerts, liveVerts;
+        float headZ, tailZ;
+        readonly List<(Transform t, FishPartVisual v, FishPart p, Vector3 pos, Quaternion rot)> parts = new List<(Transform, FishPartVisual, FishPart, Vector3, Quaternion)>();
+
+        public float HeadZ => headZ;
+        public float TailZ => tailZ;
+        public float Length => headZ - tailZ;
+        /// The fattest half-width and half-height of the body.
+        public float MaxWidth { get; private set; }
+        public float MaxHeight { get; private set; }
+        /// A rough radius for bumping into things.
+        public float Radius => Mathf.Max(Length * 0.42f, Mathf.Max(MaxWidth, MaxHeight));
+        public Renderer Skin => skin;
+
+        int Sides => design.bodyTexture switch { BodyTexture.Smooth => 18, BodyTexture.Polygon => 7, BodyTexture.MorePolygon => 5, _ => 11 };
+        int Steps => design.bodyTexture switch { BodyTexture.Smooth => 5, BodyTexture.Polygon => 2, BodyTexture.MorePolygon => 1, _ => 3 };
+
+        /// Where section i sits along the spine (z).
+        public float SectionZ(int i) => ((design.sections.Count - 1) * 0.5f - i) * FishDesign.Gap;
+
+        public void Build(FishDesign d)
+        {
+            design = d;
+            for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
+            parts.Clear();
+            var go = new GameObject("skin");
+            go.transform.SetParent(transform, false);
+            skinFilter = go.AddComponent<MeshFilter>();
+            skin = go.AddComponent<MeshRenderer>();
+            skin.sharedMaterial = CellAssets.part;
+            go.AddComponent<FishPartHit>().uid = 0;
+            BuildSkin();
+            foreach (var p in d.parts) AddPart(p);
+            ApplyColor();
+            Animate(0f);
+        }
+
+        public void ApplyColor()
+        {
+            if (skin == null) return;
+            var c = design.bodyColor;
+            CellAssets.Tint(skin, new Color(c.r, c.g, c.b, 1f));
+        }
+
+        /// Half-width and half-height at a point along the spine, smoothly through the sections (and rounding off at the ends).
+        public Vector2 RadiiAt(float z)
+        {
+            var s = design.sections;
+            int n = s.Count;
+            float z0 = SectionZ(0), zn = SectionZ(n - 1);
+            if (z >= z0)
+            {
+                // The head: a rounded cap in front of the first section.
+                float k = Mathf.Clamp01((z - z0) / Mathf.Max(0.001f, headZ - z0));
+                float f = Mathf.Sqrt(Mathf.Max(0f, 1f - k * k));
+                return new Vector2(s[0].width, s[0].height) * Mathf.Max(f, 0.02f);
+            }
+            if (z <= zn)
+            {
+                // The tail: a narrow wrist behind the last section.
+                float k = Mathf.Clamp01((zn - z) / Mathf.Max(0.001f, zn - tailZ));
+                float f = Mathf.Lerp(1f, 0.28f, Mathf.Sqrt(k));
+                if (k > 0.97f) f *= (1f - k) / 0.03f;
+                return new Vector2(s[n - 1].width, s[n - 1].height) * Mathf.Max(f, 0.02f);
+            }
+            float u = (z0 - z) / FishDesign.Gap;
+            int i = Mathf.Clamp(Mathf.FloorToInt(u), 0, n - 2);
+            float tt = u - i;
+            SpineSection P(int j) => s[Mathf.Clamp(j, 0, n - 1)];
+            float CR(float a, float b, float c, float d) => 0.5f * (2f * b + (c - a) * tt + (2f * a - 5f * b + 4f * c - d) * tt * tt + (3f * b - a - 3f * c + d) * tt * tt * tt);
+            float w = CR(P(i - 1).width, P(i).width, P(i + 1).width, P(i + 2).width);
+            float h = CR(P(i - 1).height, P(i).height, P(i + 1).height, P(i + 2).height);
+            return new Vector2(Mathf.Max(0.05f, w), Mathf.Max(0.05f, h));
+        }
+
+        /// How far the spine is raised at a point along it (0 for fish; the creature editor bends it), smoothly through the sections.
+        public float RiseAt(float z)
+        {
+            var s = design.sections;
+            int n = s.Count;
+            float z0 = SectionZ(0), zn = SectionZ(n - 1);
+            if (z >= z0) return s[0].rise;
+            if (z <= zn) return s[n - 1].rise;
+            float u = (z0 - z) / FishDesign.Gap;
+            int i = Mathf.Clamp(Mathf.FloorToInt(u), 0, n - 2);
+            float tt = u - i;
+            float P(int j) => s[Mathf.Clamp(j, 0, n - 1)].rise;
+            return 0.5f * (2f * P(i) + (P(i + 1) - P(i - 1)) * tt + (2f * P(i - 1) - 5f * P(i) + 4f * P(i + 1) - P(i + 2)) * tt * tt + (3f * P(i) - P(i - 1) - 3f * P(i + 1) + P(i + 2)) * tt * tt * tt);
+        }
+
+        void BuildSkin()
+        {
+            var s = design.sections;
+            int n = s.Count;
+            headZ = SectionZ(0) + Mathf.Max(s[0].width, s[0].height) * 0.95f;
+            tailZ = SectionZ(n - 1) - Mathf.Max(0.22f, s[n - 1].height * 0.9f);
+            MaxWidth = 0f;
+            MaxHeight = 0f;
+            foreach (var sec in s) { MaxWidth = Mathf.Max(MaxWidth, sec.width); MaxHeight = Mathf.Max(MaxHeight, sec.height); }
+
+            // Rings: a few on the head cap, Steps between each pair of sections, a few on the tail.
+            var zs = new List<float>();
+            int capRings = Mathf.Max(2, Steps);
+            for (int k = 0; k < capRings; k++)
+            {
+                float a = k / (float)capRings;
+                zs.Add(Mathf.Lerp(SectionZ(0), headZ, Mathf.Sin((1f - a) * Mathf.PI * 0.5f)));
+            }
+            for (int i = 0; i < n - 1; i++)
+                for (int k = 0; k < Steps; k++)
+                    zs.Add(Mathf.Lerp(SectionZ(i), SectionZ(i + 1), k / (float)Steps));
+            for (int k = 0; k < capRings; k++) zs.Add(Mathf.Lerp(SectionZ(n - 1), tailZ, k / (float)capRings * 0.97f));
+            // Strip any ring right on the head point (the head tip is added as a single point).
+            zs.RemoveAll(z => z >= headZ - 0.001f);
+            int sides = Sides;
+            var rings = new List<Vector3[]>();
+            foreach (float z in zs)
+            {
+                var r = RadiiAt(z);
+                var ring = new Vector3[sides];
+                for (int j = 0; j < sides; j++)
+                {
+                    float a = 2f * Mathf.PI * j / sides;
+                    // A slightly flatter belly than back, like a fish.
+                    float y = Mathf.Cos(a) * r.y;
+                    if (y < 0f) y *= 0.88f;
+                    ring[j] = new Vector3(Mathf.Sin(a) * r.x, y + RiseAt(z), z);
+                }
+                rings.Add(ring);
+            }
+            var tip = new Vector3(0f, s[0].height * 0.05f + s[0].rise, headZ);
+            var end = new Vector3(0f, s[n - 1].rise, tailZ);
+
+            bool smooth = design.bodyTexture == BodyTexture.Smooth;
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            void Tri(Vector3 a, Vector3 b, Vector3 c)
+            {
+                int i0 = verts.Count;
+                verts.Add(a); verts.Add(b); verts.Add(c);
+                tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2);
+            }
+            // Winding: faces point outward. Rings run from the head (first) to the tail.
+            if (!smooth)
+            {
+                for (int j = 0; j < sides; j++) Tri(tip, rings[0][j], rings[0][(j + 1) % sides]);
+                for (int r = 0; r < rings.Count - 1; r++)
+                    for (int j = 0; j < sides; j++)
+                    {
+                        int j1 = (j + 1) % sides;
+                        Tri(rings[r][j], rings[r + 1][j], rings[r + 1][j1]);
+                        Tri(rings[r][j], rings[r + 1][j1], rings[r][j1]);
+                    }
+                var last = rings[rings.Count - 1];
+                for (int j = 0; j < sides; j++) Tri(end, last[(j + 1) % sides], last[j]);
+            }
+            else
+            {
+                // Shared vertices so the skin is shaded smoothly.
+                verts.Add(tip);
+                foreach (var ring in rings) verts.AddRange(ring);
+                verts.Add(end);
+                int R(int r, int j) => 1 + r * sides + (j % sides);
+                for (int j = 0; j < sides; j++) { tris.Add(0); tris.Add(R(0, j)); tris.Add(R(0, j + 1)); }
+                for (int r = 0; r < rings.Count - 1; r++)
+                    for (int j = 0; j < sides; j++)
+                    {
+                        tris.Add(R(r, j)); tris.Add(R(r + 1, j)); tris.Add(R(r + 1, j + 1));
+                        tris.Add(R(r, j)); tris.Add(R(r + 1, j + 1)); tris.Add(R(r, j + 1));
+                    }
+                int e = verts.Count - 1, lr = rings.Count - 1;
+                for (int j = 0; j < sides; j++) { tris.Add(e); tris.Add(R(lr, j + 1)); tris.Add(R(lr, j)); }
+            }
+            // Fix winding to face outward (rings go clockwise or anti-clockwise depending on the angle direction).
+            var centre = new Vector3(0f, 0f, (headZ + tailZ) * 0.5f);
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                var a = verts[tris[i]]; var b = verts[tris[i + 1]]; var c = verts[tris[i + 2]];
+                var mid = (a + b + c) / 3f;
+                var axis = new Vector3(0f, RiseAt(mid.z), Mathf.Clamp(mid.z, tailZ, headZ));
+                var nrm = Vector3.Cross(b - a, c - a);
+                var outDir = mid - axis;
+                if (mid.z >= SectionZ(0)) outDir = mid - new Vector3(0f, s[0].rise, SectionZ(0) - 0.2f);
+                if (mid.z <= SectionZ(n - 1) - 0.01f) outDir = mid - new Vector3(0f, s[n - 1].rise, SectionZ(n - 1) + 0.2f);
+                if (Vector3.Dot(nrm, outDir) < 0f) { int t0 = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = t0; }
+            }
+            if (mesh == null) mesh = new Mesh { name = "fish skin" };
+            mesh.Clear();
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            mesh.MarkDynamic();
+            skinFilter.sharedMesh = mesh;
+            baseVerts = verts.ToArray();
+            liveVerts = new Vector3[baseVerts.Length];
+        }
+
+        /// A point on the skin: along (0 tail .. 1 head) and around (degrees, 0 top, 90 right). Also gives the outward direction.
+        public Vector3 SurfacePoint(float along, float around, out Vector3 normal)
+        {
+            float z = Mathf.Lerp(SectionZ(design.sections.Count - 1), SectionZ(0), Mathf.Clamp01(along));
+            var r = RadiiAt(z);
+            float a = around * Mathf.Deg2Rad;
+            float y = Mathf.Cos(a) * r.y;
+            if (y < 0f) y *= 0.88f;
+            var p = new Vector3(Mathf.Sin(a) * r.x, y + RiseAt(z), z);
+            normal = new Vector3(Mathf.Sin(a) / Mathf.Max(0.05f, r.x), Mathf.Cos(a) / Mathf.Max(0.05f, r.y), 0f).normalized;
+            return p;
+        }
+
+        /// Where a part sits and which way it faces, in the body's space (before the swimming wave).
+        public (Vector3 pos, Quaternion rot) Mount(FishPart p)
+        {
+            var def = FishPartCatalog.Get(p.id);
+            if (def.mount == FishPartDef.Mount.Tip)
+                return (new Vector3(0f, design.sections[0].height * 0.05f, headZ - 0.04f), Quaternion.LookRotation(Vector3.forward, Vector3.up));
+            if (def.mount == FishPartDef.Mount.Tail)
+                return (new Vector3(0f, 0f, tailZ + 0.03f), Quaternion.LookRotation(Vector3.back, Vector3.up));
+            var pos = SurfacePoint(p.along, p.around, out var n);
+            // Up = toward the head, so flat fins lie along the body.
+            var up = Vector3.ProjectOnPlane(Vector3.forward, n);
+            if (up.sqrMagnitude < 1e-4f) up = Vector3.up;
+            return (pos - n * 0.02f, Quaternion.LookRotation(n, up));
+        }
+
+        void AddPart(FishPart p)
+        {
+            var def = FishPartCatalog.Get(p.id);
+            if (def == null) return;
+            var (pos, rot) = Mount(p);
+            bool left = Mathf.DeltaAngle(0f, p.around) < -1f;
+            var go = FishPartFactory.Build(def, transform, left, design.bodyColor);
+            go.transform.SetLocalPositionAndRotation(pos, rot);
+            float size = Mathf.Lerp(0.85f, 1.25f, Mathf.InverseLerp(0.25f, 0.8f, MaxHeight));
+            go.transform.localScale = Vector3.one * p.scale * size;
+            var hit = go.AddComponent<FishPartHit>();
+            hit.uid = p.uid;
+            parts.Add((go.transform, go.GetComponent<FishPartVisual>(), p, pos, rot));
+        }
+
+        public Transform PartModel(int uid)
+        {
+            foreach (var e in parts) if (e.p.uid == uid) return e.t;
+            return null;
+        }
+
+        public FishPartVisual PartVisualOf(string id)
+        {
+            foreach (var e in parts) if (e.p.id == id) return e.v;
+            return null;
+        }
+
+        /// The mouth, if the fish has one (it sits on the tip of the head).
+        public FishPartVisual Mouth
+        {
+            get
+            {
+                foreach (var e in parts) if (FishPartCatalog.Get(e.p.id).group == FishPartGroup.Mouth) return e.v;
+                return null;
+            }
+        }
+
+        /// The front of the mouth in world space.
+        public Vector3 MouthPoint => transform.TransformPoint(new Vector3(0f, 0f, headZ + 0.1f));
+
+        /// How far the body is pushed sideways at z by the swimming wave, and which way it's turned there (degrees).
+        public (float x, float yaw) Wave(float z)
+        {
+            if (!wiggle) return (0f, 0f);
+            // Grows from almost nothing at the head to the full sway at the tail.
+            float k = Mathf.Clamp01((headZ - z) / Mathf.Max(0.01f, Length));
+            float amp = WaveSway * (0.35f + 0.65f * swim) * (0.08f + k * k * 1.3f);
+            float ph = beat - (headZ - z) / WaveLength * 2f * Mathf.PI;
+            float x = Mathf.Sin(ph) * amp;
+            // The slope of the wave, for turning the parts with it.
+            float dz = 0.02f;
+            float k2 = Mathf.Clamp01((headZ - (z - dz)) / Mathf.Max(0.01f, Length));
+            float amp2 = WaveSway * (0.35f + 0.65f * swim) * (0.08f + k2 * k2 * 1.3f);
+            float x2 = Mathf.Sin(beat - (headZ - (z - dz)) / WaveLength * 2f * Mathf.PI) * amp2;
+            float yaw = Mathf.Atan2(x - x2, dz) * Mathf.Rad2Deg;
+            return (x, yaw);
+        }
+
+        /// How many times the tail has swished (once each way): the fish stage plays a whoosh on each one.
+        public int swishes;
+
+        public void Tick(float dt)
+        {
+            int before = Mathf.FloorToInt(beat / Mathf.PI);
+            beat += dt * Mathf.Lerp(BeatRest, BeatSwim, swim);
+            swishes += Mathf.FloorToInt(beat / Mathf.PI) - before;
+        }
+
+        public void Animate(float t)
+        {
+            if (baseVerts == null) return;
+            for (int i = 0; i < baseVerts.Length; i++)
+            {
+                var v = baseVerts[i];
+                v.x += Wave(v.z).x;
+                liveVerts[i] = v;
+            }
+            mesh.vertices = liveVerts;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            foreach (var e in parts)
+            {
+                if (e.t == null) continue;
+                var (x, yaw) = Wave(e.pos.z);
+                e.t.localPosition = e.pos + new Vector3(x, 0f, 0f);
+                e.t.localRotation = Quaternion.Euler(0f, yaw, 0f) * e.rot;
+                if (e.v != null) e.v.Animate(t, swim, beat);
+            }
+        }
+
+        /// The part under a ray, or null (the body itself has uid 0).
+        public FishPart PartUnder(Ray ray)
+        {
+            float best = float.MaxValue;
+            FishPart hit = null;
+            foreach (var e in parts)
+            {
+                if (e.t == null) continue;
+                var b = new Bounds(e.t.position, Vector3.zero);
+                foreach (var r in e.t.GetComponentsInChildren<Renderer>()) b.Encapsulate(r.bounds);
+                if (b.IntersectRay(ray, out float d) && d < best) { best = d; hit = e.p; }
+            }
+            return hit;
+        }
+    }
+}

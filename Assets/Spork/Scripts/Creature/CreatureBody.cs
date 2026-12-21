@@ -1,0 +1,438 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.Fish;
+using UnityEngine;
+
+namespace Spork.Creature
+{
+    /// The 3D body of a land creature. The skin is the fish's lofted spine (head at +Z); the parts are stuck on it, and the
+    /// legs hang under it. The object itself sits on the ground: the torso is lifted so the feet stand on y = 0.
+    /// Walking moves each foot in steps (a two-bone leg bends its knee to reach the foot); with no legs it slithers.
+    public class CreatureBody : MonoBehaviour
+    {
+        public CreatureDesign design;
+        /// 0 = standing, 1 = walking at full speed.
+        public float walk;
+        /// The walking cycle's phase (one whole step of every leg per 2 pi). Advanced by Tick.
+        public float stride;
+        /// In the air: the legs tuck up a little and stop stepping.
+        public bool airborne;
+        /// Where the ground is under a world point (its height). Null = flat ground at the creature's own height.
+        public System.Func<Vector3, float> groundAt;
+
+        public Transform Torso { get; private set; }
+        public FishBody Skin { get; private set; }
+        /// How high the torso is lifted off the ground so the feet stand on it.
+        public float Lift { get; private set; }
+        /// The length of one step, front to back.
+        public float StepLength { get; private set; }
+        /// How many whole steps each foot has taken (for footstep sounds).
+        public int steps;
+
+        public const float StepHeight = 0.12f, AirTuck = 0.25f;
+
+        class Leg
+        {
+            public CreatureLeg d;
+            public Transform hipBall, thigh, kneeBall, shin, foot;
+            public Vector3 hip;
+            public float phase;
+            public Vector3 footNow;
+        }
+
+        readonly List<(Transform t, FishPartVisual v, CreaturePart p, Vector3 pos, Quaternion rot)> parts = new List<(Transform, FishPartVisual, CreaturePart, Vector3, Quaternion)>();
+        readonly List<Leg> legs = new List<Leg>();
+        float partSize = 1f, bobNow;
+        /// How big parts are drawn on this body (bigger bodies get bigger parts).
+        public float PartSize => partSize;
+
+        public float HeadZ => Skin.HeadZ;
+        public float TailZ => Skin.TailZ;
+        public float Length => Skin.Length;
+        public float Radius => Mathf.Max(Skin.Length * 0.42f, Mathf.Max(Skin.MaxWidth, Skin.MaxHeight));
+        /// The top of the creature above the ground.
+        public float Height => Lift + Skin.MaxHeight;
+        public bool Slithers => legs.Count == 0;
+        public int LegCount => legs.Count;
+
+        public void Build(CreatureDesign d)
+        {
+            design = d;
+            for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
+            parts.Clear();
+            legs.Clear();
+            Torso = new GameObject("torso").transform;
+            Torso.SetParent(transform, false);
+            var skinGo = new GameObject("spine");
+            skinGo.transform.SetParent(Torso, false);
+            Skin = skinGo.AddComponent<FishBody>();
+            Skin.wiggle = false;
+            Skin.Build(d.Spine());
+            partSize = Mathf.Lerp(0.85f, 1.25f, Mathf.InverseLerp(0.25f, 0.8f, Skin.MaxHeight));
+            foreach (var p in d.parts) AddPart(p);
+            PlantFeet();
+            foreach (var l in d.legs) AddLeg(l);
+            float reach = 0f;
+            foreach (var l in legs) reach += l.d.Reach;
+            StepLength = legs.Count == 0 ? 0f : Mathf.Clamp(reach / legs.Count * 0.55f, 0.15f, 0.8f);
+            // A walking gait: left and right of a pair step in turn, and each pair behind is half a step later.
+            int pairs = 0;
+            var order = new List<Leg>(legs);
+            order.Sort((a, b) => b.d.along.CompareTo(a.d.along));
+            var pairOf = new Dictionary<int, int>();
+            foreach (var l in order)
+            {
+                if (l.d.Left) continue;
+                pairOf[l.d.uid] = pairs;
+                if (l.d.pairUid != 0) pairOf[l.d.pairUid] = pairs;
+                pairs++;
+            }
+            foreach (var l in legs)
+            {
+                int k = pairOf.TryGetValue(l.d.uid, out var n) ? n : 0;
+                l.phase = (k * 0.5f + (l.d.Left ? 0.5f : 0f)) * 2f * Mathf.PI;
+            }
+            ApplyColor();
+            Animate(0f);
+        }
+
+        /// The lowest and highest the body can stand: the belly just off the ground, and no higher than the legs reach.
+        public (float min, float max) LiftRange()
+        {
+            float min = Skin.MaxHeight * 0.8f, max = 99f;
+            foreach (var d in design.legs)
+            {
+                var hip = Surface(d.along, d.around, out _);
+                min = Mathf.Max(min, -hip.y + CreatureDesign.MinBone * 2f);
+                if (d.planted) max = Mathf.Min(max, -hip.y + CreatureDesign.MaxBone * 1.8f);
+            }
+            return (min, Mathf.Max(min, max));
+        }
+
+        /// Sets how high the body stands (design.lift), and moves every planted foot to the ground under it, keeping
+        /// each knee's bend. With no legs the creature lies on its belly.
+        void PlantFeet()
+        {
+            var d = design;
+            if (d.legs.Count == 0) { Lift = Skin.MaxHeight * 0.86f; return; }
+            if (d.lift <= 0f)
+            {
+                // Worked out from the legs as they are: the lowest foot on the ground.
+                float low = 0f;
+                foreach (var l in d.legs) low = Mathf.Min(low, Surface(l.along, l.around, out _).y + l.foot.y);
+                d.lift = -low;
+            }
+            var (min, max) = LiftRange();
+            d.lift = Mathf.Clamp(d.lift, min, max);
+            foreach (var l in d.legs)
+            {
+                if (!l.planted) { l.Clamp(); continue; }
+                float hipY = Surface(l.along, l.around, out _).y;
+                var foot = new Vector3(l.foot.x, -(d.lift + hipY), l.foot.z);
+                // Keep the knee bent the same way: its offset from the middle of the leg stays.
+                var bend = l.knee - l.foot * 0.5f;
+                for (int k = 0; k < 6; k++)
+                {
+                    l.knee = foot * 0.5f + bend;
+                    l.foot = foot;
+                    l.Clamp();
+                    // A long leg can't keep a deep bend (the bones would be too long): straighten it until the foot reaches.
+                    if (Mathf.Abs(l.foot.y - foot.y) < 0.002f) break;
+                    bend *= 0.5f;
+                }
+            }
+            Lift = d.lift;
+        }
+
+        public void ApplyColor()
+        {
+            if (Skin == null) return;
+            Skin.design.bodyColor = design.bodyColor;
+            Skin.ApplyColor();
+            var c = LegColor;
+            foreach (var l in legs)
+                foreach (var r in new[] { l.thigh, l.shin, l.kneeBall, l.hipBall })
+                    if (r != null) CellAssets.Tint(r.GetComponent<Renderer>(), r == l.kneeBall ? Dark(c, 0.85f) : c);
+        }
+
+        Color LegColor => Dark(design.bodyColor, 0.88f);
+        static Color Dark(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
+
+        /// Where a part sits and which way it faces, in the torso's space.
+        /// A point on the skin: along runs from the tip of the tail (0) to the tip of the nose (1), around is degrees round
+        /// the body (0 top, 90 right, 180 belly). Also gives the outward direction there. Follows a bent spine.
+        public Vector3 Surface(float along, float around, out Vector3 normal)
+        {
+            float z = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, Mathf.Clamp01(along));
+            var r = Skin.RadiiAt(z);
+            float a = around * Mathf.Deg2Rad;
+            float y = Mathf.Cos(a) * r.y;
+            if (y < 0f) y *= 0.88f;
+            var p = new Vector3(Mathf.Sin(a) * r.x, y + Skin.RiseAt(z), z);
+            // The outward direction: the slope of the skin there (works on the rounded nose and tail too).
+            const float h = 0.01f;
+            normal = new Vector3(Inside(p + Vector3.right * h) - Inside(p - Vector3.right * h),
+                Inside(p + Vector3.up * h) - Inside(p - Vector3.up * h),
+                Inside(p + Vector3.forward * h) - Inside(p - Vector3.forward * h));
+            if (normal.sqrMagnitude < 1e-10f) normal = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f);
+            normal.Normalize();
+            return p;
+        }
+
+        /// How far inside the skin a point is (below 0 inside, 0 on the skin, above 0 outside), in the torso's space.
+        public float Inside(Vector3 p)
+        {
+            float z = Mathf.Clamp(p.z, Skin.TailZ, Skin.HeadZ);
+            var r = Skin.RadiiAt(z);
+            float y = p.y - Skin.RiseAt(z);
+            if (y < 0f) y /= 0.88f;
+            float ex = p.x / Mathf.Max(0.02f, r.x), ey = y / Mathf.Max(0.02f, r.y);
+            float k = ex * ex + ey * ey - 1f;
+            // Past either end counts as outside.
+            if (p.z > Skin.HeadZ) k += (p.z - Skin.HeadZ) * 20f;
+            if (p.z < Skin.TailZ) k += (Skin.TailZ - p.z) * 20f;
+            return k;
+        }
+
+        /// Where a part sits and which way it faces, in the torso's space: on the skin, pointing out (+Z), with +Y toward
+        /// the head (or up, on the nose and tail tips).
+        public (Vector3 pos, Quaternion rot) Mount(CreaturePart p)
+        {
+            var pos = Surface(p.along, p.around, out var n);
+            var up = Vector3.ProjectOnPlane(Vector3.forward, n);
+            if (up.sqrMagnitude < 0.04f) up = Vector3.ProjectOnPlane(Vector3.up, n);
+            return (pos - n * 0.02f, Quaternion.LookRotation(n, up));
+        }
+
+        void AddPart(CreaturePart p)
+        {
+            var def = CreaturePartCatalog.Get(p.id);
+            if (def == null) return;
+            var (pos, rot) = Mount(p);
+            bool left = Mathf.DeltaAngle(0f, p.around) < -1f;
+            var go = CreaturePartFactory.Build(def, Torso, left, design.bodyColor);
+            go.transform.SetLocalPositionAndRotation(pos, rot);
+            go.transform.localScale = Vector3.one * p.scale * partSize;
+            go.AddComponent<FishPartHit>().uid = p.uid;
+            parts.Add((go.transform, go.GetComponent<FishPartVisual>(), p, pos, rot));
+        }
+
+        Transform Segment(string name, Transform parent, Mesh mesh, int uid)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = CellAssets.part;
+            go.AddComponent<FishPartHit>().uid = uid;
+            return go.transform;
+        }
+
+        void AddLeg(CreatureLeg d)
+        {
+            var l = new Leg { d = d };
+            l.hip = Surface(d.along, d.around, out _);
+            var root = new GameObject("leg " + d.uid).transform;
+            root.SetParent(Torso, false);
+            // A unit-long tapered bone along +Z, stretched to length each frame.
+            var bone = MeshKit.Cached("legBone", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.75f));
+            var ball = CreaturePartFactory.Ball("joint", 8, 5);
+            float r = 0.075f * d.thickness * partSize;
+            l.hipBall = Segment("hip", root, ball, d.uid);
+            l.hipBall.localScale = Vector3.one * r * 1.3f;
+            l.thigh = Segment("thigh", root, bone, d.uid);
+            l.thigh.localScale = new Vector3(r * 1.1f, r * 1.1f, 1f);
+            l.kneeBall = Segment("knee", root, ball, d.uid);
+            l.kneeBall.localScale = Vector3.one * r * 1.05f;
+            l.shin = Segment("shin", root, bone, d.uid);
+            l.shin.localScale = new Vector3(r * 0.85f, r * 0.85f, 1f);
+            var foot = CreaturePartFactory.Foot(d.footId, root, LegColor, Mathf.Lerp(0.85f, 1.3f, Mathf.InverseLerp(0.6f, 1.8f, d.thickness)) * partSize);
+            foot.AddComponent<FishPartHit>().uid = d.uid;
+            l.foot = foot.transform;
+            l.footNow = RestFoot(l);
+            legs.Add(l);
+        }
+
+        static Vector3 Mirror(Vector3 v, bool left) => left ? new Vector3(-v.x, v.y, v.z) : v;
+
+        /// Where the foot rests when standing, in the torso's space.
+        Vector3 RestFoot(Leg l) => l.hip + Mirror(l.d.foot, l.d.Left);
+
+        /// Where a leg's hip, knee and foot are now, in world space (for the editor's handles and the checks).
+        public (Vector3 hip, Vector3 knee, Vector3 foot) LegJoints(int uid)
+        {
+            foreach (var l in legs)
+                if (l.d.uid == uid)
+                    return (Torso.TransformPoint(l.hip), l.kneeBall.position, l.foot.position);
+            return (Vector3.zero, Vector3.zero, Vector3.zero);
+        }
+
+        /// The world position of a resting foot on the ground (for the checks).
+        public Vector3 FootWorld(int uid)
+        {
+            foreach (var l in legs) if (l.d.uid == uid) return l.foot.position;
+            return transform.position;
+        }
+
+        public Transform PartModel(int uid)
+        {
+            foreach (var e in parts) if (e.p.uid == uid) return e.t;
+            foreach (var l in legs) if (l.d.uid == uid) return l.foot;
+            return null;
+        }
+
+        public FishPartVisual MouthVisual
+        {
+            get
+            {
+                foreach (var e in parts) if (CreaturePartCatalog.Get(e.p.id).group == CreaturePartGroup.Mouth) return e.v;
+                return null;
+            }
+        }
+
+        /// Just in front of the mouth, wherever it is on the body (the nose tip if there's no mouth).
+        public Vector3 MouthPoint
+        {
+            get
+            {
+                foreach (var e in parts)
+                    if (CreaturePartCatalog.Get(e.p.id).group == CreaturePartGroup.Mouth)
+                        return Torso.TransformPoint(e.pos + e.rot * Vector3.forward * 0.12f);
+                return Torso.TransformPoint(new Vector3(0f, 0f, Skin.HeadZ + 0.1f));
+            }
+        }
+
+        /// Arms: 0 hanging down, 1 reaching up and forward (to pick fruit).
+        public float armReach;
+        public const float ArmSwing = 150f;
+
+        /// Where the hand of the first arm is now (for the checks and the picked fruit).
+        public Vector3 HandPoint
+        {
+            get
+            {
+                foreach (var e in parts)
+                    if (CreaturePartCatalog.Get(e.p.id).grab && e.t != null)
+                    {
+                        var hand = e.t.Find("swing/hand");
+                        if (hand != null) return hand.position;
+                    }
+                return MouthPoint;
+            }
+        }
+
+        public void Tick(float dt, float speed)
+        {
+            if (legs.Count == 0)
+            {
+                // Slithering: the fish's swimming wave runs down the body.
+                Skin.wiggle = true;
+                Skin.swim = walk;
+                Skin.Tick(dt * (0.4f + walk));
+                return;
+            }
+            Skin.wiggle = false;
+            if (airborne || StepLength <= 0f) return;
+            int before = Mathf.FloorToInt(stride / Mathf.PI);
+            // One full cycle moves the body two step lengths forward... each foot is planted for half of it.
+            stride += dt * (walk > 0.01f ? Mathf.Max(0.6f, speed) / (StepLength * 2f) * 2f * Mathf.PI : 0f);
+            steps += Mathf.FloorToInt(stride / Mathf.PI) - before;
+        }
+
+        public void Animate(float t)
+        {
+            if (Skin == null) return;
+            float bob = legs.Count > 0 && !airborne ? Mathf.Abs(Mathf.Sin(stride)) * 0.025f * walk : 0f;
+            bobNow = bob;
+            Torso.localPosition = new Vector3(0f, Lift + bob + (airborne ? AirTuck * 0.3f : 0f), 0f);
+            if (legs.Count == 0) Skin.Animate(t);
+            foreach (var e in parts)
+            {
+                if (e.t == null) continue;
+                if (legs.Count == 0)
+                {
+                    var (x, yaw) = Skin.Wave(e.pos.z);
+                    e.t.localPosition = e.pos + new Vector3(x, 0f, 0f);
+                    e.t.localRotation = Quaternion.Euler(0f, yaw, 0f) * e.rot;
+                }
+                if (e.v != null) e.v.Animate(t, walk, stride);
+                if (CreaturePartCatalog.Get(e.p.id).grab)
+                {
+                    var swing = e.t.Find("swing");
+                    bool left = Mathf.DeltaAngle(0f, e.p.around) < -1f;
+                    // Swinging forward with the walk, or reaching up.
+                    float sway = Mathf.Sin(stride + (left ? Mathf.PI : 0f)) * 20f * walk * (1f - armReach);
+                    if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, (left ? 1f : -1f) * (ArmSwing * armReach + sway));
+                }
+            }
+            foreach (var l in legs) PoseLeg(l);
+        }
+
+        void PoseLeg(Leg l)
+        {
+            var rest = RestFoot(l);
+            // Planted feet stay on the ground while the torso bobs.
+            Vector3 target = rest - new Vector3(0f, bobNow, 0f);
+            if (airborne)
+            {
+                // Tucked: the foot pulled up toward the hip.
+                target = Vector3.Lerp(rest, l.hip, AirTuck);
+                target.z += StepLength * 0.2f;
+            }
+            else if (walk > 0.01f)
+            {
+                // A step: planted and sliding back for half the cycle, lifted and swinging forward for the other half.
+                float ph = Mathf.Repeat(stride + l.phase, 2f * Mathf.PI) / (2f * Mathf.PI);
+                float half = StepLength * 0.5f * walk;
+                if (ph < 0.5f) target.z += Mathf.Lerp(half, -half, ph / 0.5f);
+                else
+                {
+                    float k = (ph - 0.5f) / 0.5f;
+                    target.z += Mathf.Lerp(-half, half, Mathf.SmoothStep(0f, 1f, k));
+                    target.y += Mathf.Sin(k * Mathf.PI) * StepHeight * Mathf.Clamp01(walk * 1.5f);
+                }
+            }
+            // Follow the ground under the foot.
+            if (groundAt != null && !airborne)
+            {
+                var w = Torso.TransformPoint(target);
+                float g = groundAt(w);
+                float drop = g - transform.position.y;
+                target.y += drop / Mathf.Max(0.01f, Torso.lossyScale.y);
+            }
+            l.footNow = target;
+            var knee = SolveKnee(l.hip, target, l.d.Upper, l.d.Lower, l.hip + Mirror(l.d.knee, l.d.Left));
+            Place(l.thigh, l.hip, knee);
+            Place(l.shin, knee, target + Vector3.up * 0.03f);
+            l.hipBall.localPosition = l.hip;
+            l.kneeBall.localPosition = knee;
+            l.foot.SetLocalPositionAndRotation(target, Quaternion.identity);
+        }
+
+        static void Place(Transform bone, Vector3 from, Vector3 to)
+        {
+            var d = to - from;
+            float len = d.magnitude;
+            bone.localPosition = from;
+            if (len > 1e-4f) bone.localRotation = Quaternion.LookRotation(d / len, Mathf.Abs(d.y / len) > 0.95f ? Vector3.forward : Vector3.up);
+            var s = bone.localScale;
+            bone.localScale = new Vector3(s.x, s.y, len);
+        }
+
+        /// Two-bone reach: where the knee goes so the thigh (a) and shin (b) join hip to foot, bending toward the hint.
+        public static Vector3 SolveKnee(Vector3 hip, Vector3 foot, float a, float b, Vector3 hint)
+        {
+            var d = foot - hip;
+            float len = d.magnitude;
+            if (len < 1e-4f) return hint;
+            var dir = d / len;
+            // Too far: straight leg toward the foot. Too near: folded.
+            len = Mathf.Clamp(len, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-3f);
+            float x = (a * a - b * b + len * len) / (2f * len);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a * a - x * x));
+            var bend = Vector3.ProjectOnPlane(hint - hip, dir);
+            if (bend.sqrMagnitude < 1e-6f) bend = Vector3.ProjectOnPlane(Vector3.forward, dir);
+            return hip + dir * x + bend.normalized * h;
+        }
+    }
+}

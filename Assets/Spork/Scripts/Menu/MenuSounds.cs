@@ -308,6 +308,27 @@ namespace Spork.Menu
             return n;
         }
 
+        /// The fish stage's background music: "Deep current, no bells", the user's pick from the sound picker.
+        public const string FishTuneName = "Deep current, no bells";
+        /// Its own loudness before the music volume: calm, so it sits behind the game.
+        public const float FishMusicBase = 0.4f;
+
+        /// "Deep current, no bells": E minor, a low hum, two dark chords and a slow pulse every two seconds.
+        /// The sound picker page has the same list.
+        public static List<Note> FishNotes()
+        {
+            var n = new List<Note>();
+            foreach (var at in new[] { 0f, 8f })
+            {
+                n.Add(new Note(at, 7.6f, 40, Bass, 0.8f));
+                n.Add(new Note(at, 7.6f, 47, Bass, 0.4f));
+            }
+            foreach (var m in new[] { 52, 55, 59, 62 }) n.Add(new Note(0f, 7f, m, Pad, 0.6f));
+            foreach (var m in new[] { 48, 55, 59, 64 }) n.Add(new Note(8f, 7f, m, Pad, 0.6f));
+            for (int k = 0; k < 8; k++) n.Add(new Note(k * 2f, 0.5f, 52, Bass, 0.45f));
+            return n;
+        }
+
         static double Hz(int midi) => 440.0 * System.Math.Pow(2.0, (midi - 69) / 12.0);
         const double Tau = System.Math.PI * 2.0;
 

@@ -175,6 +175,9 @@ namespace Spork.EditorTools
             PlayFromMenu.Apply();
             AssetDatabase.SaveAssets();
             Debug.Log("[Spork] Built " + ScenePath);
+            // The fish stage uses the same post-processing profile, which was just made again.
+            BuildFishStage();
+            BuildCreatureStage();
         }
 
         /// Renders a picture of every cell part for the editor's tiles, into Art/Parts/<id>.png.
@@ -1214,10 +1217,12 @@ namespace Spork.EditorTools
             changed.name = "Pal two";
             changed.Add("eye", 20f);
             game.mode = CellStageGame.Mode.Editing;
+            game.player.health = game.player.maxHealth * 0.3f;
             game.CloseEditor(changed, game.dna);
             var after = spawner.Kin.ToList();
             Expect("they change when the player changes their cell", after.Count == CreatureSpawner.KinCount && after.All(k => k.entry.design.name == "Pal two" && k.entry.design.parts.Count == changed.parts.Count));
             Expect("and stay where they were", spots.All(p => after.Any(k => (k.transform.position - p).magnitude < 0.01f)));
+            Expect("leaving the editor heals the cell fully", game.player.health == game.player.maxHealth);
 
             // Hearing: loud up close, gone far away.
             var snd = game.sounds;
@@ -1574,6 +1579,107 @@ namespace Spork.EditorTools
             Expect("a creature biting the spike is hurt", biter.health < biterHp && player.health == player.maxHealth);
             Expect("and the player is knocked back too", kick.magnitude >= PlayerCell.SpikeBump * 0.9f && Vector3.Dot(kick.normalized, awayFromBiter) > 0.8f);
 
+            // Snapper jaw meets snapper jaw, mouth to mouth: both bounce backwards and nobody is bitten.
+            foreach (var playerBites in new[] { false, true })
+            {
+                player.Heal();
+                Reset(new Vector3(30f, 0f, -30f));
+                var jawTip = player.body.MouthTips().First(m => m.def.id == "jaw").tip;
+                biter.transform.rotation = Quaternion.LookRotation(Vector3.back);
+                biter.body.Animate(0f);
+                biter.transform.position = Vector3.zero;
+                var theirTip = biter.body.MouthTips().First(m => m.def.id == "jaw").tip;
+                biter.transform.position = jawTip - theirTip + Vector3.forward * 0.05f;
+                biter.health = biter.maxHealth;
+                biter.velocity = Vector3.zero;
+                typeof(CreatureCell).GetField("biteReady", Any).SetValue(biter, 0f);
+                typeof(CreatureCell).GetField("jumpUntil", Any).SetValue(biter, 0f);
+                typeof(PlayerCell).GetField("biteReady", Any).SetValue(player, 0f);
+                if (playerBites) typeof(PlayerCell).GetMethod("BiteCreatures", Any).Invoke(player, new object[] { game });
+                else typeof(CreatureCell).GetMethod("BitePlayer", Any).Invoke(biter, new object[] { game, player, 1f });
+                var pv = (Vector3)velF.GetValue(player);
+                Debug.Log($"[Spork] jaw meets jaw ({(playerBites ? "player" : "creature")} bites): player knocked back at {pv.z:0.0}, creature at {biter.velocity.z:0.0}; health {player.health:0}/{biter.health:0}");
+                Expect($"jaws hitting mouth to mouth bounce both cells backwards ({(playerBites ? "player" : "creature")} bites)", pv.z < -Combat.JawBounce * 0.9f && biter.velocity.z > Combat.JawBounce * 0.9f
+                    && player.health == player.maxHealth && biter.health == biter.maxHealth);
+            }
+            biter.velocity = Vector3.zero;
+            typeof(CreatureCell).GetField("jumpUntil", Any).SetValue(biter, 0f);
+
+            // Meat-eaters sometimes hunt other cells: the hunter picks a cell nearby, chases it and bites it; the bitten
+            // cell runs away from the hunter.
+            {
+                var hunted = game.creatures.creatures.First(c => c.entry == plain);
+                var huntSpot = new Vector3(60f, 0f, 60f);
+                biter.transform.SetPositionAndRotation(huntSpot, Quaternion.LookRotation(Vector3.forward));
+                hunted.transform.SetPositionAndRotation(huntSpot + new Vector3(0f, 0f, 5f), Quaternion.LookRotation(Vector3.forward));
+                biter.health = biter.maxHealth;
+                hunted.health = hunted.maxHealth;
+                biter.velocity = hunted.velocity = Vector3.zero;
+                typeof(CreatureCell).GetField("biteReady", Any).SetValue(biter, 0f);
+                typeof(CreatureCell).GetField("fleeUntil", Any).SetValue(hunted, 0f);
+                typeof(CreatureCell).GetField("fleeUntil", Any).SetValue(biter, 0f);
+                var picked = biter.PickPrey(game);
+                var notPlant = game.creatures.creatures.First(c => c.entry == plain).PickPrey(game);
+                Expect("a meat-eater can pick another cell to hunt (a plant-eater never does)", picked == hunted && notPlant == null && CreatureCell.HuntChance > 0f && CreatureCell.HuntChance < 1f);
+                biter.huntTarget = hunted;
+                biter.huntUntil = Time.time + CreatureCell.HuntTime;
+                biter.nextHuntRoll = float.MaxValue;
+                float startGap = 5f, gapAtBite = 0f;
+                bool bit = false;
+                for (int f = 0; f < 240; f++)
+                {
+                    biter.Step(1f / 30f);
+                    if (!bit) hunted.velocity = Vector3.zero;
+                    hunted.Step(1f / 30f);
+                    if (!bit && hunted.health < hunted.maxHealth) { bit = true; gapAtBite = (hunted.transform.position - biter.transform.position).magnitude; }
+                    if (bit && f > 200) break;
+                }
+                float gapAfter = (hunted.transform.position - biter.transform.position).magnitude;
+                Debug.Log($"[Spork] hunt: bitten {bit} (health {hunted.health:0}/{hunted.maxHealth:0}), gap {startGap:0.0} -> {gapAtBite:0.0} at the bite -> {gapAfter:0.0} after; player health {player.health:0}");
+                Expect("the hunter chases the other cell and bites it", bit && hunted.health < hunted.maxHealth);
+                Expect("the bitten cell runs away from the hunter (not from the player)", gapAfter > gapAtBite + 0.5f);
+                biter.huntTarget = null;
+                biter.nextHuntRoll = 0f;
+                hunted.health = hunted.maxHealth;
+                foreach (var c in new[] { biter, hunted }) { c.transform.position += new Vector3(0f, 0f, 300f); c.velocity = Vector3.zero; }
+                typeof(CreatureCell).GetField("fleeUntil", Any).SetValue(hunted, 0f);
+            }
+
+            // The render distance: things far from the player are hidden (and far cells stop animating); near ones show.
+            {
+                var rd = game.renderDistance;
+                var keepPos = player.transform.position;
+                player.transform.position = Vector3.zero;
+                var nearCell = game.creatures.creatures.First(c => c.entry == plain);
+                var farCell = biter;
+                var keepNear = nearCell.transform.position;
+                var keepFar = farCell.transform.position;
+                nearCell.transform.position = new Vector3(6f, 0f, 0f);
+                farCell.transform.position = new Vector3(0f, 0f, RenderDistance.Distance + 20f);
+                var farFood = game.food.items.First(f => f.gameObject.activeSelf);
+                var nearFood = game.food.items.Last(f => f.gameObject.activeSelf);
+                farFood.transform.position = new Vector3(-(RenderDistance.Distance + 10f), 0f, 0f);
+                nearFood.transform.position = new Vector3(0f, 0f, 5f);
+                rd.Check();
+                bool Drawn(Component c) => c.GetComponentsInChildren<Renderer>(true).All(r => r.enabled);
+                bool Undrawn(Component c) => c.GetComponentsInChildren<Renderer>(true).All(r => !r.enabled);
+                Debug.Log($"[Spork] render distance {RenderDistance.Distance}: {rd.HiddenCount} things hidden; far cell hidden {Undrawn(farCell)}, near cell drawn {Drawn(nearCell)}");
+                Expect("far cells and food are hidden, and far cells stop animating", Undrawn(farCell) && farCell.far && !farCell.body.enabled && Undrawn(farFood) && !farFood.enabled);
+                Expect("near cells and food are drawn as usual", Drawn(nearCell) && !nearCell.far && nearCell.body.enabled && Drawn(nearFood));
+                farCell.transform.position = new Vector3(0f, 0f, 10f);
+                farFood.transform.position = new Vector3(3f, 0f, 3f);
+                rd.Check();
+                Expect("they come back when the player gets near", Drawn(farCell) && !farCell.far && farCell.body.enabled && Drawn(farFood) && farFood.enabled);
+                rd.ShowAll();
+                nearCell.transform.position = keepNear;
+                farCell.transform.position = keepFar;
+                player.transform.position = keepPos;
+                Expect("the drifting background wasn't made bigger (it follows the player anyway)", game.decor.GetComponentsInChildren<Renderer>(true).Length < 500);
+                int seaweed = game.food.items.Count(f => f.kind == FoodKind.Plant);
+                Debug.Log($"[Spork] seaweed in the pool: {seaweed}");
+                Expect("there is less seaweed in the pool than before (190)", seaweed <= 120 && seaweed >= 80);
+            }
+
             // Poison: a toxin gland leaves a trail of clouds as the cell swims.
             var poison = game.poison;
             poison.Clear();
@@ -1633,6 +1739,20 @@ namespace Spork.EditorTools
                 float tinyR = poison.clouds[0].radius, usualR = poison.clouds[1].radius;
                 Debug.Log($"[Spork] toxin puffs: small creature {tinyR:0.00} (size {tiny.Scale:0.0}), normal creature {usualR:0.00} (size {usual.Scale:0.0})");
                 Expect("a small creature leaves a small trail", tinyR < usualR * tiny.Scale / usual.Scale * 0.6f);
+                // A swimming small creature leaves one steady stream (puffs overlapping, no gaps), and it fades sooner.
+                poison.Clear();
+                tiny.transform.rotation = Quaternion.identity;
+                for (int f = 0; f < 60; f++)
+                {
+                    tiny.transform.position += Vector3.forward * 4f / 60f;
+                    poison.Leak(tiny, tiny.body, 1f);
+                }
+                var stream = poison.clouds.Where(c => c.owner == tiny).ToList();
+                float widest = 0f;
+                for (int i = 1; i < stream.Count; i++) widest = Mathf.Max(widest, (stream[i].at - stream[i - 1].at).magnitude / (stream[i].radius + stream[i - 1].radius));
+                Debug.Log($"[Spork] small creature swimming 4 units left {stream.Count} puffs; the widest step is {widest:0.00} of two puffs' radii; they last {stream[0].life:0.0} s (normal {PoisonTrail.Life:0.0} s)");
+                Expect("a small cell's poison is a steady stream, not dots", stream.Count >= 10 && widest < 0.5f);
+                Expect("and its trail is short", stream.All(c => c.life < PoisonTrail.Life * 0.6f) && PoisonTrail.LifeFor(usual) == PoisonTrail.Life);
                 poison.Clear();
                 foreach (var c in new[] { tiny, usual }) { game.creatures.creatures.Remove(c); Object.DestroyImmediate(c.gameObject); }
             }
@@ -2172,6 +2292,19 @@ namespace Spork.EditorTools
             var hintText = ((UnityEngine.UI.Text)T.GetField("infoText", Any).GetValue(editor)).text;
             Debug.Log("[Spork] clicking a locked part says: " + hintText);
             Expect("clicking a locked part says how to unlock it", hintText == "This part is locked. Kill creatures that have it to unlock it.");
+
+            // Parts are dragged on: let go on the cell and it goes on; let go anywhere else and it's put back.
+            {
+                int n0 = Working().parts.Count, dna0 = Budget();
+                editor.Pick(PartCatalog.Get("flagellum"), true);
+                editor.LetGo(false, 0f);
+                Expect("letting go of a dragged part off the cell puts it back (nothing placed, no DNA spent)", !editor.Holding && Working().parts.Count == n0 && Budget() == dna0);
+                editor.Pick(PartCatalog.Get("flagellum"), true);
+                editor.LetGo(true, 180f);
+                Expect("letting go of it on the cell puts it on", !editor.Holding && Working().parts.Count == n0 + 1 && Working().parts[n0].id == "flagellum");
+                T.GetMethod("Remove", Any).Invoke(editor, new object[] { Working().parts[n0] });
+                Expect("taking it off again gives its DNA back", Working().parts.Count == n0 && Budget() == dna0);
+            }
 
             string outDir = Path.GetFullPath("Logs/previews");
             Directory.CreateDirectory(outDir);

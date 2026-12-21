@@ -1,0 +1,471 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.Creature;
+using UnityEngine;
+
+namespace Spork.CreatureStage
+{
+    /// One wild creature of the island: a member of a species living at a nest, or a giant roaming the forest and hills.
+    public class WildCreature : MonoBehaviour
+    {
+        public enum State { Wander, Flee, Chase, Beaten }
+
+        public SpeciesEntry entry;
+        public Nest nest;
+        public CreatureBody body;
+        public CreatureStats stats;
+        public float size = 1f;
+        public float health, maxHealth;
+        public State state;
+        public Vector3 velocity;
+        public Vector3 home;
+        /// Wandering: where it's heading, and when it picks somewhere new.
+        public Vector3 goal;
+        public float nextGoal, nextAttack, until, clock;
+        /// Has it been beaten at least once? (Each creature gives its XP once.)
+        public bool beatenOnce;
+        /// Did the player attack it? Calm ones fight back, shy ones run.
+        public bool angry;
+        /// Gone for good: its whole species was beaten and it has left.
+        public bool gone;
+        /// A number of its own, so creatures don't all wander the same way.
+        public int seed;
+
+        public bool Giant => entry.kind == CreatureKind.Giant;
+        public bool Awake => state != State.Beaten && gameObject.activeSelf;
+        public string Name => entry.design.name;
+        public float Radius => body != null ? Mathf.Max(0.3f, Mathf.Max(body.Skin.MaxWidth, body.Skin.Length * 0.3f) * size) : 0.5f * size;
+        public float Speed => stats.speed * Mathf.Lerp(1f, size, 0.3f);
+        /// How hard it hits the player (health is 0..1).
+        public float Damage => Giant ? Wildlife.GiantDamage : Mathf.Min(0.12f, 0.03f + 0.05f * Mathf.Max(0.3f, stats.Attack) * size);
+        public Vector3 Position => transform.position;
+    }
+
+    /// A species' nest: a ring of sticks where its 3 to 5 creatures live.
+    public class Nest
+    {
+        public int index;
+        public SpeciesEntry entry;
+        public Vector3 at;
+        public Transform model;
+        public readonly List<WildCreature> members = new List<WildCreature>();
+        /// The whole species beaten (every creature at the nest beaten at least once): the nest is left empty.
+        public bool beaten;
+        /// The player has fought this species (so it can't be befriended any more).
+        public bool fought;
+        public string Name => entry.design.name;
+    }
+
+    /// The island's other species: their nests, the creatures (wandering, running away, chasing and biting), fighting
+    /// them, and the two giants. Shy ones run from a fast or biting player; calm ones ignore you until you bite them;
+    /// fierce ones attack anyone near their nest; giants roam the forest and hills and chase you if you come close.
+    public class Wildlife : MonoBehaviour
+    {
+        public readonly List<Nest> nests = new List<Nest>();
+        public readonly List<WildCreature> all = new List<WildCreature>();
+        public readonly List<WildCreature> giants = new List<WildCreature>();
+        CreatureStageGame game;
+        Island island;
+        float clock;
+
+        /// Nests: how many, how far apart, and how far from the player's nest.
+        public const int MaxNests = 20;
+        public const float NestGap = 38f, NestFromHome = 45f, NestRoam = 9f;
+        /// Things further than this from the camera are hidden and stand still.
+        public const float ActiveDistance = 150f;
+        /// Shy ones run if the player comes this close fast; fierce ones guard this far round their nest and give up the
+        /// chase this far from it; giants notice the player this close and give up this far from where they roam.
+        public const float ShyNotice = 9f, ShyFastSpeed = 4.5f, GuardRadius = 14f, ChaseGiveUp = 30f, GiantNotice = 16f, GiantGiveUp = 45f;
+        public const float FleeTime = 4f, AttackGap = 1.2f, AttackReach = 0.7f;
+        /// Health: a normal creature has this much times its size, a giant a lot more. The player's hit is HitBase plus its
+        /// attack.
+        public const float BaseHealth = 3f, GiantHealth = 40f, HitBase = 1f, HitPerAttack = 1.2f;
+        public const float GiantDamage = 0.22f;
+        /// How many of a fierce nest's creatures come after you at once when you come near.
+        public const int Guards = 2;
+        /// A beaten creature lies there this long, then gets up at its nest; a beaten giant comes back after this long.
+        public const float GetUpAfter = 25f, GiantBackAfter = 180f;
+
+        public void Init(CreatureStageGame g, int seed = 41)
+        {
+            game = g;
+            island = g.island;
+            for (int c = transform.childCount - 1; c >= 0; c--) CellAssets.Kill(transform.GetChild(c).gameObject);
+            nests.Clear(); all.Clear(); giants.Clear();
+            var rnd = new System.Random(seed);
+            var species = SpeciesLibrary.All.FindAll(e => e.kind != CreatureKind.Giant);
+            var big = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Giant);
+            for (int i = 0; i < species.Count && i < MaxNests; i++)
+            {
+                var area = (Area)(i % 3);
+                if (!FindSpot(rnd, area, true, out var at) && !FindSpot(rnd, area, true, out at, true) && !FindSpot(rnd, null, true, out at)) continue;
+                var nest = new Nest { index = nests.Count, entry = species[i], at = at };
+                nest.model = NestModel(at, species[i].design.bodyColor, nests.Count);
+                nests.Add(nest);
+                int count = 3 + i % 3;
+                for (int k = 0; k < count; k++)
+                {
+                    float a = k * Mathf.PI * 2f / count + (float)rnd.NextDouble();
+                    var p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (3f + (float)rnd.NextDouble() * 3f);
+                    var w = Spawn(species[i], p, at);
+                    w.nest = nest;
+                    nest.members.Add(w);
+                }
+            }
+            for (int i = 0; i < big.Count && i < 2; i++)
+            {
+                if (!FindSpot(rnd, i == 0 ? Area.Hills : Area.Forest, false, out var at)) continue;
+                giants.Add(Spawn(big[i], at, at));
+            }
+        }
+
+        /// A dry, flat, open spot for a nest or a giant's roaming ground.
+        bool FindSpot(System.Random rnd, Area? area, bool nest, out Vector3 at, bool loose = false)
+        {
+            for (int tries = 0; tries < 600; tries++)
+            {
+                float x = ((float)rnd.NextDouble() * 2f - 1f) * Island.CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * Island.CoastRadius;
+                if (Island.Out(x, z) > 0.78f) continue;
+                if (area.HasValue && Island.AreaAt(x, z) != area.Value) continue;
+                float y = Island.Height(x, z);
+                if (y < Island.WaterY(x, z) + 1.5f || Island.Normal(x, z).y < 0.9f) continue;
+                var p = new Vector3(x, y, z);
+                if ((new Vector2(x, z) - Island.NestSpot).magnitude < NestFromHome) continue;
+                if ((new Vector2(x, z) - Island.LakeSpot).magnitude < Island.LakeRadius + 10f) continue;
+                if (island.InObstacle(p, 4f, out _)) continue;
+                // Open, gentle ground all round, so the creatures can walk about and come after you.
+                if (nest && !Gentle(x, z, y, loose)) continue;
+                bool near = false;
+                foreach (var n in nests) if ((n.at - p).magnitude < NestGap) { near = true; break; }
+                if (nest && near) continue;
+                at = p;
+                return true;
+            }
+            at = Vector3.zero;
+            return false;
+        }
+
+        static bool Gentle(float x, float z, float y, bool loose)
+        {
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * Mathf.PI / 6f;
+                foreach (float r in loose ? new[] { 5f, 10f } : new[] { 6f, 12f, 18f })
+                {
+                    float sx = x + Mathf.Cos(a) * r, sz = z + Mathf.Sin(a) * r;
+                    if (Island.Normal(sx, sz).y < (loose ? 0.72f : 0.85f) || Mathf.Abs(Island.Height(sx, sz) - y) > r * (loose ? 0.5f : 0.3f) || Island.Depth(sx, sz) > 0f) return false;
+                }
+            }
+            return true;
+        }
+
+        Transform NestModel(Vector3 at, Color tint, int seed)
+        {
+            var root = new GameObject("nest " + seed).transform;
+            root.SetParent(transform, false);
+            root.position = at;
+            var sticks = MeshKit.Cached("nestSticks", b =>
+            {
+                var r = new System.Random(5);
+                for (int i = 0; i < 22; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 22f;
+                    var p = new Vector3(Mathf.Cos(a) * 2.2f, 0.18f + (i % 2) * 0.12f, Mathf.Sin(a) * 2.2f);
+                    var tangent = new Vector3(-Mathf.Sin(a), (float)r.NextDouble() * 0.3f - 0.15f, Mathf.Cos(a));
+                    MeshKit.Cone(b, Matrix4x4.TRS(p - tangent * 0.7f, Quaternion.LookRotation(tangent), Vector3.one), 4, 0.09f, 1.5f, 0.05f);
+                }
+            });
+            var go = new GameObject("sticks");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = sticks;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = CellAssets.part;
+            CellAssets.Tint(mr, Color.Lerp(Island.Bark, tint, 0.2f));
+            return root;
+        }
+
+        WildCreature Spawn(SpeciesEntry e, Vector3 at, Vector3 home)
+        {
+            var go = new GameObject(e.design.name);
+            go.transform.SetParent(transform, false);
+            var body = go.AddComponent<CreatureBody>();
+            var w = go.AddComponent<WildCreature>();
+            w.entry = e;
+            w.body = body;
+            body.Build(e.design);
+            body.groundAt = p => Island.Height(p.x, p.z);
+            w.stats = CreatureStats.From(e.design);
+            w.size = SpeciesLibrary.Scale(e.kind);
+            go.transform.localScale = Vector3.one * w.size;
+            w.maxHealth = w.Giant ? GiantHealth : BaseHealth * w.size;
+            w.health = w.maxHealth;
+            w.home = home;
+            w.seed = all.Count * 7919 + 13;
+            at.y = Island.Height(at.x, at.z);
+            go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, (all.Count * 73f) % 360f, 0f));
+            w.goal = at;
+            w.nextGoal = all.Count * 0.37f % 3f;
+            all.Add(w);
+            return w;
+        }
+
+        // ---------- Every step ----------
+
+        public void Step(float dt, LandPlayer player, Camera cam)
+        {
+            clock += dt;
+            var camAt = cam != null ? cam.transform.position : player.transform.position;
+            foreach (var w in all)
+            {
+                bool near = (w.Position - camAt).sqrMagnitude < ActiveDistance * ActiveDistance;
+                var r = w.gameObject;
+                if (w.gone) { if (r.activeSelf) r.SetActive(false); continue; }
+                if (r.activeSelf != near) r.SetActive(near);
+                if (!near) continue;
+                StepOne(w, dt, player);
+            }
+            PushApart(player);
+        }
+
+        void StepOne(WildCreature w, float dt, LandPlayer player)
+        {
+            w.clock += dt;
+            var p = player.transform.position;
+            var toPlayer = new Vector3(p.x - w.Position.x, 0f, p.z - w.Position.z);
+            float dist = toPlayer.magnitude;
+            bool playerAround = player.health > 0f;
+
+            if (w.state == WildCreature.State.Beaten)
+            {
+                if (w.clock < w.until) return;
+                // A species that has been beaten leaves its nest for good.
+                if (w.nest != null && w.nest.beaten) { w.gone = true; w.gameObject.SetActive(false); return; }
+                GetUp(w);
+                return;
+            }
+
+            // What it wants to do now.
+            float playerSpeed = new Vector3(player.velocity.x, 0f, player.velocity.z).magnitude;
+            switch (w.entry.kind)
+            {
+                case CreatureKind.Shy:
+                    if (w.state != WildCreature.State.Flee && playerAround && dist < ShyNotice * w.size + player.Radius && (playerSpeed > ShyFastSpeed || w.angry))
+                        Flee(w);
+                    break;
+                case CreatureKind.Calm:
+                    if (w.angry && playerAround) w.state = WildCreature.State.Chase;
+                    break;
+                case CreatureKind.Fierce:
+                    // Guarding: only the nearest few go after you, so there's time to run.
+                    if (playerAround && (w.angry || (new Vector3(p.x - w.home.x, 0f, p.z - w.home.z).magnitude < GuardRadius && Chasers(w.nest) < Guards && GuardRank(w, p) < Guards)))
+                        w.state = WildCreature.State.Chase;
+                    break;
+                case CreatureKind.Giant:
+                    if (playerAround && (w.angry || dist < GiantNotice)) w.state = WildCreature.State.Chase;
+                    break;
+            }
+            if (w.state == WildCreature.State.Flee && w.clock > w.until) { w.state = WildCreature.State.Wander; w.angry = false; }
+            if (w.state == WildCreature.State.Chase)
+            {
+                float fromHome = new Vector3(p.x - w.home.x, 0f, p.z - w.home.z).magnitude;
+                if (!playerAround || fromHome > (w.Giant ? GiantGiveUp : ChaseGiveUp)) { w.state = WildCreature.State.Wander; w.angry = false; w.goal = w.home; }
+            }
+
+            // Where it goes.
+            Vector3 wish = Vector3.zero;
+            float speed = w.Speed * 0.4f;
+            switch (w.state)
+            {
+                case WildCreature.State.Wander:
+                    if (w.clock >= w.nextGoal)
+                    {
+                        float roam = w.Giant ? 40f : NestRoam;
+                        float a = (w.clock * 1.37f + w.seed * 0.71f) % (Mathf.PI * 2f);
+                        float d = roam * (0.3f + 0.7f * Mathf.Repeat(w.clock * 0.53f + w.seed * 0.13f, 1f));
+                        w.goal = w.home + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * d;
+                        w.nextGoal = w.clock + 3f + Mathf.Repeat(w.seed * 0.37f + w.clock, 4f);
+                    }
+                    var toGoal = w.goal - w.Position; toGoal.y = 0f;
+                    if (toGoal.magnitude > 0.8f) wish = toGoal.normalized;
+                    break;
+                case WildCreature.State.Flee:
+                    wish = dist > 0.01f ? -toPlayer / dist : w.transform.forward;
+                    speed = w.Speed * 1.5f;
+                    break;
+                case WildCreature.State.Chase:
+                    float reach = w.Radius + player.Radius + AttackReach * w.size;
+                    if (dist > reach * 0.85f) wish = toPlayer / Mathf.Max(0.01f, dist);
+                    speed = w.Speed * 1.15f;
+                    if (dist < reach)
+                    {
+                        // Face the player and bite.
+                        if (dist > 0.01f) w.transform.rotation = Quaternion.RotateTowards(w.transform.rotation, Quaternion.LookRotation(toPlayer / dist), 400f * dt);
+                        if (w.clock >= w.nextAttack)
+                        {
+                            w.nextAttack = w.clock + AttackGap;
+                            w.body.MouthVisual?.Act(w.clock);
+                            game.WildHitsPlayer(w);
+                        }
+                    }
+                    break;
+            }
+
+            w.velocity = Vector3.Lerp(w.velocity, wish * speed, 1f - Mathf.Exp(-6f * dt));
+            var from = w.Position;
+            var to = from + w.velocity * dt;
+            var pos = island.Move(from, to, w.Radius * 0.6f, false);
+            // Blocked by a cliff or a rock: try going round, a bit to one side or the other.
+            var step = to - from;
+            if (step.sqrMagnitude > 1e-6f && (new Vector2(pos.x - from.x, pos.z - from.z)).sqrMagnitude < step.sqrMagnitude * 0.04f)
+            {
+                foreach (float turn in new[] { 50f, -50f, 95f, -95f })
+                {
+                    var side = from + Quaternion.Euler(0f, turn, 0f) * step;
+                    var tried = island.Move(from, side, w.Radius * 0.6f, false);
+                    if ((new Vector2(tried.x - from.x, tried.z - from.z)).sqrMagnitude > step.sqrMagnitude * 0.25f) { pos = tried; break; }
+                }
+                if (w.state == WildCreature.State.Wander) w.nextGoal = w.clock;
+            }
+            if (Island.Depth(pos.x, pos.z) > Island.WadeDepth * 0.5f) { pos = from; w.goal = w.home; }
+            pos.y = Island.Height(pos.x, pos.z);
+            w.transform.position = pos;
+            var face = new Vector3(w.velocity.x, 0f, w.velocity.z);
+            if (face.magnitude > 0.25f && wish != Vector3.zero)
+                w.transform.rotation = Quaternion.RotateTowards(w.transform.rotation, Quaternion.LookRotation(face.normalized), 240f * dt);
+            float sp = face.magnitude;
+            w.body.walk = Mathf.Clamp01(sp / Mathf.Max(0.1f, w.Speed));
+            w.body.airborne = false;
+            w.body.Tick(dt, sp / w.size);
+            w.body.Animate(w.clock);
+        }
+
+        /// How many of a nest's creatures are chasing the player now.
+        static int Chasers(Nest n)
+        {
+            if (n == null) return 0;
+            int c = 0;
+            foreach (var m in n.members) if (m.state == WildCreature.State.Chase) c++;
+            return c;
+        }
+
+        /// How many of a nest's creatures are nearer the player than this one.
+        static int GuardRank(WildCreature w, Vector3 player)
+        {
+            if (w.nest == null) return 0;
+            float mine = (w.Position - player).sqrMagnitude;
+            int rank = 0;
+            foreach (var m in w.nest.members) if (m != w && m.Awake && (m.Position - player).sqrMagnitude < mine) rank++;
+            return rank;
+        }
+
+        void Flee(WildCreature w)
+        {
+            w.state = WildCreature.State.Flee;
+            w.until = w.clock + FleeTime;
+        }
+
+        /// Creatures and the player don't walk through each other: the smaller one is pushed out.
+        void PushApart(LandPlayer player)
+        {
+            var p = player.transform.position;
+            foreach (var w in all)
+            {
+                if (!w.Awake) continue;
+                var d = new Vector3(p.x - w.Position.x, 0f, p.z - w.Position.z);
+                float min = (w.Radius + player.Radius) * 0.8f;
+                if (d.sqrMagnitude > min * min || d.sqrMagnitude < 1e-6f) continue;
+                float m = d.magnitude;
+                var push = d / m * (min - m);
+                float share = w.size > player.size ? 1f : 0.5f;
+                p += push * share;
+                var wp = w.Position - push * (1f - share);
+                wp.y = Island.Height(wp.x, wp.z);
+                w.transform.position = wp;
+            }
+            p = island.Move(player.transform.position, p, player.Radius * 0.6f, !player.grounded);
+            if (player.grounded) p.y = Island.Height(p.x, p.z);
+            player.transform.position = p;
+        }
+
+        // ---------- Fighting ----------
+
+        /// The awake creature the player can hit right now (in front of it and within reach, or behind it with a tail
+        /// club), or null.
+        /// The one being fought already (prefer) wins if it's still in reach; otherwise the one most in front.
+        public WildCreature InReach(LandPlayer player, float extra = 0f, WildCreature prefer = null)
+        {
+            WildCreature best = null;
+            float bestD = float.MaxValue;
+            var p = player.transform.position;
+            foreach (var w in all)
+            {
+                if (!w.Awake) continue;
+                var d = new Vector3(w.Position.x - p.x, 0f, w.Position.z - p.z);
+                float dist = d.magnitude;
+                float reach = w.Radius + player.Radius + AttackReach * player.size + extra;
+                if (dist > reach) continue;
+                float facing = dist > 0.01f ? Vector3.Dot(player.transform.forward, d / dist) : 1f;
+                if (facing < 0.1f && player.stats.club <= 0f) continue;
+                if (w == prefer) return w;
+                float score = dist * (1.6f - facing);
+                if (score < bestD) { bestD = score; best = w; }
+            }
+            return best;
+        }
+
+        /// The player hits a creature with its best attack. Returns the damage done.
+        public float Hit(WildCreature w, float attack)
+        {
+            float dmg = HitBase + HitPerAttack * attack;
+            w.health = Mathf.Max(0f, w.health - dmg);
+            w.angry = true;
+            if (w.nest != null) w.nest.fought = true;
+            if (w.entry.kind == CreatureKind.Shy) Flee(w);
+            if (w.health <= 0f) Beat(w);
+            return dmg;
+        }
+
+        void Beat(WildCreature w)
+        {
+            w.state = WildCreature.State.Beaten;
+            w.until = w.clock + (w.Giant ? GiantBackAfter : GetUpAfter);
+            w.velocity = Vector3.zero;
+            // It topples over onto its side.
+            w.transform.rotation = Quaternion.LookRotation(w.transform.forward) * Quaternion.Euler(0f, 0f, 80f);
+            w.transform.position += Vector3.up * w.Radius * 0.4f;
+            w.body.walk = 0f;
+            game.food.DropMeat(w.Position);
+            if (w.Giant) game.BeatGiant(w);
+            else
+            {
+                bool first = !w.beatenOnce;
+                w.beatenOnce = true;
+                var n = w.nest;
+                bool whole = n != null && !n.beaten && n.members.TrueForAll(m => m.beatenOnce);
+                if (whole) n.beaten = true;
+                game.BeatCreature(w, first, whole);
+            }
+        }
+
+        void GetUp(WildCreature w)
+        {
+            w.state = WildCreature.State.Wander;
+            w.health = w.maxHealth;
+            w.angry = false;
+            var at = w.home + new Vector3(Mathf.Cos(w.seed), 0f, Mathf.Sin(w.seed)) * 3f;
+            at.y = Island.Height(at.x, at.z);
+            w.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, w.seed * 31f % 360f, 0f));
+            w.goal = at;
+        }
+
+        /// The player was beaten: everyone chasing it calms down.
+        public void CalmDown()
+        {
+            foreach (var w in all)
+                if (w.state == WildCreature.State.Chase || w.state == WildCreature.State.Flee) { w.state = WildCreature.State.Wander; w.angry = false; w.goal = w.home; }
+        }
+
+        public int BeatenNests => nests.FindAll(n => n.beaten).Count;
+        public Nest NestOf(string speciesName) => nests.Find(n => n.Name == speciesName);
+    }
+}

@@ -336,7 +336,10 @@ namespace Spork.EditorTools
         /// The menu first, then the cell stage.
         static void UseBuildOrder()
         {
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MenuScenePath, true), new EditorBuildSettingsScene(ScenePath, true) };
+            var order = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(MenuScenePath, true), new EditorBuildSettingsScene(ScenePath, true) };
+            if (File.Exists(FishScenePath)) order.Add(new EditorBuildSettingsScene(FishScenePath, true));
+            if (File.Exists(CreatureScenePath)) order.Add(new EditorBuildSettingsScene(CreatureScenePath, true));
+            EditorBuildSettings.scenes = order.ToArray();
         }
 
         static void BuildMenuScene(MenuMaterials m)
@@ -457,6 +460,8 @@ namespace Spork.EditorTools
                 GameSettings.UseDefaults();
                 Expect("by default every volume is at full", GameSettings.Master == 1f && GameSettings.Music == 1f && GameSettings.Effects == 1f);
                 ReleaseUiInput();
+                // The checks use their own save file (empty here), never the player's.
+                Spork.Gameplay.SaveGame.pathOverride = TestSavePath(true);
                 EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single);
                 var menu = Object.FindAnyObjectByType<MainMenu>();
                 Expect("the menu scene has the menu, with its pictures", menu != null && menu.planetMaterial != null && menu.flatMaterial != null && menu.logo != null);
@@ -464,9 +469,9 @@ namespace Spork.EditorTools
                 var labels = menu.buttons.Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text).ToList();
                 Debug.Log("[Spork] menu buttons: " + string.Join(", ", labels));
                 Expect("it has 4 buttons: New Game, Continue, Settings, Quit", labels.SequenceEqual(new[] { "New Game", "Continue", "Settings", "Quit" }));
-                Expect("Continue is greyed out", !menu.continueGame.interactable && menu.newGame.interactable && menu.settingsButton.interactable && menu.quit.interactable);
+                Expect("with no saved game, Continue is greyed out", !menu.continueGame.interactable && menu.newGame.interactable && menu.settingsButton.interactable && menu.quit.interactable);
                 menu.ShowSoon(true);
-                Expect("hovering Continue says Coming soon", menu.comingSoon.gameObject.activeSelf && menu.comingSoon.text == "Coming soon");
+                Expect("hovering it says there is no saved game yet", menu.comingSoon.gameObject.activeSelf && menu.comingSoon.text == MainMenu.NoSaveText);
                 menu.ShowSoon(false);
                 var sys = menu.system;
                 Expect("the solar system is there: a sun, 5 planets and stars", sys != null && sys.sun != null && sys.bodies.Count == 5 && sys.stars.Count > 800
@@ -556,7 +561,7 @@ namespace Spork.EditorTools
                 Expect("Quit is wired", menu.quits == quits + 1);
                 int loads0 = MainMenu.Loads;
                 menu.continueGame.onClick.Invoke();
-                Expect("Continue does nothing", MainMenu.Loads == loads0 && menu.leaving < 0f);
+                Expect("with no saved game, Continue does nothing", MainMenu.Loads == loads0 && menu.leaving < 0f);
 
                 // New Game: the buttons go, the camera flies in to the home planet, a fade to black, then the cell stage
                 // loads and plays the cutscene.
@@ -815,15 +820,15 @@ namespace Spork.EditorTools
             game.StartNewGame();
             var e = game.editor;
             var body = e.Body;
-            Expect("the creator has 4 texture buttons and 4 type buttons", e.textureButtons.Count == 4 && e.typeButtons.Count == 4);
+            Expect("the creator has 4 texture buttons and 3 type buttons, with no U shape", e.textureButtons.Count == 4 && e.typeButtons.Count == 3 && !e.typeButtons.Exists(x => x.Item2 == BodyType.UShaped));
             string Label(Button b) => b.GetComponentInChildren<Text>().text.Replace("\n", " ");
             Debug.Log("[Spork] texture buttons: " + string.Join(", ", e.textureButtons.ConvertAll(x => Label(x.button))) + "; type buttons: " + string.Join(", ", e.typeButtons.ConvertAll(x => Label(x.button))));
             Expect("in the order asked for", Label(e.textureButtons[0].button) == "Smooth" && Label(e.textureButtons[3].button) == "More polygon"
-                && Label(e.typeButtons[1].button) == "U shape" && Label(e.typeButtons[3].button) == "Noodle");
+                && Label(e.typeButtons[1].button) == "Sideways" && Label(e.typeButtons[2].button) == "Noodle");
             var designF = typeof(Spork.UI.CellEditor).GetField("working", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             CellDesign Working() => (CellDesign)designF.GetValue(e);
             bool Lit(Button b) => b.GetComponent<Image>().color == Spork.UI.UiKit.Accent;
-            Expect("the normal buttons start lit", Lit(e.textureButtons[1].button) && Lit(e.typeButtons[0].button) && !Lit(e.typeButtons[3].button));
+            Expect("the normal buttons start lit", Lit(e.textureButtons[1].button) && Lit(e.typeButtons[0].button) && !Lit(e.typeButtons[2].button));
             Mesh Membrane() => body.transform.Find("shell/form/membrane").GetComponent<MeshFilter>().sharedMesh;
             int parts = Working().parts.Count;
 
@@ -851,36 +856,6 @@ namespace Spork.EditorTools
                 Expect($"{type}: parts sit on the skin and the insides are inside", worst < 0.12f && inside);
                 if (type == BodyType.Sideways) Expect("sideways is wider than long", body.W > body.L);
                 if (type == BodyType.Noodle) Expect("the noodle is long and thin", body.L > body.W * 3.5f);
-                if (type == BodyType.UShaped)
-                {
-                    bool gap = true, arms = false;
-                    foreach (var v in verts)
-                    {
-                        var p = Vector3.Scale(v, form.localScale);
-                        if (Mathf.Abs(p.x) < 0.15f && p.z > 0.45f) gap = false;
-                        if (Mathf.Abs(p.x) > 0.4f && p.z > 0.8f) arms = true;
-                    }
-                    Expect("the U has two arms with a gap between them at the front", gap && arms);
-                    // Pointing anywhere in the gap puts the part on the gap's own edge, close to where you point.
-                    var sc = new Vector3(Mathf.Clamp(Working().width, CellDesign.MinWidth, CellDesign.MaxWidth), 1f, Mathf.Clamp(Working().length, CellDesign.MinLength, CellDesign.MaxLength));
-                    bool reach = true, mirrored = true;
-                    float far = 0f;
-                    foreach (var g in new[] { new Vector3(0f, 0f, 0.25f), new Vector3(0.12f, 0f, 0.55f), new Vector3(-0.15f, 0f, 0.95f), new Vector3(0.05f, 0f, 0.8f) })
-                    {
-                        var q = Vector3.Scale(g, sc);
-                        float a = body.AngleAt(q);
-                        var p = body.RimPoint(a, out _);
-                        var m = body.RimPoint(-a, out _);
-                        float off = (p - q).magnitude;
-                        far = Mathf.Max(far, off);
-                        reach &= body.EdgeRatio(q) < 1.9f && Mathf.Abs(p.x) < CellShape.UBend * sc.x && p.z > 0f && off < 0.45f;
-                        mirrored &= (m - new Vector3(-p.x, p.y, p.z)).magnitude < 0.02f;
-                        Debug.Log($"[Spork] U gap point {q}: angle {a:0}, lands {p}, edge ratio {body.EdgeRatio(q):0.00}");
-                    }
-                    Debug.Log($"[Spork] U gap: parts land at most {far:0.00} from where you point");
-                    Expect("parts can go anywhere inside the U's gap", reach);
-                    Expect("and the mirrored part is the mirror image", mirrored);
-                }
             }
             foreach (var (button, k) in e.textureButtons)
             {
@@ -956,6 +931,8 @@ namespace Spork.EditorTools
                 CheckHitboxes, CheckEating, CheckShoveAndMouth, CheckCreatures, CheckObstacles, CheckSounds, CheckKinAndHearing, CheckMating,
                 CheckStonesAndShells, CheckSpikesPoisonDrops, CheckSeaweed, CheckSwimUp, CheckStalkAndWiggle, CheckMouths, CheckCurrentsAndSpeed,
                 CheckLocksAndMirror, CheckNewGame, CheckTurnAndDeath, CheckBodyShapes, RenderPreviews, CheckMainMenu, CheckAsteroidCutscene,
+                CheckFishDesign, RenderFishStudio, CheckFishSwimming, CheckFishObjectives, CheckFishCreatures, CheckFishEditor, CheckSkipToFish, CheckFishMating, RenderFishStagePreviews, CheckSaving,
+                BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews,
             };
             foreach (var check in checks)
             {

@@ -57,6 +57,13 @@ namespace Spork.Menu
 
         public static bool NewGameRequested => newGameRequested;
 
+        /// Shows the mouse pointer and lets it move freely (a stage may have hidden and held it).
+        public static void FreeMouse()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
         /// Loads a scene (only while playing; the checks just see LastLoad).
         public static void Load(string scene)
         {
@@ -64,11 +71,14 @@ namespace Spork.Menu
             Loads++;
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            FreeMouse();
             if (Application.isPlaying) SceneManager.LoadScene(scene);
         }
 
         void Start()
         {
+            // The fish stage hides and holds the mouse while swimming: make sure it's free here.
+            FreeMouse();
             if (canvas == null) Build();
         }
 
@@ -110,12 +120,12 @@ namespace Spork.Menu
             column.gameObject.AddComponent<CanvasGroup>();
             uiGroups = new[] { logoImg.GetComponent<CanvasGroup>(), column.GetComponent<CanvasGroup>() };
             newGame = Button(column, "New Game", 0, true, NewGame);
-            continueGame = Button(column, "Continue", 1, false, null);
+            continueGame = Button(column, "Continue", 1, false, ContinueGame);
             settingsButton = Button(column, "Settings", 2, false, OpenSettings);
             quit = Button(column, "Quit", 3, false, Quit);
-            // No saving yet: Continue is greyed out, and says so when the pointer is over it.
-            continueGame.interactable = false;
-            comingSoon = UiKit.Label(continueGame.transform, "Coming soon", 20, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
+            // With no saved game, Continue is greyed out, and says so when the pointer is over it.
+            continueGame.interactable = Gameplay.SaveGame.Exists;
+            comingSoon = UiKit.Label(continueGame.transform, NoSaveText, 20, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
             comingSoon.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(18f, 0f), new Vector2(220f, 0f));
             comingSoon.gameObject.SetActive(false);
             var trigger = continueGame.gameObject.AddComponent<EventTrigger>();
@@ -148,7 +158,17 @@ namespace Spork.Menu
 
         public void ShowSoon(bool on)
         {
-            if (comingSoon != null) comingSoon.gameObject.SetActive(on);
+            if (comingSoon != null) comingSoon.gameObject.SetActive(on && !continueGame.interactable);
+        }
+
+        public const string NoSaveText = "No saved game yet";
+
+        /// Continue: carries on from the saved game, in the stage it was saved in.
+        public void ContinueGame()
+        {
+            if (leaving >= 0f || !Gameplay.SaveGame.Exists) return;
+            var scene = Gameplay.SaveGame.Continue();
+            if (scene != null) Load(scene);
         }
 
         public void NewGame()

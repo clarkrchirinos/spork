@@ -112,6 +112,16 @@ namespace Spork.Cell
 
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
 
+        /// Returns a cached mesh made some other way, building it the first time it's asked for.
+        public static Mesh CachedMesh(string key, System.Func<Mesh> build)
+        {
+            if (cache.TryGetValue(key, out var m) && m != null) return m;
+            m = build();
+            m.name = key;
+            cache[key] = m;
+            return m;
+        }
+
         /// Returns a cached mesh, building it the first time it's asked for.
         public static Mesh Cached(string key, System.Action<Builder> build)
         {

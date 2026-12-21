@@ -256,6 +256,12 @@ New batch checks in `SporkBuilder.Fish.cs`, added to `CheckEverything` beside al
   - find the cave, eat 15, see off the intruder, mate in the cave;
   - swim to the shore and watch the crawl.
 
+## Look
+- **Fish:** rounded bodies with scales, a pale belly, patterns and gills; ribbed fins, full lips, toothy jaws; glossy eyes that blink together. Meat eaters frown. Chunky and Blocky skins stay faceted. The skin is the creature one (`Shaders/CreatureSkin.shader`) with scales on (`FishSkins.cs`).
+- **Sea:** rippling sunlight on everything, light beams, specks and bubbles, coral reefs and sea grass (`SeaGarden.cs`, only to look at, kept clear of the cave and the start). Above the surface: clear air, sky, clouds and foam along the beach (`SeaView.cs`).
+- The drawings (seaweed, meat, shells) are the user's and stay as they are.
+- **`CheckSeaLook`:** all looks load, plants keep out of the way, the air clears above the water, and both stages are quick to draw.
+
 ## Build order (small pieces, checked one at a time)
 1. Fish design and body mesh, and the cell → fish conversion (check + editor preview picture).
 2. The bay world and the swimming controls and camera (preview pictures). The user can try swimming.

@@ -181,31 +181,7 @@ namespace Spork.EditorTools
         {
             MakeFishPlaceholders();
             var fishIcons = RenderFishPartIcons();
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var sand = Mat("FishSand", lit, m =>
-            {
-                m.SetTexture("_BaseMap", ImportTiled(FishArtDir + "/Sand.png"));
-                m.SetColor("_BaseColor", Color.white);
-                m.SetFloat("_Smoothness", 0.12f);
-            });
-            var rock = Mat("FishRock", lit, m =>
-            {
-                m.SetTexture("_BaseMap", ImportTiled(FishArtDir + "/Rock.png"));
-                m.SetColor("_BaseColor", Color.white);
-                m.SetFloat("_Smoothness", 0.08f);
-            });
-            var caveMat = Mat("FishCave", lit, m =>
-            {
-                m.SetTexture("_BaseMap", ImportTiled(FishArtDir + "/Cave.png"));
-                m.SetColor("_BaseColor", Color.white);
-                m.SetFloat("_Smoothness", 0.06f);
-            });
-            var water = Mat("FishWaterSurface", unlit, m =>
-            {
-                Transparent(m);
-                m.SetColor("_BaseColor", new Color(0.62f, 0.9f, 0.95f, 0.6f));
-            });
+            var (sand, rock, caveMat, water) = MakeFishMaterials();
             Material M(string n) => AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/" + n + ".mat");
             var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(Root + "/Settings/CellStagePost.asset");
 
@@ -756,6 +732,7 @@ namespace Spork.EditorTools
                 Run(Spork.FishStage.ShoreCrawl.SwimTime * 0.6f);
                 Render(cam, System.IO.Path.Combine(shots, "51-fish-crawl-swim.png"));
                 Run(Spork.FishStage.ShoreCrawl.SwimTime * 0.4f + 0.2f);
+                game.view.Follow();
                 Render(cam, System.IO.Path.Combine(shots, "51b-fish-crawl-splash.png"));
                 Expect("it swims into the shallows and splashes out", shore.phase == Spork.FishStage.ShoreCrawl.Phase.Crawl && shore.splashed && shore.drops.Count > 0);
                 // Heaves: the fish moves up the beach in pulls with rests between, not at a steady speed.
@@ -766,7 +743,7 @@ namespace Spork.EditorTools
                     Run(0.1f);
                     speeds.Add((p.transform.position - last).magnitude / 0.1f);
                     last = p.transform.position;
-                    if (Mathf.Abs(t - 2f) < 0.05f) Render(cam, System.IO.Path.Combine(shots, "51c-fish-crawl-beach.png"));
+                    if (Mathf.Abs(t - 2f) < 0.05f) { game.view.Follow(); Render(cam, System.IO.Path.Combine(shots, "51c-fish-crawl-beach.png")); }
                 }
                 Run(0.4f);
                 var end = p.transform.position;
@@ -1358,6 +1335,8 @@ namespace Spork.EditorTools
                 bool aboveWater = groundMesh.vertices.All(v => v.y > Spork.FishStage.Bay.WaterY - 1f);
                 Debug.Log($"[Spork] beach grass: {rends.Length} pieces, {blades} blade points, ground from z {groundMesh.bounds.min.z:0} to {groundMesh.bounds.max.z:0}");
                 Expect("the beach (dry land) is purple grass, the seabed stays sand", dry && purple && blades > 1000 && aboveWater && groundMesh.bounds.min.z > Spork.FishStage.Bay.ShoreZ - 20f);
+                var hills = grass.Find("hills").GetComponent<MeshFilter>().sharedMesh;
+                Expect("the grass on the hills beside the bay stays above the water too", hills.vertexCount > 0 && hills.vertices.All(v => v.y > Spork.FishStage.Bay.WaterY));
             }
 
             // The mouse: leaving for the menu frees it (it was hidden and held while swimming).

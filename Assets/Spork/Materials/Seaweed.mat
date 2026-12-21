@@ -29,6 +29,8 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _EdgeLight: 0.45
+    - _Glass: 0
     - _Highlight: 0.3
     - _Phase: 0
     - _RimDark: 0.32

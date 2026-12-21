@@ -20,6 +20,9 @@ Shader "Spork/Sprite"
         _WaveSpeed ("Wave speed", Range(0, 10)) = 2
         _WaveRoot ("Wave root (uv y)", Range(0, 1)) = 0.14
         _Phase ("Phase", Float) = 0
+        _EdgeLight ("Light round the edge", Range(0, 1)) = 0
+        // How big the round glass is (share of the picture, 0 = not glass)
+        _Glass ("Glass bubble", Range(0, 0.5)) = 0
     }
 
     SubShader
@@ -58,6 +61,8 @@ Shader "Spork/Sprite"
                 float _WaveSpeed;
                 float _WaveRoot;
                 float _Phase;
+                half _EdgeLight;
+                float _Glass;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; };
@@ -115,10 +120,31 @@ Shader "Spork/Sprite"
                 half edge = lerp(1.0 - _RimDark, 1.0, smoothstep(0.35, 0.9, inner));
                 half3 col = tex.rgb * shade * edge + spec * tex.a;
 
+                // A soft light catching the side toward the sun, and a cool one on the far side.
+                float side = dot(normalize(n.xy + 1e-4), l.xy / max(1e-3, length(l.xy))) * saturate(length(n.xy) * 1.4);
+                col += (half3(1, 0.97, 0.85) * saturate(side) + half3(0.25, 0.55, 0.65) * saturate(-side) * 0.6) * _EdgeLight * (tex.rgb * 0.7 + 0.18);
+
                 half sh = A(Wave(i.uv - _ShadowOffset.xy)) * _ShadowColor.a;
                 half a = tex.a;
                 half outA = a + sh * (1.0 - a);
                 half3 outC = lerp(_ShadowColor.rgb, col, a / max(outA, 1e-4));
+                if (_Glass > 0.0)
+                {
+                    // The inside of a bubble: clear in the middle, brighter and rainbow-tinted toward the edge.
+                    float2 g = (i.uv - 0.5) / _Glass;
+                    float d = length(g);
+                    float in_ = 1.0 - smoothstep(0.95, 1.0, d);
+                    float rim = d * d * d * d;
+                    float swirl = sin(g.x * 3.0 + _Time.y * 0.6 + _Phase) + cos(g.y * 3.4 - _Time.y * 0.5);
+                    half3 film = 0.5 + 0.5 * cos(6.28 * (d * 1.1 + swirl * 0.12 + float3(0.0, 0.33, 0.67)));
+                    half3 gc = lerp(half3(0.55, 0.9, 1.0), film, 0.45);
+                    float glint = 1.0 - smoothstep(0.0, 0.24, length((g - float2(-0.42, 0.46)) * float2(1.0, 1.5)));
+                    float low = smoothstep(0.5, 0.9, d) * saturate(dot(g, float2(0.6, -0.75)));
+                    half ga = saturate(rim * 0.42 + 0.07 + glint * 0.75 + low * 0.35) * in_;
+                    gc = lerp(gc, half3(1, 1, 1), glint);
+                    outC = lerp(gc, outC, outA);
+                    outA = outA + ga * (1.0 - outA);
+                }
                 outC = MixFog(outC, i.fog);
                 return half4(outC, outA);
             }

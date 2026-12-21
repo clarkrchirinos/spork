@@ -173,7 +173,8 @@ namespace Spork.Creature
         });
 
         /// Builds an eye looking along the parent's +Z, with up as its top. front: which side of it (-1 or 1) the head's front is on.
-        static CreatureEye Eye(Transform parent, string id, Color iris, bool slit, Material skin, Vector3 pos, Quaternion turn, float front, float size = 1f)
+        /// Also used by cells and fish, so an eye stays the same eye from the cell to the land.
+        public static CreatureEye Eye(Transform parent, string id, Color iris, bool slit, Material skin, Vector3 pos, Quaternion turn, float front, float size = 1f)
         {
             var frame = Pivot(parent, "eye", pos, Vector3.zero);
             frame.localRotation = turn;

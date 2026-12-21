@@ -238,6 +238,8 @@ namespace Spork.FishStage
             });
         }
 
+        public SeaView view;
+
         public void BuildWorld()
         {
             Instance = this;
@@ -252,6 +254,8 @@ namespace Spork.FishStage
             food = new GameObject("Food").AddComponent<FishFood>();
             food.Init(bay, seaweedMaterial, meatMaterial);
             MakeCaveGlow();
+            view = new GameObject("Sea view").AddComponent<SeaView>();
+            view.Init(Camera.main, bay.garden);
 
             var go = new GameObject("Player fish");
             go.AddComponent<FishBody>();
@@ -304,15 +308,17 @@ namespace Spork.FishStage
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.028f;
+            RenderSettings.fogDensity = SeaView.WaterMurk;
             RenderSettings.fogColor = Bay.Water;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.62f, 0.86f, 0.9f);
             RenderSettings.ambientEquatorColor = new Color(0.3f, 0.56f, 0.6f);
             RenderSettings.ambientGroundColor = new Color(0.22f, 0.28f, 0.26f);
+            RenderSettings.skybox = Sea.Look("SeaSky");
+            Sea.Sunlight(0.75f, Bay.WaterY, 0.85f);
             if (c != null)
             {
-                c.clearFlags = CameraClearFlags.SolidColor;
+                c.clearFlags = CameraClearFlags.Skybox;
                 c.backgroundColor = Bay.Water;
             }
         }

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Spork.Gameplay
 {
     /// The open ocean around the cell: no floor, just deep water with big blurred shapes drifting at several depths
-    /// below (out-of-focus creatures and patches of light) and small specks floating by. Colours follow the zone.
+    /// below (out-of-focus creatures and patches of light) over slow clouds of light and shade, and small specks floating by. Colours follow the zone.
     public class Decor : MonoBehaviour
     {
         public static Color Water => Zones.All[0].water;
@@ -20,7 +20,11 @@ namespace Spork.Gameplay
         }
 
         readonly List<Blob> blobs = new List<Blob>();
-        readonly List<(Transform t, Renderer r, Vector3 offset, float phase)> motes = new List<(Transform, Renderer, Vector3, float)>();
+        /// The clouds of light and shade far below, and the specks floating past.
+        Transform deep, specks;
+        /// How far down the deep water is drawn, and how high the middle of the cloud of specks is.
+        const float DeepY = -30f, SpecksY = -3f;
+        Renderer deepR, specksR;
         Transform follow;
         float area;
 
@@ -30,6 +34,8 @@ namespace Spork.Gameplay
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = 0.02f;
+            // Sunlight ripples faintly over the backs of the cells.
+            Sea.Sunlight(0.9f, 24f, 0.42f);
             RenderSettings.fogColor = z.water;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = z.sky;
@@ -54,7 +60,9 @@ namespace Spork.Gameplay
             float[] depths = { -3.5f, -8f, -14f };
             for (int i = 0; i < blobCount; i++)
             {
-                bool dark = i % 3 != 0;
+                bool dark = i % 4 != 0;
+                // Most of the dark shapes are other cells and strands of weed, far out of focus; the rest are plain blurs.
+                int ghost = !dark ? 0 : i % 4 == 1 ? 0 : i % 4 == 2 ? 1 : 2;
                 float depth = depths[i % depths.Length] + R(-1.5f, 1.5f);
                 var go = new GameObject(dark ? "shape" : "light");
                 go.transform.SetParent(transform, false);
@@ -65,7 +73,7 @@ namespace Spork.Gameplay
                 r.receiveShadows = false;
                 float k = Mathf.InverseLerp(-3.5f, -14f, depth);
                 var scale = dark
-                    ? new Vector3(R(7f, 16f), R(3f, 6f), 1f) * Mathf.Lerp(0.9f, 1.8f, k)
+                    ? (ghost == 1 ? new Vector3(1f, R(0.75f, 1f), 1f) * R(3f, 7.5f) : ghost == 2 ? new Vector3(R(7f, 13f), R(4f, 7f), 1f) : new Vector3(R(7f, 16f), R(3f, 6f), 1f)) * Mathf.Lerp(0.9f, 1.8f, k)
                     : Vector3.one * R(8f, 20f) * Mathf.Lerp(0.8f, 1.5f, k);
                 go.transform.position = origin + new Vector3(R(-area, area), depth, R(-area, area));
                 go.transform.rotation = Quaternion.Euler(90f, R(0f, 360f), 0f);
@@ -77,25 +85,25 @@ namespace Spork.Gameplay
                 };
                 var mpb = new MaterialPropertyBlock();
                 mpb.SetFloat("_Phase", b.phase);
+                mpb.SetFloat("_Ghost", ghost);
                 mpb.SetFloat("_Softness", dark ? R(0.55f, 0.8f) : R(0.8f, 1f));
                 r.SetPropertyBlock(mpb);
                 blobs.Add(b);
             }
 
-            var moteMesh = MeshKit.Cached("mote", bld => MeshKit.Sphere(bld, Matrix4x4.identity, 5, 3));
-            for (int i = 0; i < moteCount; i++)
-            {
-                var go = new GameObject("mote");
-                go.transform.SetParent(transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = moteMesh;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = glow;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var offset = new Vector3(R(-45f, 45f), R(-7f, 2.5f), R(-45f, 45f));
-                go.transform.position = origin + offset;
-                go.transform.localScale = Vector3.one * R(0.04f, 0.12f);
-                motes.Add((go.transform, r, offset, R(0f, 10f)));
-            }
+            var deepGo = new GameObject("deep water");
+            deep = deepGo.transform;
+            deep.SetParent(transform, false);
+            deep.rotation = Quaternion.Euler(90f, 0f, 0f);
+            deep.localScale = new Vector3(320f, 320f, 1f);
+            deepGo.AddComponent<MeshFilter>().sharedMesh = FoodSpawner.Quad;
+            deepR = deepGo.AddComponent<MeshRenderer>();
+            deepR.sharedMaterial = Sea.Look("SeaDeep");
+            deepR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            deepR.receiveShadows = false;
+            specks = Sea.Specks(transform, "SeaMotes", moteCount, 48f, seed);
+            specksR = specks.GetComponent<Renderer>();
+            Follow(origin);
             ApplyZone(0);
         }
 
@@ -112,8 +120,20 @@ namespace Spork.Gameplay
                 mpb.SetColor("_BaseColor", c);
                 b.r.SetPropertyBlock(mpb);
             }
-            var rnd = new System.Random(zone * 13 + 5);
-            foreach (var m in motes) CellAssets.Tint(m.r, z.mote * (0.5f + (float)rnd.NextDouble() * 0.4f));
+            var look = new MaterialPropertyBlock();
+            look.SetColor("_Water", z.water);
+            look.SetColor("_Dark", new Color(z.dark.r, z.dark.g, z.dark.b, 1f));
+            look.SetColor("_Light", new Color(z.light.r, z.light.g, z.light.b, 1f));
+            deepR.SetPropertyBlock(look);
+            look.Clear();
+            look.SetColor("_BaseColor", new Color(z.mote.r, z.mote.g, z.mote.b, 0.75f));
+            specksR.SetPropertyBlock(look);
+        }
+
+        void Follow(Vector3 c)
+        {
+            deep.position = new Vector3(c.x, DeepY, c.z);
+            specks.position = new Vector3(c.x, SpecksY, c.z);
         }
 
         void LateUpdate()
@@ -136,12 +156,7 @@ namespace Spork.Gameplay
                 float breathe = 1f + Mathf.Sin(t * 0.4f + b.phase) * 0.06f;
                 b.t.localScale = new Vector3(b.baseScale.x * breathe, b.baseScale.y / breathe, 1f);
             }
-            foreach (var (tr, _, offset, phase) in motes)
-            {
-                var drift = new Vector3(Mathf.Sin(t * 0.21f + phase) * 0.9f, Mathf.Sin(t * 0.33f + phase * 1.7f) * 0.5f, Mathf.Cos(t * 0.17f + phase) * 0.9f);
-                var p = new Vector3(c.x + Mathf.Repeat(offset.x - c.x + 45f, 90f) - 45f, offset.y, c.z + Mathf.Repeat(offset.z - c.z + 45f, 90f) - 45f);
-                tr.position = p + drift;
-            }
+            Follow(c);
         }
     }
 }

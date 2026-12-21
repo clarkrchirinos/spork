@@ -100,6 +100,54 @@ namespace Spork.Creature
             }
         }
 
+        /// A shape turned on a lathe round Z, through points (z, distance from the axis), smoothed. It can go up the outside
+        /// and back down the inside, like a cup: the faces point left of the way it is drawn going up. ink gets 0..1 along it.
+        public void Lathe(Vector2[] profile, System.Func<float, Ink> ink, int lon = 18, int steps = 3)
+        {
+            int n = profile.Length;
+            var pts = new List<Vector2>();
+            Vector2 P(int i) => i < 0 ? profile[0] * 2f - profile[1] : i >= n ? profile[n - 1] * 2f - profile[n - 2] : profile[i];
+            for (int i = 0; i < n - 1; i++)
+                for (int s = 0; s < steps; s++)
+                {
+                    float t = s / (float)steps;
+                    pts.Add(new Vector2(Curve(P(i - 1).x, P(i).x, P(i + 1).x, P(i + 2).x, t), Mathf.Max(0f, Curve(P(i - 1).y, P(i).y, P(i + 1).y, P(i + 2).y, t))));
+                }
+            pts.Add(profile[n - 1]);
+            int[] prev = null;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var cur = new int[lon];
+                var c = ink(i / (float)(pts.Count - 1));
+                for (int x = 0; x < lon; x++)
+                {
+                    float a = 2f * Mathf.PI * x / lon;
+                    cur[x] = V(new Vector3(Mathf.Cos(a) * pts[i].y, Mathf.Sin(a) * pts[i].y, pts[i].x), c);
+                }
+                if (prev != null)
+                {
+                    var go = pts[i] - pts[i - 1];
+                    for (int x = 0; x < lon; x++)
+                    {
+                        int x1 = (x + 1) % lon;
+                        float a = 2f * Mathf.PI * (x + 0.5f) / lon;
+                        var face = at.MultiplyVector(new Vector3(Mathf.Cos(a) * go.x, Mathf.Sin(a) * go.x, -go.y));
+                        Toward(prev[x], prev[x1], cur[x], face);
+                        Toward(prev[x1], cur[x1], cur[x], face);
+                    }
+                }
+                prev = cur;
+            }
+        }
+
+        void Toward(int a, int b, int c, Vector3 face)
+        {
+            var n = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]);
+            if (n.sqrMagnitude < 1e-16f) return;
+            if (Vector3.Dot(n, face) < 0f) { int t = b; b = c; c = t; }
+            tris.Add(a); tris.Add(b); tris.Add(c);
+        }
+
         /// Part of a round shell with its top at +Z: rings at (degrees from +Z, radius), open at the edge.
         public void Shell(List<(float angle, float r)> rings, System.Func<float, Ink> ink, int lon)
         {
@@ -211,7 +259,7 @@ namespace Spork.Creature
 
         /// Skin stretched between ribs (a wing, crest or frill) in the Y-Z plane: each rib runs from a root to a tip (y, z),
         /// and the edge dips in between them.
-        public void Fin((Vector2 root, Vector2 tip)[] ribs, float dip, Color low, Color high, Ink rib, float ribSize = 0.013f)
+        public void Fin((Vector2 root, Vector2 tip)[] ribs, float dip, Color low, Color high, Ink rib, float ribSize = 0.013f, float painted = 0.15f)
         {
             Vector2 On(int i, float k)
             {
@@ -228,7 +276,7 @@ namespace Spork.Creature
                 float s = f - i, k = v * (1f - dip * 4f * s * (1f - s));
                 var p = Vector2.Lerp(On(i, k), On(i + 1, k), s);
                 return new Vector3(0.012f * Mathf.Sin(s * Mathf.PI) * v, p.x, p.y);
-            }, (u, v) => Ink.Mix(Ink.Skin(0f, 0f, 1f - v * 0.6f), Ink.Paint(Color.Lerp(low, high, v * v), 0.2f), 0.15f + 0.35f * v));
+            }, (u, v) => Ink.Mix(Ink.Skin(0f, 0f, 1f - v * 0.6f), Ink.Paint(Color.Lerp(low, high, v * v), 0.2f), painted + 0.35f * v));
             for (int i = 0; i <= n; i++)
             {
                 int r = i;

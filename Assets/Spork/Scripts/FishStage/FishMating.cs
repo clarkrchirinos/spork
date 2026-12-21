@@ -53,6 +53,8 @@ namespace Spork.FishStage
                 heartMat = new Material(g.bubbleMaterial) { name = "Heart" };
                 heartMat.SetTexture("_BaseMap", Courtship.HeartTexture());
                 heartMat.SetFloat("_ShadeStrength", 0f);
+                heartMat.SetFloat("_Glass", 0f);
+                heartMat.SetFloat("_EdgeLight", 0f);
                 heartMat.SetFloat("_Highlight", 0f);
                 heartMat.SetFloat("_RimDark", 0f);
             }

@@ -131,13 +131,21 @@ namespace Spork.Cell
                 if (part != null) yield return (def, part.TransformPoint(tip), 0.22f * part.lossyScale.x);
         }
 
-        static Mesh ballMesh;
-        // Smooth, rounded meshes for the membrane and everything inside it (the parts stay low-poly).
-        // Between the old faceted look and fully smooth: more, smaller facets, still flat-shaded.
+        static readonly int Facet = Shader.PropertyToID("_Facet"), Shine = Shader.PropertyToID("_Shine");
         // The membrane's mesh comes from the design's body type and skin (see CellShape).
         public BodyType Type => design != null ? design.bodyType : BodyType.Normal;
         BodyTexture Skin => design != null ? design.bodyTexture : BodyTexture.Normal;
-        static Mesh Ball => ballMesh != null ? ballMesh : ballMesh = MeshKit.Cached("organelleRound", b => MeshKit.Sphere(b, Matrix4x4.identity, 14, 8, 0.03f, 3));
+        /// How sharply the skin's facets show in the jelly.
+        float FacetShown => Skin switch { BodyTexture.Smooth => 0f, BodyTexture.Normal => 0.16f, BodyTexture.Polygon => 0.7f, _ => 0.92f };
+        static Mesh Ball => Spork.Creature.Sculpt.Cached("organelleRound", s => s.Ball(Vector3.zero, 1f, Spork.Creature.Sculpt.Ink.Skin(), 20, 13));
+        /// A bean with pale folds across it, and a cluster of little beads.
+        static Mesh Bean => Spork.Creature.Sculpt.Cached("organelleBean", s => s.Tube(new[] { new Vector3(-0.25f, 0f, -0.62f), new Vector3(0.2f, 0f, -0.35f), new Vector3(0.38f, 0f, 0f), new Vector3(0.2f, 0f, 0.35f), new Vector3(-0.25f, 0f, 0.62f) },
+            new[] { 0.42f, 0.56f, 0.6f, 0.56f, 0.42f }, (k, o) => Spork.Creature.Sculpt.Ink.Skin(0f, 0f, 0f, Mathf.Repeat(k * 6f, 1f) < 0.35f ? 1.6f : 0.85f), 14, 6));
+        static Mesh Beads => Spork.Creature.Sculpt.Cached("organelleBeads", s =>
+        {
+            foreach (var (x, y, z, r) in new[] { (0f, 0.1f, 0f, 0.5f), (0.55f, 0f, 0.2f, 0.36f), (-0.5f, 0f, 0.35f, 0.38f), (0.15f, 0f, -0.6f, 0.36f), (-0.45f, 0.1f, -0.4f, 0.3f), (0.2f, 0f, 0.65f, 0.3f) })
+                s.Ball(new Vector3(x, y, z), r, Spork.Creature.Sculpt.Ink.Skin(), 12, 8);
+        });
 
         public void Build(CellDesign d)
         {
@@ -162,21 +170,35 @@ namespace Spork.Cell
             membrane.sharedMaterial = CellAssets.body;
             membrane.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            nucleus = Organelle("nucleus", new Vector3(0.12f, 0f, -0.18f), new Vector3(0.36f, 0.3f, 0.36f), CellAssets.nucleus);
+            nucleus = Organelle("nucleus", new Vector3(0.12f, 0f, -0.18f), new Vector3(0.36f, 0.3f, 0.36f), CellAssets.nucleus, Ball);
+            Color orange = new Color(1f, 0.55f, 0.32f), gold = new Color(1f, 0.76f, 0.36f), green = new Color(0.5f, 0.86f, 0.42f), pink = new Color(1f, 0.5f, 0.62f);
             var specks = new[]
             {
-                (new Vector3(-0.35f, 0.02f, 0.28f), new Vector3(0.16f, 0.1f, 0.24f), new Color(1f, 0.62f, 0.42f)),
-                (new Vector3(-0.3f, -0.05f, -0.42f), new Vector3(0.12f, 0.08f, 0.18f), new Color(1f, 0.78f, 0.45f)),
-                (new Vector3(0.38f, 0.04f, 0.35f), new Vector3(0.1f, 0.09f, 0.1f), new Color(0.62f, 0.9f, 0.5f)),
-                (new Vector3(0.05f, 0.08f, 0.5f), new Vector3(0.08f, 0.07f, 0.08f), new Color(0.62f, 0.9f, 0.5f)),
+                (new Vector3(-0.35f, 0.02f, 0.28f), new Vector3(0.16f, 0.1f, 0.24f), orange, Bean),
+                (new Vector3(-0.3f, -0.05f, -0.42f), new Vector3(0.12f, 0.08f, 0.18f), gold, Bean),
+                (new Vector3(0.38f, 0.04f, 0.35f), new Vector3(0.13f, 0.09f, 0.13f), green, Beads),
+                (new Vector3(0.05f, 0.08f, 0.5f), new Vector3(0.08f, 0.07f, 0.08f), pink, Ball),
+                (new Vector3(-0.48f, 0f, -0.06f), new Vector3(0.09f, 0.07f, 0.09f), pink, Beads),
+                (new Vector3(0.5f, 0f, -0.36f), new Vector3(0.1f, 0.07f, 0.15f), orange, Bean),
+                (new Vector3(0.02f, 0f, -0.68f), new Vector3(0.1f, 0.07f, 0.1f), green, Beads),
+                (new Vector3(-0.1f, 0.05f, 0.14f), new Vector3(0.06f, 0.05f, 0.06f), gold, Ball),
             };
-            foreach (var (pos, scale, col) in specks)
+            foreach (var (pos, scale, col, mesh) in specks)
             {
-                var r = Organelle("organelle", pos, scale, CellAssets.part);
+                var r = Organelle("organelle", pos, scale, Sea.Skin, mesh);
                 CellAssets.Tint(r, col);
+                // Seen through the jelly: soft, not shiny.
+                var look = new MaterialPropertyBlock();
+                r.GetPropertyBlock(look);
+                look.SetFloat(Shine, 0.12f);
+                r.SetPropertyBlock(look);
             }
 
             foreach (var p in d.parts) AddPartVisual(p);
+            // Meat eaters frown, and all of a cell's eyes blink together.
+            float frown = CellStats.From(d).diet == Diet.Carnivore ? 1f : 0f;
+            foreach (var (_, visual) in parts)
+                if (visual != null && visual.eye != null) { PartFactory.LookUp(visual); visual.eye.frown = frown; visual.eye.phase = wigglePhase; visual.eye.Animate(0f, null); }
             ApplyShape();
             ApplyColor();
         }
@@ -203,16 +225,17 @@ namespace Spork.Cell
             }
         }
 
-        Renderer Organelle(string name, Vector3 pos, Vector3 scale, Material mat)
+        Renderer Organelle(string name, Vector3 pos, Vector3 scale, Material mat, Mesh mesh)
         {
             var go = new GameObject(name);
             go.transform.SetParent(form, false);
             var (p, s) = CellShape.Inside(Type, pos, scale);
             go.transform.localPosition = p;
             go.transform.localScale = s;
-            go.AddComponent<MeshFilter>().sharedMesh = Ball;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return r;
         }
 
@@ -220,7 +243,8 @@ namespace Spork.Cell
         {
             var def = PartCatalog.Get(p.id);
             if (def == null) return;
-            var go = PartFactory.Build(def, transform);
+            bool left = Mathf.DeltaAngle(0f, p.angle) < 0f;
+            var go = PartFactory.Build(def, transform, left, LidColor);
             Place(go.transform, def, p.angle, p.scale, p.spot);
             var visual = go.GetComponent<PartVisual>();
             if (visual != null) visual.mirrored = Mathf.DeltaAngle(0f, p.angle) < -7f && Mathf.DeltaAngle(0f, p.angle) > -173f;
@@ -236,11 +260,19 @@ namespace Spork.Cell
             }
         }
 
+        /// An eye's lids are the body's colour, a little deeper so they show against the see-through body.
+        Color LidColor => Color.Lerp(design.bodyColor, Color.black, 0.12f);
+
         public void ApplyColor()
         {
             if (design == null || membrane == null) return;
             var c = design.bodyColor;
             CellAssets.Tint(membrane, new Color(c.r, c.g, c.b, 0.6f));
+            var look = new MaterialPropertyBlock();
+            membrane.GetPropertyBlock(look);
+            look.SetFloat(Facet, FacetShown);
+            membrane.SetPropertyBlock(look);
+            foreach (var (_, visual) in parts) PartFactory.ColorLids(visual, LidColor);
             var n = Color.Lerp(c, new Color(0.15f, 0.12f, 0.3f), 0.55f);
             n.a = 1f;
             CellAssets.Tint(nucleus, n);

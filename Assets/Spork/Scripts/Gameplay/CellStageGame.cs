@@ -247,7 +247,7 @@ namespace Spork.Gameplay
             Decor.Atmosphere(camera, zone);
             decor = new GameObject("Ocean").AddComponent<Decor>();
             // A wider patch of drifting shapes, since the camera sees more of the pool now.
-            decor.Build(blobMaterial, glowMaterial, player.transform, 62f, 150, 280);
+            decor.Build(blobMaterial, glowMaterial, player.transform, 62f, 84, 620);
 
             cam = camera.GetComponent<CellCamera>();
             if (cam == null) cam = camera.gameObject.AddComponent<CellCamera>();

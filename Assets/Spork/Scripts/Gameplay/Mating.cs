@@ -50,11 +50,15 @@ namespace Spork.Gameplay
                 heartMat = new Material(g.bubbleMaterial) { name = "Heart" };
                 heartMat.SetTexture("_BaseMap", HeartTexture());
                 heartMat.SetFloat("_ShadeStrength", 0f);
+                heartMat.SetFloat("_Glass", 0f);
+                heartMat.SetFloat("_EdgeLight", 0f);
                 heartMat.SetFloat("_Highlight", 0f);
                 heartMat.SetFloat("_RimDark", 0f);
                 eggMat = new Material(g.bubbleMaterial) { name = "Egg" };
                 eggMat.SetTexture("_BaseMap", EggTexture());
                 eggMat.SetFloat("_ShadeStrength", 0f);
+                eggMat.SetFloat("_Glass", 0f);
+                eggMat.SetFloat("_EdgeLight", 0f);
                 eggMat.SetFloat("_Highlight", 0f);
                 eggMat.SetFloat("_RimDark", 0f);
                 eggMat.SetColor("_BaseColor", Color.white);
@@ -363,16 +367,23 @@ namespace Spork.Gameplay
         public static Texture2D HeartTexture()
         {
             if (heartTexture != null) return heartTexture;
-            const int n = 64;
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Heart" };
+            const int n = 128, fine = 5;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "Heart" };
             var px = new Color[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     // The heart curve (x^2 + y^2 - 1)^3 - x^2 y^3 <= 0, centred and scaled to fill the square.
                     float u = (x + 0.5f) / n * 2.6f - 1.3f, v = (y + 0.5f) / n * 2.6f - 1.45f;
-                    float a = u * u + v * v - 1f, f = a * a * a - u * u * v * v * v;
-                    float edge = Mathf.Clamp01(-f * 40f);
+                    // How much of this pixel is inside it, from a grid of points: a smooth edge all the way round.
+                    int inside = 0;
+                    for (int j = 0; j < fine * fine; j++)
+                    {
+                        float p = u + ((j % fine + 0.5f) / fine - 0.5f) * 5.2f / n, q = v + ((j / fine + 0.5f) / fine - 0.5f) * 5.2f / n;
+                        float a = p * p + q * q - 1f;
+                        if (a * a * a - p * p * q * q * q <= 0f) inside++;
+                    }
+                    float edge = inside / (float)(fine * fine);
                     var c = Color.Lerp(new Color(0.9f, 0.18f, 0.45f), new Color(1f, 0.55f, 0.75f), Mathf.Clamp01(v * 0.6f + 0.5f));
                     // A small shine at the top left.
                     float shine = Mathf.Clamp01(1f - ((u + 0.45f) * (u + 0.45f) + (v - 0.45f) * (v - 0.45f)) / 0.04f);

@@ -147,7 +147,7 @@ namespace Spork.FishStage
                 go.transform.localRotation = lean;
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = CellAssets.part;
+                r.sharedMaterial = Sea.Skin;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 CellAssets.Tint(r, col);
                 return go.transform;

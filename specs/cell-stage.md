@@ -26,7 +26,7 @@ The first of Spork's stages: cell → fish → creature → tribe → war → sp
 | Spark organ | Defence | Shocks nearby cells |
 | Ocellus eye | Sense | Wider view (camera pulls back) |
 
-Parts are built as low-poly procedural meshes so the designer can later swap in their own art.
+Cells are clear jelly with a nucleus and little organs drifting inside; parts are smooth models made in code (`PartFactory.cs`). The water has depth: soft clouds, rippling light, drifting specks and out-of-focus shapes far below.
 
 ## Files (`Assets/Spork`)
 

@@ -13,6 +13,7 @@ Shader "Spork/CreatureSkin"
         _Pattern ("Pattern", Float) = 0
         _Shine ("Shine", Range(0, 1)) = 0.3
         _Glow ("Lit up (editor)", Range(0, 1)) = 0
+        _Scales ("Fish scales", Range(0, 1)) = 0
         _Unlit ("No shading (backdrops)", Range(0, 1)) = 0
     }
 
@@ -24,7 +25,7 @@ Shader "Spork/CreatureSkin"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _AccentColor, _BellyColor;
-            half _Pattern, _Shine, _Glow, _Unlit;
+            half _Pattern, _Shine, _Glow, _Unlit, _Scales;
         CBUFFER_END
         ENDHLSL
 
@@ -40,6 +41,7 @@ Shader "Spork/CreatureSkin"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Sea.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 skin : TEXCOORD0; float4 rest : TEXCOORD1; };
             struct Varyings
@@ -142,6 +144,26 @@ Shader "Spork/CreatureSkin"
                 body = lerp(body, _BellyColor.rgb, smoothstep(0.15, 0.85, i.skin.x));
                 body = lerp(body, _AccentColor.rgb, saturate(PatternAt(i.rest.xyz, back, i.rest.w) * i.skin.y) * 0.92);
                 body = lerp(body, _AccentColor.rgb, saturate(i.skin.z));
+                half scaleShine = 0;
+                if (_Scales > 0)
+                {
+                    // Rows of overlapping scales on the sides, fading out on the head and belly, and a gill behind the cheek.
+                    float w = i.skin.y * i.color.a * _Scales;
+                    float round_ = atan2(i.rest.x, i.rest.y);
+                    float2 q = float2(i.rest.z * 11, round_ * 6.5);
+                    float row = floor(q.x);
+                    float2 f = float2(frac(q.x), frac(q.y + 0.5 * fmod(abs(row), 2)) - 0.5);
+                    float arc = f.x - f.y * f.y * 1.5;
+                    float on = w * smoothstep(0.24, 0.4, i.rest.w) * smoothstep(0.98, 0.8, i.rest.w) * smoothstep(0.75, 0.2, i.skin.x);
+                    float far = saturate(1.6 - fwidth(q.x) * 2.4 - fwidth(q.y) * 0.8);
+                    float line_ = smoothstep(0.0, 0.1, arc) * smoothstep(0.42, 0.1, arc);
+                    body *= 1 - line_ * 0.2 * on * far;
+                    scaleShine = on * far * smoothstep(0.35, 0.95, frac(arc)) * 0.5;
+                    float gill = i.rest.w - 0.235 - cos(round_ * 2 + 3.14159) * 0.018;
+                    float gillOn = w * smoothstep(0.45, 0.75, abs(round_)) * smoothstep(2.5, 2.15, abs(round_));
+                    body *= 1 - 0.34 * gillOn * smoothstep(0.013, 0.004, abs(gill));
+                    body *= 1 + 0.12 * gillOn * smoothstep(0.0, -0.05, gill) * smoothstep(-0.1, -0.03, gill);
+                }
                 half3 c = lerp(i.color.rgb, body * i.color.rgb, i.color.a);
                 if (_Unlit > 0.5) return half4(MixFog(c, i.fog), 1);
 
@@ -158,6 +180,9 @@ Shader "Spork/CreatureSkin"
                 float3 h = normalize(sun.direction + v);
                 half gleam = pow(saturate(dot(n, h)), lerp(14, 160, shine)) * shine * 0.9;
                 lit += sun.color * gleam * sun.shadowAttenuation * saturate(nl * 5);
+                lit += SeaSun(i.positionWS, n, sun.color) * c * (0.4 + 0.6 * sun.shadowAttenuation);
+                // Scales flash silver as the fish turns.
+                lit += scaleShine * sun.color * (0.25 * wrap + 0.6 * pow(saturate(dot(n, h)), 10));
                 // A soft bright edge against the sky.
                 half edge = pow(1 - saturate(dot(n, v)), 3.5);
                 lit += (c * 0.6 + 0.12) * around * edge * saturate(n.y * 0.6 + 0.6);

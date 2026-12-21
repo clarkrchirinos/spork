@@ -91,6 +91,7 @@ namespace Spork.Cell
             else MeshKit.Sphere(b, Matrix4x4.Scale(Half(t)), around, along, jitter, 7);
             m = b.Build(key);
             if (smooth) m = Weld(m, key);
+            m.SetUVs(1, RoundNormals(m));
             meshes[key] = m;
             return m;
         }
@@ -151,6 +152,29 @@ namespace Spork.Cell
             m.RecalculateBounds();
             if (Application.isPlaying) Object.Destroy(flat); else Object.DestroyImmediate(flat);
             return m;
+        }
+
+        /// The directions of the rounded shape under a faceted skin: at each corner, the average of the faces that meet there.
+        /// The jelly shader blends these with the facets' own, so the facets show a little or a lot.
+        static List<Vector3> RoundNormals(Mesh m)
+        {
+            var v = m.vertices;
+            var t = m.triangles;
+            Vector3Int Key(Vector3 p) => new Vector3Int(Mathf.RoundToInt(p.x * 2000f), Mathf.RoundToInt(p.y * 2000f), Mathf.RoundToInt(p.z * 2000f));
+            var sum = new Dictionary<Vector3Int, Vector3>();
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                var n = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                for (int j = 0; j < 3; j++)
+                {
+                    var k = Key(v[t[i + j]]);
+                    sum.TryGetValue(k, out var s);
+                    sum[k] = s + n;
+                }
+            }
+            var o = new List<Vector3>(v.Length);
+            foreach (var p in v) o.Add(sum.TryGetValue(Key(p), out var s) ? s.normalized : Vector3.up);
+            return o;
         }
 
         static readonly Dictionary<BodyType, List<Vector2>> outlines = new Dictionary<BodyType, List<Vector2>>();

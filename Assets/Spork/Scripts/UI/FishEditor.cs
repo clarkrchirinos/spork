@@ -94,13 +94,13 @@ namespace Spork.UI
             var stage = new GameObject("Fish editor stage").transform;
             stage.position = StagePos;
 
-            // A round sandy stand under the fish, and a soft light on it.
+            // A round sandy mound under the fish with a little garden round its edge, and a soft light on it.
             var stand = new GameObject("stand");
             stand.transform.SetParent(stage, false);
-            stand.transform.localPosition = new Vector3(0f, -1.45f, 0f);
-            stand.transform.localScale = new Vector3(2.4f, 0.3f, 2.4f);
-            stand.AddComponent<MeshFilter>().sharedMesh = MeshKit.Cached("editorStand", b => MeshKit.Sphere(b, Matrix4x4.identity, 28, 10));
+            stand.transform.localPosition = new Vector3(0f, -1.15f, 0f);
+            stand.AddComponent<MeshFilter>().sharedMesh = MeshKit.CachedMesh("editorMound", Mound);
             stand.AddComponent<MeshRenderer>().sharedMaterial = game.sandMaterial;
+            SeaGarden.Around(stand.transform, MoundRadius, MoundHeight);
             if (game.blobMaterial != null)
             {
                 var glow = new GameObject("light pool");
@@ -133,12 +133,52 @@ namespace Spork.UI
 
         Transform stage;
 
+        const float MoundRadius = 2.3f;
+        /// The top of the mound at a distance from its middle: nearly flat, then rounding down.
+        static float MoundHeight(float d) => -0.05f * d * d / (MoundRadius * MoundRadius) - 0.45f * Mathf.Pow(Mathf.Clamp01(d / MoundRadius), 7f);
+
+        /// A round heap of sand, coming down to a rough point underneath, so it seems to hang in the water.
+        static Mesh Mound()
+        {
+            const int around = 48, rings = 26;
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            for (int i = 0; i <= rings; i++)
+            {
+                float k = i / (float)rings;
+                bool top = k <= 0.6f;
+                float d = top ? k / 0.6f * MoundRadius : MoundRadius * Mathf.Pow(1f - (k - 0.6f) / 0.4f, 0.7f);
+                float y = top ? MoundHeight(d) : MoundHeight(MoundRadius) - 1.1f * Mathf.Pow((k - 0.6f) / 0.4f, 1.3f);
+                for (int j = 0; j < around; j++)
+                {
+                    float a = j * 2f * Mathf.PI / around;
+                    float r = d * (1f + (top ? 0.03f * k : 0.12f) * Mathf.Sin(a * 5f + 1f) + (top ? 0f : 0.07f * Mathf.Sin(a * 11f + k * 9f)));
+                    v.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
+                    uv.Add(new Vector2(Mathf.Cos(a) * (d + (top ? 0f : k)), Mathf.Sin(a) * (d + (top ? 0f : k))) * 0.22f);
+                }
+            }
+            for (int i = 0; i < rings; i++)
+                for (int j = 0; j < around; j++)
+                {
+                    int j1 = (j + 1) % around, a = i * around + j, b = i * around + j1, c = a + around, d = b + around;
+                    t.AddRange(new[] { a, b, c, b, d, c });
+                }
+            var m = new Mesh();
+            m.SetVertices(v);
+            m.SetUVs(0, uv);
+            m.SetTriangles(t, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        }
+
         static Mesh ArrowMesh => MeshKit.Cached("fishSpineArrow", b =>
         {
-            MeshKit.Cone(b, Matrix4x4.identity, 4, 0.13f, 0.24f);
-            MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.13f), Vector3.zero, Vector3.one), 6, 0.045f, 0.15f, 0.045f);
+            MeshKit.Cone(b, Matrix4x4.identity, 28, 0.13f, 0.24f);
+            MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.13f), Vector3.zero, Vector3.one), 20, 0.045f, 0.15f, 0.045f);
         });
-        static Mesh DotMesh => MeshKit.Cached("fishSpineDot", b => MeshKit.Sphere(b, Matrix4x4.identity, 8, 5));
+        static Mesh DotMesh => MeshKit.Cached("fishSpineDot", b => MeshKit.Sphere(b, Matrix4x4.identity, 24, 14));
 
         Transform Handle(Transform parent, string name, bool arrow)
         {
@@ -506,7 +546,7 @@ namespace Spork.UI
 
         Transform Ghost(FishPartDef def, bool mirrored)
         {
-            var go = FishPartFactory.Build(def, body.transform, mirrored, working.bodyColor);
+            var go = FishPartFactory.Build(def, body.transform, mirrored, working.bodyColor, working.bodyTexture);
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             go.SetActive(false);
             return go.transform;

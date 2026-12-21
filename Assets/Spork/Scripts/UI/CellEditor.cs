@@ -172,7 +172,7 @@ namespace Spork.UI
             backdrop = new GameObject("Editor ocean").AddComponent<Decor>();
             backdrop.transform.SetParent(stage, false);
             backdrop.transform.localPosition = Vector3.zero;
-            backdrop.Build(game.blobMaterial, game.glowMaterial, stage, 22f, 30, 60, 9);
+            backdrop.Build(game.blobMaterial, game.glowMaterial, stage, 22f, 26, 140, 9);
 
             var cell = new GameObject("Editor cell");
             cell.transform.SetParent(stage, false);
@@ -722,8 +722,8 @@ namespace Spork.UI
         {
             KillGhosts();
             if (held == null) return;
-            ghostA = PartFactory.Build(held.def, body.transform).transform;
-            ghostB = PartFactory.Build(held.def, body.transform).transform;
+            ghostA = PartFactory.Build(held.def, body.transform, false, working.bodyColor).transform;
+            ghostB = PartFactory.Build(held.def, body.transform, true, working.bodyColor).transform;
         }
 
         void KillGhosts()

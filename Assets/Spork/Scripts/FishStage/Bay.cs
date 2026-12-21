@@ -30,6 +30,7 @@ namespace Spork.FishStage
         public readonly List<Rock> rocks = new List<Rock>();
         public Vector3 caveCentre, caveOpening;
         public Transform cave, surface, seabed;
+        public SeaGarden garden;
         public readonly List<Transform> embedded = new List<Transform>();
         public readonly List<Transform> kelp = new List<Transform>();
 
@@ -121,6 +122,10 @@ namespace Spork.FishStage
                         kelp.Add(Upright(seaweed, new Vector3(x, SeabedY(x, z) - 0.1f, z), h, R(0f, 180f), "kelp"));
                     }
                 }
+
+            garden = new GameObject("Garden").AddComponent<SeaGarden>();
+            garden.transform.SetParent(transform, false);
+            garden.Plant(this);
         }
 
         /// A crossed pair of quads standing up from the seabed, so it looks right from every side.
@@ -196,8 +201,8 @@ namespace Spork.FishStage
         public const float BeachSlope = 0.085f, BeachEnd = 64f;
         public const int GrassTufts = 1500;
 
-        /// True where the ground is dry beach (purple grass).
-        public static bool IsGrass(float x, float z) => z > ShoreZ - 12f && SeabedY(x, z) > GrassLevel(x, z);
+        /// True where the ground is dry (purple grass): the beach, and the hills down both sides of the bay.
+        public static bool IsGrass(float x, float z) => SeabedY(x, z) > GrassLevel(x, z);
 
         /// How high the ground has to be for grass to grow there. It goes up and down along the beach, so the edge where
         /// the sand meets the grass winds in and out instead of running in a straight line.
@@ -214,11 +219,13 @@ namespace Spork.FishStage
             root.transform.SetParent(transform, false);
             // The ground: on the sand's own grid (so it lies exactly on it), a hair higher, cut cleanly at the water line.
             float x0 = -HalfWidth - 24f, x1 = HalfWidth + 24f, z0 = ShoreZ - 12f, z1 = ShoreZ + BeachEnd;
-            Part(root.transform, "ground", GrassGroundMesh(), GrassGround);
-            // Blades: little tufts of three thin cones, in three shades of purple.
+            Part(root.transform, "ground", GrassGroundMesh(false), GrassGround, Sea.Look("SeaTurf"));
+            Part(root.transform, "hills", GrassGroundMesh(true), GrassGround, Sea.Look("SeaTurf"));
+            // Blades: little tufts of thin, curved leaves that stir in the breeze, in three shades of purple.
             var rnd = new System.Random(23);
-            var blades = new MeshKit.Builder[GrassBlades.Length];
-            for (int i = 0; i < blades.Length; i++) blades[i] = new MeshKit.Builder();
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            var blades = new Spork.Creature.Sculpt[GrassBlades.Length];
+            for (int i = 0; i < blades.Length; i++) blades[i] = new Spork.Creature.Sculpt();
             int made = 0;
             for (int tries = 0; made < GrassTufts && tries < GrassTufts * 6; tries++)
             {
@@ -226,27 +233,32 @@ namespace Spork.FishStage
                 if (!IsGrass(x, z)) continue;
                 var b = blades[made % blades.Length];
                 var at = new Vector3(x, SeabedY(x, z), z);
-                for (int k = 0; k < 3; k++)
+                for (int k = 0; k < 6; k++)
                 {
-                    float h = 0.35f + (float)rnd.NextDouble() * 0.45f;
-                    var off = new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.4f, 0f, ((float)rnd.NextDouble() - 0.5f) * 0.4f);
-                    var lean = new Vector3(-90f + ((float)rnd.NextDouble() - 0.5f) * 30f, (float)rnd.NextDouble() * 360f, 0f);
-                    MeshKit.Cone(b, MeshKit.TRS(at + off, lean, Vector3.one), 3, 0.05f, h);
+                    float h = R(0.3f, 0.85f), w = R(0.025f, 0.045f), turn = R(0f, Mathf.PI);
+                    var foot = at + new Vector3(R(-0.28f, 0.28f), -0.03f, R(-0.28f, 0.28f));
+                    var lean = new Vector3(R(-0.5f, 0.5f), 0f, R(-0.5f, 0.5f)) * h;
+                    var across = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                    // (A leaf's colour is its shade, darker at the root; the purple comes from the tint.)
+                    b.Patch(3, 1, (u, v) => foot + Vector3.up * h * u + lean * u * u + across * (v - 0.5f) * 2f * w * Mathf.Sqrt(Mathf.Max(0.02f, 1f - u * u)),
+                        (u, v) => new Spork.Creature.Sculpt.Ink { paint = new Color(0.55f + 0.6f * u, 0.55f + 0.6f * u, 0.55f + 0.6f * u, u * 0.35f) });
                 }
                 made++;
             }
-            for (int i = 0; i < blades.Length; i++) Part(root.transform, "blades " + i, blades[i].Build("beachGrassBlades" + i), GrassBlades[i]);
+            for (int i = 0; i < blades.Length; i++) Part(root.transform, "blades " + i, blades[i].Build("beachGrassBlades" + i), GrassBlades[i], Sea.Look("SeaPlant"));
             return root;
         }
 
         /// The grass ground sheet: the seabed's own triangles (same grid and split as BuildSeabed) where they're above the
         /// water line, with the ones crossing it cut along the line, so the grass edge is smooth and sits flush on the sand.
-        static Mesh GrassGroundMesh()
+        /// One sheet is the beach's, the other the hills' down the sides of the bay.
+        static Mesh GrassGroundMesh(bool hills)
         {
             const float step = 2f, lift = 0.05f;
             float gx0 = -HalfWidth - 24f, gx1 = HalfWidth + 24f, gz0 = DeepZ - 24f;
             int nx = Mathf.CeilToInt((gx1 - gx0) / step) + 1;
-            int j0 = Mathf.FloorToInt((ShoreZ - 12f - gz0) / step), j1 = Mathf.CeilToInt((ShoreZ + BeachEnd - gz0) / step);
+            int beach = Mathf.FloorToInt((ShoreZ - 12f - gz0) / step);
+            int j0 = hills ? 0 : beach, j1 = hills ? beach : Mathf.CeilToInt((ShoreZ + BeachEnd - gz0) / step);
             var verts = new List<Vector3>();
             var tris = new List<int>();
             Vector3 V(int i, int j) { float x = gx0 + i * step, z = gz0 + j * step; return new Vector3(x, SeabedY(x, z), z); }
@@ -275,7 +287,7 @@ namespace Spork.FishStage
                     Clip(a, c, b);
                     Clip(b, c, d);
                 }
-            var mesh = new Mesh { name = "beachGrassGround", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var mesh = new Mesh { name = hills ? "hillGrassGround" : "beachGrassGround", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(verts);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
@@ -283,24 +295,47 @@ namespace Spork.FishStage
             return mesh;
         }
 
-        static void Part(Transform parent, string name, Mesh mesh, Color col)
+        static void Part(Transform parent, string name, Mesh mesh, Color col, Material mat)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = CellAssets.part;
+            r.sharedMaterial = mat;
             CellAssets.Tint(r, col);
         }
 
         GameObject BuildSurface(Material water)
         {
-            // Seen from below: a big sheet facing down.
-            var mesh = new Mesh { name = "water surface" };
-            float w = HalfWidth + 80f, l0 = DeepZ - 80f, l1 = ShoreZ + 80f;
-            mesh.vertices = new[] { new Vector3(-w, WaterY, l0), new Vector3(w, WaterY, l0), new Vector3(-w, WaterY, l1), new Vector3(w, WaterY, l1) };
-            mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
-            mesh.triangles = new[] { 0, 1, 2, 1, 3, 2, 0, 2, 1, 1, 2, 3 };
+            // A sheet on the seabed's own grid, so each corner knows how deep the water is there (for the clear shallows and
+            // the foam along the beach), with a wide border reaching out of sight.
+            var mesh = new Mesh { name = "water surface", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            const float step = 2f, far = 500f;
+            var xs = new List<float> { -HalfWidth - 24f - far };
+            for (float x = -HalfWidth - 24f; x <= HalfWidth + 24f; x += step) xs.Add(x);
+            xs.Add(HalfWidth + 24f + far);
+            var zs = new List<float> { DeepZ - 24f - far };
+            for (float z = DeepZ - 24f; z <= ShoreZ + 14f; z += step) zs.Add(z);
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            foreach (float z in zs)
+                foreach (float x in xs)
+                {
+                    bool border = Mathf.Abs(x) > HalfWidth + 25f || z < DeepZ - 25f;
+                    verts.Add(new Vector3(x, WaterY, z));
+                    uvs.Add(new Vector2(border ? MaxDepth : WaterY - SeabedY(x, z), 0f));
+                }
+            var tris = new List<int>();
+            for (int j = 0; j < zs.Count - 1; j++)
+                for (int i = 0; i < xs.Count - 1; i++)
+                {
+                    int a = j * xs.Count + i, b = a + 1, c = a + xs.Count, d = c + 1;
+                    tris.Add(a); tris.Add(c); tris.Add(b);
+                    tris.Add(b); tris.Add(c); tris.Add(d);
+                }
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
             mesh.RecalculateNormals();
             var go = new GameObject("Water surface");
             go.transform.SetParent(transform, false);

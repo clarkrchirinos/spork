@@ -86,8 +86,6 @@ namespace Spork.EditorTools
             AssetDatabase.DeleteAsset(Root + "/Materials/Obstacle2.mat");
 
             var sprite = AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/SporkSprite.shader");
-            var lit = Shader.Find("Universal Render Pipeline/Lit");
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
 
             var seaweed = Mat("Seaweed", sprite, m =>
             {
@@ -105,15 +103,9 @@ namespace Spork.EditorTools
                 m.SetFloat("_ShadeStrength", 1.7f);
                 m.SetFloat("_Highlight", 0.4f);
             });
-            var body = Mat("CellMembrane", lit, m =>
-            {
-                Transparent(m);
-                m.SetColor("_BaseColor", new Color(0.45f, 0.86f, 0.74f, 0.6f));
-                m.SetFloat("_Smoothness", 0.88f);
-            });
-            var nucleus = Mat("Nucleus", lit, m => { m.SetColor("_BaseColor", new Color(0.3f, 0.35f, 0.55f)); m.SetFloat("_Smoothness", 0.6f); });
-            var part = Mat("CellPart", lit, m => { m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.45f); });
-            var glow = Mat("Glow", unlit, m => m.SetColor("_BaseColor", Color.white));
+            MakeSeaMaterials();
+            var (body, nucleus, part, glow) = MakeCellMaterials();
+            FinishBubble();
             var blob = Mat("OceanShape", AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/SoftBlob.shader"), m => m.SetColor("_BaseColor", new Color(0f, 0.1f, 0.15f, 0.5f)));
             AssetDatabase.DeleteAsset(Root + "/Materials/Seabed.mat");
             AssetDatabase.DeleteAsset(Root + "/Materials/Rock.mat");

@@ -19,7 +19,11 @@ namespace Spork.CreatureStage
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move;
-        public bool jumpHeld, jumpPressed, sprintHeld, bitePressed, usePressed;
+        /// How many jumps it has made (for the jump sound).
+        public int jumps;
+        public bool jumpHeld, jumpPressed, sprintHeld, bitePressed, usePressed, useHeld;
+        /// A social move key pressed (1 Sing, 2 Dance, 3 Pose), until the game uses it.
+        public SocialMove movePressed;
         public bool scripted;
         /// Click-to-walk: the pointer is showing, and where the creature is walking to (if anywhere).
         public bool pointerMode;
@@ -100,6 +104,10 @@ namespace Spork.CreatureStage
                 jumpPressed |= kb.spaceKey.wasPressedThisFrame;
                 sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
                 usePressed |= kb.eKey.wasPressedThisFrame;
+                useHeld = kb.eKey.isPressed;
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) movePressed = SocialMove.Sing;
+                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) movePressed = SocialMove.Dance;
+                if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) movePressed = SocialMove.Pose;
                 if (kb.tabKey.wasPressedThisFrame) SetPointerMode(!pointerMode);
             }
 
@@ -179,7 +187,7 @@ namespace Spork.CreatureStage
             {
                 flapped = false;
                 gliding = false;
-                if (jumpPressed) { vy = JumpSpeed; grounded = false; }
+                if (jumpPressed) { vy = JumpSpeed; grounded = false; jumps++; }
             }
             else
             {

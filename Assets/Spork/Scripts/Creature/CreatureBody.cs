@@ -321,8 +321,14 @@ namespace Spork.Creature
             }
         }
 
+        /// A social move being acted out (0 none, 1 Sing, 2 Dance, 3 Pose), and how long since it started.
+        public int move;
+        public float moveTime;
+        float lastSingAct = -9f;
+
         public void Tick(float dt, float speed)
         {
+            if (move != 0) moveTime += dt;
             if (legs.Count == 0)
             {
                 // Slithering: the fish's swimming wave runs down the body.
@@ -339,12 +345,34 @@ namespace Spork.Creature
             steps += Mathf.FloorToInt(stride / Mathf.PI) - before;
         }
 
+        /// Sing: head up and the mouth opening again and again. Dance: hopping and swaying. Pose: rearing up and holding it.
+        void ActMove(float t)
+        {
+            if (move == 0) { Torso.localRotation = Quaternion.identity; return; }
+            float k = Mathf.Clamp01(moveTime * 4f);
+            switch (move)
+            {
+                case 1:
+                    Torso.localRotation = Quaternion.Euler(-14f * k, 0f, 0f);
+                    if (t - lastSingAct > 0.45f) { lastSingAct = t; MouthVisual?.Act(t); }
+                    break;
+                case 2:
+                    Torso.localPosition += Vector3.up * Mathf.Abs(Mathf.Sin(moveTime * 9f)) * 0.12f * Mathf.Max(0.5f, Skin.MaxHeight * 2f) * k;
+                    Torso.localRotation = Quaternion.Euler(0f, Mathf.Sin(moveTime * 6f) * 22f * k, Mathf.Sin(moveTime * 6f) * 12f * k);
+                    break;
+                default:
+                    Torso.localRotation = Quaternion.Euler(-26f * k, 0f, 0f);
+                    break;
+            }
+        }
+
         public void Animate(float t)
         {
             if (Skin == null) return;
             float bob = legs.Count > 0 && !airborne ? Mathf.Abs(Mathf.Sin(stride)) * 0.025f * walk : 0f;
             bobNow = bob;
             Torso.localPosition = new Vector3(0f, Lift + bob + (airborne ? AirTuck * 0.3f : 0f), 0f);
+            ActMove(t);
             if (legs.Count == 0) Skin.Animate(t);
             foreach (var e in parts)
             {

@@ -31,6 +31,13 @@ namespace Spork.CreatureStage
         /// Everything that fills the brain bar (see Brain).
         public int xp;
         public Island island;
+        public BonePiles bones;
+        public LandMating mating;
+        public HilltopEnding ending;
+        public CreatureSounds sounds;
+        int stepsHeard, jumpsHeard;
+        float nextStepSound, nextHappySound;
+        bool nestHintShown;
         public LandPlayer player;
         public LandCamera cam;
         public LandFood food;
@@ -63,7 +70,9 @@ namespace Spork.CreatureStage
         void Start()
         {
             BuildWorld();
-            BeginFromHandoff();
+            var saved = Gameplay.SaveGame.TakePending(Gameplay.StageHandoff.CreatureScene);
+            if (saved != null) LoadSave(saved);
+            else BeginFromHandoff();
         }
 
         /// Straight after the fish stage's ending the fish is waiting in the hand-off; played on its own, the stage starts
@@ -86,6 +95,8 @@ namespace Spork.CreatureStage
             food.Init(island);
             wild = new GameObject("Wildlife").AddComponent<Wildlife>();
             wild.Init(this);
+            bones = new GameObject("Bone piles").AddComponent<BonePiles>();
+            bones.Init(island, wild);
 
             var go = new GameObject("Player creature");
             go.AddComponent<CreatureBody>();
@@ -99,14 +110,22 @@ namespace Spork.CreatureStage
             design = CreatureDesign.Starter();
             player.Apply(design);
             cam.Init(camera, player.transform, island);
+            sounds = new GameObject("Creature sounds").AddComponent<CreatureSounds>();
+            sounds.Build();
             hud = new GameObject("HUD").AddComponent<LandHud>();
             hud.Build();
+            mating = new GameObject("Home nest").AddComponent<LandMating>();
+            mating.Init(this);
+            nestHintShown = false;
             editor = new GameObject("Creature editor").AddComponent<CreatureEditor>();
             editor.Init(this);
             maker = new GameObject("Species maker").AddComponent<SpeciesMaker>();
             maker.Init(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
+            pause.onSave = Save;
+            ending = new GameObject("Hilltop ending").AddComponent<HilltopEnding>();
+            ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
             xp = 0;
             found.Clear();
@@ -158,6 +177,92 @@ namespace Spork.CreatureStage
             hasWalked = false;
             player.Apply(design);
             OpenEditor(true);
+        }
+
+        // ---------- Saving ----------
+
+        /// A creature's name in the save: its nest and its place there ("4.2").
+        string Id(WildCreature w) => w.nest != null ? wild.nests.IndexOf(w.nest) + "." + w.nest.members.IndexOf(w) : null;
+
+        WildCreature FromId(string id)
+        {
+            var bits = id != null ? id.Split('.') : null;
+            if (bits == null || bits.Length != 2 || !int.TryParse(bits[0], out int n) || !int.TryParse(bits[1], out int m)) return null;
+            if (n < 0 || n >= wild.nests.Count || m < 0 || m >= wild.nests[n].members.Count) return null;
+            return wild.nests[n].members[m];
+        }
+
+        /// Save (pause menu): the creature, DNA, XP, found parts and places, friends and beaten species, dug bone piles,
+        /// the pack, and where the creature stands.
+        public bool Save()
+        {
+            var s = new Gameplay.SaveData
+            {
+                stage = Gameplay.StageHandoff.CreatureScene, creature = design.Clone(), dna = dna, xp = xp, deaths = deaths,
+                position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health
+            };
+            s.unlocked.AddRange(unlocked);
+            s.places.AddRange(found);
+            for (int i = 0; i < wild.nests.Count; i++)
+            {
+                var n = wild.nests[i];
+                if (n.fought) s.foughtNests.Add(i);
+                if (n.beaten) s.beatenNests.Add(i);
+                foreach (var w in n.members)
+                {
+                    if (w.friend) s.friends.Add(Id(w));
+                    if (w.beatenOnce) s.beatenOnce.Add(Id(w));
+                }
+            }
+            foreach (var w in wild.pack) { var id = Id(w); if (id != null) s.pack.Add(id); }
+            for (int i = 0; i < bones.piles.Count; i++) if (bones.piles[i].dug) s.dugPiles.Add(i);
+            return Gameplay.SaveGame.Write(s);
+        }
+
+        /// Continue: carries on from a save, walking where the creature was when it was saved.
+        public void LoadSave(Gameplay.SaveData s)
+        {
+            design = s.creature ?? CreatureDesign.Starter();
+            dna = s.dna;
+            xp = Mathf.Clamp(s.xp, 0, Brain.Total);
+            deaths = s.deaths;
+            unlocked.Clear();
+            foreach (var id in s.unlocked) unlocked.Add(id);
+            foreach (var p in design.parts) unlocked.Add(p.id);
+            found.Clear();
+            foreach (var p in s.places) found.Add(p);
+            foreach (int i in s.foughtNests) if (i >= 0 && i < wild.nests.Count) wild.nests[i].fought = true;
+            foreach (var id in s.beatenOnce) { var w = FromId(id); if (w != null) w.beatenOnce = true; }
+            foreach (var id in s.friends) { var w = FromId(id); if (w != null) w.friend = true; }
+            foreach (var n in wild.nests) if (n.members.Count > 0 && n.members.TrueForAll(m => m.friend)) n.befriended = true;
+            foreach (int i in s.beatenNests)
+            {
+                if (i < 0 || i >= wild.nests.Count) continue;
+                wild.nests[i].beaten = true;
+                // Its nest is left empty.
+                foreach (var w in wild.nests[i].members) { w.gone = true; w.gameObject.SetActive(false); }
+            }
+            foreach (int i in s.dugPiles) if (i >= 0 && i < bones.piles.Count) bones.MarkDug(bones.piles[i]);
+            hasWalked = true;
+            nestHintShown = true;
+            player.Apply(design);
+            player.SetSize(Brain.SizeAt(xp));
+            player.health = Mathf.Clamp(s.health, 0.2f, 1f);
+            var at = s.position;
+            if (Island.Out(at.x, at.z) > 1f || Island.Depth(at.x, at.z) > Island.WadeDepth) at = NestFront;
+            at.y = Island.Height(at.x, at.z);
+            player.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, s.yaw, 0f));
+            player.velocity = Vector3.zero;
+            cam.yaw = s.yaw;
+            cam.follow = true;
+            cam.Snap();
+            foreach (var id in s.pack) wild.Invite(FromId(id));
+            wild.PackToPlayer(player);
+            mode = Mode.Walking;
+            hud.Show(true);
+            RefreshHud();
+            hud.SetPack(wild.pack.Count);
+            hud.Toast("Welcome back! " + design.name + " carries on where you saved.", 5f);
         }
 
         // ---------- The editor ----------
@@ -224,6 +329,7 @@ namespace Spork.CreatureStage
             dna = dnaLeft;
             hud.Show(true);
             StartWalking(d);
+            mating.Hatch();
             if (!hasWalked)
             {
                 hasWalked = true;
@@ -273,7 +379,12 @@ namespace Spork.CreatureStage
                 player.SetSize(Brain.SizeAt(xp));
                 hud.Toast(now >= Brain.Segments ? "Your brain is full! " + design.name + " is getting clever." : "Your brain grew! (" + now + " of " + Brain.Segments + ")");
                 OnBrainUp?.Invoke(now);
-                if (now >= Brain.Segments) OnBrainFull?.Invoke();
+                if (now >= Brain.Segments)
+                {
+                    OnBrainFull?.Invoke();
+                    // The brain is full: the stage ends on the hilltop.
+                    if (mode == Mode.Walking && ending != null) ending.Begin();
+                }
             }
         }
 
@@ -296,8 +407,20 @@ namespace Spork.CreatureStage
         /// The food the creature can eat or shake right here, as a hint ("Left click: shake the tree").
         string Hint()
         {
+            if (social.Active) return null;
             var near = wild.InReach(player, 1.5f);
-            if (near != null) return "Left click: fight the " + near.Name + (near.Giant ? " (a giant!)" : "");
+            if (near != null) return near.Giant ? "Left click: fight the giant " + near.Name
+                : near.nest != null && near.nest.fought ? "Left click: fight the " + near.Name
+                : "Left click: fight the " + near.Name + "    1, 2, 3: make friends";
+            var pal = wild.InReach(player, 1.5f, null, false);
+            if (pal != null && pal.friend)
+                return pal.inPack ? "E: send the " + pal.Name + " home"
+                    : wild.PackFull ? "Your friend, the " + pal.Name + " (your pack is full)"
+                    : "E: invite the " + pal.Name + " to your pack (" + wild.pack.Count + "/" + Wildlife.MaxPack + ")";
+            if (pal != null && !pal.Giant) return "1, 2, 3: make friends with the " + pal.Name;
+            if (bones.digging != null) return "Digging through the bones... " + Mathf.RoundToInt(bones.progress * 100f) + "%";
+            if (bones.InReach(player.transform.position, player.Radius) != null) return "Hold E: dig through the bones";
+            if (mating.AtNest(player.transform.position) && !mating.Active) return "E: call a mate";
             var s = player.stats;
             var mouth = player.body.MouthPoint;
             float reach = MouthReach * player.size;
@@ -386,6 +509,138 @@ namespace Spork.CreatureStage
             AddXp(Brain.EatXp, "food");
         }
 
+        // ---------- Making friends ----------
+
+        /// The copy-the-move game with one creature (see Friendship).
+        public readonly Friendship social = new Friendship();
+        float playerMoveUntil;
+        /// How long the player's own move shows after pressing 1, 2 or 3.
+        public const float PlayerMoveShow = 1f;
+
+        void StepSocial(float dt)
+        {
+            var pressed = player.movePressed;
+            player.movePressed = SocialMove.None;
+            if (pressed != SocialMove.None)
+            {
+                player.body.move = (int)pressed;
+                player.body.moveTime = 0f;
+                playerMoveUntil = clock + PlayerMoveShow;
+            }
+            else if (clock > playerMoveUntil) player.body.move = 0;
+
+            if (!social.Active)
+            {
+                if (pressed != SocialMove.None) TryMakeFriends();
+            }
+            else
+            {
+                var w = social.with;
+                var result = social.Step(dt, pressed, player.stats, player.transform.position, wild.pack.Count);
+                if (result == Friendship.Result.Friend) Befriend(w);
+                else if (result == Friendship.Result.LostInterest)
+                {
+                    w.interestAt = clock + Friendship.Cooldown;
+                    EndSocial();
+                    hud.Toast("The " + w.Name + " lost interest. It might try again in a little while.", 4f);
+                }
+            }
+            if (social.Active) hud.SetFriend(social.with.Name, social.bar, Friendship.Name(social.asked), (int)social.asked, social.RingLeft);
+            else hud.SetFriend(null, 0f, null, 0, 0f);
+        }
+
+        /// 1, 2 or 3 next to a creature: start making friends (or say why it won't).
+        void TryMakeFriends()
+        {
+            var w = wild.InReach(player, 3f, null, false);
+            if (w == null) return;
+            if (w.Giant) { hud.Toast("Giants can't be befriended. They can only be fought.", 4f); return; }
+            if (w.friend) { hud.Toast("The " + w.Name + " is already your friend.", 3f); return; }
+            if (w.nest != null && w.nest.fought) { hud.Toast("The " + w.Name + " won't make friends with you: you fought them.", 4f); return; }
+            if (clock < w.interestAt) { hud.Toast("The " + w.Name + " isn't interested right now. Try again in a little while.", 4f); return; }
+            // A guard coming at you (but not one you hurt) calms down when you do a move: that's how fierce ones are befriended.
+            bool guarding = w.state == WildCreature.State.Chase && !w.angry;
+            if (w.state != WildCreature.State.Wander && !guarding) { hud.Toast("The " + w.Name + " is too wound up to make friends now.", 3f); return; }
+            social.Begin(w);
+            w.state = WildCreature.State.Social;
+            wild.socialWith = w;
+        }
+
+        public void EndSocial()
+        {
+            social.End();
+            wild.socialWith = null;
+        }
+
+        /// A full friendship bar: a new friend (XP), and when every creature at its nest is a friend, the whole species
+        /// (more XP and a part).
+        public void Befriend(WildCreature w)
+        {
+            EndSocial();
+            w.friend = true;
+            HappySound();
+            hud.Pop("Friend!");
+            AddXp(Brain.FriendXp, "new friend");
+            var n = w.nest;
+            if (n == null) return;
+            int friends = n.members.FindAll(m => m.friend).Count;
+            if (friends == n.members.Count && !n.befriended)
+            {
+                n.befriended = true;
+                AddXp(Brain.SpeciesFriendXp, "species befriended");
+                hud.Toast("The whole " + w.Name + " species is your friend now!" + FoundPartText(), 6f);
+            }
+            else hud.Toast("The " + w.Name + " is your friend! (" + friends + " of " + n.members.Count + " at its nest)", 4f);
+        }
+
+        // ---------- Bone piles ----------
+
+        /// Holding E at a bone pile digs through it; done, it gives a part not found yet (or DNA).
+        void StepDigging(float dt)
+        {
+            var near = wild.InReach(player, 2f, null, false);
+            bool held = player.useHeld && (near == null || !near.friend);
+            var pile = bones.Dig(player.transform.position, player.Radius, held, dt);
+            if (pile == null) return;
+            var def = FindPart();
+            if (def != null)
+            {
+                HappySound();
+                hud.Toast("You dug through the old bones and found a new part: " + def.name + "!", 5f);
+            }
+            else
+            {
+                dna += BonePiles.DnaInstead;
+                hud.SetDna(dna);
+                hud.Toast("You dug through the old bones: +" + BonePiles.DnaInstead + " DNA.", 4f);
+            }
+        }
+
+        // ---------- The pack ----------
+
+        /// E: next to a friend, invite it to the pack (or send a pack friend home).
+        void Use()
+        {
+            var pal = wild.InReach(player, 2f, null, false);
+            if (pal == null || !pal.friend)
+            {
+                // Bones are dug by holding E (StepDigging); at the nest E calls a mate.
+                if (bones.InReach(player.transform.position, player.Radius) == null) mating.Call();
+                return;
+            }
+            if (pal.inPack)
+            {
+                wild.SendHome(pal);
+                hud.Toast("The " + pal.Name + " went home to its nest.", 3f);
+            }
+            else if (wild.PackFull) hud.Toast("Your pack is full (" + Wildlife.MaxPack + "). Send one home first (E next to it).", 4f);
+            else if (wild.Invite(pal))
+                hud.Toast("The " + pal.Name + " joined your pack! (" + wild.pack.Count + " of " + Wildlife.MaxPack + ") It follows you and helps you fight.", 5f);
+        }
+
+        public void PackFriendBeaten(WildCreature m) =>
+            hud.Toast("The " + m.Name + " was beaten and went home. You can invite it again later.", 4f);
+
         // ---------- Fighting ----------
 
         /// The creature being fought (shown in the target bar), and until when it stays shown.
@@ -413,10 +668,12 @@ namespace Spork.CreatureStage
         public bool Attack(WildCreature w)
         {
             if (w == null || !w.Awake || clock < nextAttack) return false;
+            if (social.with == w) EndSocial();
             nextAttack = clock + AttackGap;
             player.body.MouthVisual?.Act(player.clock);
             wild.Hit(w, AttackPower);
             if (w.stats.spikes > 0f && player.stats.bite >= Mathf.Max(player.stats.claw, player.stats.club)) HurtPlayer(0.03f * w.stats.spikes);
+            wild.packTarget = w;
             fighting = w;
             fightingUntil = clock + TargetShowTime;
             return true;
@@ -426,6 +683,7 @@ namespace Spork.CreatureStage
         public void WildHitsPlayer(WildCreature w)
         {
             HurtPlayer(w.Damage);
+            if (wild.packTarget == null || !wild.packTarget.Awake) wild.packTarget = w;
             if (player.stats.spikes > 0f && w.Awake) wild.Hit(w, 0.4f * player.stats.spikes);
             fighting = w;
             fightingUntil = clock + TargetShowTime;
@@ -446,10 +704,13 @@ namespace Spork.CreatureStage
             deaths++;
             int lost = Mathf.CeilToInt(dna * DeathDnaLoss);
             dna -= lost;
+            mating.Cancel();
+            if (social.Active) EndSocial();
             wild.CalmDown();
             player.Heal(1f);
             player.velocity = Vector3.zero; player.vy = 0f; player.grounded = true; player.walkTo = null;
             player.transform.SetPositionAndRotation(NestFront, Quaternion.LookRotation(Vector3.forward));
+            wild.PackToPlayer(player);
             cam.yaw = 0f;
             cam.Snap();
             fighting = null;
@@ -481,10 +742,30 @@ namespace Spork.CreatureStage
             hud.Toast("You beat the giant " + w.Name + "!" + FoundPartText(), 6f);
         }
 
+        /// A friend made or a part found. Both at the same moment (the last friend of a species) hum only once.
+        void HappySound()
+        {
+            if (clock < nextHappySound) return;
+            nextHappySound = clock + 0.5f;
+            sounds.Friend();
+        }
+
+        /// A soft footstep each time a foot lands, and a "hup!" for each jump.
+        void StepSounds()
+        {
+            if (player.jumps != jumpsHeard) { jumpsHeard = player.jumps; sounds.Jump(); }
+            if (player.body.steps == stepsHeard) return;
+            stepsHeard = player.body.steps;
+            if (clock < nextStepSound || !player.grounded) return;
+            nextStepSound = clock + CreatureSounds.StepGap;
+            sounds.Step();
+        }
+
         /// Finds a random part not found yet (unlocks it), and says so. Empty if every part is found already.
         string FoundPartText()
         {
             var def = FindPart();
+            if (def != null) HappySound();
             return def == null ? "" : " You found a new part: " + def.name + "!";
         }
 
@@ -507,11 +788,23 @@ namespace Spork.CreatureStage
             clock += dt;
             food.Step(dt, cam.Cam);
             hud.Step(dt);
+            mating.Step(dt);
+            if (mode == Mode.Ending) { ending.Step(dt); return; }
             if (mode == Mode.Walking)
             {
                 StepPicking(dt);
                 player.Step(dt);
+                StepSounds();
                 wild.Step(dt, player, cam.Cam);
+                StepSocial(dt);
+                if (player.usePressed) { player.usePressed = false; Use(); }
+                StepDigging(dt);
+                if (!nestHintShown && mating.AtNest(player.transform.position) && hasWalked)
+                {
+                    nestHintShown = true;
+                    hud.Toast("This is your nest. Press E here to call a mate: you lay an egg and can change your creature in the editor.", 7f);
+                }
+                hud.SetPack(wild.pack.Count);
                 cam.Step(dt);
                 StepFighting();
                 StepEating();

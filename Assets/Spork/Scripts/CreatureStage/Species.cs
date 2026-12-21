@@ -8,7 +8,7 @@ namespace Spork.CreatureStage
     /// One wild creature of the island: a member of a species living at a nest, or a giant roaming the forest and hills.
     public class WildCreature : MonoBehaviour
     {
-        public enum State { Wander, Flee, Chase, Beaten }
+        public enum State { Wander, Flee, Chase, Beaten, Social }
 
         public SpeciesEntry entry;
         public Nest nest;
@@ -30,6 +30,11 @@ namespace Spork.CreatureStage
         public bool gone;
         /// A number of its own, so creatures don't all wander the same way.
         public int seed;
+        /// Befriended: it won't run, chase or be fought. Until interestAt it won't try making friends again.
+        public bool friend;
+        public float interestAt;
+        /// In the player's pack: it follows the player and helps in fights (see Pack.cs).
+        public bool inPack;
 
         public bool Giant => entry.kind == CreatureKind.Giant;
         public bool Awake => state != State.Beaten && gameObject.activeSelf;
@@ -53,17 +58,23 @@ namespace Spork.CreatureStage
         public bool beaten;
         /// The player has fought this species (so it can't be befriended any more).
         public bool fought;
+        /// The whole species befriended (every creature at the nest is a friend).
+        public bool befriended;
+        /// Any of its creatures a friend? Then the species can't be fought any more.
+        public bool HasFriend => members.Exists(m => m.friend);
         public string Name => entry.design.name;
     }
 
     /// The island's other species: their nests, the creatures (wandering, running away, chasing and biting), fighting
     /// them, and the two giants. Shy ones run from a fast or biting player; calm ones ignore you until you bite them;
     /// fierce ones attack anyone near their nest; giants roam the forest and hills and chase you if you come close.
-    public class Wildlife : MonoBehaviour
+    public partial class Wildlife : MonoBehaviour
     {
         public readonly List<Nest> nests = new List<Nest>();
         public readonly List<WildCreature> all = new List<WildCreature>();
         public readonly List<WildCreature> giants = new List<WildCreature>();
+        /// The creature the player is making friends with (it stands still, faces the player and does its moves).
+        public WildCreature socialWith;
         CreatureStageGame game;
         Island island;
         float clock;
@@ -159,7 +170,7 @@ namespace Spork.CreatureStage
             return true;
         }
 
-        Transform NestModel(Vector3 at, Color tint, int seed)
+        public Transform NestModel(Vector3 at, Color tint, int seed)
         {
             var root = new GameObject("nest " + seed).transform;
             root.SetParent(transform, false);
@@ -221,6 +232,7 @@ namespace Spork.CreatureStage
                 var r = w.gameObject;
                 if (w.gone) { if (r.activeSelf) r.SetActive(false); continue; }
                 if (r.activeSelf != near) r.SetActive(near);
+                if (w.inPack && w.Awake) { if (!r.activeSelf) r.SetActive(true); StepPack(w, dt, player); continue; }
                 if (!near) continue;
                 StepOne(w, dt, player);
             }
@@ -244,9 +256,22 @@ namespace Spork.CreatureStage
                 return;
             }
 
+            if (w.state == WildCreature.State.Social)
+            {
+                if (dist > 0.01f) w.transform.rotation = Quaternion.RotateTowards(w.transform.rotation, Quaternion.LookRotation(toPlayer / dist), 300f * dt);
+                w.velocity = Vector3.zero;
+                w.body.walk = 0f;
+                w.body.Tick(dt, 0f);
+                w.body.Animate(w.clock);
+                return;
+            }
+            // Making friends with one of their nest: the others don't mind you being there.
+            bool welcome = w.friend || (socialWith != null && socialWith.nest != null && socialWith.nest == w.nest && !w.angry);
+            if (welcome && w.state == WildCreature.State.Chase && !w.angry) { w.state = WildCreature.State.Wander; w.goal = w.home; }
+
             // What it wants to do now.
             float playerSpeed = new Vector3(player.velocity.x, 0f, player.velocity.z).magnitude;
-            switch (w.entry.kind)
+            if (!welcome) switch (w.entry.kind)
             {
                 case CreatureKind.Shy:
                     if (w.state != WildCreature.State.Flee && playerAround && dist < ShyNotice * w.size + player.Radius && (playerSpeed > ShyFastSpeed || w.angry))
@@ -293,6 +318,22 @@ namespace Spork.CreatureStage
                     speed = w.Speed * 1.5f;
                     break;
                 case WildCreature.State.Chase:
+                    // A pack friend nearer than the player gets bitten instead.
+                    var pf = CloserPackFriend(w, dist);
+                    if (pf != null)
+                    {
+                        var tv = pf.Position - w.Position; tv.y = 0f;
+                        float dv = tv.magnitude, rv = w.Radius + pf.Radius + AttackReach * w.size;
+                        if (dv > rv * 0.85f) wish = tv / Mathf.Max(0.01f, dv);
+                        speed = w.Speed * 1.15f;
+                        if (dv < rv && w.clock >= w.nextAttack)
+                        {
+                            w.nextAttack = w.clock + AttackGap;
+                            w.body.MouthVisual?.Act(w.clock);
+                            HurtPackFriend(pf, w);
+                        }
+                        break;
+                    }
                     float reach = w.Radius + player.Radius + AttackReach * w.size;
                     if (dist > reach * 0.85f) wish = toPlayer / Mathf.Max(0.01f, dist);
                     speed = w.Speed * 1.15f;
@@ -310,6 +351,13 @@ namespace Spork.CreatureStage
                     break;
             }
 
+            MoveBy(w, wish, speed, dt);
+        }
+
+        /// Walks a creature toward wish (a direction, or zero to stop) at up to speed: round rocks and up gentle slopes,
+        /// never into deep water. Then its legs step and it faces where it goes.
+        void MoveBy(WildCreature w, Vector3 wish, float speed, float dt)
+        {
             w.velocity = Vector3.Lerp(w.velocity, wish * speed, 1f - Mathf.Exp(-6f * dt));
             var from = w.Position;
             var to = from + w.velocity * dt;
@@ -370,7 +418,7 @@ namespace Spork.CreatureStage
             var p = player.transform.position;
             foreach (var w in all)
             {
-                if (!w.Awake) continue;
+                if (!w.Awake || w.inPack) continue;
                 var d = new Vector3(p.x - w.Position.x, 0f, p.z - w.Position.z);
                 float min = (w.Radius + player.Radius) * 0.8f;
                 if (d.sqrMagnitude > min * min || d.sqrMagnitude < 1e-6f) continue;
@@ -392,7 +440,7 @@ namespace Spork.CreatureStage
         /// The awake creature the player can hit right now (in front of it and within reach, or behind it with a tail
         /// club), or null.
         /// The one being fought already (prefer) wins if it's still in reach; otherwise the one most in front.
-        public WildCreature InReach(LandPlayer player, float extra = 0f, WildCreature prefer = null)
+        public WildCreature InReach(LandPlayer player, float extra = 0f, WildCreature prefer = null, bool forFight = true)
         {
             WildCreature best = null;
             float bestD = float.MaxValue;
@@ -400,6 +448,8 @@ namespace Spork.CreatureStage
             foreach (var w in all)
             {
                 if (!w.Awake) continue;
+                // Friends, and every creature of a befriended species, can't be fought.
+                if (forFight && (w.friend || (w.nest != null && w.nest.HasFriend))) continue;
                 var d = new Vector3(w.Position.x - p.x, 0f, w.Position.z - p.z);
                 float dist = d.magnitude;
                 float reach = w.Radius + player.Radius + AttackReach * player.size + extra;

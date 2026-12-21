@@ -1065,7 +1065,7 @@ namespace Spork.EditorTools
                 && food.RipeTrees == food.trees.Count && food.bushes.Count > 50 && game.island.grassTufts > 4000);
             Expect("each area's trees have their own fruit", food.trees.Select(t => t.o.kind).Distinct().Count() == 3);
             Expect("fruit trees wear their own leaf colour", food.trees.All(t => t.o.model.name.StartsWith("fruit ")) && game.island.obstacles.Where(o => o.tree && !o.fruit).All(o => !o.model.name.StartsWith("fruit ")));
-            Expect("bushes are leafy green, not rock grey", LandFood.BushColor.All(c => c.g > c.r + 0.03f && c.g > c.b + 0.03f) && food.bushes.All(b => b.model.Find("stem") != null));
+            Expect("bushes are colourful, not green and not rock grey", LandFood.BushColor.All(c => (c.g < c.r || c.g < c.b) && Mathf.Max(c.r, Mathf.Max(c.g, c.b)) - Mathf.Min(c.r, Mathf.Min(c.g, c.b)) > 0.3f) && food.bushes.All(b => b.model.Find("stem") != null));
 
             // Shaking a tree.
             var tree = food.trees.First(t => Island.Normal(t.o.at.x, t.o.at.y).y > 0.97f && Island.Depth(t.o.at.x, t.o.at.y) < -1.5f);
@@ -1175,6 +1175,8 @@ namespace Spork.EditorTools
                 && Mathf.Approximately(p.size, 1f + Brain.GrowthPerSegment * Brain.Segments));
             game.AddXp(50);
             Expect("XP past the top is ignored", game.xp == Brain.Total && full == 1);
+            Expect("a full brain bar starts the hilltop ending", game.mode == CreatureStageGame.Mode.Ending && game.ending.Active);
+            game.ending.Stop();
 
             // Places.
             game.xp = 0;
@@ -1361,6 +1363,612 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] creature fighting check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: making friends. 1, 2 or 3 next to a creature starts it; it does moves and a right copy fills the
+        /// friendship bar, a wrong key or a miss lowers it; good parts fill it faster; a full bar makes a friend (XP), the
+        /// whole nest makes the species a friend (XP and a part); friends can't be fought; giants and fought species
+        /// won't; walking away loses its interest for a while; a fierce nest lets you be while you make friends.
+        /// Picture 65.
+        [MenuItem("Spork/Check Creature Social")]
+        public static void CheckCreatureSocial()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var p = game.player;
+            var wild = game.wild;
+            var social = game.social;
+            const float dt = 1f / 30f;
+            void Run(float seconds) { for (float t = 0f; t < seconds; t += dt) game.Step(dt); }
+            void Stand(Vector3 at, float yaw = 0f)
+            {
+                p.transform.SetPositionAndRotation(new Vector3(at.x, Island.Height(at.x, at.z), at.z), Quaternion.Euler(0f, yaw, 0f));
+                p.velocity = Vector3.zero; p.move = Vector2.zero; p.grounded = true; p.sprintHeld = false;
+                game.cam.yaw = yaw; game.cam.Snap();
+            }
+            void FaceUp(WildCreature w)
+            {
+                var dir = (p.transform.position - w.Position); dir.y = 0f;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
+                var at = w.Position + dir.normalized * (w.Radius + p.Radius + 0.5f);
+                Stand(at, Quaternion.LookRotation(-dir.normalized).eulerAngles.y);
+            }
+            void Press(SocialMove m) { p.movePressed = m; game.Step(dt); }
+            void WaitAsk() { for (int i = 0; i < 150 && social.Active && social.asked == SocialMove.None; i++) game.Step(dt); }
+            SocialMove Wrong(SocialMove m) => m == SocialMove.Sing ? SocialMove.Pose : SocialMove.Sing;
+            // No mouth (it eats nothing, so only making friends gives XP); every place counts as found already.
+            var plain = CreatureDesign.Starter();
+            plain.parts.RemoveAll(x => CreaturePartCatalog.Get(x.id)?.group == CreaturePartGroup.Mouth || CreaturePartCatalog.Get(x.id)?.group == CreaturePartGroup.Social);
+            p.Apply(plain);
+            foreach (var pl in game.island.places) game.found.Add(pl.name);
+
+            var nest = wild.nests.First(n => n.entry.kind == CreatureKind.Calm);
+            var w = nest.members[0];
+            FaceUp(w);
+            game.Step(dt);
+            Expect("next to a creature the hint offers making friends", game.hud.Hint.Contains("1, 2, 3: make friends"));
+            Press(SocialMove.Dance);
+            Expect("pressing a move key next to it starts making friends: it stops and the friendship bar shows",
+                social.Active && social.with == w && w.state == WildCreature.State.Social && game.hud.FriendShowing && game.hud.FriendBar > 0.2f);
+            Expect("your creature acts out the move you pressed", p.body.move == (int)SocialMove.Dance);
+            WaitAsk();
+            Expect("then it does a move for you to copy, with its key and a ring", social.asked != SocialMove.None && w.body.move == (int)social.asked
+                && game.hud.Asking.Contains("Press " + (int)social.asked) && social.RingLeft > 0.9f);
+            float b0 = social.bar;
+            var a0 = social.asked;
+            Press(a0);
+            Expect("a right copy fills the bar", Mathf.Abs(social.bar - (b0 + Friendship.Gain(p.stats, a0))) < 0.001f);
+            WaitAsk();
+            float b1 = social.bar;
+            Press(Wrong(social.asked));
+            Expect("a wrong key lowers it", Mathf.Abs(social.bar - (b1 - Friendship.WrongLoss)) < 0.001f);
+            WaitAsk();
+            float b2 = social.bar;
+            Run(Friendship.Window + 0.1f);
+            Expect("missing the ring lowers it too", social.bar < b2 - Friendship.MissLoss + 0.001f);
+
+            // Good parts fill it faster.
+            var crest = CreatureDesign.Starter(); crest.Add("crest", 0.8f, 0f);
+            var song = CreatureDesign.Starter(); song.parts.RemoveAll(x => x.id == "snout_land"); song.Add("beak_song", 1f, 0f);
+            Expect("a crest fills Pose faster, a singing mouth fills Sing faster",
+                Friendship.Gain(CreatureStats.From(crest), SocialMove.Pose) > Friendship.Gain(p.stats, SocialMove.Pose) + 0.05f
+                && Friendship.Gain(CreatureStats.From(song), SocialMove.Sing) > Friendship.Gain(p.stats, SocialMove.Sing) + 0.05f);
+
+            // Filling it: a friend.
+            int xp0 = game.xp;
+            for (int i = 0; i < 20 && social.Active; i++) { WaitAsk(); if (social.Active) Press(social.asked); }
+            Expect("a full bar makes a friend: 20 XP", w.friend && !social.Active && game.xp == xp0 + Brain.FriendXp && game.hud.LastToast.Contains("your friend"));
+            game.Step(dt);
+            Expect("next to your new friend the hint offers to invite it to your pack", game.hud.Hint.Contains("E: invite the " + w.Name));
+            float h0 = w.health;
+            p.bitePressed = true;
+            Run(0.5f);
+            Expect("friends can't be fought", Mathf.Approximately(w.health, h0) && wild.InReach(p) == null && w.state != WildCreature.State.Chase);
+
+            // The whole nest.
+            xp0 = game.xp;
+            int unlocked0 = game.unlocked.Count;
+            foreach (var m in nest.members.Where(m => !m.friend).ToList())
+            {
+                FaceUp(m);
+                Press(SocialMove.Sing);
+                for (int i = 0; i < 25 && social.Active; i++) { WaitAsk(); if (social.Active) Press(social.asked); }
+            }
+            int more = nest.members.Count - 1;
+            Expect($"every creature at the nest a friend: the whole species is (xp +{game.xp - xp0}, parts +{game.unlocked.Count - unlocked0})",
+                nest.befriended && game.xp == xp0 + more * Brain.FriendXp + Brain.SpeciesFriendXp && game.unlocked.Count == unlocked0 + 1 && game.hud.LastToast.Contains("whole"));
+
+            // Giants won't.
+            var giant = wild.giants[0];
+            FaceUp(giant);
+            Press(SocialMove.Pose);
+            Expect("giants can't be befriended", !social.Active && game.hud.LastToast.Contains("Giants"));
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront);
+            Run(0.5f);
+            giant.state = WildCreature.State.Wander; giant.angry = false;
+
+            // A species you've fought won't.
+            var other = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n != nest);
+            p.health = 1f;
+            FaceUp(other.members[0]);
+            p.bitePressed = true;
+            Run(0.5f);
+            FaceUp(other.members[1]);
+            Press(SocialMove.Sing);
+            Expect("a species you've fought won't make friends", other.fought && !social.Active && game.hud.LastToast.Contains("fought"));
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront);
+            Run(0.5f);
+
+            // Walking away.
+            var third = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n != nest && n != other);
+            var t3 = third.members[0];
+            FaceUp(t3);
+            Press(SocialMove.Dance);
+            Expect("(started with another)", social.Active && social.with == t3);
+            Stand(t3.Position + new Vector3(Friendship.WalkAway + 6f, 0f, 0f));
+            game.Step(dt);
+            Expect("walking away makes it lose interest", !social.Active && game.hud.LastToast.Contains("lost interest") && t3.state != WildCreature.State.Social);
+            FaceUp(t3);
+            Press(SocialMove.Dance);
+            Expect("and it won't try again for a while", !social.Active && game.hud.LastToast.Contains("isn't interested"));
+
+            // A fierce nest lets you be while you make friends with one of them.
+            var fierce = wild.nests.First(n => n.entry.kind == CreatureKind.Fierce && !n.fought);
+            var f0 = fierce.members.OrderBy(m => (m.Position - fierce.at).sqrMagnitude).First();
+            Stand(fierce.at + (f0.Position - fierce.at).normalized * 30f);
+            Run(0.3f);
+            FaceUp(f0);
+            Press(SocialMove.Pose);
+            bool began = social.Active && social.with == f0;
+            p.health = 1f;
+            WaitAsk();
+            Run(1.5f);
+            Expect($"a fierce guard calms down when you do a move, and its nest leaves you be while you make friends (began {began})", began && fierce.members.All(m => m.state != WildCreature.State.Chase) && p.health > 0.99f);
+
+            // Picture: in the middle of making friends.
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            WaitAsk();
+            Run(0.4f);
+            var cam = game.cam.Cam;
+            var mid = (f0.Position + p.transform.position) * 0.5f;
+            var across = Vector3.Cross(Vector3.up, (f0.Position - p.transform.position).normalized);
+            game.cam.follow = false;
+            // The first angle from the side with nothing (a rock, a tree, a hill) in the way.
+            var camAt = mid + across * 6f + Vector3.up * 2.2f;
+            foreach (float turn in new[] { 0f, 180f, 35f, -35f, 145f, -145f, 70f, -70f })
+            {
+                var tryAt = mid + Quaternion.Euler(0f, turn, 0f) * across * 6f + Vector3.up * 2.2f;
+                bool clear = true;
+                for (float k = 0.1f; k < 0.95f; k += 0.05f)
+                    if (game.island.Blocked(Vector3.Lerp(tryAt, mid + Vector3.up * 0.5f, k), 0.3f)) { clear = false; break; }
+                if (clear) { camAt = tryAt; break; }
+            }
+            cam.transform.position = camAt;
+            cam.transform.LookAt(mid + Vector3.up * 0.5f);
+            Render(cam, Path.Combine(outDir, "65-creature-social.png"));
+            game.cam.follow = true;
+
+            Debug.Log("[Spork] creature social check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: the pack. E next to a friend invites it (only friends, at most 3); the pack follows the player and catches
+        /// up; it attacks what the player attacks; a chasing creature bites the nearest pack friend; a beaten pack friend
+        /// leaves the pack and goes home, still a friend; E sends a friend home; the pack helps make friends. Picture 67.
+        [MenuItem("Spork/Check Creature Pack")]
+        public static void CheckCreaturePack()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var p = game.player;
+            var wild = game.wild;
+            const float dt = 1f / 30f;
+            void Run(float seconds) { for (float t = 0f; t < seconds; t += dt) game.Step(dt); }
+            void Stand(Vector3 at, float yaw = 0f)
+            {
+                p.transform.SetPositionAndRotation(new Vector3(at.x, Island.Height(at.x, at.z), at.z), Quaternion.Euler(0f, yaw, 0f));
+                p.velocity = Vector3.zero; p.move = Vector2.zero; p.grounded = true; p.sprintHeld = false;
+                game.cam.yaw = yaw; game.cam.Snap();
+            }
+            void FaceUp(WildCreature w)
+            {
+                var dir = (p.transform.position - w.Position); dir.y = 0f;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
+                var at = w.Position + dir.normalized * (w.Radius + p.Radius + 0.5f);
+                Stand(at, Quaternion.LookRotation(-dir.normalized).eulerAngles.y);
+            }
+            void PressE() { p.usePressed = true; game.Step(dt); }
+            foreach (var pl in game.island.places) game.found.Add(pl.name);
+            var plain = CreatureDesign.Starter();
+            plain.parts.RemoveAll(x => CreaturePartCatalog.Get(x.id)?.group == CreaturePartGroup.Mouth);
+            p.Apply(plain);
+
+            // Friends to invite (making friends is checked in CheckCreatureSocial).
+            var home = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n.members.Count >= 4);
+            var stranger = home.members[3];
+            FaceUp(stranger);
+            PressE();
+            Expect("E next to a creature that isn't your friend does nothing", wild.pack.Count == 0 && !stranger.inPack);
+            for (int i = 0; i < 4; i++) home.members[i].friend = true;
+            FaceUp(home.members[0]);
+            game.Step(dt);
+            Expect("next to a friend the hint offers to invite it", game.hud.Hint.Contains("E: invite"));
+            for (int i = 0; i < 3; i++) { FaceUp(home.members[i]); PressE(); }
+            Expect("E invites friends to the pack: 3 of them", wild.pack.Count == 3 && home.members.Take(3).All(m => m.inPack) && game.hud.PackLabel.Contains("3/3"));
+            FaceUp(home.members[3]);
+            PressE();
+            Expect("a 4th is refused: the pack is full", wild.pack.Count == 3 && !home.members[3].inPack && game.hud.LastToast.Contains("full"));
+
+            // Following.
+            var start = p.transform.position;
+            p.move = new Vector2(0f, 1f);
+            Run(6f);
+            p.move = Vector2.zero;
+            Run(2f);
+            float walked = (p.transform.position - start).magnitude;
+            Expect($"the pack follows you (you walked {walked:0} m)", walked > 15f && wild.pack.All(m => (m.Position - p.transform.position).magnitude < 8f));
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront);
+            Run(0.5f);
+            Expect("left far behind, it catches up at once", wild.pack.All(m => (m.Position - p.transform.position).magnitude < 8f));
+
+            // Helping in a fight: what you bite, the pack bites too.
+            var foeNest = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n != home);
+            var foe = foeNest.members[0];
+            foe.maxHealth = foe.health = 40f;
+            FaceUp(foe);
+            Run(0.5f);
+            p.bitePressed = true;
+            game.Step(dt);
+            float afterMine = foe.health;
+            Run(4f);
+            Expect("the pack attacks what you attack", wild.packTarget == foe && foe.health < afterMine - 1f);
+            foe.maxHealth = foe.health = Wildlife.BaseHealth * foe.size;
+
+            // A chasing creature bites the nearest pack friend; beaten, it goes home.
+            var m0 = wild.pack[0];
+            int xp0 = game.xp;
+            m0.health = 0.01f;
+            wild.HurtPackFriend(m0, foe);
+            Expect("a beaten pack friend leaves the pack and falls over (no XP for that)", !m0.inPack && wild.pack.Count == 2 && m0.state == WildCreature.State.Beaten && game.xp == xp0
+                && game.hud.LastToast.Contains("went home"));
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront);
+            Run(Wildlife.GetUpAfter + 1f);
+            Expect("later it's back at its nest, still your friend", m0.Awake && m0.friend && (m0.Position - home.at).magnitude < 8f && m0.health >= m0.maxHealth);
+            var giant = wild.giants[0];
+            var m1 = wild.pack[0];
+            Stand(giant.Position + new Vector3(Wildlife.GiantNotice * 0.6f, 0f, 0f), -90f);
+            m1.transform.position = giant.Position + new Vector3(giant.Radius + m1.Radius + 0.3f, 0f, 0f);
+            p.health = 1f;
+            float h1 = m1.health;
+            Run(1.5f);
+            Expect("a chasing giant bites the pack friend nearer to it", m1.health < h1 || !m1.inPack);
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront);
+            Run(0.5f);
+            giant.state = WildCreature.State.Wander; giant.angry = false;
+
+            // Sending one home.
+            var m2 = wild.pack.Last();
+            FaceUp(m2);
+            game.Step(dt);
+            Expect("next to a pack friend the hint offers to send it home", game.hud.Hint.Contains("send the"));
+            int before = wild.pack.Count;
+            PressE();
+            Expect("E sends it home", !m2.inPack && wild.pack.Count == before - 1);
+            FaceUp(m0);
+            PressE();
+            Expect("a friend that went home can be invited again", m0.inPack);
+
+            // The pack helps make friends.
+            Expect("each pack friend makes a right copy fill more", Friendship.Gain(p.stats, SocialMove.Dance, 2) > Friendship.Gain(p.stats, SocialMove.Dance, 0) + 0.05f);
+
+            // Picture: out walking with the pack.
+            while (wild.pack.Count < 3)
+            {
+                var spare = home.members.First(m => !m.inPack && m.Awake);
+                FaceUp(spare);
+                PressE();
+            }
+            Stand(Spork.CreatureStage.CreatureStageGame.NestFront + new Vector3(0f, 0f, 20f), 20f);
+            p.move = new Vector2(0f, 1f);
+            Run(3f);
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            // In front of the player, looking back at it and the pack behind it.
+            var fwd = Vector3.ProjectOnPlane(p.transform.forward, Vector3.up).normalized;
+            var side = Vector3.Cross(Vector3.up, fwd);
+            game.cam.follow = false;
+            var look = p.transform.position - fwd * 2.5f + Vector3.up * 0.4f;
+            var camPos = p.transform.position + fwd * 9f + side * 3f + Vector3.up * 3.5f;
+            foreach (float turn in new[] { 0f, 30f, -30f, 60f, -60f, 90f, -90f })
+            {
+                var tryAt = look + Quaternion.Euler(0f, turn, 0f) * (fwd * 11.5f + side * 3f) + Vector3.up * 3.1f;
+                bool clear = true;
+                for (float k = 0.05f; k < 0.95f; k += 0.04f)
+                    if (game.island.Blocked(Vector3.Lerp(tryAt, look, k), 0.6f)) { clear = false; break; }
+                if (clear) { camPos = tryAt; break; }
+            }
+            game.cam.Cam.transform.position = camPos;
+            game.cam.Cam.transform.LookAt(look);
+            Render(game.cam.Cam, Path.Combine(outDir, "67-creature-pack.png"));
+            game.cam.follow = true;
+            p.move = Vector2.zero;
+
+            Debug.Log("[Spork] creature pack check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: bone piles and the home nest. Holding E at a pile digs it (a new part, once; DNA when every part is found);
+        /// E at the nest calls a mate that walks in, lays an egg in the nest, and the editor opens; Walk! hatches the new
+        /// creature at the egg. Pictures 69 (bones) and 70 (the mate coming to the nest).
+        [MenuItem("Spork/Check Creature Nest")]
+        public static void CheckCreatureNest()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var p = game.player;
+            var bones = game.bones;
+            const float dt = 1f / 30f;
+            void Run(float seconds) { for (float t = 0f; t < seconds; t += dt) game.Step(dt); }
+            void Stand(Vector3 at, float yaw = 0f)
+            {
+                p.transform.SetPositionAndRotation(new Vector3(at.x, Island.Height(at.x, at.z), at.z), Quaternion.Euler(0f, yaw, 0f));
+                p.velocity = Vector3.zero; p.move = Vector2.zero; p.grounded = true; p.sprintHeld = false; p.useHeld = false;
+                game.cam.yaw = yaw; game.cam.Snap();
+            }
+            foreach (var pl in game.island.places) game.found.Add(pl.name);
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+
+            // The piles.
+            var piles = bones.piles;
+            bool apart = true, onLand = true;
+            for (int i = 0; i < piles.Count; i++)
+            {
+                if (Island.Height(piles[i].at.x, piles[i].at.z) < Island.WaterY(piles[i].at.x, piles[i].at.z) + 1f) onLand = false;
+                for (int j = i + 1; j < piles.Count; j++) if ((piles[i].at - piles[j].at).magnitude < BonePiles.Gap) apart = false;
+            }
+            Expect($"{BonePiles.Count} bone piles, spread apart, on dry land ({piles.Count})", piles.Count == BonePiles.Count && apart && onLand);
+            Expect("bone piles are in every area", System.Enum.GetValues(typeof(Area)).Cast<Area>().All(a => piles.Any(x => Island.AreaAt(x.at.x, x.at.z) == a)));
+
+            // Digging.
+            var pile = piles[0];
+            Stand(pile.at + new Vector3(0f, 0f, -(p.Radius + 0.6f)));
+            game.Step(dt);
+            Expect("next to a bone pile the hint says to hold E", game.hud.Hint.Contains("Hold E"));
+            int partsBefore = game.unlocked.Count;
+            p.useHeld = true;
+            Run(1f);
+            p.useHeld = false;
+            game.Step(dt);
+            Expect("letting go halfway stops the dig (nothing found)", !pile.dug && game.unlocked.Count == partsBefore && bones.progress == 0f);
+            p.useHeld = true;
+            Run(BonePiles.DigTime * 0.5f);
+            Expect("while digging the hint shows how far through", game.hud.Hint.Contains("Digging"));
+            Run(BonePiles.DigTime * 0.5f + 0.2f);
+            p.useHeld = false;
+            Expect("holding E for 2 seconds digs the pile and finds a new part", pile.dug && game.unlocked.Count == partsBefore + 1 && game.hud.LastToast.Contains("new part"));
+            p.useHeld = true;
+            Run(BonePiles.DigTime + 0.5f);
+            p.useHeld = false;
+            Expect("a dug pile can't be dug again", game.unlocked.Count == partsBefore + 1 && bones.InReach(p.transform.position, p.Radius) == null);
+            foreach (var d in CreaturePartCatalog.All) if (!d.devOnly) game.unlocked.Add(d.id);
+            var pile2 = piles[1];
+            Stand(pile2.at + new Vector3(0f, 0f, -(p.Radius + 0.6f)));
+            int dna0 = game.dna;
+            p.useHeld = true;
+            Run(BonePiles.DigTime + 0.3f);
+            p.useHeld = false;
+            Expect("with every part found, a pile gives DNA", pile2.dug && game.dna == dna0 + BonePiles.DnaInstead);
+
+            // Picture: at a bone pile.
+            var pile3 = piles[2];
+            Stand(pile3.at + new Vector3(-(p.Radius + 2f), 0f, -(p.Radius + 1.5f)), 45f);
+            game.Step(dt);
+            game.cam.follow = false;
+            var look = pile3.at + Vector3.up * 0.4f;
+            game.cam.Cam.transform.position = look + new Vector3(4f, 2.6f, -5f);
+            game.cam.Cam.transform.LookAt(look);
+            Render(game.cam.Cam, Path.Combine(outDir, "69-creature-bones.png"));
+            game.cam.follow = true;
+
+            // The nest.
+            Stand(LandMating.NestAt + new Vector3(0f, 0f, 30f));
+            p.usePressed = true; game.Step(dt);
+            Expect("E away from the nest doesn't call a mate", !game.mating.Active);
+            Stand(LandMating.NestAt + new Vector3(0f, 0f, 2f));
+            game.Step(dt);
+            Expect("at the nest the hint says E calls a mate", game.hud.Hint.Contains("call a mate"));
+            p.usePressed = true; game.Step(dt);
+            Expect("E at the nest calls a mate, with hearts over its head", game.mating.phase == LandMating.Phase.Approach && game.mating.mate != null && game.mating.hearts.Count == LandMating.Hearts);
+            float startGap = (game.mating.mate.position - p.transform.position).magnitude;
+            Run(2.5f);
+            // Picture: the mate walking in.
+            game.cam.follow = false;
+            var mid = Vector3.Lerp(p.transform.position, game.mating.mate.position, 0.5f) + Vector3.up * 0.6f;
+            var across = Vector3.Cross(Vector3.up, (game.mating.mate.position - p.transform.position).normalized);
+            var toMate = game.mating.mate.position - LandMating.NestAt; toMate.y = 0f; toMate.Normalize();
+            game.cam.Cam.transform.position = LandMating.NestAt - toMate * 7f + across * 2.5f + Vector3.up * 4f;
+            game.cam.Cam.transform.LookAt(Vector3.Lerp(LandMating.NestAt, game.mating.mate.position, 0.45f));
+            Render(game.cam.Cam, Path.Combine(outDir, "70-creature-nest.png"));
+            var mh = game.mating.mate;
+            var headAt = mh.position + Vector3.up * (game.mating.mateBody.Height * mh.localScale.y + 0.5f);
+            game.cam.Cam.transform.position = headAt + mh.forward * 2.6f + mh.right * 1.2f + Vector3.up * 0.5f;
+            game.cam.Cam.transform.LookAt(headAt - Vector3.up * 0.3f);
+            Render(game.cam.Cam, Path.Combine(outDir, "70b-creature-hearts.png"));
+            game.cam.follow = true;
+            float gap = game.mating.mate != null ? (game.mating.mate.position - p.transform.position).magnitude : 0f;
+            Expect($"the mate walks toward you ({startGap:0} m -> {gap:0} m)", gap < startGap - 5f);
+            for (float t = 0f; t < 30f && game.mode == CreatureStageGame.Mode.Walking; t += dt) game.Step(dt);
+            Expect("when it reaches you it lays an egg in the nest", game.mating.egg != null && (game.mating.egg.position - LandMating.NestAt).magnitude < 1.5f && game.mode == CreatureStageGame.Mode.Transition);
+            for (float t = 0f; t < 6f && game.mode == CreatureStageGame.Mode.Transition; t += dt) game.Step(dt);
+            Expect("then the creature editor opens", game.mode == CreatureStageGame.Mode.Editing && game.editor.IsOpen && game.mating.mate == null);
+            game.editor.Close();
+            Expect("Walk! hatches the new creature from the egg at the nest", game.mode == CreatureStageGame.Mode.Walking && !game.editor.IsOpen && game.mating.egg == null && !game.mating.Active
+                && (p.transform.position - LandMating.NestAt).magnitude < 2f && game.hud.LastToast.Contains("hatched"));
+
+            // A mate that's coming is called off if you're beaten.
+            p.usePressed = true; game.Step(dt);
+            bool coming = game.mating.Active;
+            int dnaBefore = game.dna;
+            game.Die();
+            Expect("being beaten calls the mate off and wakes you at the nest, a tenth of the DNA lost", coming && !game.mating.Active && game.mating.mate == null
+                && (p.transform.position - Spork.CreatureStage.CreatureStageGame.NestFront).magnitude < 1f && game.dna == dnaBefore - Mathf.CeilToInt(dnaBefore * Spork.CreatureStage.CreatureStageGame.DeathDnaLoss));
+
+            Debug.Log("[Spork] creature nest check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: Save in the pause menu writes the creature stage; Continue on the main menu opens it again and carries
+        /// on: the same creature, DNA, XP, parts, places, friends, beaten species, dug bone piles, pack and spot.
+        [MenuItem("Spork/Check Creature Save")]
+        public static void CheckCreatureSave()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            Spork.Gameplay.SaveGame.pathOverride = TestSavePath(true);
+            var game = OpenCreatureStage();
+            var wild = game.wild;
+            var p = game.player;
+            game.design.name = "Saved Stomper";
+            game.dna = 123;
+            game.AddXp(240);
+            game.unlocked.Add("spikes_back");
+            game.found.Add("the lake");
+            var friendNest = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n.members.Count >= 3);
+            foreach (var m in friendNest.members) m.friend = true;
+            friendNest.befriended = true;
+            var beatNest = wild.nests.First(n => n != friendNest && n.entry.kind != CreatureKind.Giant);
+            beatNest.fought = true;
+            beatNest.beaten = true;
+            foreach (var m in beatNest.members) m.beatenOnce = true;
+            int beatIndex = wild.nests.IndexOf(beatNest), friendIndex = wild.nests.IndexOf(friendNest);
+            game.bones.MarkDug(game.bones.piles[3]);
+            var spot = friendNest.at + new Vector3(6f, 0f, 2f);
+            spot.y = Island.Height(spot.x, spot.z);
+            p.transform.SetPositionAndRotation(spot, Quaternion.Euler(0f, 75f, 0f));
+            wild.Invite(friendNest.members[0]);
+            wild.Invite(friendNest.members[1]);
+            p.health = 0.6f;
+
+            game.pause.Open();
+            Expect("the pause menu has a Save button in the creature stage", game.pause.saveButton != null);
+            game.pause.saveButton.onClick.Invoke();
+            Expect("Save writes the game and says so", File.Exists(Spork.Gameplay.SaveGame.FilePath) && game.pause.savedText.text == "Game saved!");
+            game.pause.Close();
+            var saved = Spork.Gameplay.SaveGame.Read();
+            Expect("the save says it's the creature stage", saved != null && saved.stage == Spork.Gameplay.StageHandoff.CreatureScene && saved.creature != null);
+
+            // Continue on the main menu.
+            ReleaseUiInput();
+            EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single);
+            var menu = Object.FindAnyObjectByType<Spork.Menu.MainMenu>();
+            menu.Build();
+            bool on = menu.continueGame.interactable;
+            menu.continueGame.onClick.Invoke();
+            Expect("Continue opens the creature stage", on && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.CreatureScene);
+
+            ReleaseUiInput();
+            EditorSceneManager.OpenScene(CreatureScenePath, OpenSceneMode.Single);
+            var again = Object.FindAnyObjectByType<CreatureStageGame>();
+            typeof(CreatureStageGame).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(again, null);
+            again.player.scripted = true;
+            var w2 = again.wild;
+            Debug.Log($"[Spork] creature stage from the save: {again.design.name}, DNA {again.dna}, XP {again.xp}, mode {again.mode}, pack {w2.pack.Count}");
+            Expect("it carries on walking with the same creature, DNA and XP (and size)", again.mode == CreatureStageGame.Mode.Walking && !again.editor.IsOpen && again.design.name == "Saved Stomper"
+                && again.dna == 123 && again.xp == 240 && Mathf.Approximately(again.player.size, Brain.SizeAt(240)));
+            Expect("found parts and places come back", again.unlocked.Contains("spikes_back") && again.found.Contains("the lake"));
+            var fn = w2.nests[friendIndex];
+            Expect("friends and the befriended species come back", fn.members.All(m => m.friend) && fn.befriended);
+            var bn = w2.nests[beatIndex];
+            Expect("the beaten species stays beaten, its nest empty", bn.beaten && bn.fought && bn.members.All(m => m.gone && m.beatenOnce));
+            Expect("dug bone piles stay dug", again.bones.piles[3].dug && again.bones.piles.Count(x => x.dug) == 1);
+            Expect("the pack comes back, next to you", w2.pack.Count == 2 && w2.pack.All(m => (m.Position - again.player.transform.position).magnitude < 8f));
+            Expect("you stand where you saved, with the same health", (again.player.transform.position - spot).magnitude < 0.5f && Mathf.Abs(again.player.transform.eulerAngles.y - 75f) < 1f
+                && Mathf.Approximately(again.player.health, 0.6f) && again.hud.LastToast.Contains("Welcome back"));
+            Spork.Gameplay.SaveGame.pathOverride = null;
+            Debug.Log("[Spork] creature save check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: filling the brain bar starts the hilltop ending: the creature on the hilltop with its pack round it, the
+        /// camera rising, then the card with Main Menu. Picture 71.
+        [MenuItem("Spork/Check Creature Ending")]
+        public static void CheckCreatureEnding()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var wild = game.wild;
+            var p = game.player;
+            const float dt = 1f / 30f;
+            var home = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n.members.Count >= 3);
+            for (int i = 0; i < 3; i++) { home.members[i].friend = true; wild.Invite(home.members[i]); }
+            game.AddXp(Brain.Total - Brain.PerSegment);
+            Expect("7 segments full: still walking", game.mode == CreatureStageGame.Mode.Walking && !game.ending.Active);
+            game.AddXp(Brain.PerSegment);
+            Expect("the 8th segment starts the ending", game.mode == CreatureStageGame.Mode.Ending && game.ending.Active);
+            p.usePressed = true;
+            for (float t = 0f; t < HilltopEnding.FirstFade + HilltopEnding.SceneTime * 0.6f; t += dt) game.Step(dt);
+            var top = game.ending.Hilltop();
+            Expect("the creature stands on the hilltop", (p.transform.position - top).magnitude < 0.5f);
+            Expect("its pack gathers round it", wild.pack.Count == 3 && wild.pack.All(m => (m.Position - top).magnitude < HilltopEnding.PackRing + 3f));
+            Expect("nothing else happens meanwhile (no hint, no mate, no pause)", !game.mating.Active && game.mode == CreatureStageGame.Mode.Ending);
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            Render(game.cam.Cam, Path.Combine(outDir, "71-creature-ending.png"));
+            float camY = game.cam.Cam.transform.position.y;
+            for (float t = 0f; t < HilltopEnding.SceneTime * 0.4f + HilltopEnding.LastFade + 0.3f; t += dt) game.Step(dt);
+            Expect("the camera rises", game.cam.Cam.transform.position.y > camY);
+            Expect("then the card says the tribe stage comes next, with Main Menu", game.ending.CardShowing && game.ending.cardText.text.Contains("tribe stage comes next")
+                && game.ending.menuButton != null && game.ending.menuButton.gameObject.activeInHierarchy);
+            Debug.Log("[Spork] creature ending check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: the creature stage's picked sounds: a Soft pad with each step, a Hup! with each jump, and a Warm hum when a
+        /// friend is made or a part is found.
+        [MenuItem("Spork/Check Creature Sounds")]
+        public static void CheckCreatureSounds()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenCreatureStage();
+            var p = game.player;
+            var s = game.sounds;
+            const float dt = 1f / 30f;
+            void Run(float seconds) { for (float t = 0f; t < seconds; t += dt) game.Step(dt); }
+
+            bool Good(List<AudioClip> clips, string name, int count, float shortest, float longest) => clips.Count == count && clips.All(c =>
+            {
+                var d = new float[c.samples];
+                c.GetData(d, 0);
+                float peak = d.Max(v => Mathf.Abs(v));
+                return c.name.StartsWith(name) && c.length >= shortest && c.length <= longest && peak > 0.8f && peak <= 0.9f && Mathf.Abs(d[d.Length - 1]) < 0.02f;
+            });
+            Expect("the footstep is the picked Soft pad: short, clear and ending in silence", Good(s.step, "Soft pad", CreatureSounds.Versions, 0.1f, 0.25f));
+            Expect("the jump is the picked Hup!", Good(s.jump, "Hup!", CreatureSounds.Versions, 0.15f, 0.25f));
+            Expect("making a friend is the picked Warm hum", Good(s.friend, "Warm hum", 1, 0.9f, 1.2f));
+
+            Run(1f);
+            int still = s.steps;
+            Run(1f);
+            Expect("standing still makes no footsteps", s.steps == still && s.jumps == 0);
+            int feet0 = p.body.steps;
+            p.move = new Vector2(0f, 1f);
+            Run(3f);
+            int heard = s.steps - still, feet = p.body.steps - feet0;
+            Expect($"walking makes footsteps, in time with the feet ({heard} heard, {feet} taken)", heard >= 3 && heard <= feet);
+            p.move = Vector2.zero;
+            Run(1f);
+            int before = s.steps;
+            p.jumpPressed = true;
+            game.Step(dt);
+            Expect("jumping says Hup! once", s.jumps == 1 && !p.grounded);
+            p.jumpPressed = true;
+            Run(0.2f);
+            Expect("no footsteps or second Hup! in the air", s.jumps == 1 && s.steps == before && !p.grounded);
+            Run(2f);
+
+            var nest = game.wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n.members.Count >= 3);
+            game.Befriend(nest.members[0]);
+            Expect("making a friend hums", s.friends == 1);
+            Run(1f);
+            for (int i = 1; i < nest.members.Count - 1; i++) { game.Befriend(nest.members[i]); Run(1f); }
+            int hums = s.friends, parts = game.unlocked.Count;
+            game.Befriend(nest.members[nest.members.Count - 1]);
+            Expect("the last friend of a species also finds a part, and it hums just once", nest.befriended && game.unlocked.Count == parts + 1 && s.friends == hums + 1);
+            Run(1f);
+            hums = s.friends;
+            var pile = game.bones.piles[0];
+            var at = pile.at + new Vector3(0f, 0f, -(p.Radius + 0.6f));
+            at.y = Island.Height(at.x, at.z);
+            p.transform.position = at;
+            p.velocity = Vector3.zero;
+            p.useHeld = true;
+            Run(BonePiles.DigTime + 0.2f);
+            p.useHeld = false;
+            Expect("finding a part in a bone pile hums", pile.dug && s.friends == hums + 1);
+
+            Debug.Log("[Spork] creature sounds check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         const float LandCamera_MouseTurn = Spork.CreatureStage.LandCamera.MouseTurn;
 
         /// Pictures of the island and the creature walking on it.
@@ -1435,13 +2043,7 @@ namespace Spork.EditorTools
         /// Runs just the creature stage's checks and pictures, in one go (CheckEverything runs these too).
         public static void CheckCreature()
         {
-            foreach (var check in new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews })
-            {
-                Debug.Log("[Spork] ===== " + check.Method.Name);
-                ReleaseUiInput();
-                try { check(); }
-                catch (System.Exception e) { Debug.LogError("[Spork] " + check.Method.Name + " FAILED with an error: " + e); }
-            }
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial, CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews });
         }
     }
 }

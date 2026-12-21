@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using Spork.Cell;
+using Spork.Creature;
 using Spork.Fish;
 using UnityEngine;
 
 namespace Spork.Gameplay
 {
-    /// Everything a saved game needs to carry on where the player left off, in either stage.
+    /// Everything a saved game needs to carry on where the player left off, in any stage.
     [System.Serializable]
     public class SaveData
     {
@@ -24,6 +25,11 @@ namespace Spork.Gameplay
         public bool hasHome;
         public Vector3 position;
         public float yaw, health = 1f;
+        // The creature stage. Creatures are named "nest.member" (their place in the wildlife lists).
+        public CreatureDesign creature;
+        public int xp, deaths;
+        public List<string> places = new List<string>(), friends = new List<string>(), beatenOnce = new List<string>(), pack = new List<string>();
+        public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), dugPiles = new List<int>();
     }
 
     /// One saved game, kept in a file on the player's computer. Save (in the pause menu) writes it; Continue on the main

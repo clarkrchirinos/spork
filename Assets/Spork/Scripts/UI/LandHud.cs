@@ -55,6 +55,8 @@ namespace Spork.UI
             }
             dnaText = UiKit.Label(top, "DNA 0", 22, UiKit.Accent, TextAnchor.MiddleRight, FontStyle.Bold);
             dnaText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -58f), new Vector2(-18f, -12f));
+            packText = UiKit.Label(top, "", 16, UiKit.Muted, TextAnchor.MiddleRight, FontStyle.Bold);
+            packText.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 6f), new Vector2(-18f, 40f));
             xpText = UiKit.Label(top, "", 18, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             xpText.rectTransform.Place(new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 6f), new Vector2(-14f, 40f));
 
@@ -95,6 +97,23 @@ namespace Spork.UI
                 .Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 7f), new Vector2(-14f, 21f));
             targetFill = UiKit.Box(twell, "fill", new Color(0.93f, 0.3f, 0.32f), UiKit.Round).rectTransform;
             targetBox.gameObject.SetActive(false);
+
+            // Making friends: the creature's name, the friendship bar, and the move it's doing with a closing ring.
+            friendBox = UiKit.Box(root, "Friendship", UiKit.Panel, UiKit.Round);
+            friendBox.raycastTarget = false;
+            friendBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-230f, -352f), new Vector2(230f, -220f));
+            friendName = UiKit.Label(friendBox.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
+            friendName.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -26f), new Vector2(-8f, -4f));
+            var fwell = UiKit.Box(friendBox.transform, "meter", UiKit.Well, UiKit.Round).rectTransform
+                .Place(new Vector2(0f, 1f), Vector2.one, new Vector2(16f, -48f), new Vector2(-16f, -30f));
+            friendFill = UiKit.Box(fwell, "fill", FriendPink, UiKit.Round).rectTransform;
+            ring = UiKit.Box(friendBox.transform, "ring", UiKit.Accent, UiKit.Round);
+            ring.type = Image.Type.Filled;
+            ring.fillMethod = Image.FillMethod.Radial360;
+            ring.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 10f), new Vector2(92f, 78f));
+            askText = UiKit.Label(friendBox.transform, "", 24, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            askText.rectTransform.Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(108f, 10f), new Vector2(-12f, 78f));
+            friendBox.gameObject.SetActive(false);
 
             hurt = UiKit.Box(root, "Hurt", new Color(0.9f, 0.05f, 0.08f, 0f));
             hurt.rectTransform.Fill();
@@ -171,6 +190,10 @@ namespace Spork.UI
 
         public void SetDna(int dna) => dnaText.text = "DNA  " + dna;
 
+        Text packText;
+        public void SetPack(int n) => packText.text = n > 0 ? "Pack  " + n + "/" + Wildlife.MaxPack : "";
+        public string PackLabel => packText.text;
+
         public void SetHint(string text)
         {
             bool on = !string.IsNullOrEmpty(text);
@@ -181,6 +204,33 @@ namespace Spork.UI
         public string Hint => hintBox.gameObject.activeSelf ? hintText.text : "";
 
         public void Hurt() => hurtNow = 0.35f;
+
+        Image friendBox, ring;
+        Text friendName, askText;
+        RectTransform friendFill;
+        public static readonly Color FriendPink = new Color(1f, 0.5f, 0.72f);
+        /// For the checks: the friendship shown, and the move asked for.
+        public float FriendBar { get; private set; }
+        public string Asking => friendBox.gameObject.activeSelf ? askText.text : "";
+        public bool FriendShowing => friendBox.gameObject.activeSelf;
+
+        /// Shows making friends with a creature (name, bar 0..1, the move it's doing and how much of its ring is left), or
+        /// hides it with a null name.
+        public void SetFriend(string name, float bar, string move, int key, float ringLeft)
+        {
+            bool on = !string.IsNullOrEmpty(name);
+            friendBox.gameObject.SetActive(on);
+            if (!on) return;
+            friendName.text = "Making friends with the " + name;
+            FriendBar = Mathf.Clamp01(bar);
+            friendFill.anchorMin = Vector2.zero;
+            friendFill.anchorMax = new Vector2(FriendBar, 1f);
+            friendFill.offsetMin = friendFill.offsetMax = Vector2.zero;
+            bool asking = !string.IsNullOrEmpty(move);
+            ring.gameObject.SetActive(asking);
+            ring.fillAmount = ringLeft;
+            askText.text = asking ? move + "!   Press " + key : "Watch...";
+        }
 
         Image targetBox;
         Text targetText;

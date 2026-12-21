@@ -164,7 +164,8 @@ namespace Spork.CreatureStage
         });
 
         /// The leaf colour of the bushes in each area: fresh greens, unlike the grey rocks.
-        public static readonly Color[] BushColor = { new Color(0.35f, 0.62f, 0.3f), new Color(0.2f, 0.55f, 0.45f), new Color(0.55f, 0.6f, 0.22f) };
+        /// Not green: pink on the purple beach, violet in the blue forest, golden in the orange hills.
+        public static readonly Color[] BushColor = { new Color(0.93f, 0.45f, 0.68f), new Color(0.6f, 0.42f, 0.9f), new Color(0.95f, 0.78f, 0.28f) };
 
         void PlantBushes(System.Random rnd)
         {

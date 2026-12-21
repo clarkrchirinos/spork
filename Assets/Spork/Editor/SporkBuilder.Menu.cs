@@ -926,14 +926,25 @@ namespace Spork.EditorTools
         /// Runs every check in a row, in one go (each check also runs on its own).
         public static void CheckEverything()
         {
-            var checks = new System.Action[]
+            CheckCellAndFish();
+            CheckCreature();
+        }
+
+        /// The first half of CheckEverything: the menus, the cell stage and the fish stage. It shares nothing with the
+        /// creature half (CheckCreature), so the two can run at the same time in two copies of the project.
+        public static void CheckCellAndFish()
+        {
+            RunChecks(new System.Action[]
             {
                 CheckHitboxes, CheckEating, CheckShoveAndMouth, CheckCreatures, CheckObstacles, CheckSounds, CheckKinAndHearing, CheckMating,
                 CheckStonesAndShells, CheckSpikesPoisonDrops, CheckSeaweed, CheckSwimUp, CheckStalkAndWiggle, CheckMouths, CheckCurrentsAndSpeed,
                 CheckLocksAndMirror, CheckNewGame, CheckTurnAndDeath, CheckBodyShapes, RenderPreviews, CheckMainMenu, CheckAsteroidCutscene,
                 CheckFishDesign, RenderFishStudio, CheckFishSwimming, CheckFishObjectives, CheckFishCreatures, CheckFishEditor, CheckSkipToFish, CheckFishMating, RenderFishStagePreviews, CheckSaving,
-                BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureEditor, CheckSpeciesMaker, RenderCreatureStagePreviews,
-            };
+            });
+        }
+
+        static void RunChecks(System.Action[] checks)
+        {
             foreach (var check in checks)
             {
                 Debug.Log("[Spork] ===== " + check.Method.Name);

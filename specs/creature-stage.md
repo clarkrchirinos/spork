@@ -97,6 +97,8 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 4. Full bar: **friend!** (hearts, chime, XP). Empty bar or walking away: it loses interest and needs 30 seconds before it will try again.
 5. Each creature at a nest is befriended one by one. **When all of a nest's creatures are friends, the whole species is your friend**: big XP and a random part found.
 6. Fighting a species stops you befriending it (and the other way round).
+   Once any creature at a nest is your friend, that species can't be fought.
+7. **Fierce guards:** a guard coming at you (one you haven't hurt) calms down when you do a move, and starts making friends. While you make friends with one of a nest, the rest of it leaves you be.
 
 #### Fighting
 - Left click attacks with your best attack part: bite (mouth), claw (on a foot), horn (a charge: sprint into them), tail club (a swing behind you), spikes (hurt whoever bites you).
@@ -111,6 +113,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - At a befriended species' nest, press **E** next to a friend to invite it (up to 3). It follows you, keeps up, and attacks what you attack. Press E next to it again to send it home.
 - A pack friend that gets beaten goes back to its nest; you can invite it again later.
 - Your pack joins in social moves too: each pack friend makes every right copy fill a little more.
+- Any friend can be invited (it doesn't have to be at its nest). Pack friends walk in a line behind you, run to keep up, and jump to you if left more than 40 m behind. They attack whatever you attack, or whoever bites you. A creature chasing you bites the nearest of you and your pack. The top bar shows "Pack 2/3".
 
 #### Giants
 - **2 giants** roam the island, about 4 times your size. They chase you if you get close and hit very hard.
@@ -119,14 +122,17 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 ### Bone piles
 - About 12 piles of old bones around the island. Stand at one and **hold E** for 2 seconds to dig through it.
 - It gives a random part you haven't found yet (a toast and a sound), or some DNA if you have them all. Each pile can be dug once.
+- 4 piles in each area, at least 30 m apart and away from nests. Letting go of E stops the dig. With every part found, a pile gives 25 DNA. A dug pile lies flat and grey.
 
 ### Your nest
 - Ready on the beach where the fish crawled out, with a soft glow and a marker.
 - **E at your nest** calls a mate, as in the fish cave: a creature like yours walks in with hearts, lays an egg in the nest, the camera moves to the egg, the creature editor opens, and closing it hatches your new creature. A hint says so the first time.
 - When you die you wake at the nest with full health, but lose a tenth of your DNA.
+- The mate comes from up the beach. If it can't reach you within 25 seconds, it comes straight to you. Being beaten while it's coming calls it off. E with a friend next to you still goes to the friend (the pack) first.
 
 ### The ending
 - When the 8th segment fills: the creature walks up onto the nearest hilltop, its pack gathers round, and the camera rises and turns slowly (about 6 seconds).
+- As built: a quick fade, then the creature stands on the island's hilltop (it doesn't walk there, so it can't get stuck on the way), looking out, with the pack in a half ring behind it.
 - Then the fade, and a card: *"Your creature is getting clever.\nThe tribe stage comes next."* with a Main Menu button.
 
 ## The island
@@ -225,11 +231,13 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
   - giant stomp and roar;
   - hurt;
   - mating call.
+- **Picked and in the game** (`CreatureSounds.cs`): footsteps = Soft pad, jump = Hup!, friend made or part found = Warm hum. Still to pick: bite, bone dig, mating call, music.
 - **Music:** about 4 land tunes, through the music volume; the user picks one (or one per area). "Curious" plays in the creature editor.
 
 ## Saving
 
 - Save (pause panel) and Continue (main menu) cover the new stage, using the same one save file.
+- Species are saved by nest and place ("4.2"). A beaten species loads with its nest empty. The pack is invited again and stands next to you. A spot in deep water or off the island loads at the nest instead.
 - `SaveData.stage = "CreatureStage"`, plus: the creature design, DNA, XP, found parts, befriended and beaten species, dug bone piles, places found, pack members, position and facing, health.
 
 ## Files (`Assets/Spork`)

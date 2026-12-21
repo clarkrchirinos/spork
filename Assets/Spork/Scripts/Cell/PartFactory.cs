@@ -10,8 +10,26 @@ namespace Spork.Cell
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
+        /// While true, Tint gives things of the same colour one shared material instead of a tint of their own. The
+        /// graphics card can then draw them together, which is much faster when there are hundreds. Only for things built
+        /// once in a fixed colour (the creature stage's wild creatures and food).
+        public static bool shareTints;
+        static readonly Dictionary<(Material, Color), Material> shared = new Dictionary<(Material, Color), Material>();
+
         public static void Tint(Renderer r, Color c)
         {
+            if (shareTints && r.sharedMaterial != null)
+            {
+                var key = (r.sharedMaterial, c);
+                if (!shared.TryGetValue(key, out var m) || m == null)
+                {
+                    m = new Material(r.sharedMaterial);
+                    m.SetColor(BaseColor, c);
+                    shared[key] = m;
+                }
+                r.sharedMaterial = m;
+                return;
+            }
             var mpb = new MaterialPropertyBlock();
             r.GetPropertyBlock(mpb);
             mpb.SetColor(BaseColor, c);

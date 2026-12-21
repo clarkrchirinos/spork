@@ -5,6 +5,8 @@ Shader "Spork/LandGround"
     Properties
     {
         [MainColor] _BaseColor ("Tint", Color) = (1, 1, 1, 1)
+        // 0 = matt (the ground). Above 0 = shiny like the other parts (the joined trees, rocks and grass).
+        _Smoothness ("Shine", Range(0, 1)) = 0
     }
 
     SubShader
@@ -27,6 +29,7 @@ Shader "Spork/LandGround"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
+                half _Smoothness;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
@@ -54,6 +57,20 @@ Shader "Spork/LandGround"
             half4 frag(Varyings i) : SV_Target
             {
                 float3 n = normalize(i.normalWS);
+                if (_Smoothness > 0)
+                {
+                    InputData input = (InputData)0;
+                    input.positionWS = i.positionWS;
+                    input.positionCS = i.positionCS;
+                    input.normalWS = n;
+                    input.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                    input.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
+                    input.bakedGI = SampleSH(n);
+                    input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    input.shadowMask = half4(1, 1, 1, 1);
+                    half4 shiny = UniversalFragmentPBR(input, i.color.rgb, 0, half3(0, 0, 0), _Smoothness, 1, half3(0, 0, 0), 1);
+                    return half4(MixFog(shiny.rgb, i.fog), 1);
+                }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 half3 lit = sun.color * saturate(dot(n, sun.direction)) * sun.shadowAttenuation * sun.distanceAttenuation;
                 half3 c = i.color.rgb * (lit + SampleSH(n));

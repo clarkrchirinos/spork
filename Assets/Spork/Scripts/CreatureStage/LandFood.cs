@@ -75,13 +75,18 @@ namespace Spork.CreatureStage
             bushes.Clear();
             items.Clear();
             for (int c = transform.childCount - 1; c >= 0; c--) CellAssets.Kill(transform.GetChild(c).gameObject);
-            foreach (var o in island.obstacles)
+            CellAssets.shareTints = true;
+            try
             {
-                if (!o.tree || !o.fruit) continue;
-                var t = new FruitTree { o = o, hanging = Hanging(o) };
-                trees.Add(t);
+                foreach (var o in island.obstacles)
+                {
+                    if (!o.tree || !o.fruit) continue;
+                    var t = new FruitTree { o = o, hanging = Hanging(o) };
+                    trees.Add(t);
+                }
+                PlantBushes(new System.Random(seed));
             }
-            PlantBushes(new System.Random(seed));
+            finally { CellAssets.shareTints = false; }
         }
 
         static Mesh FruitMesh(int kind) => MeshKit.Cached("landFruit" + kind, b =>

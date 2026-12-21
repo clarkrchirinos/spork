@@ -50,6 +50,8 @@ namespace Spork.CreatureStage
             public bool fruit;
             /// For trees: the height (world y) where the leaves start, and how far they spread.
             public float crown, spread;
+            /// The height of the ground under its middle.
+            public float foot;
         }
 
         public readonly List<Obstacle> obstacles = new List<Obstacle>();
@@ -162,9 +164,15 @@ namespace Spork.CreatureStage
             sea = Sheet("Sea", water, Vector3.zero, Extent * 3f, SeaY);
             lake = Sheet("Lake", water, new Vector3(LakeSpot.x, 0f, LakeSpot.y), LakeRadius * 3.2f, LakeY, true);
             var rnd = new System.Random(seed);
+            // Trees, rocks and grass are joined into a few big meshes: thousands of separate pieces are slow to draw.
+            pieces.Clear();
+            joining = groundMat != null;
             PlantTrees(part, rnd);
             PlaceRocks(part, rnd);
+            Join("Scenery", true);
             BuildGrass(rnd);
+            Join("Grass", false);
+            joining = false;
             FindPlaces();
         }
 
@@ -295,8 +303,6 @@ namespace Spork.CreatureStage
         /// Little tufts of three thin blades, scattered over the dry ground (not sand, cliffs or water).
         void BuildGrass(System.Random rnd)
         {
-            var root = new GameObject("Grass").transform;
-            root.SetParent(transform, false);
             int cells = Mathf.CeilToInt(Extent * 2f / GrassCell);
             var builders = new Dictionary<int, MeshKit.Builder>();
             grassTufts = 0;
@@ -323,13 +329,8 @@ namespace Spork.CreatureStage
             foreach (var kv in builders)
             {
                 int area = kv.Key / 3 % 3, shade = kv.Key % 3;
-                var go = new GameObject("grass " + kv.Key);
-                go.transform.SetParent(root, false);
-                go.AddComponent<MeshFilter>().sharedMesh = kv.Value.Build("grass " + kv.Key);
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = CellAssets.part;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                CellAssets.Tint(r, Blades[area][shade]);
+                var tufts = Piece(transform, "tuft", kv.Value.Build("grass " + kv.Key), Blades[area][shade]);
+                if (tufts.TryGetComponent<MeshRenderer>(out var r)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
 
@@ -347,10 +348,62 @@ namespace Spork.CreatureStage
         /// Tree sizes: short ones are about half the usual height, tall ones nearly twice.
         public const float ShortSize = 0.55f, TallSize = 1.8f;
 
-        static Transform Piece(Transform parent, string name, Mesh mesh, Color c)
+        /// The pieces waiting to be joined (only while the island is being built).
+        readonly List<(Transform at, Mesh mesh, Color color)> pieces = new List<(Transform, Mesh, Color)>();
+        bool joining;
+        public const float JoinCell = 45f;
+        /// How shiny the trees, rocks and grass are (the same as the material of the separate parts).
+        const float SceneryShine = 0.45f;
+
+        /// Joins the waiting pieces into one mesh for each square of the island, with every piece's colour in its corners.
+        void Join(string name, bool shadows)
+        {
+            if (!joining || pieces.Count == 0) return;
+            var root = new GameObject(name).transform;
+            root.SetParent(transform, false);
+            var mat = new Material(groundMaterial) { name = name };
+            mat.SetFloat("_Smoothness", SceneryShine);
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            var squares = new Dictionary<(int, int), List<(Transform at, Mesh mesh, Color color)>>();
+            foreach (var p in pieces)
+            {
+                var c = p.at.TransformPoint(p.mesh.bounds.center);
+                var key = (Mathf.FloorToInt(c.x / JoinCell), Mathf.FloorToInt(c.z / JoinCell));
+                if (!squares.TryGetValue(key, out var list)) squares[key] = list = new List<(Transform, Mesh, Color)>();
+                list.Add(p);
+            }
+            foreach (var kv in squares)
+            {
+                var combine = new CombineInstance[kv.Value.Count];
+                var colors = new List<Color>();
+                for (int i = 0; i < combine.Length; i++)
+                {
+                    var p = kv.Value[i];
+                    combine[i] = new CombineInstance { mesh = p.mesh, transform = p.at.localToWorldMatrix };
+                    var c = linear ? p.color.linear : p.color;
+                    for (int v = p.mesh.vertexCount; v > 0; v--) colors.Add(c);
+                }
+                var mesh = new Mesh { name = $"{name} {kv.Key.Item1},{kv.Key.Item2}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.CombineMeshes(combine, true, true);
+                mesh.SetColors(colors);
+                var go = new GameObject(mesh.name);
+                go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = mat;
+                if (!shadows) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            // The separate pieces have done their job (a tree keeps its empty root, which holds its name and place).
+            foreach (var p in pieces)
+                if (p.at.name == "trunk" || p.at.name == "leaves" || p.at.name == "tuft") CellAssets.Kill(p.at.gameObject);
+            pieces.Clear();
+        }
+
+        Transform Piece(Transform parent, string name, Mesh mesh, Color c)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
+            if (joining) { pieces.Add((go.transform, mesh, c)); return go.transform; }
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = CellAssets.part;
@@ -429,7 +482,7 @@ namespace Spork.CreatureStage
                     bool fruit = rnd.NextDouble() < FruitShare;
                     var t = Tree(new Vector3(x, y - 0.1f, z), kind, size, rnd.Next(1000), fruit);
                     float trunkR = (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f);
-                    obstacles.Add(new Obstacle { at = p, radius = trunkR + 0.1f, top = y + 50f, model = t, tree = true, kind = kind, fruit = fruit, crown = y - 0.1f + TrunkHeight(kind, size) * 0.9f, spread = LeafSpread(kind, size) });
+                    obstacles.Add(new Obstacle { at = p, foot = y, radius = trunkR + 0.1f, top = y + 50f, model = t, tree = true, kind = kind, fruit = fruit, crown = y - 0.1f + TrunkHeight(kind, size) * 0.9f, spread = LeafSpread(kind, size) });
                     made++;
                 }
             }
@@ -458,7 +511,7 @@ namespace Spork.CreatureStage
                 go.position = new Vector3(x, y + h * 0.25f, z);
                 go.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
                 go.localScale = new Vector3(r, h, r * (0.8f + (float)rnd.NextDouble() * 0.4f));
-                obstacles.Add(new Obstacle { at = p, radius = r * 0.85f, top = y + h * 1.2f, model = go });
+                obstacles.Add(new Obstacle { at = p, foot = y, radius = r * 0.85f, top = y + h * 1.2f, model = go });
                 made++;
             }
         }
@@ -485,6 +538,42 @@ namespace Spork.CreatureStage
 
         // ---------- Keeping creatures where they can be ----------
 
+        /// The island in squares, each listing the trees and rocks within GridMargin of it, so finding what is near a
+        /// point doesn't mean looking at all of them.
+        const float GridCell = 8f, GridMargin = 6f;
+        List<int>[] grid;
+        List<int> everything;
+        int gridCount = -1, gridSide;
+        static readonly List<int> nothing = new List<int>();
+
+        void BuildGrid()
+        {
+            gridCount = obstacles.Count;
+            gridSide = Mathf.CeilToInt(Extent * 2f / GridCell);
+            grid = new List<int>[gridSide * gridSide];
+            everything = new List<int>();
+            int Cell(float v) => Mathf.Clamp(Mathf.FloorToInt((v + Extent) / GridCell), 0, gridSide - 1);
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                everything.Add(i);
+                var o = obstacles[i];
+                float r = o.radius + GridMargin;
+                for (int x = Cell(o.at.x - r); x <= Cell(o.at.x + r); x++)
+                    for (int z = Cell(o.at.y - r); z <= Cell(o.at.y + r); z++)
+                        (grid[x * gridSide + z] ??= new List<int>()).Add(i);
+            }
+        }
+
+        /// The trees and rocks (their numbers in obstacles) that something of this radius at q could be touching.
+        List<int> Near(Vector2 q, float radius)
+        {
+            if (gridCount != obstacles.Count) BuildGrid();
+            if (radius > GridMargin) return everything;
+            int x = Mathf.FloorToInt((q.x + Extent) / GridCell), z = Mathf.FloorToInt((q.y + Extent) / GridCell);
+            if (x < 0 || z < 0 || x >= gridSide || z >= gridSide) return everything;
+            return grid[x * gridSide + z] ?? nothing;
+        }
+
         /// Can a creature stand here? Not in deep water and not inside a tree trunk or rock.
         public bool Walkable(Vector3 p, float radius)
         {
@@ -495,8 +584,11 @@ namespace Spork.CreatureStage
         public bool InObstacle(Vector3 p, float radius, out Obstacle hit)
         {
             var q = new Vector2(p.x, p.z);
-            foreach (var o in obstacles)
+            foreach (int i in Near(q, radius))
+            {
+                var o = obstacles[i];
                 if ((o.at - q).magnitude < o.radius + radius && p.y < o.top) { hit = o; return true; }
+            }
             hit = default;
             return false;
         }
@@ -509,8 +601,9 @@ namespace Spork.CreatureStage
             // Push out of trunks and rocks.
             var q = new Vector2(p.x, p.z);
             for (int pass = 0; pass < 2; pass++)
-                foreach (var o in obstacles)
+                foreach (int i in Near(q, radius))
                 {
+                    var o = obstacles[i];
                     var d = q - o.at;
                     float min = o.radius + radius;
                     if (d.sqrMagnitude < min * min && p.y < o.top)
@@ -538,9 +631,10 @@ namespace Spork.CreatureStage
         {
             if (p.y < Height(p.x, p.z) + radius) return true;
             var q = new Vector2(p.x, p.z);
-            foreach (var o in obstacles)
+            foreach (int i in Near(q, radius))
             {
-                float top = o.tree ? Height(o.at.x, o.at.y) + 4f : o.top;
+                var o = obstacles[i];
+                float top = o.tree ? o.foot + 4f : o.top;
                 if ((o.at - q).magnitude < o.radius + radius && p.y < top) return true;
             }
             return false;

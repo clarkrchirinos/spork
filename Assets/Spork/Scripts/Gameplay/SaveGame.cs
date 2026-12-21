@@ -29,7 +29,7 @@ namespace Spork.Gameplay
         public CreatureDesign creature;
         public int xp, deaths;
         public List<string> places = new List<string>(), friends = new List<string>(), beatenOnce = new List<string>(), pack = new List<string>();
-        public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), dugPiles = new List<int>();
+        public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), metNests = new List<int>(), dugPiles = new List<int>();
     }
 
     /// One saved game, kept in a file on the player's computer. Save (in the pause menu) writes it; Continue on the main
@@ -44,7 +44,11 @@ namespace Spork.Gameplay
         /// A save the next stage to open should load (set by Continue).
         static SaveData pending;
 
-        public static bool Exists => System.IO.File.Exists(FilePath);
+        /// The save before this one, kept in case the newest can't be read.
+        public static string BackupPath => FilePath + ".bak";
+
+        /// Is there a saved game that can really be opened? (A damaged one doesn't count, unless the one before it is fine.)
+        public static bool Exists => Read() != null;
 
         public static bool Write(SaveData d)
         {
@@ -56,8 +60,9 @@ namespace Spork.Gameplay
                 if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
                 // Write to a spare file first, so a crash halfway never spoils the old save.
                 System.IO.File.WriteAllText(path + ".tmp", JsonUtility.ToJson(d, true));
-                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-                System.IO.File.Move(path + ".tmp", path);
+                // Swapped in one go; the old save becomes the backup (unless it was damaged: then the older backup stays).
+                if (!System.IO.File.Exists(path)) System.IO.File.Move(path + ".tmp", path);
+                else System.IO.File.Replace(path + ".tmp", path, ReadFile(path) != null ? BackupPath : null);
                 return true;
             }
             catch (System.Exception e)
@@ -67,12 +72,15 @@ namespace Spork.Gameplay
             }
         }
 
-        public static SaveData Read()
+        /// The saved game, or the one before it if the newest is damaged or missing. Null if there is none.
+        public static SaveData Read() => ReadFile(FilePath) ?? ReadFile(BackupPath);
+
+        static SaveData ReadFile(string path)
         {
             try
             {
-                if (!Exists) return null;
-                var d = JsonUtility.FromJson<SaveData>(System.IO.File.ReadAllText(FilePath));
+                if (!System.IO.File.Exists(path)) return null;
+                var d = JsonUtility.FromJson<SaveData>(System.IO.File.ReadAllText(path));
                 return d != null && !string.IsNullOrEmpty(d.stage) ? d : null;
             }
             catch (System.Exception e)
@@ -80,6 +88,15 @@ namespace Spork.Gameplay
                 Debug.LogWarning("[Spork] couldn't read the save: " + e.Message);
                 return null;
             }
+        }
+
+        /// A save in a few words for the menu: "Creature stage" and when it was saved.
+        public static string Describe(SaveData d)
+        {
+            if (d == null) return "";
+            string stage = d.stage == StageHandoff.CreatureScene ? "Creature stage" : d.stage == StageHandoff.FishScene ? "Fish stage" : "Cell stage";
+            string name = d.stage == StageHandoff.CreatureScene ? d.creature?.name : d.stage == StageHandoff.FishScene ? d.fish?.name : d.cell?.name;
+            return (string.IsNullOrEmpty(name) ? "" : name + "  \u00b7  ") + stage + "\nSaved " + d.savedAt;
         }
 
         /// Continue: reads the save and marks it for the stage that opens next. Returns the scene to open, or null.

@@ -83,6 +83,7 @@ namespace Spork.Gameplay
         public PartDrops drops;
         public AsteroidCutscene cutscene;
         public PausePanel pause;
+        public readonly AutoSave autoSave = new AutoSave();
 
         /// Typing this while swimming opens the creature maker. Players aren't told about it.
         public const string MakerCode = "sporkdv";
@@ -558,6 +559,7 @@ namespace Spork.Gameplay
             ApplySight(false);
             hud.Refresh();
             if (courtship != null) courtship.Hatch();
+            autoSave.Soon();
             if (player.stats.sight <= 0f) hud.Toast("Your cell has no eyes, so it can't see. Add an eye in the cell editor.");
         }
 
@@ -646,6 +648,8 @@ namespace Spork.Gameplay
             int prev = zone - 1;
             progress = prev / (float)Zones.All.Length;
             readyAnnounced = false;
+            // A mate on its way was in the other zone's water.
+            if (courtship != null) courtship.Cancel();
             EnterZone(prev);
         }
 
@@ -690,6 +694,17 @@ namespace Spork.Gameplay
             });
         }
 
+        /// Saves the game by itself now and then, while swimming.
+        public void StepAutoSave(float dt)
+        {
+            if (mode == Mode.Swimming && autoSave.Step(dt, Save)) hud.Pop("Game saved");
+        }
+
+        void OnApplicationQuit()
+        {
+            if (AutoSave.On && mode == Mode.Swimming) Save();
+        }
+
         void OnDestroy()
         {
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTyped;
@@ -701,6 +716,7 @@ namespace Spork.Gameplay
             if (kb == null) return;
             if (kb.escapeKey.wasPressedThisFrame) PressEscape();
             if (Paused) return;
+            StepAutoSave(Time.deltaTime);
             if (mode == Mode.Swimming && kb.eKey.wasPressedThisFrame) CallMate();
         }
     }

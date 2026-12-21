@@ -1675,7 +1675,7 @@ namespace Spork.EditorTools
         {
             var path = Path.GetFullPath("Logs/test-save/" + Spork.Gameplay.SaveGame.FileName);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            if (clear && File.Exists(path)) File.Delete(path);
+            if (clear) foreach (var f in new[] { path, path + ".bak", path + ".tmp" }) if (File.Exists(f)) File.Delete(f);
             return path;
         }
 

@@ -79,6 +79,8 @@ namespace Spork.Menu
 
         public void GoToMenu()
         {
+            // Leaving keeps what you did (for games that save themselves).
+            if (Gameplay.AutoSave.On && onSave != null) onSave();
             Close();
             MainMenu.Load(MainMenu.SceneName);
         }

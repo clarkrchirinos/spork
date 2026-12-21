@@ -17,6 +17,8 @@ namespace Spork.FishStage
         public float health, maxHealth;
         public Vector3 velocity;
         public int school;
+        /// This fish's own clock (it starts at a random time, so they don't all move together). Every "until" below is on
+        /// it, never on the stage's clock.
         public float clock;
 
         public Vector3 wanderTo;
@@ -195,7 +197,7 @@ namespace Spork.FishStage
             if (c == null || c.role != FishCreature.Role.Intruder || c.leaving || clock < c.scareReadyAt) return;
             c.scares++;
             c.scareReadyAt = clock + 0.8f;
-            c.fleeUntil = clock + 1.2f;
+            c.fleeUntil = c.clock + 1.2f;
             c.fleeFrom = game.player.transform.position;
             if (c.scares >= ScaresToLeave || c.health <= 0f)
             {
@@ -214,7 +216,7 @@ namespace Spork.FishStage
             {
                 c.health -= damage;
                 Scare(c);
-                c.angryUntil = clock + 3f;
+                c.angryUntil = c.clock + 3f;
                 return;
             }
             if (c.Kind == FishKind.Prey && c.scale <= game.player.size * 0.5f + 0.01f)
@@ -225,9 +227,9 @@ namespace Spork.FishStage
             }
             c.health -= damage;
             // Peers with a bite fight back for a while; everything else (and the badly hurt) flees.
-            if (c.stats.CanEatMeat && c.health > c.maxHealth * 0.35f) c.angryUntil = clock + 6f;
-            else { c.fleeUntil = clock + 6f; c.fleeFrom = game.player.transform.position; }
-            if (c.Kind == FishKind.Predator) { c.chaseUntil = clock + ChaseTime; c.restUntil = 0f; }
+            if (c.stats.CanEatMeat && c.health > c.maxHealth * 0.35f) c.angryUntil = c.clock + 6f;
+            else { c.fleeUntil = c.clock + 6f; c.fleeFrom = game.player.transform.position; }
+            if (c.Kind == FishKind.Predator) { c.chaseUntil = c.clock + ChaseTime; c.restUntil = 0f; }
             if (c.health <= 0f) Kill(c, true);
         }
 
@@ -253,6 +255,20 @@ namespace Spork.FishStage
                 if (only != null && c.role != only) continue;
                 if (only == null && c.role == FishCreature.Role.Friend) continue;
                 float d = (c.transform.position - point).magnitude - c.Radius;
+                if (d < bestD) { bestD = d; best = c; }
+            }
+            return best;
+        }
+
+        /// The nearest small fish a meat-eater could catch, or null.
+        public FishCreature NearestPrey(Vector3 from)
+        {
+            FishCreature best = null;
+            float bestD = float.MaxValue;
+            foreach (var c in all)
+            {
+                if (c == null || c.Kind != FishKind.Prey || c.role != FishCreature.Role.Wild) continue;
+                float d = (c.transform.position - from).sqrMagnitude;
                 if (d < bestD) { bestD = d; best = c; }
             }
             return best;
@@ -334,6 +350,7 @@ namespace Spork.FishStage
                         {
                             c.role = FishCreature.Role.Wild;
                             c.leaving = false;
+                            c.angryUntil = 0f;
                             c.fleeUntil = c.clock + 8f;
                             c.fleeFrom = bay.caveCentre;
                             intruder = null;
@@ -343,7 +360,7 @@ namespace Spork.FishStage
                     }
                     // Sprinting into it scares it.
                     if (player.Sprinting && toPlayer < c.Radius + player.Radius + 0.4f) Scare(c);
-                    if (clock < c.fleeUntil) { want = me - c.fleeFrom; pace = 0.9f; KeepInCave(c); return; }
+                    if (c.clock < c.fleeUntil) { want = me - c.fleeFrom; pace = 0.9f; KeepInCave(c); return; }
                     if (c.clock > c.wanderUntil || (c.wanderTo - me).magnitude < 0.8f)
                     {
                         c.wanderTo = bay.caveCentre + Vector3.down * 0.8f + Random.insideUnitSphere * 2.5f;

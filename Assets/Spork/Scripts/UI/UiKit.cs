@@ -9,6 +9,12 @@ namespace Spork.UI
     /// Small helpers for building Spork's interface in code, with one shared look.
     public static class UiKit
     {
+        /// Below this share of health the screen glows red, slowly, as a warning.
+        public const float LowHealth = 0.3f;
+        /// How strong that glow is at a moment (0 when there's plenty of health, or none).
+        public static float LowHealthGlow(float health, float time) =>
+            health > LowHealth || health <= 0f ? 0f : 0.07f + 0.05f * Mathf.Sin(time * 4f);
+
         public static readonly Color Panel = new Color(0.04f, 0.17f, 0.19f, 0.92f);
         public static readonly Color Well = new Color(0.02f, 0.09f, 0.1f, 1f);
         public static readonly Color Ink = new Color(0.93f, 0.99f, 0.97f);

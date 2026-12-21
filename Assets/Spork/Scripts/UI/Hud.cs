@@ -19,7 +19,7 @@ namespace Spork.UI
         Button bang;
         RectTransform bangRt, advance;
         float toastUntil, popTime = -1f;
-        float blindNow, blindTarget;
+        float blindNow, blindTarget, healthShown = 1f;
 
         public void Build(CellStageGame g)
         {
@@ -166,6 +166,7 @@ namespace Spork.UI
         public void SetHealth(float frac)
         {
             frac = Mathf.Clamp01(frac);
+            healthShown = frac;
             healthFill.gameObject.SetActive(frac > 0.005f);
             healthFill.Place(Vector2.zero, new Vector2(1f, frac), new Vector2(4f, 4f), new Vector2(-4f, -4f));
             healthFill.SetAsFirstSibling();
@@ -200,10 +201,10 @@ namespace Spork.UI
                 blindNow = Mathf.MoveTowards(blindNow, blindTarget, Time.unscaledDeltaTime * 0.6f);
                 blind.color = new Color(1f, 1f, 1f, blindNow);
             }
-            if (hurtNow > 0f || hurt.color.a > 0f)
+            if (hurtNow > 0f || hurt.color.a > 0f || healthShown <= UiKit.LowHealth)
             {
                 hurtNow = Mathf.Max(0f, hurtNow - Time.unscaledDeltaTime * 0.9f);
-                hurt.color = new Color(0.9f, 0.05f, 0.08f, hurtNow);
+                hurt.color = new Color(0.9f, 0.05f, 0.08f, Mathf.Max(hurtNow, UiKit.LowHealthGlow(healthShown, Time.time)));
             }
             bangRt.localScale = Vector3.one * (bang.interactable ? 1f + Mathf.Sin(t * 5f) * 0.07f : 1f);
 

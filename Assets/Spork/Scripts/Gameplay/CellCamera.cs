@@ -37,6 +37,7 @@ namespace Spork.Gameplay
         {
             if (!follow || target == null || Cam == null) return;
             var game = CellStageGame.Instance;
+            if (game != null && game.Paused) return;
             var mouse = Mouse.current;
             if (mouse != null && (game == null || !game.PointerOverUI))
             {

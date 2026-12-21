@@ -139,6 +139,19 @@ namespace Spork.FishStage
             OpenEditor(true);
         }
 
+        public readonly Gameplay.AutoSave autoSave = new Gameplay.AutoSave();
+
+        /// Saves the game by itself now and then, while swimming.
+        public void StepAutoSave(float dt)
+        {
+            if (mode == Mode.Swimming && !Paused && autoSave.Step(dt, Save)) hud.Pop("Game saved");
+        }
+
+        void OnApplicationQuit()
+        {
+            if (Gameplay.AutoSave.On && mode == Mode.Swimming) Save();
+        }
+
         // ---------- The editor and the fish maker ----------
 
         Dictionary<string, Texture2D> icons;
@@ -172,6 +185,7 @@ namespace Spork.FishStage
         {
             dna = dnaLeft;
             hud.Show(true);
+            autoSave.Soon();
             if (!hasSwum)
             {
                 hasSwum = true;
@@ -592,7 +606,12 @@ namespace Spork.FishStage
                     // The nearest food this fish's mouth can eat: seaweed for plant-eaters, meat for meat-eaters.
                     var s = player.stats;
                     var f = food.Nearest(player.transform.position, s.CanEatPlants, s.CanEatMeat);
-                    if (f == null) return null;
+                    // No meat lying about: a meat-eater is shown the nearest small fish to catch.
+                    if (f == null)
+                    {
+                        var prey = s.CanEatMeat && creatures != null ? creatures.NearestPrey(player.transform.position) : null;
+                        return prey != null ? prey.transform.position : (Vector3?)null;
+                    }
                     return f.transform.position + (f.plant ? Vector3.up * 0.75f * f.transform.localScale.y : Vector3.zero);
                 }
                 case Goal.Intruder: return bay.caveCentre;
@@ -783,6 +802,7 @@ namespace Spork.FishStage
             Cursor.visible = !locked;
             if (mode == Mode.Swimming && !Paused) player.ReadInput();
             Step(Time.deltaTime);
+            StepAutoSave(Time.deltaTime);
         }
     }
 }

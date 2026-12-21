@@ -53,6 +53,8 @@ namespace Spork.Gameplay
         public void Step(float dt)
         {
             var game = CellStageGame.Instance;
+            // Paused: nothing moves, and no key counts (a dash pressed now would fire on Resume).
+            if (game != null && game.Paused) return;
             if (game == null || game.mode != CellStageGame.Mode.Swimming || game.cam == null || game.cam.Cam == null)
             {
                 velocity = Vector3.zero;

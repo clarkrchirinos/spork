@@ -86,6 +86,7 @@ namespace Spork.Menu
         {
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            Gameplay.AutoSave.On = false;
             GameSettings.Apply();
             cam = Camera.main;
             if (cam != null)
@@ -119,12 +120,18 @@ namespace Spork.Menu
             var column = UiKit.Rect("Buttons", root).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(130f, -760f), new Vector2(470f, -360f));
             column.gameObject.AddComponent<CanvasGroup>();
             uiGroups = new[] { logoImg.GetComponent<CanvasGroup>(), column.GetComponent<CanvasGroup>() };
-            newGame = Button(column, "New Game", 0, true, NewGame);
+            newGame = Button(column, "New Game", 0, true, AskNewGame);
             continueGame = Button(column, "Continue", 1, false, ContinueGame);
             settingsButton = Button(column, "Settings", 2, false, OpenSettings);
             quit = Button(column, "Quit", 3, false, Quit);
             // With no saved game, Continue is greyed out, and says so when the pointer is over it.
-            continueGame.interactable = Gameplay.SaveGame.Exists;
+            var saved = Gameplay.SaveGame.Read();
+            continueGame.interactable = saved != null;
+            // What Continue carries on with, next to the button.
+            saveInfo = UiKit.Label(continueGame.transform, Gameplay.SaveGame.Describe(saved), 19, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Bold);
+            saveInfo.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(18f, 0f), new Vector2(420f, 0f));
+            saveInfo.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            saveInfo.raycastTarget = false;
             comingSoon = UiKit.Label(continueGame.transform, NoSaveText, 20, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
             comingSoon.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(18f, 0f), new Vector2(220f, 0f));
             comingSoon.gameObject.SetActive(false);
@@ -135,6 +142,8 @@ namespace Spork.Menu
             settings = new GameObject("Settings panel").AddComponent<SettingsPanel>();
             settings.transform.SetParent(root, false);
             settings.Build(root, null);
+
+            BuildAsk(root);
 
             fade = UiKit.Box(root, "Fade", new Color(0f, 0f, 0f, 0f));
             fade.rectTransform.Fill();
@@ -163,12 +172,43 @@ namespace Spork.Menu
 
         public const string NoSaveText = "No saved game yet";
 
+        public Text saveInfo;
+        /// "Start again?": asked by New Game when there is a saved game, which the new one will write over.
+        public RectTransform ask;
+        public Button askYes, askNo;
+        public const string AskText = "Start a new game?\nYour saved game will be replaced as soon as the new game saves.";
+        public bool Asking => ask != null && ask.gameObject.activeSelf;
+
+        void BuildAsk(Transform root)
+        {
+            ask = UiKit.Box(root, "New game?", new Color(0f, 0f, 0.03f, 0.6f)).rectTransform.Fill();
+            var box = UiKit.Box(ask, "Card", UiKit.Panel, UiKit.Round).rectTransform
+                .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -130f), new Vector2(330f, 130f));
+            UiKit.Label(box, AskText, 24, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform
+                .Place(Vector2.zero, Vector2.one, new Vector2(24f, 90f), new Vector2(-24f, -16f));
+            askNo = UiKit.Btn(box, "No", "Go back", 24, UiKit.Accent, UiKit.AccentInk, () => ask.gameObject.SetActive(false));
+            askNo.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-250f, 24f), new Vector2(-10f, 82f));
+            askYes = UiKit.Btn(box, "Yes", "New game", 24, UiKit.ButtonBg, UiKit.Ink, () => { ask.gameObject.SetActive(false); NewGame(); });
+            askYes.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(10f, 24f), new Vector2(250f, 82f));
+            ask.gameObject.SetActive(false);
+        }
+
+        /// The New Game button: asks first if there is a saved game.
+        public void AskNewGame()
+        {
+            if (leaving >= 0f) return;
+            if (Gameplay.SaveGame.Exists) ask.gameObject.SetActive(true);
+            else NewGame();
+        }
+
         /// Continue: carries on from the saved game, in the stage it was saved in.
         public void ContinueGame()
         {
-            if (leaving >= 0f || !Gameplay.SaveGame.Exists) return;
+            if (leaving >= 0f) return;
             var scene = Gameplay.SaveGame.Continue();
-            if (scene != null) Load(scene);
+            if (scene == null) return;
+            Gameplay.AutoSave.On = true;
+            Load(scene);
         }
 
         public void NewGame()
@@ -205,13 +245,22 @@ namespace Spork.Menu
                 bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
                 if (!overUi) Click(mouse.position.ReadValue());
             }
+            // Esc closes whatever is open over the menu.
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) Escape();
             Step(Time.unscaledDeltaTime);
+        }
+
+        public void Escape()
+        {
+            if (Asking) ask.gameObject.SetActive(false);
+            else if (settings != null && settings.IsOpen) settings.Close();
         }
 
         /// A click on the screen (not on a button): a planet under it blows up. A little hidden joke.
         public bool Click(Vector2 screen)
         {
-            if (leaving >= 0f || system == null || (settings != null && settings.IsOpen)) return false;
+            if (leaving >= 0f || system == null || Asking || (settings != null && settings.IsOpen)) return false;
             var b = system.BodyAt(screen, cam);
             if (b == null) return false;
             system.Explode(b);
@@ -251,6 +300,7 @@ namespace Spork.Menu
             {
                 started = true;
                 newGameRequested = true;
+                Gameplay.AutoSave.On = true;
                 Load(GameScene);
             }
         }

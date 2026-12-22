@@ -824,8 +824,11 @@ namespace Spork.EditorTools
                 game = Object.FindAnyObjectByType<CellStageGame>();
                 Random.InitState(seed);
                 game.BuildWorld();
+                // (A batch run's own window is nearly square; the game is played on a wide screen, as in the pictures.)
+                game.cam.Cam.aspect = 16f / 9f;
                 game.cam.Snap();
                 least = Mathf.Min(least, game.creatures.creatures.Count(c => { var s = game.cam.Cam.WorldToViewportPoint(c.transform.position); return s.x > 0f && s.x < 1f && s.y > 0f && s.y < 1f; }));
+                game.cam.Cam.ResetAspect();
                 if (seed != 1) continue;
                 game.food.FaceAll(game.cam.Cam);
                 Render(game.cam.Cam, Path.Combine(outDir, "12-cell-start.png"));

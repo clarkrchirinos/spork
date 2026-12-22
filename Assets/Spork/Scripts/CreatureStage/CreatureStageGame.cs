@@ -704,6 +704,8 @@ namespace Spork.CreatureStage
             social.Begin(w);
             w.state = WildCreature.State.Social;
             wild.socialWith = w;
+            // The pack leaves it alone while you make friends.
+            if (wild.packTarget == w) wild.packTarget = null;
         }
 
         public void EndSocial()

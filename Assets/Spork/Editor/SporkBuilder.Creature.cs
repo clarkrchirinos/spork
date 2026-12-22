@@ -1853,6 +1853,20 @@ namespace Spork.EditorTools
             Expect("the pack attacks what you attack", wild.packTarget == foe && foe.health < afterMine - 1f);
             foe.maxHealth = foe.health = Wildlife.BaseHealth * foe.size;
 
+            // Making friends with one the pack was after: the pack leaves it alone.
+            var maybe = wild.nests.First(n => n != home && n != foeNest && !n.fought && n.members.Count > 0).members[0];
+            FaceUp(maybe);
+            maybe.state = WildCreature.State.Wander;
+            wild.packTarget = maybe;
+            float unhurt = maybe.health;
+            p.movePressed = SocialMove.Dance;
+            game.Step(dt);
+            bool making = game.social.Active && game.social.with == maybe;
+            Run(1.5f);
+            Expect("the pack stops attacking a creature you start making friends with", making && wild.packTarget != maybe && maybe.health >= unhurt);
+            if (game.social.Active) game.EndSocial();
+            maybe.state = WildCreature.State.Wander;
+
             // A chasing creature bites the nearest pack friend; beaten, it goes home.
             var m0 = wild.pack[0];
             int xp0 = game.xp;

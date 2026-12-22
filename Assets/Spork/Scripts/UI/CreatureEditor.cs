@@ -13,9 +13,10 @@ namespace Spork.UI
     /// The creature creator: the creature stands in a little meadow with very little on the screen round it. Three modes:
     /// Build (picture tabs down the left; a part dragged out sticks to the cursor until you let go, and goes on anywhere on
     /// the body), Paint (two colours, a pattern and the kind of skin) and Try it (walk, sing, dance, pose).
-    /// In Build, click and drag the body up or down to make it stand higher or lower: the feet stay on the floor (unless you
-    /// lift one). Handles show only near the cursor: hip, knee and foot on a leg, dots along the spine (scroll to make the
-    /// body thicker or thinner there, drag to bend it) and arrows at the ends that make the body longer or shorter.
+    /// In Build, click and hold the body anywhere and drag that part of the spine wherever you like: the rest follows like a
+    /// rope, and the feet stay on the floor (unless you lift one). Scroll there to make it thicker or thinner. Handles show only
+    /// near the cursor: hip, knee and foot on a leg, dots along the spine, arrows at the ends that make the body longer or
+    /// shorter, and one above the back that makes the whole creature stand higher or lower.
     /// Every change can be undone. The same screen is used by the secret species and tribe makers.
     public class CreatureEditor : MonoBehaviour
     {
@@ -56,7 +57,7 @@ namespace Spork.UI
             return Folders.Length - 1;
         }
 
-        public const string Help = "Drag parts onto your creature. Point at its legs or back to shape it. Drag the background to turn it.";
+        public const string Help = "Drag parts onto your creature. Hold its body and drag to bend it. Drag the background to turn it.";
         public const string PaintHelp = "Pick your colours and a pattern. Drag to turn your creature.";
         public const string TryHelp = "See your creature move. Drag to turn it.";
         /// The tip for the mode you're in, when there's nothing else to say.
@@ -125,15 +126,17 @@ namespace Spork.UI
 
         // The spine: a dot on each section (shown when the cursor is near), an arrow at each end.
         readonly List<Transform> dots = new List<Transform>();
-        Transform headArrow, tailArrow;
+        Transform headArrow, tailArrow, heightArrow;
         /// What's being dragged on the spine: -1 nothing, 0..n-1 a section's dot (bends it), 100 the head arrow, 101 the tail arrow.
+        /// (102 is the arrow above the back: it drags the whole body up or down.)
         int dragHandle = -1;
         float dragStretch;
         Vector2 lastMouse;
         /// How close (on the screen) the cursor has to be for a spine dot to show.
         public const float DotShowPixels = 90f, LegShowPixels = 100f, ArrowShowPixels = 170f;
-        /// How far a section of the spine can be bent up or down.
-        public const float MaxRise = 0.6f;
+        /// Where the dragged section should be (x up, y forward, in the torso's space): the cursor's own movement added up, so
+        /// the spine catches up with it again after being stopped by the floor.
+        Vector2 dragTo;
 
         // The leg handles: three per pair of legs, on the leg facing the camera.
         readonly List<(Transform t, LegHandle h)> legHandles = new List<(Transform, LegHandle)>();
@@ -173,6 +176,7 @@ namespace Spork.UI
 
             headArrow = Handle(stage, "head arrow", true);
             tailArrow = Handle(stage, "tail arrow", true);
+            heightArrow = Handle(stage, "height arrow", true);
             stage.gameObject.SetActive(false);
 
             canvas = UiKit.MakeCanvas(gameObject, 20);
@@ -1007,11 +1011,32 @@ namespace Spork.UI
         }
 
         /// Bends the spine: raises (by > 0) or lowers section i.
-        public void Bend(int i, float by)
+        public void Bend(int i, float by) => PullSection(i, working.SectionAt(i) + new Vector2(by, 0f));
+
+        /// Pulls section i of the spine to a place in the torso's space (x up, y forward); the rest follows like a rope. It goes as
+        /// far that way as it can with the feet on the ground, the legs reaching and the belly off the floor.
+        public void PullSection(int i, Vector2 to)
         {
             if (i < 0 || i >= working.sections.Count) return;
-            var s = working.sections[i];
-            s.rise = Mathf.Clamp(s.rise + by, -MaxRise, MaxRise);
+            var from = working.SectionAt(i);
+            if ((to - from).sqrMagnitude < 1e-8f) return;
+            float lift = body.Lift;
+            var spine = working.sections.ConvertAll(s => new Vector2(s.rise, s.shift));
+            var bones = working.legs.ConvertAll(l => (l.knee, l.foot));
+            bool Try(Vector2 at)
+            {
+                working.DragSection(i, at, -lift);
+                body.Build(working);
+                // The body had to go up or down to make room for the legs or the belly: too far.
+                if (Mathf.Abs(body.Lift - lift) < 0.004f) return true;
+                for (int k = 0; k < spine.Count; k++) { working.sections[k].rise = spine[k].x; working.sections[k].shift = spine[k].y; }
+                for (int k = 0; k < bones.Count; k++) { working.legs[k].knee = bones[k].knee; working.legs[k].foot = bones[k].foot; }
+                working.lift = lift;
+                return false;
+            }
+            var by = to - from;
+            // All the way, some of the way, or at least forward or back.
+            if (!Try(to) && !Try(from + by * 0.5f) && !Try(from + by * 0.2f)) Try(from + new Vector2(0f, by.y));
             Rebuild();
         }
 
@@ -1074,15 +1099,19 @@ namespace Spork.UI
             var t = body.Torso;
             var o = t.InverseTransformPoint(worldRay.origin);
             var dir = t.InverseTransformDirection(worldRay.direction).normalized;
-            float step = 0.01f, prev = 0f;
-            for (float d = 0f; d < 40f; d += step)
+            // Only where the ray goes through the box round the skin.
+            var room = body.Skin.Extent;
+            room.Expand(0.05f);
+            float step = 0.01f, start = 0f, stop = room.size.magnitude;
+            if (!room.Contains(o) && !room.IntersectRay(new Ray(o, dir), out start)) return false;
+            float prev = Mathf.Max(0f, start - step);
+            for (float d = start; d < start + stop; d += step)
             {
                 if (body.Inside(o + dir * d) > 0f) { prev = d; continue; }
                 float lo = prev, hi = d;
                 for (int k = 0; k < 10; k++) { float m = (lo + hi) * 0.5f; if (body.Inside(o + dir * m) <= 0f) hi = m; else lo = m; }
                 var p = o + dir * hi;
-                along = Mathf.Clamp01(Mathf.InverseLerp(body.TailZ, body.HeadZ, p.z));
-                around = Mathf.Atan2(p.x, p.y - body.Skin.RiseAt(p.z)) * Mathf.Rad2Deg;
+                (along, around) = body.SkinAt(p);
                 return true;
             }
             return false;
@@ -1231,15 +1260,25 @@ namespace Spork.UI
         {
             var skin = body.Skin.transform;
             float z = body.Skin.SectionZ(i);
-            var centre = new Vector3(0f, working.sections[i].rise, z);
-            var toCam = skin.InverseTransformPoint(game.cam.Cam.transform.position) - centre;
+            // The way to the camera, across the spine there.
+            var toCam = Quaternion.Inverse(body.Skin.Turn(z)) * (skin.InverseTransformPoint(game.cam.Cam.transform.position) - body.Skin.Bend(new Vector3(0f, 0f, z)));
             var flat = new Vector2(toCam.x, toCam.y);
             if (flat.sqrMagnitude < 1e-6f) flat = Vector2.up;
             flat.Normalize();
             var r = body.Skin.RadiiAt(z);
             float ry = flat.y < 0f ? r.y * 0.88f : r.y;
             float t = 1f / Mathf.Sqrt((flat.x * flat.x) / (r.x * r.x) + (flat.y * flat.y) / (ry * ry));
-            return skin.TransformPoint(centre + new Vector3(flat.x, flat.y, 0f) * t * 0.98f);
+            return skin.TransformPoint(body.Skin.Bend(new Vector3(flat.x * t * 0.98f, flat.y * t * 0.98f, z)));
+        }
+
+        /// The section of the spine nearest to a spot on the body.
+        public int SectionNear(float along)
+        {
+            float z = Mathf.Lerp(body.TailZ, body.HeadZ, along);
+            int best = 0;
+            for (int i = 1; i < working.sections.Count; i++)
+                if (Mathf.Abs(body.Skin.SectionZ(i) - z) < Mathf.Abs(body.Skin.SectionZ(best) - z)) best = i;
+            return best;
         }
 
         /// Of a pair of legs (named by the right one), the leg on the side the camera is looking at: its handles are shown on it.
@@ -1300,14 +1339,18 @@ namespace Spork.UI
                 Tint(dots[i], hot == i ? CreatorLook.Sun : HandleColor);
             }
             var t = body.Skin.transform;
-            headArrow.position = t.TransformPoint(new Vector3(0f, working.sections[0].rise, body.HeadZ + 0.55f));
-            headArrow.rotation = t.rotation;
-            tailArrow.position = t.TransformPoint(new Vector3(0f, working.sections[working.sections.Count - 1].rise, body.TailZ - 0.75f));
-            tailArrow.rotation = t.rotation * Quaternion.Euler(0f, 180f, 0f);
+            headArrow.position = t.TransformPoint(body.Skin.Bend(new Vector3(0f, 0f, body.HeadZ + 0.55f)));
+            headArrow.rotation = t.rotation * body.Skin.Turn(body.HeadZ);
+            tailArrow.position = t.TransformPoint(body.Skin.Bend(new Vector3(0f, 0f, body.TailZ - 0.75f)));
+            tailArrow.rotation = t.rotation * body.Skin.Turn(body.TailZ) * Quaternion.Euler(0f, 180f, 0f);
+            heightArrow.position = body.Torso.TransformPoint(new Vector3(0f, body.Skin.Extent.max.y + 0.3f, body.Skin.Extent.center.z));
+            heightArrow.rotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
             Tint(headArrow, hot == 100 ? CreatorLook.Sun : HandleColor);
             Tint(tailArrow, hot == 101 ? CreatorLook.Sun : HandleColor);
+            Tint(heightArrow, hot == 102 ? CreatorLook.Sun : HandleColor);
             headArrow.gameObject.SetActive(hot == 100 || Near(headArrow.position, ArrowShowPixels));
             tailArrow.gameObject.SetActive(hot == 101 || Near(tailArrow.position, ArrowShowPixels));
+            heightArrow.gameObject.SetActive(hot == 102 || (dragHandle < 0 && (hot >= 0 && hot < 100 || Near(heightArrow.position, ArrowShowPixels))));
             foreach (var (tr, h) in legHandles)
             {
                 if (!h.Valid) continue;
@@ -1341,6 +1384,7 @@ namespace Spork.UI
             for (int i = 0; i < working.sections.Count; i++) Try(DotWorld(i), i);
             Try(headArrow.position, 100);
             Try(tailArrow.position, 101);
+            Try(heightArrow.position, 102);
             return best;
         }
 
@@ -1370,7 +1414,7 @@ namespace Spork.UI
 
         public Vector2 HandleScreen(int id)
         {
-            var w = id == 100 ? headArrow.position : id == 101 ? tailArrow.position : DotWorld(id);
+            var w = id == 100 ? headArrow.position : id == 101 ? tailArrow.position : id == 102 ? heightArrow.position : DotWorld(id);
             return game.cam.Cam.WorldToScreenPoint(w);
         }
 
@@ -1492,7 +1536,7 @@ namespace Spork.UI
             else if (DraggingBody) StepBodyDrag(mouse, ray);
             else if (dragLeg.Valid) StepLegDrag(mouse, ray, onBody, along, around);
             else if (dragHandle >= 0) StepSpineDrag(mouse, mp, ray, cam);
-            else StepHover(mouse, mp, ray, overUi, onBody);
+            else StepHover(mouse, mp, ray, overUi, onBody, along, around);
 
             bool warn = Time.unscaledTime < warnUntil;
             if (warn) infoText.text = NoMouth;
@@ -1596,7 +1640,7 @@ namespace Spork.UI
             var (min, max) = body.LiftRange();
             infoText.text = "Body height " + body.Lift.ToString("0.00") + " m (" + min.ToString("0.0") + " to " + max.ToString("0.0") + "). Longer legs run faster and jump higher.";
             if (!mouse.leftButton.isPressed) { DraggingBody = false; PlaceCamera(); }
-            PlaceHandles(-1, default, null);
+            PlaceHandles(DraggingBody ? 102 : -1, default, null);
         }
 
         void StepLegDrag(Mouse mouse, Ray ray, bool onBody, float along, float around)
@@ -1612,7 +1656,7 @@ namespace Spork.UI
                 if (by.sqrMagnitude > 1e-8f) MoveJoint(VisibleLeg(dragLeg.uid).uid, dragLeg.joint, by);
                 var l = working.FindLeg(dragLeg.uid);
                 infoText.text = dragLeg.joint == 1 ? "Knee: bend the leg."
-                    : l.planted ? "Foot: on the ground. Drag it up to lift it. To make the legs longer, drag the body up."
+                    : l.planted ? "Foot: on the ground. Drag it up to lift it. To make the legs longer, drag the arrow above the back up."
                     : "Foot: lifted off the ground. Drag it back down to stand on it.";
             }
             if (!mouse.leftButton.isPressed) { dragLeg = default; PlaceCamera(); }
@@ -1624,16 +1668,16 @@ namespace Spork.UI
             var delta = mp - lastMouse;
             if (dragHandle < 100)
             {
-                // A dot: the spine follows the cursor up or down there.
-                var by = body.Skin.transform.InverseTransformVector(PlaneDelta(ray));
-                if (Mathf.Abs(by.y) > 1e-5f) Bend(dragHandle, by.y);
-                infoText.text = "Drag up or down to bend the spine. Scroll on a dot to make the body thicker or thinner there.";
+                // That part of the spine goes where the cursor goes.
+                PullTo(ray);
+                infoText.text = "Drag it anywhere: up, down, forward or back. Scroll to make the body thicker or thinner there.";
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f) Fatten(dragHandle, scroll > 0 ? 0.03f : -0.03f);
             }
             else
             {
-                var t = body.Skin.transform;
                 var end = dragHandle == 100 ? headArrow.position : tailArrow.position;
-                var outward = dragHandle == 100 ? t.forward : -t.forward;
+                var outward = dragHandle == 100 ? headArrow.forward : tailArrow.forward;
                 var a = (Vector2)cam.WorldToScreenPoint(end);
                 var b = (Vector2)cam.WorldToScreenPoint(end + outward);
                 var axis = b - a;
@@ -1645,7 +1689,7 @@ namespace Spork.UI
                 }
                 infoText.text = "Body: " + working.sections.Count + " sections (" + FishDesign.MinSections + " to " + FishDesign.MaxSections + "). Let go to keep it.";
             }
-            if (!mouse.leftButton.isPressed) dragHandle = -1;
+            if (!mouse.leftButton.isPressed) EndSpineDrag();
             PlaceHandles(dragHandle, default, mp);
         }
 
@@ -1656,15 +1700,43 @@ namespace Spork.UI
             BeginPlaneDrag(LegJointWorld(h));
         }
 
-        /// Starts bending the spine at a dot (or stretching it, at an arrow).
-        public void BeginSpineDrag(int i)
+        /// Starts dragging the spine at a dot, or at the spot on the body that is held (or stretching it, at an arrow).
+        public void BeginSpineDrag(int i, Vector3? held = null)
         {
+            if (i == 102) { BeginBodyDrag(heightArrow.position); return; }
             dragHandle = i;
             dragStretch = 0f;
-            if (i < 100) BeginPlaneDrag(DotWorld(i));
+            if (i >= 100) return;
+            dragTo = working.SectionAt(i);
+            BeginPlaneDrag(held ?? DotWorld(i));
+            // The spine stays in the creature's middle: seen from the side, it moves in the flat plane along the body, so it keeps
+            // right under the cursor.
+            var across = body.Torso.right;
+            if (Mathf.Abs(Vector3.Dot(across, game.cam.Cam.transform.forward)) > 0.35f) dragPlane = new Plane(across, dragLast);
         }
 
-        void StepHover(Mouse mouse, Vector2 mp, Ray ray, bool overUi, bool onBody)
+        /// The held part of the spine follows the cursor.
+        public void PullTo(Ray ray)
+        {
+            var by = body.Torso.InverseTransformVector(PlaneDelta(ray));
+            dragTo += new Vector2(by.y, by.z);
+            PullSection(dragHandle, dragTo);
+        }
+
+        /// Lets go of the spine; the creature is put back in the middle of the stand.
+        public void EndSpineDrag()
+        {
+            bool pulled = dragHandle >= 0 && dragHandle < 100;
+            dragHandle = -1;
+            if (!pulled) return;
+            working.CentreSpine();
+            Rebuild();
+            PlaceCamera();
+        }
+
+        const string BodyHelp = "Hold and drag to pull this part of the body anywhere. Scroll to make it thicker or thinner.";
+
+        void StepHover(Mouse mouse, Vector2 mp, Ray ray, bool overUi, bool onBody, float along, float around)
         {
             bool free = !overUi && !orbiting && Mode == EditMode.Build;
             var legH = free ? LegHandleAt(mp) : default;
@@ -1683,8 +1755,9 @@ namespace Spork.UI
             }
             else if (handle >= 0)
             {
-                infoText.text = handle >= 100 ? "Drag the arrow to make your creature longer or shorter."
-                    : "Scroll to make the body thicker or thinner here. Drag to bend the spine.";
+                infoText.text = handle == 102 ? "Drag the arrow to make your creature stand taller or lower."
+                    : handle >= 100 ? "Drag the arrow to make your creature longer or shorter."
+                    : BodyHelp;
                 if (handle < 100 && Mathf.Abs(scroll) > 0.01f) Fatten(handle, scroll > 0 ? 0.03f : -0.03f);
                 if (mouse.leftButton.wasPressedThisFrame) BeginSpineDrag(handle);
             }
@@ -1712,9 +1785,11 @@ namespace Spork.UI
             }
             else if (onBody && free)
             {
-                infoText.text = "Drag the body up or down to make your creature stand taller or lower.";
-                if (mouse.leftButton.wasPressedThisFrame && HitBody(ray, out float a, out float r))
-                    BeginBodyDrag(body.Torso.TransformPoint(body.Surface(a, r, out _)));
+                infoText.text = BodyHelp;
+                int near = SectionNear(along);
+                PlaceHandles(near, default, mp);
+                if (Mathf.Abs(scroll) > 0.01f) Fatten(near, scroll > 0 ? 0.03f : -0.03f);
+                if (mouse.leftButton.wasPressedThisFrame) BeginSpineDrag(near, body.Torso.TransformPoint(body.Surface(along, around, out _)));
             }
             else
             {

@@ -56,10 +56,10 @@ namespace Spork.Creature
 
         public float HeadZ => Skin.HeadZ;
         public float TailZ => Skin.TailZ;
-        public float Length => Skin.Length;
+        public float Length => Mathf.Max(Skin.Extent.size.z, Skin.Extent.size.y);
         public float Radius => Mathf.Max(Skin.Length * 0.42f, Mathf.Max(Skin.MaxWidth, Skin.MaxHeight));
         /// The top of the creature above the ground.
-        public float Height => Lift + Skin.MaxHeight;
+        public float Height => Lift + Mathf.Max(Skin.MaxHeight, Skin.Extent.max.y);
         public bool Slithers => legs.Count == 0;
         public int LegCount => legs.Count;
 
@@ -113,7 +113,7 @@ namespace Spork.Creature
         /// The lowest and highest the body can stand: the belly just off the ground, and no higher than the legs reach.
         public (float min, float max) LiftRange()
         {
-            float min = Skin.MaxHeight * 0.8f, max = 99f;
+            float min = -Skin.Extent.min.y - Skin.MaxHeight * 0.08f, max = 99f;
             foreach (var d in design.legs)
             {
                 var hip = Surface(d.along, d.around, out _);
@@ -128,7 +128,7 @@ namespace Spork.Creature
         void PlantFeet()
         {
             var d = design;
-            if (d.legs.Count == 0) { Lift = Skin.MaxHeight * 0.86f; return; }
+            if (d.legs.Count == 0) { Lift = -Skin.Extent.min.y - Skin.MaxHeight * 0.02f; return; }
             if (d.lift <= 0f)
             {
                 // Worked out from the legs as they are: the lowest foot on the ground.
@@ -168,22 +168,29 @@ namespace Spork.Creature
             Skin.landSkin = SkinMaterial;
         }
 
-        /// Where a part sits and which way it faces, in the torso's space.
-        /// A point on the skin: along runs from the tip of the tail (0) to the tip of the nose (1), around is degrees round
-        /// the body (0 top, 90 right, 180 belly). Also gives the outward direction there. Follows a bent spine.
+        /// A point on the skin, in the torso's space: along runs from the tip of the tail (0) to the tip of the nose (1), around
+        /// is degrees round the body (0 top, 90 right, 180 belly). Also gives the outward direction there. Follows a bent spine.
         public Vector3 Surface(float along, float around, out Vector3 normal)
+        {
+            var p = Straight(along, around, out normal);
+            normal = Skin.Turn(p.z) * normal;
+            return Skin.Bend(p);
+        }
+
+        /// The same on the body before it is bent.
+        Vector3 Straight(float along, float around, out Vector3 normal)
         {
             float z = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, Mathf.Clamp01(along));
             var r = Skin.RadiiAt(z);
             float a = around * Mathf.Deg2Rad;
             float y = Mathf.Cos(a) * r.y;
             if (y < 0f) y *= 0.88f;
-            var p = new Vector3(Mathf.Sin(a) * r.x, y + Skin.RiseAt(z), z);
+            var p = new Vector3(Mathf.Sin(a) * r.x, y, z);
             // The outward direction: the slope of the skin there (works on the rounded nose and tail too).
             const float h = 0.01f;
-            normal = new Vector3(Inside(p + Vector3.right * h) - Inside(p - Vector3.right * h),
-                Inside(p + Vector3.up * h) - Inside(p - Vector3.up * h),
-                Inside(p + Vector3.forward * h) - Inside(p - Vector3.forward * h));
+            normal = new Vector3(Skin.Depth(p + Vector3.right * h) - Skin.Depth(p - Vector3.right * h),
+                Skin.Depth(p + Vector3.up * h) - Skin.Depth(p - Vector3.up * h),
+                Skin.Depth(p + Vector3.forward * h) - Skin.Depth(p - Vector3.forward * h));
             if (normal.sqrMagnitude < 1e-10f) normal = new Vector3(Mathf.Sin(a), Mathf.Cos(a), 0f);
             normal.Normalize();
             // Right at the nose and the tail's tip the skin comes to a point: things there face straight on along the spine.
@@ -194,28 +201,24 @@ namespace Spork.Creature
         }
 
         /// How far inside the skin a point is (below 0 inside, 0 on the skin, above 0 outside), in the torso's space.
-        public float Inside(Vector3 p)
+        public float Inside(Vector3 p) => Skin.Depth(Skin.Straighten(p));
+
+        /// Which bit of the skin a point is nearest to, as along and around (see Surface).
+        public (float along, float around) SkinAt(Vector3 p)
         {
-            float z = Mathf.Clamp(p.z, Skin.TailZ, Skin.HeadZ);
-            var r = Skin.RadiiAt(z);
-            float y = p.y - Skin.RiseAt(z);
-            if (y < 0f) y /= 0.88f;
-            float ex = p.x / Mathf.Max(0.02f, r.x), ey = y / Mathf.Max(0.02f, r.y);
-            float k = ex * ex + ey * ey - 1f;
-            // Past either end counts as outside.
-            if (p.z > Skin.HeadZ) k += (p.z - Skin.HeadZ) * 20f;
-            if (p.z < Skin.TailZ) k += (Skin.TailZ - p.z) * 20f;
-            return k;
+            var s = Skin.Straighten(p);
+            return (Mathf.Clamp01(Mathf.InverseLerp(Skin.TailZ, Skin.HeadZ, s.z)), Mathf.Atan2(s.x, s.y) * Mathf.Rad2Deg);
         }
 
         /// Where a part sits and which way it faces, in the torso's space: on the skin, pointing out (+Z), with +Y toward
         /// the head (or up, on the nose and tail tips).
         public (Vector3 pos, Quaternion rot) Mount(CreaturePart p)
         {
-            var pos = Surface(p.along, p.around, out var n);
+            var pos = Straight(p.along, p.around, out var n);
             var up = Vector3.ProjectOnPlane(Vector3.forward, n);
             if (up.sqrMagnitude < 0.04f) up = Vector3.ProjectOnPlane(Vector3.up, n);
-            return (pos - n * 0.02f, Quaternion.LookRotation(n, up));
+            var turn = Skin.Turn(pos.z);
+            return (Skin.Bend(pos) - turn * n * 0.02f, turn * Quaternion.LookRotation(n, up));
         }
 
         void AddPart(CreaturePart p)
@@ -311,7 +314,7 @@ namespace Spork.Creature
                 foreach (var e in parts)
                     if (CreaturePartCatalog.Get(e.p.id).group == CreaturePartGroup.Mouth)
                         return Torso.TransformPoint(e.pos + e.rot * Vector3.forward * 0.12f);
-                return Torso.TransformPoint(new Vector3(0f, 0f, Skin.HeadZ + 0.1f));
+                return Torso.TransformPoint(Skin.Bend(new Vector3(0f, 0f, Skin.HeadZ + 0.1f)));
             }
         }
 
@@ -398,7 +401,7 @@ namespace Spork.Creature
             ActMove(t);
             // Breathing, and the happy bounce: a gentle squash and stretch.
             float puff = Mathf.Sin(t * 1.9f) * 0.008f + Mathf.Sin((1f - bounce) * 3f * Mathf.PI) * 0.07f * bounce;
-            if (legs.Count > 0) Skin.transform.localScale = new Vector3(1f + puff, 1f + puff, 1f);
+            if (legs.Count > 0) Skin.transform.localScale = new Vector3(1f + puff, 1f + puff * Skin.MaxHeight / Mathf.Max(Skin.MaxHeight, Mathf.Max(Skin.Extent.max.y, -Skin.Extent.min.y)), 1f);
             var gaze = Gaze();
             foreach (var e in eyes) if (e != null) e.Animate(t, gaze);
             if (legs.Count == 0) Skin.Animate(t);
@@ -407,7 +410,7 @@ namespace Spork.Creature
                 if (e.t == null) continue;
                 if (legs.Count == 0)
                 {
-                    var (x, yaw) = Skin.Wave(e.pos.z);
+                    var (x, yaw) = Skin.Wave(Mathf.Lerp(Skin.TailZ, Skin.HeadZ, e.p.along));
                     e.t.localPosition = e.pos + new Vector3(x, 0f, 0f);
                     e.t.localRotation = Quaternion.Euler(0f, yaw, 0f) * e.rot;
                 }

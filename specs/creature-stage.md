@@ -18,7 +18,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 | Pack | Befriended creatures can **join you, up to 3**. They follow you and help in fights. |
 | Nests | Your **home nest is ready at the beach** where the fish crawled out. **Every other species has its own nest** too, where you go to befriend or fight them. |
 | Mating | Like the fish cave: **E at your nest** calls a mate → egg → creature editor → hatch. This is the only way into the editor after the start. |
-| World | **One big island**, a few minutes to walk across, with **mixed colours**: purple grass at the beach, a blue forest, orange hills. |
+| World | **One big island**, a few minutes to walk across, with **mixed colours**: purple grass in the plains by the beach, slightly blue grass in the forest, slightly orange grass in the hills. |
 | Species | **20 species**, designed by the user in a secret maker, plus **a couple of giants**. |
 | Giants | Huge and very strong. They **can't be befriended**, but they **can be fought** (very hard, best with your pack) for huge XP. |
 | Creature editor | **Keeps the fish's body** (the bendy spine, colour and skin); fins become legs. **Bendy legs:** drag a leg on, then pull its hip, knee and foot to shape it. |
@@ -203,8 +203,8 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 - **It feels alive:** the creature watches the cursor, blinks, and does a little bounce when a part goes on. The part you point at lights up.
 - **Folders:** the parts are in round picture tabs on the left: Mouths, Eyes, Legs (legs and feet), Arms, Attack, Social, More (wings, defence, decoration, noses). Each folder has room for 21 parts, so none go off the screen. Pointing at a part shows a small card with its name, cost and what it does.
 - **Placing:** a part dragged out of a folder sticks to the cursor until you let go. Over the body it snaps onto the skin right where the cursor is: **every part can go anywhere on the body** (with Mirror on, a part off the middle line gets a twin on the other side). Let go off the body to put it back. Drag a part on the body to move it.
-- **Body:** the fish's spine of round sections (3 to 9). Dots on the spine sit in the skin and only show when the cursor comes near: **scroll** on a dot to make the body thicker or thinner there, **drag** it up or down to bend the spine. The arrows at the ends make the body longer or shorter. A part sitting over the spine comes before its dots, so it can always be picked up or taken off.
-- **Height:** click and drag the body up or down to make the creature stand taller or lower. The feet stay on the floor, so the legs get longer or shorter.
+- **Body:** the fish's spine of round sections (3 to 9). **Click and hold the body anywhere and drag** to pull that part of the spine up, down, forward or back; the rest follows like a rope (never tearing, folding sharply or going through the floor) and the feet stay on the ground. **Scroll** on the body to make it thicker or thinner there. Dots on the spine sit in the skin and only show when the cursor comes near. The arrows at the ends make the body longer or shorter, and the arrow above the back makes the whole creature stand higher or lower. A part sitting over the spine comes before its dots, so it can always be picked up or taken off.
+- **Height:** drag the arrow above the back up or down to make the creature stand taller or lower. The feet stay on the floor, so the legs get longer or shorter.
 - **Legs (bendy):**
   1. drag a leg from the list onto the underside or side of the body; it sticks there with its mirror twin;
   2. three round handles appear when the cursor is near the leg: **hip**, **knee** and **foot**. Drag them to make the leg longer, shorter or bent differently;
@@ -312,6 +312,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 800 XP starts the ending, which ends on the card.
 - **`CheckCreatureNest`:** E at the nest calls a mate → egg → editor → hatch; dying wakes you at the nest with a tenth less DNA; bone piles give a new part once each.
 - **`CheckCreatureEditor`:** folders (each part in one, a full folder fits), a dragged part follows the cursor and snaps onto the skin, parts and eyes anywhere, mirroring, body height with feet on the floor, lifting a foot, spine dots (show near the cursor, scroll thicker, drag bends), arms, locked parts, DNA costs.
+- **`CheckSpineDrag`:** holding the body and dragging pulls that part along with the cursor in every direction; the rest follows whole, parts and legs stay on, the floor stops it; pulled about at random it never breaks; strange shapes save and walk.
 - **`CheckSpeciesMaker`:** the code opens it; 20 placeholder species and 2 giants; New, Edit and Delete (asks twice); saves name and kind (to a scratch file in the check).
 - **`CheckSaving`:** extended: a creature-stage save loads back with everything above.
 - **`CheckSounds`:** extended to every creature sound and tune.

@@ -713,7 +713,8 @@ namespace Spork.EditorTools
             var moved = ed.PlaneDelta(up);
             Expect("the drag follows the cursor up", moved.y > 0.15f);
             ed.Bend(mid, 5f);
-            Expect("but only so far", ed.working.sections[mid].rise <= Spork.UI.CreatureEditor.MaxRise + 0.001f);
+            Expect("but only so far", ed.working.sections[mid].rise < 2f && FeetDown());
+            ed.EndSpineDrag();
             ed.Bend(mid, -ed.working.sections[mid].rise + 0.15f);
 
             // Pictures.
@@ -1016,11 +1017,14 @@ namespace Spork.EditorTools
                 }
             Expect($"ground colours fade smoothly, with no blocky edges ({close} of {pairs} neighbours close)", close > pairs * 0.9f
                 && chunk.colors.Length == cv.Length && island.ground.GetChild(0).GetComponent<MeshRenderer>().sharedMaterial.shader.name == "Spork/LandGround");
-            // Grass is purple wherever it grows; the trees keep their own colours.
+            // Grass is purple in the plains, a slight blue in the forest and a slight orange in the hills; the trees keep their own colours.
             {
                 bool Purple(Color c) => c.b > c.g * 1.5f && c.r > c.g * 1.4f && c.r > c.b * 0.65f;
-                var greens = Island.BeachGrass.Concat(Island.ForestFloor).Concat(Island.HillGrass).Concat(Island.Blades.SelectMany(b => b)).Concat(Spork.FishStage.Bay.GrassBlades).Append(Spork.FishStage.Bay.GrassGround).ToList();
-                Expect($"all {greens.Count} shades of grass are purple, on the island and the fish stage's beach", greens.All(Purple));
+                bool Blue(Color c) => c.b > c.r * 1.3f && c.b > c.g * 1.3f && c.g > c.r && c.r > c.b * 0.5f;
+                bool Orange(Color c) => c.r > c.g * 1.3f && c.g > c.b * 1.15f && c.b > c.r * 0.45f;
+                Expect("grass is purple in the plains and on the fish stage's beach", Island.BeachGrass.Concat(Island.Blades[0]).Concat(Spork.FishStage.Bay.GrassBlades).Append(Spork.FishStage.Bay.GrassGround).All(Purple));
+                Expect("a slight blue in the forest", Island.ForestFloor.Concat(Island.Blades[1]).All(Blue));
+                Expect("and a slight orange in the hills", Island.HillGrass.Concat(Island.Blades[2]).All(Orange));
                 Expect("the forest's trees are still blue and the hills' still orange", Island.BlueLeaves.b > Island.BlueLeaves.r * 2f && Island.OrangeLeaves.r > Island.OrangeLeaves.b * 2f);
             }
             Expect("there are places to find (the lake, the hilltop, each area)", island.places.Count >= 5);
@@ -2530,13 +2534,13 @@ namespace Spork.EditorTools
 
         public static void CheckCreatureB()
         {
-            RunChecks(new System.Action[] { CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureUpgrades, CheckCreatureSpeed, CheckCreatureEditor, CheckCreatureLook, CheckSpeciesMaker, RenderCreatureStagePreviews });
+            RunChecks(new System.Action[] { CheckCreaturePack, CheckCreatureNest, CheckCreatureSave, CheckCreatureEnding, CheckCreatureSounds, CheckCreatureUpgrades, CheckCreatureSpeed, CheckCreatureEditor, CheckSpineDrag, CheckCreatureLook, CheckSpeciesMaker, RenderCreatureStagePreviews });
         }
 
         /// Just the creator and the creatures' looks: builds the scene (and the part pictures), then checks them.
         public static void CheckCreator()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureLook, CheckCreatureEditor, CheckSpeciesMaker });
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureLook, CheckCreatureEditor, CheckSpineDrag, CheckSpeciesMaker });
         }
     }
 }

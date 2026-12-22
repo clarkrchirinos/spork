@@ -207,8 +207,76 @@ namespace Spork.Creature
         public FishDesign Spine()
         {
             var f = new FishDesign { name = name, bodyColor = bodyColor, bodyTexture = bodyTexture, shape = shape };
-            foreach (var s in sections) f.sections.Add(new SpineSection(s.width, s.height, s.rise));
+            foreach (var s in sections) f.sections.Add(new SpineSection(s.width, s.height, s.rise, s.shift));
             return f;
+        }
+
+        // ---------- Dragging the spine ----------
+
+        /// How near and how far apart two sections can be pulled (in gaps), and how far the spine reaches from the middle.
+        public const float Nearest = 0.7f, Farthest = 1.3f, MaxReach = 2.6f;
+
+        /// Where section i's middle is: x is up, y is forward.
+        public Vector2 SectionAt(int i) => new Vector2(sections[i].rise, ((sections.Count - 1) * 0.5f - i) * FishDesign.Gap + sections[i].shift);
+
+        /// The sharpest corner (degrees) the spine can have at section i: less for a thick body, so it doesn't fold into itself.
+        float Sharpest(int i) => Mathf.Clamp(FishDesign.Gap * 0.95f / Mathf.Max(0.1f, sections[i].height) * Mathf.Rad2Deg, 22f, 75f);
+
+        /// Moves section i to a place (x up, y forward). The rest of the spine follows like a rope: each section stays about a gap
+        /// from the next, without sharp corners. Nothing goes below the floor (how far down it is from the middle of the body).
+        public void DragSection(int i, Vector2 to, float floor)
+        {
+            int n = sections.Count;
+            var p = new Vector2[n];
+            for (int k = 0; k < n; k++) p[k] = SectionAt(k);
+            Vector2 Keep(int k, Vector2 at) => new Vector2(Mathf.Clamp(at.x, Mathf.Min(p[k].x, floor + sections[k].height * 0.8f), MaxReach), Mathf.Clamp(at.y, -MaxReach, MaxReach));
+            p[i] = Keep(i, to);
+            // The bit of spine from one section to the next, not too short or long.
+            Vector2 Link(int from, int next, Vector2 way)
+            {
+                var d = p[next] - p[from];
+                float len = d.magnitude;
+                if (len < 1e-4f) { d = way; len = 1f; }
+                return d / len * Mathf.Clamp(len, FishDesign.Gap * Nearest, FishDesign.Gap * Farthest);
+            }
+            static Vector2 Turned(Vector2 v, float degrees) { float a = degrees * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c); }
+            var ahead = i > 0 ? Link(i, i - 1, new Vector2(0f, 1f)) : Vector2.zero;
+            var behind = i < n - 1 ? Link(i, i + 1, new Vector2(0f, -1f)) : Vector2.zero;
+            if (i > 0 && i < n - 1)
+            {
+                // Too sharp a corner where it is held: both sides give way.
+                float corner = Vector2.SignedAngle(-behind, ahead), over = Mathf.Abs(corner) - Sharpest(i);
+                if (over > 0f) { ahead = Turned(ahead, -Mathf.Sign(corner) * over * 0.5f); behind = Turned(behind, Mathf.Sign(corner) * over * 0.5f); }
+            }
+            void Follow(int step, Vector2 link)
+            {
+                for (int k = i + step; k >= 0 && k < n; k += step)
+                {
+                    if (k != i + step)
+                    {
+                        var next = Link(k - step, k, link);
+                        float corner = Vector2.SignedAngle(link, next), most = Sharpest(k - step);
+                        if (Mathf.Abs(corner) > most) next = Turned(next, Mathf.Sign(corner) * most - corner);
+                        link = next;
+                    }
+                    p[k] = Keep(k, p[k - step] + link);
+                }
+            }
+            Follow(-1, ahead);
+            Follow(1, behind);
+            for (int k = 0; k < n; k++)
+            {
+                sections[k].rise = p[k].x;
+                sections[k].shift = p[k].y - ((n - 1) * 0.5f - k) * FishDesign.Gap;
+            }
+        }
+
+        /// Puts the middle of the spine back over the middle of the creature (after dragging a bit of it forward or back).
+        public void CentreSpine()
+        {
+            float middle = 0f;
+            foreach (var s in sections) middle += s.shift / sections.Count;
+            foreach (var s in sections) s.shift -= middle;
         }
 
         public void SetShape(FishShape s, int count = 0)

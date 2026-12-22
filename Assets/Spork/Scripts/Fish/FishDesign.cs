@@ -40,8 +40,10 @@ namespace Spork.Fish
         /// How far this part of the spine is raised (or lowered, below 0) from a straight line. Only the creature editor bends
         /// the spine; fish keep it straight.
         public float rise;
+        /// How far it is moved forward (or back, below 0) from its place in a straight line (creatures only, like rise).
+        public float shift;
         public SpineSection() { }
-        public SpineSection(float w, float h, float r = 0f) { width = w; height = h; rise = r; }
+        public SpineSection(float w, float h, float r = 0f, float s = 0f) { width = w; height = h; rise = r; shift = s; }
     }
 
     /// A part stuck on the fish. along: 0 = tail end, 1 = head end. around: degrees round the body, 0 = top, 90 = right, 180 = belly.
@@ -135,7 +137,10 @@ namespace Spork.Fish
             {
                 if (sections.Count >= MaxSections) return false;
                 var last = sections[sections.Count - 1];
-                sections.Add(new SpineSection(Mathf.Max(MinRadius, last.width * 0.85f), Mathf.Max(MinRadius, last.height * 0.85f), last.rise));
+                // It carries on the way the spine points there.
+                var before = sections[sections.Count - 2];
+                var on = new Vector2(last.rise - before.rise, last.shift - before.shift - Gap).normalized * Gap;
+                sections.Add(new SpineSection(Mathf.Max(MinRadius, last.width * 0.85f), Mathf.Max(MinRadius, last.height * 0.85f), last.rise + on.x, last.shift + on.y + Gap));
                 return true;
             }
             if (by < 0)

@@ -549,7 +549,7 @@ namespace Spork.FishStage
                     var push = dp / pm * (pmin - pm);
                     float w = player.size / (a.scale + player.size);
                     a.transform.position -= push * w;
-                    player.transform.position = game.bay.Constrain(player.transform.position + push * (1f - w), player.Radius);
+                    player.transform.position = game.bay.ConstrainOwn(player.transform.position + push * (1f - w), player.Radius);
                 }
             }
         }

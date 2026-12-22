@@ -605,9 +605,13 @@ namespace Spork.FishStage
         /// Can a swimmer of this radius get through the cave's mouth?
         public static bool FitsInCave(float radius) => radius < OpeningRadius * 0.85f;
 
+        /// The player's own fish can always squeeze into its cave, however big it was made (the game can't be finished without it).
+        public Vector3 ConstrainOwn(Vector3 p, float radius) => Constrain(p, radius, true, Mathf.Min(radius, OpeningRadius * 0.8f));
+
         /// Moves a swimmer of the given radius out of the seabed, rocks and cave walls, below the surface and inside the bay.
-        public Vector3 Constrain(Vector3 p, float radius, bool canEnterCave = true)
+        public Vector3 Constrain(Vector3 p, float radius, bool canEnterCave = true, float caveRadius = -1f)
         {
+            if (caveRadius < 0f) caveRadius = radius;
             // Inside the bay.
             p.x = Mathf.Clamp(p.x, -HalfWidth + 4f, HalfWidth - 4f);
             p.z = Mathf.Clamp(p.z, DeepZ + 4f, ShoreZ + 6f);
@@ -625,11 +629,11 @@ namespace Spork.FishStage
                 }
             }
             // The cave: pushed straight out of the rock wherever it touches (twice, for a fish touching both sides of the mouth).
-            bool shut = !canEnterCave || !FitsInCave(radius);
+            bool shut = !canEnterCave || !FitsInCave(caveRadius);
             for (int i = 0; i < 2; i++)
             {
                 float gap = CaveGap(p, out var away, shut);
-                if (gap < radius) p += away * (radius - gap);
+                if (gap < caveRadius) p += away * (caveRadius - gap);
             }
             // The seabed and the surface.
             float floor = SeabedY(p.x, p.z) + radius * 0.7f;

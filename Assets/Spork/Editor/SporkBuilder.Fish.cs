@@ -837,6 +837,28 @@ namespace Spork.EditorTools
                 Debug.Log($"[Spork] shard home: now {game.objectives.current}, brain {game.objectives.BrainLevel}, size {p.size:0.00}");
                 Expect("bringing it home fills the last segment, and the shard lights the cave", game.objectives.current == Spork.FishStage.Goal.Shore && game.hud.brainFill.All(b => b.fillAmount == 1f) && game.hud.brainFill.Length == 6
                     && quests.shard != null && (quests.shard.position - bay.caveCentre).magnitude < Spork.FishStage.Bay.CaveInner && quests.star == null && quests.pearls.Count == 0);
+                // The biggest fish the editor can make, fully grown, swimming home for real (not every fish is a slim one).
+                {
+                    var keep = p.design;
+                    var huge = p.design.Clone();
+                    while (huge.sections.Count < FishDesign.MaxSections) huge.Lengthen(1);
+                    foreach (var s in huge.sections) s.width = s.height = FishDesign.MaxRadius;
+                    p.Apply(huge);
+                    var gate = bay.caveCentre + bay.caveOpening * 13f;
+                    p.transform.position = gate;
+                    p.velocity = Vector3.zero;
+                    var inward = Quaternion.LookRotation(-bay.caveOpening).eulerAngles;
+                    game.cam.yaw = inward.y; game.cam.pitch = Mathf.DeltaAngle(0f, inward.x);
+                    p.move = new Vector2(0f, 1f);
+                    float took = 0f;
+                    for (; took < 12f && !bay.InCave(p.transform.position); took += dt) p.Step(dt);
+                    Debug.Log($"[Spork] the biggest fish (radius {p.Radius:0.00}, cave mouth {Spork.FishStage.Bay.OpeningRadius:0.00}) {(bay.InCave(p.transform.position) ? "is home after" : "can't get in, after")} {took:0.0} s");
+                    Expect("even the biggest fish can get into its cave", !Spork.FishStage.Bay.FitsInCave(p.Radius) && bay.InCave(p.transform.position));
+                    p.move = Vector2.zero;
+                    p.velocity = Vector3.zero;
+                    p.Apply(keep);
+                    p.transform.position = bay.caveCentre + Vector3.down;
+                }
                 Expect("a fully grown fish still fits in its cave", bay.InCave(p.transform.position) && Mathf.Abs(p.size - (1f + 6f * Spork.FishStage.FishStageGame.GrowthPerBrain)) < 0.001f);
             }
 

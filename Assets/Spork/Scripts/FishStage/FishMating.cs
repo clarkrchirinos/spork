@@ -351,7 +351,7 @@ namespace Spork.FishStage
             var player = game.player;
             if (egg != null)
             {
-                player.transform.position = game.bay.Constrain(egg.position + Vector3.up * 0.6f, player.Radius);
+                player.transform.position = game.bay.ConstrainOwn(egg.position + Vector3.up * 0.6f, player.Radius);
                 CellAssets.Kill(egg.gameObject);
             }
             egg = null;

@@ -124,7 +124,7 @@ namespace Spork.FishStage
             player.Apply(design);
             player.SetSize(1f + GrowthPerBrain * objectives.BrainLevel);
             player.health = Mathf.Clamp(s.health, 0.2f, 1f);
-            player.transform.SetPositionAndRotation(bay.Constrain(s.position, player.Radius), Quaternion.Euler(0f, s.yaw, 0f));
+            player.transform.SetPositionAndRotation(bay.ConstrainOwn(s.position, player.Radius), Quaternion.Euler(0f, s.yaw, 0f));
             cam.yaw = s.yaw;
             cam.follow = true;
             cam.Snap();
@@ -707,7 +707,7 @@ namespace Spork.FishStage
         void WakeUp()
         {
             var spot = hasHome ? bay.caveCentre + Vector3.down * 1f : Bay.StartSpot;
-            player.transform.position = bay.Constrain(spot, player.Radius);
+            player.transform.position = bay.ConstrainOwn(spot, player.Radius);
             player.transform.rotation = Quaternion.LookRotation(hasHome ? new Vector3(bay.caveOpening.x, 0f, bay.caveOpening.z) : Vector3.forward);
             player.velocity = Vector3.zero;
             player.health = 1f;

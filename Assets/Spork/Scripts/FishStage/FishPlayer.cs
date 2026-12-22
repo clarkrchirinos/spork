@@ -159,7 +159,7 @@ namespace Spork.FishStage
             var pos = transform.position + velocity * dt;
             if (bay != null)
             {
-                var fixedPos = bay.Constrain(pos, Radius);
+                var fixedPos = bay.ConstrainOwn(pos, Radius);
                 // Bumping into something takes the speed out of that direction.
                 var push = fixedPos - pos;
                 if (push.sqrMagnitude > 1e-6f && Vector3.Dot(velocity, push) < 0f) velocity -= Vector3.Project(velocity, push.normalized);

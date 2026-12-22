@@ -32,17 +32,17 @@ namespace Spork.Menu
         static readonly Vector3 GlintAt = new Vector3(-55f, 36f, -30f), EntryPoint = new Vector3(-13f, 17f, -4f);
         static readonly Vector3 SpaceCam0 = new Vector3(0f, 0f, -150f), SpaceCam1 = new Vector3(-4f, 2f, -140f);
         static readonly Vector3 FallFrom = new Vector3(-45f, 62f, 70f), Splashdown = new Vector3(0f, 0f, 25f);
-        /// Where the rock comes to rest on the sea floor (and breaks).
+        /// Where the rock stops sinking, in deep open water (and breaks).
         public static readonly Vector3 Bottom = new Vector3(0f, -27f, 25f);
         static readonly Vector3 SkyCam = new Vector3(0f, 7f, -40f), DiveCam = new Vector3(0f, -7f, -6f), FloorCam = new Vector3(0f, -22f, 6f);
-        const float SeaFloor = -32f;
         /// Where each piece sits in the whole rock (picture space, -0.5 to 0.5), if the game does not say.
         static readonly Vector2[] PieceAt = { new Vector2(-0.2f, 0.18f), new Vector2(0f, -0.2f), new Vector2(0.2f, 0.05f) };
         static readonly float[] PieceSpin = { -70f, 85f, 40f };
 
-        public static readonly Color SpaceDark = new Color(0.02f, 0.015f, 0.05f), PinkSky = new Color(0.86f, 0.42f, 0.74f),
-            SeaBlue = new Color(0.16f, 0.42f, 0.86f), Deep = new Color(0.02f, 0.13f, 0.27f);
-        static readonly Color Fire = new Color(2f, 0.55f, 0.15f, 1f);
+        public static readonly Color SpaceDark = new Color(0.02f, 0.015f, 0.05f),
+            Shallow = new Color(0.06f, 0.36f, 0.55f), Deep = new Color(0.025f, 0.17f, 0.32f);
+        /// Under the water's surface, light from above; the low sun over the sea; and out in space, the sun the planet has too.
+        static readonly Vector3 SunSea = new Vector3(-0.25f, 0.85f, 0.45f), SunDawn = new Vector3(0.62f, 0.55f, 0.5f), SunSpace = new Vector3(-0.6f, 0.55f, 0.55f);
         /// The glowing red stream behind the falling rock.
         public static readonly Color TrailRed = new Color(2.3f, 0.22f, 0.1f, 1f);
         /// The rings on the sea after the splash: how many, how far apart they start (s), and how long each lasts (s).
@@ -59,7 +59,7 @@ namespace Spork.Menu
 
         public Camera cam;
         public PlanetView planet;
-        public Transform asteroid, cracks, fireball, trail, glint, puff, plume, ripple, surface, seaFloor;
+        public Transform asteroid, cracks, fireball, trail, glint, puff, plume, ripple, surface;
         public readonly Transform[] pieces = new Transform[3];
         public CellBody cell;
         public MenuSounds sounds;
@@ -69,8 +69,10 @@ namespace Spork.Menu
         /// True while the camera is under the water.
         public bool underwater;
 
-        Transform space, sea, sky;
-        readonly List<Transform> land = new List<Transform>();
+        Transform space, sea, view;
+        Material sky, water, seaMat, fireMat, capMat, rockMat;
+        readonly Material[] splash = new Material[3];
+        readonly List<Material> own = new List<Material>();
         Camera hidden;
         System.Action done;
         float scale;
@@ -115,9 +117,23 @@ namespace Spork.Menu
             t < SpaceEnd ? Phase.Space : t < ApproachEnd ? Phase.Approach : t < EntryEnd ? Phase.Entry : t < ImpactEnd ? Phase.Impact
             : t < SinkEnd ? Phase.Sinking : t < CrackEnd ? Phase.Crack : t < Length ? Phase.Into : Phase.Done;
 
-        /// Sets the cutscene up. done runs when it ends (or is skipped to its end).
         CellStageGame game;
 
+        /// Its own copy of a material, thrown away with the cutscene.
+        Material Own(Material from)
+        {
+            var m = new Material(from);
+            own.Add(m);
+            return m;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var m in own) CellAssets.Kill(m);
+            own.Clear();
+        }
+
+        /// Sets the cutscene up. done runs when it ends (or is skipped to its end).
         public void Init(CellStageGame g, System.Action onDone)
         {
             game = g;
@@ -157,27 +173,32 @@ namespace Spork.Menu
 
             // ---- The sea, from above and below ----
             sea = Child("Sea");
-            sky = MenuArt.Card("Sky", sea, flat, MenuArt.Gradient(new Color(0.86f, 0.42f, 0.74f), new Color(1f, 0.82f, 0.9f)), Color.white, -100);
-            sky.localPosition = new Vector3(0f, 600f, 1400f);
-            sky.localScale = new Vector3(4200f, 1500f, 1f);
-            foreach (var (at, size) in new[] { (new Vector3(-280f, 30f, 950f), new Vector2(460f, 60f)), (new Vector3(360f, 20f, 1100f), new Vector2(320f, 40f)) })
-            {
-                var hill = MenuArt.Card("Purple land", sea, flat, MenuArt.Hill, new Color(0.5f, 0.3f, 0.7f), -15);
-                hill.localPosition = at;
-                hill.localScale = new Vector3(size.x, size.y, 1f);
-                land.Add(hill);
-            }
-            surface = MenuArt.BigCard("Sea surface", sea, flat, MenuArt.White, SeaBlue, -20);
-            surface.localPosition = new Vector3(0f, 0f, 900f);
+            sky = Cell.Sea.Look("DawnSky");
+            water = Own(Cell.Sea.Look("SeaSky"));
+            water.SetFloat("_Top", Origin.y);
+            seaMat = Own(Cell.Sea.Look("DawnSea"));
+            surface = MenuArt.BigCard("Sea surface", sea, seaMat, null, seaMat.GetColor("_BaseColor"), -20);
+            surface.localPosition = new Vector3(0f, 0f, 1300f);
             surface.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            surface.localScale = new Vector3(5000f, 3000f, 1f);
-            seaFloor = MenuArt.BigCard("Sea floor", sea, flat, MenuArt.White, new Color(0.32f, 0.42f, 0.44f), -25);
-            seaFloor.localPosition = new Vector3(0f, SeaFloor, 25f);
-            seaFloor.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            seaFloor.localScale = new Vector3(500f, 500f, 1f);
-            plume = MenuArt.Card("Splash", sea, flat, MenuArt.Plume, new Color(0.9f, 0.97f, 1f, 0.95f), 6);
-            crown = MenuArt.Card("Splash crown", sea, flat, MenuArt.Crown, new Color(0.92f, 0.98f, 1f, 0.85f), 7);
-            foam = MenuArt.Card("Foam", sea, flat, MenuArt.Dot, Color.clear, -20);
+            surface.localScale = new Vector3(6000f, 3400f, 1f);
+            for (int i = 0; i < 3; i++)
+            {
+                splash[i] = Own(Cell.Sea.Look("Splash"));
+                splash[i].SetFloat("_Kind", i);
+            }
+            plume = MenuArt.Card("Splash", sea, splash[0], null, Color.white, 6);
+            crown = MenuArt.Card("Splash crown", sea, splash[1], null, Color.white, 7);
+            foam = MenuArt.Card("Foam", sea, splash[2], null, Color.clear, -18);
+            // Beams of light, specks and little bubbles, all round the camera.
+            view = Child("Water round the camera");
+            view.SetParent(cam.transform, false);
+            foreach (var t in new[] { Cell.Sea.Beams(view, "SeaRays", 26, 60f), Cell.Sea.Specks(view, "SeaSpecks", 460, 40f), Cell.Sea.Specks(view, "SeaBubbles", 110, 40f, 8) })
+            {
+                var m = Own(t.GetComponent<Renderer>().sharedMaterial);
+                m.SetFloat("_Top", Origin.y - 0.05f);
+                if (m.HasProperty("_Length")) m.SetFloat("_Length", 46f);
+                t.GetComponent<Renderer>().sharedMaterial = m;
+            }
             foam.localRotation = Quaternion.Euler(90f, 0f, 0f);
             for (int i = 0; i < RippleCount; i++)
             {
@@ -194,15 +215,20 @@ namespace Spork.Menu
                 bubbles.Add(new Bit { t = MenuArt.Card("bubble", sea, bubbleMat, g.bubbleMaterial != null ? null : MenuArt.Dot, Color.white, 10) });
 
             // ---- The asteroid, its fire, its cracks and its pieces ----
-            fireball = MenuArt.Card("Fireball", transform, flat, MenuArt.Dot, Fire, -1);
-            trail = MenuArt.Card("Fire trail", transform, flat, MenuArt.Trail, TrailRed, -2);
-            asteroid = MenuArt.Card("Asteroid", transform, g.asteroidMaterial != null ? g.asteroidMaterial : flat, g.asteroidMaterial != null ? null : MenuArt.Dot, Color.white, 0);
+            fireMat = Own(Cell.Sea.Look("Fire"));
+            capMat = Own(fireMat);
+            capMat.SetFloat("_Head", 1f);
+            fireball = MenuArt.Card("Fireball", transform, capMat, null, TrailRed, -1);
+            trail = MenuArt.Card("Fire trail", transform, fireMat, null, TrailRed, -2);
+            rockMat = g.asteroidMaterial != null ? Own(g.asteroidMaterial) : null;
+            asteroid = MenuArt.Card("Asteroid", transform, rockMat != null ? rockMat : flat, rockMat != null ? null : MenuArt.Dot, Color.white, 0);
             // The cracks run along the seams between the pieces (made from the piece pictures), so it breaks where it cracked.
             cracks = MenuArt.Card("Glowing cracks", asteroid, flat, g.crackTexture != null ? (Texture)g.crackTexture : MenuArt.Cracks, new Color(2.6f, 0.95f, 0.3f, 0f), 1);
             cracks.localPosition = new Vector3(0f, 0f, -0.01f);
             for (int i = 0; i < 3; i++)
             {
-                var m = g.pieceMaterials != null && i < g.pieceMaterials.Length && g.pieceMaterials[i] != null ? g.pieceMaterials[i] : null;
+                var m = g.pieceMaterials != null && i < g.pieceMaterials.Length && g.pieceMaterials[i] != null ? Own(g.pieceMaterials[i]) : null;
+                if (m != null) Light(m, SunSea, SeaLight, SeaShade);
                 pieces[i] = MenuArt.Card("Piece " + (i + 1), transform, m != null ? m : flat, m != null ? null : MenuArt.Dot, Color.white, 0);
                 pieces[i].gameObject.SetActive(false);
             }
@@ -271,6 +297,16 @@ namespace Spork.Menu
             Pose(0f, 0f);
         }
 
+        static readonly Color SeaLight = new Color(0.75f, 1.12f, 1.25f), SeaShade = new Color(0.09f, 0.22f, 0.32f);
+
+        /// Lights a rock: where the light is (as seen, z toward the viewer), its colour, and the light from all round.
+        static void Light(Material rock, Vector3 from, Color sun, Color shade)
+        {
+            rock.SetVector("_Light", from);
+            rock.SetColor("_Sun", sun);
+            rock.SetColor("_Sky", shade);
+        }
+
         Transform Child(string name)
         {
             var t = new GameObject(name).transform;
@@ -334,10 +370,10 @@ namespace Spork.Menu
             if (inSpace) planet.Step(dt);
 
             Vector3 camPos, look, rock = GlintAt;
-            float shake = 0f, rockSize = 2.4f;
+            float shake = 0f, rockSize = 5f;
             bool rockShown = true, fire = false;
             Vector3 fireDir = Vector3.down;
-            float fireLen = 0f, fireWidth = 0f, fireGlow = 0f;
+            float fireLen = 0f, fireGlow = 0f;
 
             if (t < SpaceEnd)
             {
@@ -353,29 +389,27 @@ namespace Spork.Menu
                 look = Vector3.Lerp(PlanetAt, rock, s);
                 fire = true;
                 fireDir = (EntryPoint - GlintAt).normalized;
-                fireLen = 4f + 16f * u;
-                fireWidth = 2.4f;
-                fireGlow = 0.25f + 0.6f * u;
+                fireLen = 10f + 26f * u;
+                fireGlow = 0.35f + 0.6f * u;
             }
             else if (t < EntryEnd)
             {
                 float u = (t - ApproachEnd) / (EntryEnd - ApproachEnd);
                 rock = Vector3.Lerp(FallFrom, Splashdown, Mathf.Pow(u, 1.3f));
-                rockSize = 4f;
+                rockSize = 7f;
                 camPos = SkyCam;
                 look = Vector3.Lerp(rock, Splashdown, 0.45f);
                 shake = Mathf.Lerp(0.1f, 0.7f, u);
                 fire = true;
                 fireDir = (Splashdown - FallFrom).normalized;
-                fireLen = 26f + 12f * u;
-                fireWidth = 5.5f;
-                fireGlow = 0.9f;
+                fireLen = 62f + 24f * u;
+                fireGlow = 1f;
             }
             else if (t < ImpactEnd)
             {
                 float since = t - EntryEnd, dive = S(DiveAt, ImpactEnd, t);
                 rock = Splashdown + Vector3.down * 5f * Mathf.Clamp01(since / 2f);
-                rockSize = 4.5f;
+                rockSize = 6f;
                 camPos = Vector3.Lerp(SkyCam, DiveCam, dive);
                 look = Vector3.Lerp(Splashdown + Vector3.up * 3f, rock, dive);
                 shake = 0.9f * Mathf.Exp(-since * 3f);
@@ -410,6 +444,15 @@ namespace Spork.Menu
             cam.transform.localRotation = rot;
             underwater = !inSpace && cam.transform.localPosition.y < 0f;
             Look(inSpace);
+            if (rockMat != null)
+            {
+                if (inSpace) Light(rockMat, SunSpace, new Color(1.7f, 1.5f, 1.35f), new Color(0.13f, 0.08f, 0.2f));
+                else if (!underwater) Light(rockMat, SunDawn, new Color(1.6f, 1.15f, 0.95f), new Color(0.3f, 0.16f, 0.3f));
+                else Light(rockMat, SunSea, SeaLight, SeaShade);
+                // Red hot as it falls; the water cools it.
+                rockMat.SetFloat("_Heat", t < EntryEnd ? fireGlow : 0.85f * (1f - S(EntryEnd + 0.8f, SinkEnd - 1.2f, t)));
+                rockMat.SetVector("_HeatDir", OnScreen(fire ? fireDir : Vector3.down));
+            }
 
             // The asteroid always faces the camera, turning slowly as it tumbles.
             scale = rockSize;
@@ -431,18 +474,33 @@ namespace Spork.Menu
             fireball.gameObject.SetActive(fire || (t >= EntryEnd && t < EntryEnd + 0.3f));
             if (fire)
             {
-                MenuArt.Streak(trail, transform.TransformPoint(rock), transform.TransformPoint(rock - fireDir * fireLen), fireWidth, cam);
+                // The rock fills about this share of its card.
+                float r = rockSize * 0.4f;
+                MenuArt.Streak(trail, transform.TransformPoint(rock), transform.TransformPoint(rock - fireDir * fireLen), r * 6.2f, cam);
+                foreach (var m in new[] { fireMat, capMat })
+                {
+                    m.SetFloat("_Rock", r);
+                    m.SetFloat("_Clock", t);
+                }
+                fireMat.SetFloat("_Smoke", inSpace ? 0.35f : 1f);
+                capMat.SetVector("_Dir", OnScreen(fireDir));
                 fireball.localPosition = rock;
-                fireball.localScale = Vector3.one * rockSize * 2.2f;
-                MenuArt.Tint(fireball, new Color(Fire.r, Fire.g, Fire.b, fireGlow));
+                fireball.localScale = Vector3.one * r * 6f;
+                MenuArt.Tint(trail, new Color(TrailRed.r, TrailRed.g, TrailRed.b, Mathf.Clamp01(fireGlow * 1.2f)));
+                MenuArt.Tint(fireball, new Color(TrailRed.r, TrailRed.g, TrailRed.b, fireGlow));
             }
             else if (fireball.gameObject.activeSelf)
             {
                 fireball.localPosition = Splashdown;
-                fireball.localScale = Vector3.one * 20f;
-                MenuArt.Tint(fireball, new Color(Fire.r, Fire.g, Fire.b, 1f - (t - EntryEnd) / 0.3f));
+                fireball.localScale = Vector3.one * 30f;
+                capMat.SetFloat("_Rock", 5f);
+                capMat.SetVector("_Dir", Vector4.zero);
+                MenuArt.Tint(fireball, new Color(TrailRed.r, TrailRed.g, TrailRed.b, 1f - (t - EntryEnd) / 0.3f));
             }
             MenuArt.Face(fireball, cam);
+            // Its light on the sea.
+            var lightAt = transform.TransformPoint(rock);
+            seaMat.SetVector("_Fire", new Vector4(lightAt.x, Mathf.Max(Origin.y + 1f, lightAt.y), lightAt.z, inSpace ? 0f : fire ? 2.2f : 3f * (1f - Mathf.Clamp01((t - EntryEnd) / 0.5f))));
 
             Splash(t, dt);
             Bubbles(t, dt, rock);
@@ -468,6 +526,7 @@ namespace Spork.Menu
         /// Sky and fog: dark space, the pink sky over the sea, or deep blue water.
         void Look(bool inSpace)
         {
+            view.gameObject.SetActive(!inSpace && underwater);
             if (inSpace)
             {
                 cam.clearFlags = CameraClearFlags.Skybox;
@@ -475,19 +534,26 @@ namespace Spork.Menu
                 RenderSettings.fog = false;
                 return;
             }
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            sky.gameObject.SetActive(!underwater);
-            foreach (var l in land) l.gameObject.SetActive(!underwater);
-            seaFloor.gameObject.SetActive(underwater);
-            MenuArt.Tint(surface, underwater ? new Color(0.45f, 0.72f, 0.95f, 0.6f) : SeaBlue);
-            cam.backgroundColor = underwater ? Deep : PinkSky;
+            RenderSettings.skybox = underwater ? water : sky;
             RenderSettings.fog = underwater;
             if (underwater)
             {
+                // Darker the deeper it goes.
+                var c = Color.Lerp(Shallow, Deep, Mathf.InverseLerp(-2f, -22f, cam.transform.localPosition.y));
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
-                RenderSettings.fogDensity = 0.011f;
-                RenderSettings.fogColor = Deep;
+                RenderSettings.fogDensity = 0.013f;
+                RenderSettings.fogColor = c;
+                water.SetColor("_Water", c);
+                water.SetColor("_Up", Color.Lerp(c, new Color(0.35f, 0.8f, 0.95f), 0.6f));
+                water.SetColor("_Down", c * 0.5f);
             }
+        }
+
+        /// Which way a direction in the cutscene points on the screen.
+        Vector4 OnScreen(Vector3 dir)
+        {
+            var d = cam.transform.InverseTransformDirection(transform.TransformDirection(dir));
+            return ((Vector2)d).normalized;
         }
 
         /// The splash: a tall plume of water with a low, wide crown round its foot, a patch of white foam, rings
@@ -501,19 +567,20 @@ namespace Spork.Menu
             foam.gameObject.SetActive(on && since < FoamLife && !underwater);
             if (on)
             {
+                foreach (var m in splash) m.SetFloat("_Age", since);
                 var f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
                 var facing = Quaternion.LookRotation(f.sqrMagnitude > 1e-4f ? f : Vector3.forward, Vector3.up);
-                float h = 28f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(since / 1.4f));
+                float h = 32f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(since / 1.4f));
                 plume.localPosition = Splashdown + Vector3.up * h * 0.5f;
-                plume.localScale = new Vector3(11f + since * 6f, Mathf.Max(0.01f, h), 1f);
+                plume.localScale = new Vector3(17f + since * 9f, Mathf.Max(0.01f, h), 1f);
                 plume.rotation = facing;
-                float ch = 9f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(since / 1.1f));
+                float ch = 12f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(since / 1.1f));
                 crown.localPosition = Splashdown + Vector3.up * ch * 0.5f + f.normalized * -0.5f;
                 crown.localScale = new Vector3(20f + since * 22f, Mathf.Max(0.01f, ch), 1f);
                 crown.rotation = facing;
                 foam.localPosition = Splashdown + Vector3.up * 0.08f;
-                foam.localScale = Vector3.one * (9f + since * 7f);
-                MenuArt.Tint(foam, new Color(0.95f, 0.98f, 1f, 0.75f * (1f - Mathf.Clamp01(since / FoamLife))));
+                foam.localScale = Vector3.one * (22f + since * 13f);
+                MenuArt.Tint(foam, new Color(1f, 1f, 1f, 0.95f * (1f - Mathf.Clamp01(since / FoamLife))));
             }
             // The rings: one after another, each spreading a little slower than the one before and fading as it goes.
             for (int i = 0; i < ripples.Count; i++)
@@ -524,7 +591,7 @@ namespace Spork.Menu
                 if (!show) continue;
                 ripples[i].localPosition = Splashdown + Vector3.up * (0.05f + i * 0.01f);
                 ripples[i].localScale = Vector3.one * (5f + age * (30f - i * 3f));
-                float a = (i == 0 ? 0.9f : 0.75f - i * 0.05f) * Mathf.Clamp01(age / 0.08f) * (1f - Mathf.Clamp01(age / RippleLife));
+                float a = (i == 0 ? 0.55f : 0.42f - i * 0.03f) * Mathf.Clamp01(age / 0.08f) * (1f - Mathf.Clamp01(age / RippleLife));
                 MenuArt.Tint(ripples[i], new Color(1f, 1f, 1f, a));
             }
             // Throw the drops at the moment of impact.

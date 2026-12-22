@@ -199,6 +199,7 @@ namespace Spork.EditorTools
             // (The planet's map holds numbers, not colours.)
             var map = (TextureImporter)AssetImporter.GetAtPath(MenuArtDir + "/Planet.png");
             if (map.sRGBTexture) { map.sRGBTexture = false; map.SaveAndReimport(); planetTex = AssetDatabase.LoadAssetAtPath<Texture2D>(MenuArtDir + "/Planet.png"); }
+            if (!File.Exists(RockMap(0))) MapRocks();
             var asteroidTex = ImportSpriteSized(CutsceneArtDir + "/Asteroid.png", 512);
             var m = new MenuMaterials
             {
@@ -223,27 +224,22 @@ namespace Spork.EditorTools
                     x.SetFloat("_RimDark", 0f);
                     x.SetColor("_ShadowColor", noShadow);
                 }),
-                asteroid = Mat("Asteroid", shader, x => Rocky(x, asteroidTex, noShadow)),
+                asteroid = Mat("Asteroid", SeaShader("SpaceRock"), x => Rocky(x, asteroidTex, 0)),
                 pieces = new Material[3],
             };
             for (int i = 0; i < 3; i++)
             {
                 var tex = ImportSpriteSized(CutsceneArtDir + "/Piece" + (i + 1) + ".png", 512);
-                m.pieces[i] = Mat("Piece" + (i + 1), shader, x => Rocky(x, tex, noShadow));
+                m.pieces[i] = Mat("Piece" + (i + 1), SeaShader("SpaceRock"), x => Rocky(x, tex, i + 1));
             }
             return m;
         }
 
-        /// A rough, matt rock, like the stone: deep shading and dark edges, hardly any shine.
-        static void Rocky(Material x, Texture2D tex, Color shadow)
+        /// The asteroid (0) or one of its pieces (1 to 3): the drawing and its shape. The cutscene sets the light.
+        static void Rocky(Material x, Texture2D tex, int piece)
         {
             x.SetTexture("_BaseMap", tex);
-            x.SetFloat("_WaveAmp", 0f);
-            x.SetFloat("_ShadeStrength", 2.4f);
-            x.SetFloat("_ShadeRadius", 0.022f);
-            x.SetFloat("_Highlight", 0.14f);
-            x.SetFloat("_RimDark", 0.42f);
-            x.SetColor("_ShadowColor", shadow);
+            x.SetTexture("_Map", ImportMap(RockMap(piece)));
         }
 
         static void UseMenuArt(CellStageGame game, MenuMaterials m)
@@ -680,6 +676,8 @@ namespace Spork.EditorTools
             int dustShown = 0;
             // How far the dust cloud reaches from the rock, on average.
             float DustSize(AsteroidCutscene cs) => cs.dust.Where(d => d.t.gameObject.activeSelf).Select(d => (d.t.localPosition - AsteroidCutscene.Bottom).magnitude + d.t.localScale.x * 0.5f).DefaultIfEmpty(0f).Average();
+            bool shotFar = false, shotSink = false;
+            var slow = new List<float>();
             bool shot35 = false, shot25 = false, shot26 = false, shot27 = false, shot30 = false;
             Vector3 asteroidSink0 = Vector3.zero;
             int roars = 0, booms = 0, cracks = 0;
@@ -717,10 +715,12 @@ namespace Spork.EditorTools
                     cellLate = (c.cell.transform.position - c.cam.transform.position).magnitude;
                 }
                 if (!shot25 && t >= 3.2f) { shot25 = true; Shot(c, "25-cutscene-space.png"); }
-                if (!shot30 && t >= 9.3f) { shot30 = true; Shot(c, "30-cutscene-fall.png"); }
+                if (!shotFar && t >= 6.9f) { shotFar = true; Shot(c, "25b-cutscene-approach.png"); }
+                if (!shotSink && t >= 13.2f) { shotSink = true; Shot(c, "26b-cutscene-sinking.png"); }
+                if (!shot30 && t >= 9.3f) { shot30 = true; Shot(c, "30-cutscene-fall.png"); slow.Add(DrawTime(c.cam)); }
                 if (!shot26 && t >= 10.75f) { shot26 = true; Shot(c, "26-cutscene-impact.png"); }
                 if (!shot35 && t >= 17.1f) { shot35 = true; Shot(c, "35-cutscene-cracks-glow.png"); }
-                if (!shot27 && t >= 18.1f) { shot27 = true; Shot(c, "27-cutscene-crack.png"); }
+                if (!shot27 && t >= 18.1f) { shot27 = true; Shot(c, "27-cutscene-crack.png"); slow.Add(DrawTime(c.cam)); }
                 roars = snd.roars; booms = snd.booms; cracks = snd.cracks;
                 c.Step(dt);
                 if (c.phase != phases[phases.Count - 1]) phases.Add(c.phase);
@@ -728,6 +728,8 @@ namespace Spork.EditorTools
             }
             roars = snd.roars; booms = snd.booms; cracks = snd.cracks;
             Debug.Log("[Spork] phases: " + string.Join(" > ", phases) + $"; ended at {end:0.00}s");
+            Debug.Log("[Spork] cutscene: drawing " + string.Join(", ", slow.Select(x => x.ToString("0.00"))) + " ms (falling, breaking)");
+            Expect("the cutscene is quick to draw", slow.Count == 2 && slow.All(x => x < 10f));
             Expect("the phases run in order", phases.SequenceEqual(new[] { AsteroidCutscene.Phase.Space, AsteroidCutscene.Phase.Approach, AsteroidCutscene.Phase.Entry, AsteroidCutscene.Phase.Impact,
                 AsteroidCutscene.Phase.Sinking, AsteroidCutscene.Phase.Crack, AsteroidCutscene.Phase.Into, AsteroidCutscene.Phase.Done }));
             Expect("the whole cutscene takes 18 to 22 s", end >= 18f && end <= 22f);

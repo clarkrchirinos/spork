@@ -16,6 +16,7 @@ namespace Spork.EditorTools
         {
             PaintLogo();
             RefinePlanet();
+            MapRocks();
             AssetDatabase.Refresh();
             MakeSeaMaterials();
             MakeMenuMaterials();
@@ -23,7 +24,7 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] Built the menu look");
         }
 
-        /// The home planet's map from PlanetRough.png: red = land (soft at the coast), green = the mountains drawn on it,
+        /// The home planet's map from PlanetRough.png: red = land (soft at the coast), green = the mountain ranges (the zigzags drawn on it, widened),
         /// blue = how near land is (for the pale shallows).
         static void RefinePlanet()
         {
@@ -63,15 +64,121 @@ namespace Spork.EditorTools
                 return a;
             }
             var coast = Blur(land, 2, 2);
-            var peaks = Blur(hill, 5, 2);
+            // (Only marks well inside the land: along the coast the drawing's colours mix into the same dark shade.)
+            var inland = Blur(land, 3, 1);
+            for (int i = 0; i < hill.Length; i++) if (inland[i] < 0.97f) hill[i] = 0f;
+            var peaks = Blur(hill, 8, 3);
             var near = Blur(land, 14, 3);
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
             var px = new Color[n * n];
-            for (int i = 0; i < px.Length; i++) px[i] = new Color(coast[i], Mathf.Clamp01(peaks[i] * 3.4f), Mathf.Clamp01(near[i] * 1.6f), 1f);
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(coast[i], Mathf.Clamp01(peaks[i] * 7f) * coast[i], Mathf.Clamp01(near[i] * 1.6f), 1f);
             tex.SetPixels(px);
             File.WriteAllBytes(MenuArtDir + "/Planet.png", tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             Object.DestroyImmediate(rough);
+        }
+
+        static string RockMap(int piece) => CutsceneArtDir + (piece == 0 ? "/AsteroidMap.png" : "/PieceMap" + piece + ".png");
+
+        /// The shape of the asteroid (0) and its pieces (1 to 3), from their drawings: which way each spot faces (red, green),
+        /// the crystals (blue) and the craters (alpha). Rounded toward the edges, with dented craters.
+        static void MapRocks()
+        {
+            for (int piece = 0; piece < 4; piece++)
+            {
+                string end = piece == 0 ? "" : piece.ToString(), name = piece == 0 ? "Asteroid" : "Piece";
+                Texture2D Load(string p) { var t = new Texture2D(2, 2); t.LoadImage(File.ReadAllBytes(CutsceneArtDir + "/" + p + ".png")); return t; }
+                var fine = Load(name + end);
+                var rough = Load(name + "Rough" + end);
+                int w = fine.width, h = fine.height;
+                var solid = new bool[w * h];
+                float[] crystal = new float[w * h], crater = new float[w * h], far = new float[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        Color f = fine.GetPixel(x, y), r = rough.GetPixelBilinear((x + 0.5f) / w, (y + 0.5f) / h);
+                        solid[i] = f.a > 0.5f;
+                        crystal[i] = f.a > 0.02f ? Mathf.Clamp01((f.b - f.r - 0.06f) * 6f) : 0f;
+                        crater[i] = solid[i] && r.a > 0.5f && r.b < r.r + 0.1f && (r.r + r.g + r.b) / 3f < 0.44f ? 1f : 0f;
+                        far[i] = solid[i] ? 1e6f : 0f;
+                    }
+                Object.DestroyImmediate(fine);
+                Object.DestroyImmediate(rough);
+                // How far each spot is from the rock's edge: swept forward, then back.
+                float At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? 0f : far[y * w + x];
+                for (int pass = 0; pass < 2; pass++)
+                    for (int k = 0; k < w * h; k++)
+                    {
+                        int i = pass == 0 ? k : w * h - 1 - k, x = i % w, y = i / w, s = pass == 0 ? -1 : 1;
+                        far[i] = Mathf.Min(far[i], At(x + s, y) + 1f, At(x, y + s) + 1f, Mathf.Min(At(x + s, y + s), At(x - s, y + s)) + 1.4142f);
+                    }
+                float most = 0f;
+                foreach (float f in far) most = Mathf.Max(most, f);
+                float[] Soft(float[] a, int r, int times)
+                {
+                    for (int t = 0; t < times * 2; t++)
+                    {
+                        var b = new float[a.Length];
+                        for (int y = 0; y < h; y++)
+                            for (int x = 0; x < w; x++)
+                            {
+                                float s = 0f;
+                                for (int k = -r; k <= r; k++) s += t % 2 == 0 ? a[y * w + Mathf.Clamp(x + k, 0, w - 1)] : a[Mathf.Clamp(y + k, 0, h - 1) * w + x];
+                                b[y * w + x] = s / (2 * r + 1);
+                            }
+                        a = b;
+                    }
+                    return a;
+                }
+                var high = new float[w * h];
+                for (int i = 0; i < high.Length; i++)
+                {
+                    float k = 1f - Mathf.Clamp01(far[i] / (most * 0.95f));
+                    int x = i % w, y = i / w;
+                    float lumps = Mathf.PerlinNoise(x * 0.021f + piece * 9f, y * 0.021f + 3f) * 26f + Mathf.PerlinNoise(x * 0.055f + 8f, y * 0.055f + piece * 5f) * 9f;
+                    high[i] = Mathf.Sqrt(1f - k * k) * most * 0.75f + lumps * Mathf.Clamp01(far[i] / 30f);
+                }
+                high = Soft(high, 4, 2);
+                var dent = Soft(crater, 4, 2);
+                var lip = Soft(crater, 9, 2);
+                for (int i = 0; i < high.Length; i++) high[i] += lip[i] * 15f - dent[i] * 34f;
+                crystal = Soft(crystal, 1, 1);
+                crater = Soft(crater, 3, 1);
+                float H(int x, int y) => high[Mathf.Clamp(y, 0, h - 1) * w + Mathf.Clamp(x, 0, w - 1)];
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                var px = new Color[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        var n = new Vector3(H(x - 1, y) - H(x + 1, y), H(x, y - 1) - H(x, y + 1), 2f).normalized;
+                        // The crystals' faces are drawn already: they stand up flat.
+                        n = Vector3.Lerp(n, Vector3.forward, crystal[i] * 0.7f).normalized;
+                        px[i] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, crystal[i], crater[i]);
+                    }
+                tex.SetPixels(px);
+                File.WriteAllBytes(RockMap(piece), tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+            }
+        }
+
+        /// A picture that holds numbers, not colours.
+        static Texture2D ImportMap(string path)
+        {
+            AssetDatabase.ImportAsset(path);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (ti.sRGBTexture || ti.alphaIsTransparency || ti.textureCompression != TextureImporterCompression.Uncompressed)
+            {
+                ti.textureType = TextureImporterType.Default;
+                ti.sRGBTexture = false;
+                ti.alphaIsTransparency = false;
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.mipmapEnabled = true;
+                ti.textureCompression = TextureImporterCompression.Uncompressed;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         /// A stroke of the logo: a line of points with a thickness at each.

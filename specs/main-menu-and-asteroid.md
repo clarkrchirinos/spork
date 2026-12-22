@@ -59,7 +59,7 @@ The user draws rough versions of these pictures. Claude refines each one into a 
 
 | Picture | Rough (the user draws) | Refined (Claude makes) |
 |---|---|---|
-| Planet | `Art/Menu/PlanetRough.png` | `Art/Menu/Planet.png` |
+| Planet (the zigzags on it are mountain ranges) | `Art/Menu/PlanetRough.png` | `Art/Menu/Planet.png` |
 | Asteroid | `Art/Cutscene/AsteroidRough.png` | `Art/Cutscene/Asteroid.png` |
 | Asteroid pieces (3) | `Art/Cutscene/PieceRough1..3.png` | `Art/Cutscene/Piece1..3.png` |
 | Title logo | `Art/Menu/LogoRough.png` | `Art/Menu/Logo.png` |

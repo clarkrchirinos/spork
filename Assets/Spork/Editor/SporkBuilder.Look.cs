@@ -241,6 +241,11 @@ namespace Spork.EditorTools
             Look("SpaceSun", "SpaceSun", m => m.SetFloat("_Fill", SolarSystem.SunFill));
             Look("SpacePath", "SpacePath", m => { });
             Look("SpaceBody", "SpaceBody", m => m.SetFloat("_Fill", PlanetView.PlanetFill));
+            // The asteroid scene: its fire, sky and sea.
+            Look("Fire", "Fire", m => { });
+            Look("DawnSky", "DawnSky", m => { });
+            Look("DawnSea", "DawnSea", m => { });
+            Look("Splash", "Splash", m => { });
             // The ground under the purple grass on the beach (its colour comes from the bay).
             Look("SeaTurf", "SeaGround", m => { m.SetFloat("_Sand", 0f); m.SetFloat("_Weed", 0f); });
         }

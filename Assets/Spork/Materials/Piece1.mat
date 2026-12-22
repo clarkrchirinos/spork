@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Piece1
-  m_Shader: {fileID: 4800000, guid: 4ee97f636cc0c27438666a0023d2ade8, type: 3}
+  m_Shader: {fileID: 4800000, guid: 9967e4e4de11fe54faf1e417b9a1c377, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -27,10 +27,15 @@ Material:
         m_Texture: {fileID: 2800000, guid: a810cbf95cc662544a515233ead0be29, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Map:
+        m_Texture: {fileID: 2800000, guid: 05d709f2b73eeb345ab5fb56925145ec, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _EdgeLight: 0
     - _Glass: 0
+    - _Heat: 0
     - _Highlight: 0.14
     - _Phase: 0
     - _RimDark: 0.42
@@ -42,8 +47,12 @@ Material:
     - _WaveSpeed: 2
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _HeatDir: {r: 0, g: -1, b: 0, a: 0}
+    - _Light: {r: -0.55, g: 0.6, b: 0.5, a: 0}
     - _LightDir: {r: -0.55, g: 0.7, b: 0, a: 0}
     - _ShadowColor: {r: 0, g: 0, b: 0, a: 0}
     - _ShadowOffset: {r: 0.018, g: -0.026, b: 0, a: 0}
+    - _Sky: {r: 0.11999995, g: 0.089999996, b: 0.19999996, a: 1}
+    - _Sun: {r: 1.5, g: 1.38, b: 1.25, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

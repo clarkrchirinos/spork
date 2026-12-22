@@ -54,6 +54,13 @@ Shader "Spork/SpaceBody"
             }
             float3 Land(float3 q) { return SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, q.xy * 0.485 + 0.5, 0).rgb; }
 
+            // Mountains: sharp ridges branching into smaller ones.
+            float Peaks(float3 q)
+            {
+                float3 w = q * 17 + SpaceNoise(q * 7) * 0.6;
+                float a = 1 - abs(SpaceNoise(w) * 2 - 1), b = 1 - abs(SpaceNoise(w.zxy * 2.1 + 7) * 2 - 1), c = 1 - abs(SpaceNoise(w.yzx * 4.3 + 3) * 2 - 1);
+                return a * 0.5 + b * a * 0.35 + c * 0.15;
+            }
             // How high the ground is (for its little shadows).
             float Height(float3 q)
             {
@@ -63,7 +70,7 @@ Shader "Spork/SpaceBody"
                 {
                     float3 m = Land(q);
                     float land = smoothstep(0.42, 0.6, m.r);
-                    return land * (0.14 + 0.34 * SpaceCloud(q * 7, 4) + m.g * (0.35 + 0.5 * SpaceNoise(q * 22)));
+                    return land * (0.14 + 0.34 * SpaceCloud(q * 7, 4) + m.g * (0.05 + 0.6 * Peaks(q)));
                 }
                 if (_Kind < 3.5)
                 {
@@ -117,7 +124,8 @@ Shader "Spork/SpaceBody"
                         float v = SpaceCloud(q * 5 + 3, 4);
                         half3 ground = lerp(_B.rgb * 0.62, _B.rgb * 1.25, smoothstep(0.25, 0.65, v));
                         ground = lerp(ground, _C.rgb, smoothstep(0.6, 0.5, edge) * 0.35);
-                        ground = lerp(ground, half3(0.62, 0.42, 0.72), smoothstep(0.55, 1.05, m.g * (0.6 + 0.8 * SpaceNoise(q * 22))) * 0.8);
+                        // Mountain ranges: darker, bluer rock, darkest in the valleys.
+                        ground = lerp(ground, lerp(half3(0.07, 0.02, 0.14), half3(0.3, 0.1, 0.38), smoothstep(0.25, 0.85, Peaks(q))), smoothstep(0.12, 0.5, m.g + (SpaceNoise(q * 16) - 0.5) * 0.25) * 0.95);
                         c = lerp(sea, ground, land);
                         gloss = 1 - land;
                         bump *= land;
@@ -126,6 +134,9 @@ Shader "Spork/SpaceBody"
                         float3 warp = SpaceNoise(k * 2.2) * 1.3;
                         float cl = smoothstep(0.5, 0.72, SpaceCloud(k * float3(2.3, 4.2, 2.3) + warp, 5));
                         float cs = smoothstep(0.5, 0.72, SpaceCloud(ks * float3(2.3, 4.2, 2.3) + SpaceNoise(ks * 2.2) * 1.3, 4));
+                        // Kept off the mountains, so they can be seen.
+                        cl *= 1 - 0.9 * smoothstep(0.02, 0.4, m.g);
+                        cs *= 1 - 0.9 * smoothstep(0.02, 0.4, m.g);
                         c *= 1 - 0.4 * cs * (1 - cl);
                         c = lerp(c, half3(1, 0.95, 0.98), cl * 0.88);
                         gloss *= 1 - cl;

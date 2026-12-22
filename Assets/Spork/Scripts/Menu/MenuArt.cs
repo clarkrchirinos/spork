@@ -154,19 +154,7 @@ namespace Spork.Menu
             return new Color(1f, 1f, 1f, a);
         });
 
-        /// A top-to-bottom gradient (for the sky behind the sea).
-        public static Texture2D Gradient(Color top, Color bottom) => Make("Gradient " + top + bottom, 4, 128, (u, v) => Color.Lerp(bottom, top, v));
-
         public static Texture2D White => Make("White", 4, 4, (u, v) => Color.white);
-
-        /// A low, soft hill shape for the purple land on the horizon.
-        public static Texture2D Hill => Make("Hill", 256, 64, (u, v) =>
-        {
-            float x = u * 2f - 1f;
-            float top = Mathf.Sqrt(Mathf.Clamp01(1f - x * x)) * (0.85f + 0.15f * Mathf.Sin(u * 19f));
-            float a = Mathf.Clamp01((top - v) * 40f);
-            return new Color(1f, 1f, 1f, a);
-        });
 
         /// A ring of white water, flat on the sea after the splash.
         public static Texture2D Ring => Make("Ring", 128, 128, (u, v) =>
@@ -174,17 +162,6 @@ namespace Spork.Menu
             float d = R(u, v);
             float a = Mathf.Clamp01(1f - Mathf.Abs(d - 0.82f) / 0.12f);
             return new Color(1f, 1f, 1f, a * a);
-        });
-
-        /// The column of water thrown up by the impact: a soft upright plume.
-        public static Texture2D Plume => Make("Plume", 128, 256, (u, v) =>
-        {
-            float half = 0.5f * (1f - v * 0.55f);
-            float x = Mathf.Abs(u - 0.5f) / Mathf.Max(0.01f, half);
-            // Soft, cloudy lumps of spray (no stripes), thickest in the middle and thinning to a misty top.
-            float lumps = 0.82f + 0.18f * Mathf.Sin(u * 9f + Mathf.Sin(v * 6f) * 1.3f) * Mathf.Sin(v * 7f - u * 4f);
-            float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(1f - x * x)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - v) * 2.5f)) * lumps;
-            return new Color(1f, 1f, 1f, Mathf.Clamp01(a));
         });
 
         /// Glowing cracks across the asteroid: jagged lines from the middle out, in a round area like the rock.
@@ -211,27 +188,20 @@ namespace Spork.Menu
         });
 
 
-        /// The low crown of water round the foot of the splash: a wide, soft-sided spray with a spiky top edge.
-        public static Texture2D Crown => Make("Crown", 256, 128, (u, v) =>
-        {
-            float x = u * 2f - 1f;
-            float spikes = Mathf.Pow(Mathf.Abs(Mathf.Sin(x * 11f + 0.4f)), 3f) * (0.65f + 0.35f * Mathf.Sin(x * 4.3f + 1.7f));
-            float top = (0.45f + 0.45f * spikes) * (1f - x * x * 0.6f);
-            float a = Mathf.Clamp01((top - v) * 18f) * Mathf.Clamp01((1f - Mathf.Abs(x)) * 3.5f) * (0.55f + 0.45f * v / Mathf.Max(0.05f, top)) * Mathf.SmoothStep(0f, 1f, v / 0.3f);
-            return new Color(1f, 1f, 1f, Mathf.Clamp01(a));
-        });
-        /// A puff of dust: a soft, lumpy cloud, thickest in the middle, with a wobbly edge and a slightly darker underside.
+        /// A puff of dust: a soft, billowing cloud, thickest in the middle, lit from above.
         public static Texture2D Dust => Make("Dust", 128, 128, (u, v) =>
         {
             float x = u * 2f - 1f, y = v * 2f - 1f;
-            float ang = Mathf.Atan2(y, x), d = Mathf.Sqrt(x * x + y * y);
-            // A wobbly edge: bumps of a few sizes round the rim.
-            float edge = 0.72f + 0.1f * Mathf.Sin(ang * 3f + 0.7f) + 0.07f * Mathf.Sin(ang * 5f + 2.1f) + 0.05f * Mathf.Sin(ang * 9f + 4f);
-            float a = Mathf.Pow(Mathf.Clamp01(1f - d / edge), 1.3f);
-            // Lumps inside, so it looks billowy rather than smooth.
-            float lumps = 0.8f + 0.2f * Mathf.Sin(x * 7f + Mathf.Sin(y * 5f) * 1.5f) * Mathf.Sin(y * 6f + x * 2f);
-            float light = Mathf.Lerp(0.82f, 1.08f, v);
-            return new Color(light, light, light, Mathf.Clamp01(a * lumps * 1.15f));
+            float Cloud(float a, float b)
+            {
+                float s = 0f, k = 0.55f, f = 2.1f;
+                for (int i = 0; i < 4; i++) { s += k * Mathf.PerlinNoise(a * f + 20f + i * 7f, b * f + 31f); f *= 2.1f; k *= 0.5f; }
+                return s;
+            }
+            float n = Cloud(x, y), d = Mathf.Sqrt(x * x + y * y);
+            // Lit from above: brighter where it thins out upward.
+            float light = Mathf.Clamp(0.8f + (n - Cloud(x - 0.05f, y + 0.16f)) * 1.6f + y * 0.15f, 0.45f, 1.25f);
+            return new Color(light, light, light, Mathf.SmoothStep(0f, 1f, (1f - d) * 1.5f + (n - 0.55f) * 1.7f) * Mathf.Clamp01((1f - d) * 5f));
         });
 
         /// A plain round planet: a disc with a soft edge and faint blotches, tinted to the planet's colour.

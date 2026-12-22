@@ -24,7 +24,7 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] Built the menu look");
         }
 
-        /// The home planet's map from PlanetRough.png: red = land (soft at the coast), green = the mountain ranges (the zigzags drawn on it, widened),
+        /// The home planet's map from PlanetRough.png: red = land (soft at the coast), (the zigzags drawn on it are left out),
         /// blue = how near land is (for the pale shallows).
         static void RefinePlanet()
         {
@@ -32,7 +32,6 @@ namespace Spork.EditorTools
             rough.LoadImage(File.ReadAllBytes(MenuArtDir + "/PlanetRough.png"));
             const int n = 512;
             var land = new float[n * n];
-            var hill = new float[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
@@ -42,7 +41,6 @@ namespace Spork.EditorTools
                     var c = rough.GetPixelBilinear(p.x * 0.5f + 0.5f, p.y * 0.5f + 0.5f);
                     bool isLand = c.a > 0.5f && c.r > 0.32f;
                     land[y * n + x] = isLand ? 1f : 0f;
-                    hill[y * n + x] = isLand && c.r < 0.6f ? 1f : 0f;
                 }
             float[] Blur(float[] from, int r, int times)
             {
@@ -64,14 +62,10 @@ namespace Spork.EditorTools
                 return a;
             }
             var coast = Blur(land, 2, 2);
-            // (Only marks well inside the land: along the coast the drawing's colours mix into the same dark shade.)
-            var inland = Blur(land, 3, 1);
-            for (int i = 0; i < hill.Length; i++) if (inland[i] < 0.97f) hill[i] = 0f;
-            var peaks = Blur(hill, 8, 3);
             var near = Blur(land, 14, 3);
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
             var px = new Color[n * n];
-            for (int i = 0; i < px.Length; i++) px[i] = new Color(coast[i], Mathf.Clamp01(peaks[i] * 7f) * coast[i], Mathf.Clamp01(near[i] * 1.6f), 1f);
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(coast[i], 0f, Mathf.Clamp01(near[i] * 1.6f), 1f);
             tex.SetPixels(px);
             File.WriteAllBytes(MenuArtDir + "/Planet.png", tex.EncodeToPNG());
             Object.DestroyImmediate(tex);

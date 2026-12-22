@@ -2043,8 +2043,14 @@ namespace Spork.EditorTools
                 Expect("the organ takes 3 seconds to charge up again (still nothing after 2.9 s)", SparkShocks.Charge == 3f && touched.health == tHp2);
                 shocks.Step(SparkShocks.Charge);
                 Expect("charged again, it shocks again", touched.health < tHp2);
+                // A shock that kills: the creature leaves the pool in the middle of the step, with another still to look at.
                 game.creatures.creatures.Remove(touched);
-                Object.DestroyImmediate(touched.gameObject);
+                game.creatures.creatures.Insert(0, touched);
+                touched.health = 1f;
+                shocks.Step(SparkShocks.Charge + 0.1f);
+                Expect("a shock can kill, and the creature is gone from the pool", touched == null && !game.creatures.creatures.Contains(touched));
+                // (Its dropped part goes, so the drops below start from none.)
+                game.drops.Clear();
                 shocks.Clear();
 
                 // A wild creature's spark shocks the player; the player's own kind never do.

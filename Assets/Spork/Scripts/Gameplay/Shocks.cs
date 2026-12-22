@@ -52,7 +52,8 @@ namespace Spork.Gameplay
             var spawner = game.creatures;
             if (player != null && player.health > 0f && spawner != null)
             {
-                foreach (var c in spawner.creatures)
+                // (A copy of the list: a creature the shock kills leaves it.)
+                foreach (var c in spawner.creatures.ToArray())
                 {
                     if (c == null || !c.Alive || c.kin) continue;
                     if (!Touching(player.transform, player.body, c.transform, c.body)) continue;
@@ -63,7 +64,7 @@ namespace Spork.Gameplay
                         c.Hurt(CreatureDamage * player.stats.spark, player.transform.position);
                     }
                     // ...and the creature's shocks the player.
-                    if (c.stats.spark > 0f && Ready(c))
+                    if (c.Alive && c.stats.spark > 0f && Ready(c))
                     {
                         Fire(c, player.transform, player.body);
                         player.Hurt(0f, c.transform.position);

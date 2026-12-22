@@ -37,8 +37,8 @@ namespace Spork.UI
             keysText.lineSpacing = 1.2f;
             keysText.rectTransform.Fill(14f);
 
-            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 20f, 24, out pickedText);
-            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -84f, 22, out toastText);
+            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 20f, 260f, 24, out pickedText);
+            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -84f, 370f, 22, out toastText);
             toastBox.gameObject.SetActive(false);
 
             var b = UiKit.Box(root, "Box", new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.2f));
@@ -49,11 +49,11 @@ namespace Spork.UI
             SetPicked(new List<Member>());
         }
 
-        static Image Bar(Transform root, string name, Vector2 anchor, float y, int size, out Text text)
+        static Image Bar(Transform root, string name, Vector2 anchor, float y, float half, int size, out Text text)
         {
             var bar = UiKit.Box(root, name, UiKit.Panel, UiKit.Round);
             bar.raycastTarget = false;
-            bar.rectTransform.Place(anchor, anchor, new Vector2(-370f, y), new Vector2(370f, y + 60f));
+            bar.rectTransform.Place(anchor, anchor, new Vector2(-half, y), new Vector2(half, y + 60f));
             text = UiKit.Label(bar.transform, "", size, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             return bar;
         }

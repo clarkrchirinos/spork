@@ -583,6 +583,26 @@ namespace Spork.EditorTools
             const float dt = 1f / 30f;
             void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
             var bay = game.bay;
+            // Takes the fish somewhere at a steady swimming speed (round the rocks, never hurt on the way), to within `near` of it.
+            void Swim(Vector3 to, float near = 0.6f)
+            {
+                p.move = Vector2.zero;
+                // Out of the cave through its mouth, not its walls.
+                var outside = bay.caveCentre + bay.caveOpening * 14f;
+                if (bay.InCave(p.transform.position) && !bay.InCave(to) && to != outside) Swim(outside);
+                for (float t = 0f; t < 60f && (to - p.transform.position).magnitude > near; t += dt)
+                {
+                    var goal = game.objectives.current;
+                    var was = p.transform.position;
+                    p.transform.position = bay.Constrain(Vector3.MoveTowards(was, to, 9f * dt), p.Radius);
+                    // Something in the way: up and over it.
+                    if ((to - was).magnitude - (to - p.transform.position).magnitude < 2f * dt) p.transform.position = bay.Constrain(was + (Vector3.up + Vector3.Cross(to - was, Vector3.up).normalized) * 6f * dt, p.Radius);
+                    p.velocity = Vector3.zero;
+                    p.health = 1f;
+                    game.Step(dt);
+                    if (game.objectives.current != goal) break;
+                }
+            }
 
             // Put a seaweed tuft and a chunk of meat right at the mouth and see which gets eaten.
             FishDesign WithMouth(string mouth)
@@ -753,7 +773,74 @@ namespace Spork.EditorTools
             Expect("seeing it off fills the third segment, and the fish has grown at each one", game.objectives.BrainLevel == 3 && game.hud.brainFill[2].fillAmount == 1f
                 && Mathf.Abs(p.size - (1f + 3f * Spork.FishStage.FishStageGame.GrowthPerBrain)) < 0.001f);
 
-            // Objective 4: the shore.
+            // Objective 4: the lost young. Each follows when the fish comes close, and is safe once it is in the cave.
+            {
+                var quests = game.quests;
+                var y = quests.young;
+                Debug.Log($"[Spork] lost young: {string.Join(", ", y.Select(a => a.t.position.ToString("0")))}; cave at {bay.caveCentre:0}");
+                Expect("next: four lost young of the player's kind, spread over the bay, with the arrow on the nearest", game.objectives.current == Spork.FishStage.Goal.Young && y.Count == 4
+                    && y.All(a => (a.t.position - bay.caveCentre).magnitude > 25f && !bay.Blocked(a.t.position, 0.2f)) && game.hud.objectiveText.text.Contains("0 / 4")
+                    && game.ObjectivePlace().HasValue && y.Any(a => (a.t.position - game.ObjectivePlace().Value).magnitude < 0.1f)
+                    && y.All(a => a.body.Radius == p.body.Radius && a.t.localScale.x < p.size * 0.5f));
+                Swim(bay.caveCentre + bay.caveOpening * 14f);
+                Expect("none follows before it is found", y.All(a => !a.following));
+                foreach (var a in y.ToList()) Swim(a.t.position, 2.2f);
+                Expect("each one follows once the fish swims up to it, and the arrow points home when all do", y.All(a => a.following) && (game.ObjectivePlace().Value - bay.caveCentre).magnitude < 0.1f);
+                // Being eaten: they wait where they are.
+                game.quests.PlayerDied();
+                Expect("they wait if the fish is eaten", y.All(a => !a.following && (a.spot - a.t.position).magnitude < 0.1f));
+                Run(1f);
+                foreach (var a in y.ToList()) Swim(a.t.position, 2.2f);
+                float far = y.Max(a => (a.t.position - p.transform.position).magnitude);
+                Swim(bay.caveCentre + bay.caveOpening * 14f);
+                float behind = y.Max(a => (a.t.position - p.transform.position).magnitude);
+                Debug.Log($"[Spork] leading them home: at most {behind:0.0} behind outside the cave");
+                Expect("they keep up on the way home", y.All(a => a.following) && behind < 16f);
+                Swim(bay.caveCentre + Vector3.down);
+                for (float t = 0f; t < 20f && game.objectives.current == Spork.FishStage.Goal.Young; t += dt) game.Step(dt);
+                Debug.Log($"[Spork] young home: {game.objectives.youngHome} of 4; now {game.objectives.current}, brain {game.objectives.BrainLevel}");
+                Expect("in the cave they are home, and the fourth brain segment fills", game.objectives.youngHome == 4 && game.objectives.current == Spork.FishStage.Goal.Pearls && game.hud.brainFill[3].fillAmount == 1f && y.All(a => a.home));
+                Run(4f);
+                Expect("they go on living in the cave", quests.young.Count == 4 && quests.young.All(a => bay.InCave(a.t.position)));
+
+                // Objective 5: the pearls.
+                Debug.Log($"[Spork] pearls: {string.Join(", ", quests.pearls.Select(a => a.at.ToString("0")))}");
+                float nearest = float.MaxValue;
+                for (int i = 0; i < quests.pearls.Count; i++) for (int j = i + 1; j < quests.pearls.Count; j++) nearest = Mathf.Min(nearest, (quests.pearls[i].at - quests.pearls[j].at).magnitude);
+                Expect("eight pearls lie in shells all over the seabed", quests.pearls.Count == 8 && nearest > 15f && quests.pearls.All(a => a.pearl != null && Mathf.Abs(a.at.y - Spork.FishStage.Bay.SeabedY(a.at.x, a.at.z)) < 1.2f));
+                int pearlDna = game.dna;
+                bool reachable = true;
+                for (int i = 0; i < 8; i++)
+                {
+                    if (i == 7) Expect("each pearl counts, and seven aren't enough", game.objectives.PearlsFound == 7 && game.hud.objectiveText.text.Contains("7 / 8") && game.objectives.current == Spork.FishStage.Goal.Pearls);
+                    var next = game.ObjectivePlace();
+                    if (!next.HasValue) { reachable = false; break; }
+                    int had = game.objectives.PearlsFound;
+                    Swim(next.Value + Vector3.up * 0.3f, 0.2f);
+                    if (game.objectives.PearlsFound == had && game.objectives.current == Spork.FishStage.Goal.Pearls) { reachable = false; Debug.Log($"[Spork] couldn't take the pearl at {next.Value} from {p.transform.position}"); break; }
+                }
+                Expect("swimming to all eight fills the fifth segment and gives DNA", reachable && game.objectives.current == Spork.FishStage.Goal.Star && game.hud.brainFill[4].fillAmount == 1f && game.dna >= pearlDna + 8 * Spork.FishStage.FishQuests.PearlDna);
+
+                // Objective 6: the shard of the fallen rock.
+                Expect("the fallen rock lies in the deep end, with the arrow on it", quests.star != null && quests.star.position.z < Spork.FishStage.Bay.DeepZ + 40f && !bay.Blocked(quests.shardSpot, 1f) && (game.ObjectivePlace().Value - quests.shardSpot).magnitude < 0.1f);
+                Swim(quests.shardSpot, 2f);
+                var hunter = game.creatures.all.Where(c => c.Kind == FishKind.Predator).OrderBy(c => (c.transform.position - p.transform.position).magnitude).FirstOrDefault();
+                Debug.Log($"[Spork] shard taken: {game.objectives.carrying}; the hunter is {(hunter != null ? (hunter.transform.position - p.transform.position).magnitude : -1f):0} away, chasing {game.creatures.PredatorChasing}");
+                Expect("swimming up to it takes the shard, and a hunter comes", game.objectives.carrying && hunter != null && game.creatures.PredatorChasing && game.hud.objectiveText.text.Contains("home") && (game.ObjectivePlace().Value - bay.caveCentre).magnitude < 0.1f);
+                game.quests.PlayerDied();
+                Expect("if the fish is eaten, the shard goes back to its rock", !game.objectives.carrying && (quests.shard.position - quests.shardSpot).magnitude < 0.5f);
+                Run(0.2f);
+                Expect("and can be taken again", game.objectives.carrying && (quests.shard.position - p.body.MouthPoint).magnitude < 1f);
+                Swim(bay.caveCentre + bay.caveOpening * 14f);
+                Swim(bay.caveCentre + Vector3.down);
+                Run(0.2f);
+                Debug.Log($"[Spork] shard home: now {game.objectives.current}, brain {game.objectives.BrainLevel}, size {p.size:0.00}");
+                Expect("bringing it home fills the last segment, and the shard lights the cave", game.objectives.current == Spork.FishStage.Goal.Shore && game.hud.brainFill.All(b => b.fillAmount == 1f) && game.hud.brainFill.Length == 6
+                    && quests.shard != null && (quests.shard.position - bay.caveCentre).magnitude < Spork.FishStage.Bay.CaveInner && quests.star == null && quests.pearls.Count == 0);
+                Expect("a fully grown fish still fits in its cave", bay.InCave(p.transform.position) && Mathf.Abs(p.size - (1f + 6f * Spork.FishStage.FishStageGame.GrowthPerBrain)) < 0.001f);
+            }
+
+            // Objective 7: the shore.
             Expect("last: swim to the shore, with the arrow pointing that way", game.objectives.current == Spork.FishStage.Goal.Shore && game.ObjectivePlace().Value.z > Spork.FishStage.Bay.ShoreZ - 10f);
             bool reached = false;
             p.transform.position = new Vector3(0f, -4f, Spork.FishStage.Bay.ShoreZ - 30f);
@@ -1005,7 +1092,7 @@ namespace Spork.EditorTools
             p.transform.position = open;
             for (float t = 0f; t < 20f && game.objectives.current == Spork.FishStage.Goal.Intruder; t += dt) game.Step(dt);
             Debug.Log($"[Spork] after leaving: objective {game.objectives.current}, friends {fish.FriendCount}, intruder {(intr != null && fish.all.Contains(intr) ? (intr.transform.position - bay.caveCentre).magnitude.ToString("0.0") + " from the cave, role " + intr.role : "gone")}");
-            Expect("once it's out of the cave, the third segment fills", game.objectives.current == Spork.FishStage.Goal.Shore && game.objectives.BrainLevel == 3 && fish.FriendCount == 0);
+            Expect("once it's out of the cave, the third segment fills", game.objectives.current == Spork.FishStage.Goal.Young && game.objectives.BrainLevel == 3 && fish.FriendCount == 0);
 
             // A plant-eater scares it out with ink and by sprinting into it.
             game.objectives.current = Spork.FishStage.Goal.Intruder;
@@ -1188,12 +1275,13 @@ namespace Spork.EditorTools
 
             // Back in the editor later (from the cave): the fish keeps its size from the brain.
             game.objectives.current = Spork.FishStage.Goal.EatFood;
-            game.player.SetSize(1.15f);
+            float grown = 1f + Spork.FishStage.FishStageGame.GrowthPerBrain;
+            game.player.SetSize(grown);
             game.OpenEditor();
             Expect("opening it again shows Done (not Swim!) and the same fish", ed.IsOpen && !ed.NewFish && ed.working.parts.Count == made.parts.Count);
             ed.PlacePart(FishPartCatalog.Get("spines"), 0.6f, 0f);
             ed.Close();
-            Expect("closing it keeps the fish's brain size and puts the change on", Mathf.Abs(game.player.size - 1.15f) < 0.01f && game.player.design.parts.Any(p => p.id == "spines"));
+            Expect("closing it keeps the fish's brain size and puts the change on", Mathf.Abs(game.player.size - grown) < 0.001f && game.player.design.parts.Any(p => p.id == "spines"));
 
             // The designer's fish maker.
             game.OpenMaker();
@@ -1622,6 +1710,37 @@ namespace Spork.EditorTools
                 game.cam.follow = true;
                 game.hud.Show(true);
             }
+            {
+                // The lost young, a pearl in its shell, and the rock that fell from the sky.
+                void Shot(string name, Vector3 at, Vector3 from, float back = 0.8f)
+                {
+                    var away = from; away.y = 0f;
+                    p.transform.position = bay.Constrain(at + away.normalized * back, p.Radius);
+                    p.transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(at - p.transform.position, Vector3.up));
+                    p.velocity = Vector3.zero;
+                    p.move = Vector2.zero;
+                    game.cam.yaw = p.transform.eulerAngles.y + 28f;
+                    game.cam.pitch = 14f;
+                    game.cam.distance = 3f;
+                    p.Step(0.001f);
+                    game.quests.Step(0.03f);
+                    game.cam.Snap();
+                    game.RefreshHud();
+                    for (int i = 0; i < 40; i++) game.hud.PointAt(game.ObjectivePlace(), game.cam.Cam, 0.05f, p.transform.position);
+                    UiKit_Capture(game.hud.Canvas, game.cam.Cam);
+                    Render(game.cam.Cam, Path.Combine(outDir, name));
+                }
+                game.objectives.current = Spork.FishStage.Goal.Young;
+                game.quests.Begin(Spork.FishStage.Goal.Young);
+                Shot("53-fish-lost-young.png", game.quests.young[0].t.position, Vector3.back, 3f);
+                game.objectives.current = Spork.FishStage.Goal.Pearls;
+                game.quests.Begin(Spork.FishStage.Goal.Pearls);
+                Shot("53b-fish-pearl.png", game.quests.pearls[0].at, Vector3.back, 3f);
+                game.objectives.current = Spork.FishStage.Goal.Star;
+                game.quests.Begin(Spork.FishStage.Goal.Star);
+                Shot("53c-fish-fallen-rock.png", game.quests.shardSpot, Vector3.forward, 7f);
+                Shot("53d-fish-shard.png", game.quests.shardSpot + Vector3.up, Vector3.forward, 2f);
+            }
             Debug.Log("[Spork] Fish stage previews saved to " + outDir);
         }
         static void UseCellMaterials()
@@ -1848,6 +1967,26 @@ namespace Spork.EditorTools
                     && Mathf.Abs(Mathf.DeltaAngle(again.player.transform.eulerAngles.y, 40f)) < 1f && Mathf.Approximately(again.player.health, 0.7f)
                     && again.mode == Spork.FishStage.FishStageGame.Mode.Swimming && again.hud.brainLevel == 1);
                 again.pause.Close();
+
+                // Halfway through the newer objectives, and a save from before they existed (it had 3 for the shore).
+                again.objectives.current = Spork.FishStage.Goal.Young;
+                again.objectives.youngHome = 3;
+                var data = Spork.Gameplay.SaveGame.Read();
+                Spork.FishStage.FishStageGame Load(int goal, int young, int pearls)
+                {
+                    data.goal = goal; data.youngHome = young; data.pearls = pearls;
+                    again.quests.Clear();
+                    again.LoadSave(data);
+                    return again;
+                }
+                Load((int)Spork.FishStage.Goal.Young, 3, 0);
+                Expect("the young already home are home after a save, and only the lost ones are still to find", again.quests.young.Count == 4 && again.quests.young.Count(y => y.home) == 3 && again.hud.objectiveText.text.Contains("3 / 4"));
+                Load((int)Spork.FishStage.Goal.Pearls, 4, 0b10110);
+                Expect("pearls already found stay found", again.quests.pearls.Count == 8 && again.quests.pearls.Count(x => x.found) == 3 && again.hud.objectiveText.text.Contains("3 / 8") && again.hud.brainLevel == 4);
+                Load((int)Spork.FishStage.Goal.Star, 4, 0);
+                Expect("the fallen rock is there after a save", again.quests.star != null && again.quests.shard != null && again.quests.young.Count == 4);
+                Load(3, 0, 0);
+                Expect("an older save, already on its way to the shore, carries on with the new objectives", again.objectives.current == Spork.FishStage.Goal.Young && again.quests.young.Count(y => !y.home) == 4 && again.hud.brainLevel == 3);
             }
             Debug.Log("[Spork] saving check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }

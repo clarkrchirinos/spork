@@ -21,7 +21,7 @@ namespace Spork.Gameplay
         public List<string> unlocked = new List<string>();
         // The fish stage.
         public FishDesign fish;
-        public int goal, foodEaten;
+        public int goal, foodEaten, youngHome, pearls;
         public bool hasHome;
         public Vector3 position;
         public float yaw, health = 1f;

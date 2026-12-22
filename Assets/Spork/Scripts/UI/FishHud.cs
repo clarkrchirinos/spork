@@ -4,11 +4,11 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The fish stage's swimming screen: the bar of three brain segments at the top with the current objective under it,
+    /// The fish stage's swimming screen: the bar of brain segments at the top with the current objective under it,
     /// DNA, health and stamina at the bottom left, messages, and a fade.
     public class FishHud : MonoBehaviour
     {
-        public const int Segments = 3;
+        public const int Segments = (int)Goal.Shore;
         public static readonly Color BrainPink = new Color(1f, 0.56f, 0.72f);
         public static readonly Color StaminaColor = new Color(0.36f, 0.8f, 1f);
         public static readonly Color TiredColor = new Color(0.55f, 0.62f, 0.68f);
@@ -39,17 +39,17 @@ namespace Spork.UI
             // Blindness: darkness all round the fish, with a soft clear circle on it (under everything else on the screen).
             BuildBlind(root);
 
-            // Top: three brain-shaped segments in a row, the objective under them.
+            // Top: six brain-shaped segments in a row, the objective under them.
             var top = UiKit.Box(root, "Top bar", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-330f, -128f), new Vector2(330f, -12f));
+                .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-370f, -128f), new Vector2(370f, -12f));
             UiKit.Label(top, "Brain", 17, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -58f), new Vector2(90f, -10f));
             var brain = BrainSprite();
             for (int i = 0; i < Segments; i++)
             {
-                float x0 = 92f + i * 150f;
+                float x0 = 86f + i * 86f;
                 var empty = UiKit.Box(top, "brain " + (i + 1), UiKit.Well, brain);
-                brainRt[i] = empty.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -66f), new Vector2(x0 + 72f, -8f));
+                brainRt[i] = empty.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -62f), new Vector2(x0 + 64f, -10f));
                 var fill = UiKit.Box(empty.transform, "fill", BrainPink, brain);
                 fill.rectTransform.Fill(3f);
                 fill.type = Image.Type.Filled;
@@ -58,7 +58,7 @@ namespace Spork.UI
                 brainFill[i] = fill;
                 if (i < Segments - 1)
                     UiKit.Box(top, "link", UiKit.Well, UiKit.Round).rectTransform
-                        .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0 + 78f, -40f), new Vector2(x0 + 144f, -34f));
+                        .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0 + 67f, -39f), new Vector2(x0 + 83f, -33f));
             }
             dnaText = UiKit.Label(top, "DNA 0", 22, UiKit.Accent, TextAnchor.MiddleRight, FontStyle.Bold);
             dnaText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -60f), new Vector2(-18f, -14f));

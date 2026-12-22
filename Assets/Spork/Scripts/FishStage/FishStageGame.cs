@@ -67,6 +67,8 @@ namespace Spork.FishStage
         public FishCreatures creatures;
         public InkClouds ink;
         public FishMating mating;
+        /// The lost young, the pearls and the rock that fell from the sky.
+        public FishQuests quests;
         public PausePanel pause;
         public FishHud hud;
         public FishEditor editor;
@@ -81,7 +83,7 @@ namespace Spork.FishStage
         public static int StartDna(int cellDna) => Mathf.Clamp(cellDna, 0, MaxCarriedDna) + StartBonusDna;
         public const int PlantDna = 4, MeatDna = 6;
         /// How much bigger the fish gets with each brain segment.
-        public const float GrowthPerBrain = 0.15f;
+        public const float GrowthPerBrain = 0.12f;
         /// How close the mouth has to be to food to eat it (times the fish's size).
         public const float MouthReach = 0.55f;
         /// Typing this while swimming finishes the current objective (for testing). Players aren't told about it.
@@ -104,7 +106,7 @@ namespace Spork.FishStage
         public bool Save() => Gameplay.SaveGame.Write(new Gameplay.SaveData
         {
             stage = Gameplay.StageHandoff.FishScene, fish = design.Clone(), dna = dna, goal = (int)objectives.current,
-            foodEaten = objectives.foodEaten, hasHome = hasHome, position = player.transform.position,
+            foodEaten = objectives.foodEaten, youngHome = objectives.youngHome, pearls = objectives.pearls, hasHome = hasHome, position = player.transform.position,
             yaw = player.transform.eulerAngles.y, health = player.health
         });
 
@@ -115,6 +117,8 @@ namespace Spork.FishStage
             dna = s.dna;
             objectives.current = (Goal)Mathf.Clamp(s.goal, 0, (int)Goal.Shore);
             objectives.foodEaten = s.foodEaten;
+            objectives.youngHome = Mathf.Clamp(s.youngHome, 0, Objectives.YoungNeeded);
+            objectives.pearls = s.pearls;
             hasHome = s.hasHome || objectives.current > Goal.FindCave;
             hasSwum = true;
             player.Apply(design);
@@ -129,6 +133,7 @@ namespace Spork.FishStage
             RefreshHud();
             UpdateBlind(0f, true);
             if (objectives.current == Goal.Intruder) OnIntruderObjective?.Invoke();
+            quests.Begin(objectives.current);
             hud.Toast("Welcome back! " + design.name + " carries on where you saved.");
         }
 
@@ -199,6 +204,7 @@ namespace Spork.FishStage
             player.Apply(design);
             player.SetSize(1f + GrowthPerBrain * objectives.BrainLevel);
             creatures.UpdateFriends();
+            quests.Redress();
             cam.follow = true;
             cam.Snap();
             mode = Mode.Swimming;
@@ -280,6 +286,8 @@ namespace Spork.FishStage
             OnIntruderObjective = () => creatures.SpawnIntruder();
             mating = new GameObject("Mating").AddComponent<FishMating>();
             mating.Init(this);
+            quests = new GameObject("Quests").AddComponent<FishQuests>();
+            quests.Init(this);
             // The ending: crawling up the beach when the fish reaches the shore.
             shore = new GameObject("Shore crawl").AddComponent<ShoreCrawl>();
             shore.Init(this);
@@ -472,7 +480,7 @@ namespace Spork.FishStage
             hud.SetHealth(player.health);
         }
 
-        /// The intruder has left the cave: the third brain segment fills.
+        /// The intruder has left the cave: the next brain segment fills.
         public void IntruderGone()
         {
             if (objectives.current == Goal.Intruder) CompleteObjective();
@@ -571,10 +579,11 @@ namespace Spork.FishStage
             {
                 player.SetSize(1f + GrowthPerBrain * objectives.BrainLevel);
                 hud.SetBrain(objectives.BrainLevel);
-                hud.Toast(BrainMessage(was, next), was == Goal.FindCave ? EatingTipTime : 6f);
+                hud.Toast(BrainMessage(was, next), was == Goal.FindCave ? EatingTipTime : was == Goal.EatFood ? 6f : 9f);
                 OnBrainUp?.Invoke(objectives.BrainLevel);
             }
             hud.SetObjective(objectives.Text);
+            quests.Begin(next);
             if (next == Goal.Intruder) OnIntruderObjective?.Invoke();
             if (next == Goal.Done) OnReachedShore?.Invoke();
         }
@@ -602,7 +611,10 @@ namespace Spork.FishStage
             {
                 case Goal.FindCave: return "This cave is your home now. Your brain grew! Next: eat " + Objectives.FoodNeeded + " food. " + EatingTip;
                 case Goal.EatFood: return "Your brain grew! Something is moving in your cave...";
-                default: return "Your brain grew! It's time to leave the water: swim to the shore.";
+                case Goal.Intruder: return "Your brain grew! The intruder scared your young away: they are lost in the bay. Find all " + Objectives.YoungNeeded + ", swim up to them, and they'll follow you home.";
+                case Goal.Young: return "Your young are safe, and your brain grew! Something shines on the seabed: find " + Objectives.PearlsNeeded + " glowing pearls.";
+                case Goal.Pearls: return "Your brain grew! A glowing rock fell from the sky long ago. It lies in the deepest part of the bay: go and find it.";
+                default: return "The shard lights up your cave, and your brain is as big as it gets! It's time to leave the water: swim to the shore.";
             }
         }
 
@@ -626,6 +638,9 @@ namespace Spork.FishStage
                     return f.transform.position + (f.plant ? Vector3.up * 0.75f * f.transform.localScale.y : Vector3.zero);
                 }
                 case Goal.Intruder: return bay.caveCentre;
+                case Goal.Young:
+                case Goal.Pearls:
+                case Goal.Star: return quests.Place();
                 case Goal.Shore:
                 {
                     var p = player.transform.position;
@@ -726,6 +741,7 @@ namespace Spork.FishStage
         {
             if (Dying) return;
             mating.Cancel();
+            quests.PlayerDied();
             mode = Mode.Transition;
             deadFor = 0f;
         }
@@ -766,6 +782,7 @@ namespace Spork.FishStage
                 TryMate();
                 creatures.Step(dt);
                 CheckObjectives();
+                quests.Step(dt);
                 hud.SetStamina(player.stamina, player.tired);
                 hud.StepStamina(player.Sprinting, dt);
                 hud.SetHealth(player.health);

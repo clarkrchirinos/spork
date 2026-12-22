@@ -61,15 +61,14 @@ Shader "Spork/Fire"
                     return half4(Heat(saturate(shell * 0.8 + glow * 0.5)) * a, saturate(shell) * edge * _BaseColor.a * 0.85);
                 }
                 float x = (i.uv.x - 0.5) * i.size.x, y = (1 - i.uv.y) * i.size.y, s = 1 - i.uv.y;
-                // It snakes a little, more toward the end.
-                float bend = (SpaceNoise(float3(y * 0.35 - t * 3, t * 0.5, 1)) - 0.5) * 1.5 * smoothstep(0, 0.5, s);
-                float fx = x + bend;
-                float n = SpaceCloud(float3(fx * 1.25, y * 0.42 - t * 7, t * 1.1), 5);
-                float fine = SpaceCloud(float3(fx * 3.2 + n * 2, y * 0.9 - t * 12, t * 1.7), 3);
+                // It streams straight back: the flames are long streaks along it, and nothing bends it sideways.
+                float fx = x;
+                float n = SpaceCloud(float3(fx * 1.5, y * 0.16 - t * 5, t * 0.8), 5);
+                float fine = SpaceCloud(float3(fx * 3.6, y * 0.35 - t * 9, t * 1.4), 3);
                 // Flames.
                 float k = s / 0.85, wide = 1.45 * pow(saturate(1 - k), 0.55) * smoothstep(-1.1, 1.8, y) + 0.02;
                 float body = 1 - (fx * fx) / (wide * wide);
-                float f = saturate(body * 0.85 + (n - 0.46) * 2.1 + (fine - 0.45) * 0.7) * saturate(body + 0.55) * saturate((1 - k) * 2.2);
+                float f = saturate(body * 0.95 + (n - 0.46) * 1.25 + (fine - 0.45) * 0.6) * saturate(body + 0.55) * saturate((1 - k) * 2.2);
                 float core = saturate(1 - abs(fx) / (0.62 * wide)) * saturate(1 - k * 1.5);
                 float heat = saturate(f * (0.78 - k * 0.42) + core * 0.42);
                 float fa = smoothstep(0.04, 0.4, f);

@@ -11,13 +11,13 @@ using UnityEngine.UI;
 
 namespace Spork.EditorTools
 {
-    /// The tribe stage: its checks and preview pictures.
+    /// The tribe stage: the tribe maker's check and pictures, and running all the stage's checks (the others are in TribeView).
     public static partial class SporkBuilder
     {
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).
         public static void CheckTribe()
         {
-            RunChecks(new System.Action[] { CheckTribeMaker });
+            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckTribeSpeed, RenderTribePreviews });
         }
 
         /// Check: the code word opens the tribe maker; New, Edit and Delete (asks twice) work; the name, mood, likes and hut

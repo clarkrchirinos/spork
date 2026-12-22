@@ -1,0 +1,214 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.CreatureStage;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Spork.TribeStage
+{
+    /// Picking your members (a click, a box, or a double click for everyone with the same job) and sending them somewhere
+    /// (right click). Picked ones have a ring at their feet.
+    public class Orders : MonoBehaviour
+    {
+        public readonly List<Member> picked = new List<Member>();
+        /// The box being dragged, in screen dots (null if none is).
+        public Rect? box;
+        TribeStageGame game;
+        Vector2 pressedAt;
+        bool pressed;
+        Member lastClicked;
+        float lastClick = -9f, clock;
+
+        readonly List<Transform> rings = new List<Transform>();
+        Transform mark;
+        float markAge = 9f;
+
+        /// A press moved this far (on a screen 900 dots high) is a box; two clicks within this time are a double click.
+        public const float DragGap = 8f, DoubleTime = 0.35f;
+        /// How near to a member a click has to be (900 dots high too), however small it looks.
+        public const float ClickReach = 20f;
+        /// How far from where you clicked they may go instead, if nobody can stand just there.
+        public const float SnapReach = 12f;
+        const float MarkTime = 0.7f;
+        public static readonly Color RingColor = new Color(1.25f, 0.95f, 0.3f);
+
+        float Dots => game.view.Cam.pixelHeight / 900f;
+
+        public void Init(TribeStageGame g) => game = g;
+
+        // ---------- Picking ----------
+
+        /// The member of yours at a spot on the screen, or null.
+        public Member At(Vector2 screen)
+        {
+            var cam = game.view.Cam;
+            Member best = null;
+            float bestD = float.MaxValue;
+            foreach (var m in game.home.members)
+            {
+                var p = cam.WorldToScreenPoint(m.Middle);
+                if (p.z <= 0f) continue;
+                float wide = (cam.WorldToScreenPoint(m.Middle + cam.transform.right * Mathf.Max(m.Radius, m.Height * 0.5f)) - p).magnitude;
+                float d = ((Vector2)p - screen).magnitude;
+                if (d > Mathf.Max(ClickReach * Dots, wide * 1.15f) || d >= bestD) continue;
+                bestD = d;
+                best = m;
+            }
+            return best;
+        }
+
+        /// A left click. The second on the same member in a short time picks everyone in view with its job.
+        public void Click(Vector2 screen)
+        {
+            var m = At(screen);
+            bool twice = m != null && m == lastClicked && clock - lastClick <= DoubleTime;
+            lastClicked = m;
+            lastClick = clock;
+            picked.Clear();
+            if (m == null) return;
+            if (!twice || m.chief) { picked.Add(m); return; }
+            foreach (var o in game.home.members)
+                if (!o.chief && o.job == m.job && InView(o)) picked.Add(o);
+        }
+
+        bool InView(Member m)
+        {
+            var v = game.view.Cam.WorldToViewportPoint(m.Middle);
+            return v.z > 0f && v.x >= 0f && v.x <= 1f && v.y >= 0f && v.y <= 1f;
+        }
+
+        /// Everyone of yours inside a box on the screen.
+        public void PickBox(Rect r)
+        {
+            picked.Clear();
+            foreach (var m in game.home.members)
+            {
+                var p = game.view.Cam.WorldToScreenPoint(m.Middle);
+                if (p.z > 0f && r.Contains((Vector2)p)) picked.Add(m);
+            }
+        }
+
+        public void Drop() => picked.Clear();
+
+        // ---------- Sending ----------
+
+        /// A right click on the ground: everyone picked goes there. False if nobody can.
+        public bool Send(Vector2 screen)
+        {
+            if (picked.Count == 0) return false;
+            if (LandCamera.GroundUnder(game.view.Cam.ScreenPointToRay(screen), out var at) && SendTo(at)) return true;
+            game.hud.Toast("They can't get there on foot.");
+            return false;
+        }
+
+        /// Sends everyone picked to a place; they spread out round it.
+        public bool SendTo(Vector3 at)
+        {
+            if (picked.Count == 0 || !game.finder.Snap(at, SnapReach, out at)) return false;
+            float gap = 0f;
+            foreach (var m in picked) gap = Mathf.Max(gap, m.Radius * 2.3f);
+            for (int i = 0; i < picked.Count; i++)
+            {
+                // Like the seeds of a sunflower: the first in the middle, the others evenly round it.
+                float a = i * 2.39996f, r = gap * Mathf.Sqrt(i);
+                var spot = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                picked[i].Order(game.finder.Snap(spot, 4f, out spot) ? spot : at);
+            }
+            Mark(at);
+            return true;
+        }
+
+        // ---------- The mouse ----------
+
+        public void ReadMouse(Mouse mouse, bool overUi)
+        {
+            var at = mouse.position.ReadValue();
+            if (mouse.leftButton.wasPressedThisFrame && !overUi) { pressed = true; pressedAt = at; }
+            if (pressed)
+            {
+                bool dragged = box.HasValue || (at - pressedAt).magnitude > DragGap * Dots;
+                box = dragged ? Rect.MinMaxRect(Mathf.Min(at.x, pressedAt.x), Mathf.Min(at.y, pressedAt.y), Mathf.Max(at.x, pressedAt.x), Mathf.Max(at.y, pressedAt.y)) : (Rect?)null;
+                if (!mouse.leftButton.isPressed)
+                {
+                    if (box.HasValue) PickBox(box.Value);
+                    else Click(at);
+                    LetGo();
+                }
+            }
+            if (mouse.rightButton.wasPressedThisFrame && !overUi) Send(at);
+        }
+
+        /// Forgets a press that was under way (the pause panel opened).
+        public void LetGo()
+        {
+            pressed = false;
+            box = null;
+        }
+
+        // ---------- Rings ----------
+
+        static Mesh Ring => MeshKit.CachedMesh("pickRing", () =>
+        {
+            const int n = 36;
+            var v = new Vector3[n * 2];
+            var up = new Vector3[n * 2];
+            var t = new int[n * 6];
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 2f * Mathf.PI / n;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                v[i * 2] = d * 0.86f;
+                v[i * 2 + 1] = d;
+                up[i * 2] = up[i * 2 + 1] = Vector3.up;
+                int a0 = i * 2, b0 = (i + 1) % n * 2;
+                (t[i * 6], t[i * 6 + 1], t[i * 6 + 2]) = (a0, b0, a0 + 1);
+                (t[i * 6 + 3], t[i * 6 + 4], t[i * 6 + 5]) = (b0, b0 + 1, a0 + 1);
+            }
+            return new Mesh { vertices = v, normals = up, triangles = t };
+        });
+
+        Transform NewRing(string name)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = Ring;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = CellAssets.glow;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            CellAssets.Tint(r, RingColor);
+            return go.transform;
+        }
+
+        void Mark(Vector3 at)
+        {
+            if (mark == null) mark = NewRing("goal");
+            markAge = 0f;
+            Lay(mark, at, 1f);
+        }
+
+        /// Lays a ring on the ground, tilted with it.
+        void Lay(Transform ring, Vector3 at, float radius)
+        {
+            var up = game.finder.OnBridge(at.x, at.z, out _) ? Vector3.up : Island.Normal(at.x, at.z);
+            ring.SetPositionAndRotation(at + up * 0.12f, Quaternion.FromToRotation(Vector3.up, up));
+            ring.localScale = Vector3.one * radius;
+        }
+
+        public void Step(float dt)
+        {
+            clock += dt;
+            while (rings.Count < picked.Count) rings.Add(NewRing("ring"));
+            for (int i = 0; i < rings.Count; i++)
+            {
+                bool on = i < picked.Count;
+                if (rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
+                if (on) Lay(rings[i], picked[i].Position, picked[i].Radius * 1.5f + 0.1f);
+            }
+            if (mark == null) return;
+            markAge += dt;
+            bool show = markAge < MarkTime;
+            if (mark.gameObject.activeSelf != show) mark.gameObject.SetActive(show);
+            if (show) mark.localScale = Vector3.one * Mathf.Lerp(2.2f, 0.3f, markAge / MarkTime);
+        }
+    }
+}

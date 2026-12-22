@@ -284,6 +284,7 @@ namespace Spork.EditorTools
             var order = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(MenuScenePath, true), new EditorBuildSettingsScene(ScenePath, true) };
             if (File.Exists(FishScenePath)) order.Add(new EditorBuildSettingsScene(FishScenePath, true));
             if (File.Exists(CreatureScenePath)) order.Add(new EditorBuildSettingsScene(CreatureScenePath, true));
+            if (File.Exists(TribeScenePath)) order.Add(new EditorBuildSettingsScene(TribeScenePath, true));
             EditorBuildSettings.scenes = order.ToArray();
         }
 

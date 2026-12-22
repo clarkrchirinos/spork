@@ -86,8 +86,13 @@ namespace Spork.CreatureStage
         public bool GroundUnder(Vector2 screen, out Vector3 hit)
         {
             hit = Vector3.zero;
-            if (Cam == null) return false;
-            var ray = Cam.ScreenPointToRay(screen);
+            return Cam != null && GroundUnder(Cam.ScreenPointToRay(screen), out hit);
+        }
+
+        /// Where a ray meets the ground (from any camera).
+        public static bool GroundUnder(Ray ray, out Vector3 hit)
+        {
+            hit = Vector3.zero;
             float t = 0f, prev = 0f;
             for (int i = 0; i < 600; i++)
             {

@@ -170,6 +170,7 @@ namespace Spork.EditorTools
             // The fish stage uses the same post-processing profile, which was just made again.
             BuildFishStage();
             BuildCreatureStage();
+            BuildTribeStage();
         }
 
         /// Renders a picture of every cell part for the editor's tiles, into Art/Parts/<id>.png.

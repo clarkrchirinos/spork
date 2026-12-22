@@ -81,6 +81,7 @@ namespace Spork.Gameplay
         public PoisonTrail poison;
         public SparkShocks shocks;
         public PartDrops drops;
+        public AsteroidChunks chunks;
         public AsteroidCutscene cutscene;
         public PausePanel pause;
         public readonly AutoSave autoSave = new AutoSave();
@@ -287,6 +288,8 @@ namespace Spork.Gameplay
             shocks.Init(this);
             drops = new GameObject("Part drops").AddComponent<PartDrops>();
             drops.Init(this);
+            chunks = new GameObject("Asteroid chunks").AddComponent<AsteroidChunks>();
+            chunks.Init(this);
             renderDistance = new GameObject("Render distance").AddComponent<RenderDistance>();
             renderDistance.Init(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
@@ -516,6 +519,7 @@ namespace Spork.Gameplay
             poison.Clear();
             if (shocks != null) shocks.Clear();
             drops.Clear();
+            chunks.NewPool();
             cam.Snap();
             hud.Refresh();
         }

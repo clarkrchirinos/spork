@@ -60,6 +60,33 @@ namespace Spork.Gameplay
             }
         }
 
+        /// How much a touched bubble wobbles, and how long ago it was touched.
+        public const float JiggleSize = 0.2f, JiggleTime = 1.1f;
+        float jiggle, jiggleAge = 99f;
+        Vector3 jiggleFrom;
+        public Vector3 Shown => card.localScale;
+        public bool Jiggling => jiggleAge < JiggleTime;
+
+        /// Something bumped into the bubble from a side (dir: the way it was pushed), softly (0) to hard (1).
+        public void Jiggle(Vector3 dir, float hard)
+        {
+            jiggle = JiggleSize * Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(hard));
+            jiggleFrom = dir;
+            jiggleAge = 0f;
+        }
+
+        /// One frame of the wobble: squashed the way it was hit, then springing back and forth until it settles.
+        public void StepJiggle(float dt, Transform view)
+        {
+            if (!Jiggling || card == null) return;
+            jiggleAge += dt;
+            if (!Jiggling) { card.localScale = Vector3.one * size; return; }
+            float x = Vector3.Dot(jiggleFrom, view.right), y = Vector3.Dot(jiggleFrom, view.up);
+            float along = Mathf.Abs(x) >= Mathf.Abs(y) ? 1f : -1f;
+            float k = jiggle * (1f - jiggleAge / JiggleTime) * Mathf.Exp(-jiggleAge * 2f) * Mathf.Cos(jiggleAge * 21f) * along;
+            card.localScale = new Vector3(1f - k, 1f + k, 1f) * size;
+        }
+
         public void Pop()
         {
             if (popped) return;
@@ -81,8 +108,9 @@ namespace Spork.Gameplay
         {
             var cam = Camera.main;
             if (card == null || cam == null || popped) return;
+            StepJiggle(Time.deltaTime, cam.transform);
             float t = Time.time + phase;
-            // Bubbles stay perfectly round; snowflakes rock gently (the drawing itself sways in the shader).
+            // Bubbles stay round (but wobble when touched); snowflakes rock gently (the drawing itself sways in the shader).
             float sway = kind == ObstacleKind.Snowflake ? Mathf.Sin(t * 0.6f) * 10f : 0f;
             card.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, roll + sway);
             var p = transform.position;
@@ -150,6 +178,8 @@ namespace Spork.Gameplay
         public const float StoneWeight = 0.75f, ShellWeight = 10f, SlideDrag = 3f;
         /// How hard a current pushes a stone (it ends up drifting at about CurrentPush / SlideDrag of the water's speed).
         public const float CurrentPush = 1.8f;
+        /// A bubble bounces whatever swims into it: this share of its speed back, and at least this fast.
+        public const float BubbleBounce = 0.45f, BubbleBounceLeast = 2.2f;
         /// How quickly a snowflake soaks up speed (per second). Higher is thicker.
         public const float SnowDrag = 3.5f;
 
@@ -328,7 +358,13 @@ namespace Spork.Gameplay
                 if (!o.Movable)
                 {
                     fixedHit = true;
-                    if (into > 0f) velocity += n * into;
+                    if (into <= 0f) continue;
+                    velocity += n * into;
+                    if (o.kind == ObstacleKind.Bubble && into > 0.2f)
+                    {
+                        velocity += n * Mathf.Max(into * BubbleBounce, BubbleBounceLeast);
+                        o.Jiggle(-n, into / 8f);
+                    }
                     continue;
                 }
                 // Already sliding away faster than the cell is coming? Then nothing to share.

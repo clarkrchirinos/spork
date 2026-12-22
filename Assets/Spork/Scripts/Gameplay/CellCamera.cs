@@ -19,6 +19,8 @@ namespace Spork.Gameplay
         /// Extra zoom for close-ups (1 = normal, smaller = closer), such as zooming into the egg after mating.
         public float closeUp = 1f;
         Vector3 focus;
+        /// How far from the middle of the picture its corners see, on the water.
+        public float ViewReach { get; private set; } = 25f;
 
         public void Init(Camera cam, Transform followTarget)
         {
@@ -55,6 +57,7 @@ namespace Spork.Gameplay
         {
             if (Cam == null) return;
             float d = distance * zoom * grow * (1f + sight * 0.12f) * closeUp;
+            ViewReach = d * Mathf.Tan(Cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * Mathf.Sqrt(1f + Cam.aspect * Cam.aspect);
             var rot = Quaternion.Euler(pitch, yaw, 0f);
             Cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * d, rot);
         }

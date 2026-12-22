@@ -530,6 +530,64 @@ namespace Spork.Gameplay
                     Spawn(e, e.size == CreatureSize.Big ? EdgeSpot(i * 360f / n + 90f) : (Vector3?)null);
             }
             SpawnKin();
+            Greet();
+        }
+
+        /// How many cells are always kept somewhere near the player, how many are in sight at the start, and how often it checks.
+        public const int Company = 12, InSight = 5;
+        public const float CompanyGap = 0.5f;
+        float nextCompany;
+
+        static bool Roams(CreatureCell c) => c != null && !c.kin && c.entry.size != CreatureSize.Big;
+
+        /// The first thing you see in a new pool is life: a few cells in sight (ones that don't hunt, if there are any).
+        void Greet()
+        {
+            if (game.player == null) return;
+            var roamers = creatures.FindAll(Roams);
+            // (The screen is wider than it is tall, so they stand in a flat ring. Steady order: the ones that don't eat meat first.)
+            var order = roamers.FindAll(c => !c.stats.CanEatMeat);
+            order.AddRange(roamers.FindAll(c => c.stats.CanEatMeat));
+            int step = Mathf.Max(1, order.FindAll(c => !c.stats.CanEatMeat).Count / InSight);
+            for (int i = 0; i < InSight && i * step < order.Count; i++)
+            {
+                float a = (i + Random.Range(0.2f, 0.8f)) / InSight * Mathf.PI * 2f;
+                order[i * step].transform.position = Inside(game.player.transform.position + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a) * 0.6f) * Random.Range(13f, 16f));
+            }
+        }
+
+        static Vector3 Inside(Vector3 p) => new Vector3(p.x, 0f, p.z).normalized * Mathf.Min(new Vector2(p.x, p.z).magnitude, PlayerCell.ArenaRadius - 3f);
+
+        /// Keeps the player company: when few cells are about, one from far away turns up just out of sight, mostly the
+        /// way the player is heading. True if one was brought.
+        public bool KeepCompany()
+        {
+            if (game.player == null) return false;
+            var at = game.player.transform.position;
+            float edge = (game.cam != null ? game.cam.ViewReach : 25f) + 3f, near = edge + 16f;
+            int about = 0;
+            CreatureCell far = null;
+            float farthest = Mathf.Max(RenderDistance.Distance, near + 10f);
+            foreach (var c in creatures)
+            {
+                if (!Roams(c)) continue;
+                float d = (c.transform.position - at).magnitude;
+                if (d < near) about++;
+                else if (d > farthest) { farthest = d; far = c; }
+            }
+            if (about >= Company || far == null) return false;
+            var going = game.player.Velocity;
+            float heading = going.sqrMagnitude > 0.5f ? Mathf.Atan2(going.x, going.z) * Mathf.Rad2Deg : Random.Range(0f, 360f);
+            for (int tries = 0; tries < 12; tries++)
+            {
+                float a = (heading + Random.Range(-1f, 1f) * (50f + tries * 11f)) * Mathf.Deg2Rad;
+                var p = at + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * Random.Range(edge, edge + 10f);
+                if (p.magnitude > PlayerCell.ArenaRadius - 3f) continue;
+                far.transform.position = p;
+                far.velocity = Vector3.zero;
+                return true;
+            }
+            return false;
         }
 
         /// How many of the player's own kind swim in the pool.
@@ -640,6 +698,8 @@ namespace Spork.Gameplay
                 waiting.RemoveAt(i);
             }
             if (game.mode != CellStageGame.Mode.Swimming) return;
+
+            if (Time.time >= nextCompany) { nextCompany = Time.time + CompanyGap; KeepCompany(); }
 
             // Bodies push apart; the heavier one moves less.
             var player = game.player;

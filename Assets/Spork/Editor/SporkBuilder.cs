@@ -802,6 +802,96 @@ namespace Spork.EditorTools
             else Expect("found a big cell and a smaller one to compare", false);
             Debug.Log("[Spork] creature check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
+        /// Check: there is life wherever the player goes (cells in sight at the start, and company along the way), food all over
+        /// the pool, and now and then a chunk of asteroid that crumbles into a new part. Pictures 12a and 12b.
+        public static void CheckCellLife()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            CreatureLibrary.UseForNow(null);
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var game = Object.FindAnyObjectByType<CellStageGame>();
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+            // Life at the start of every zone, in a few different pools.
+            int least = 99, leastFood = 99;
+            for (int seed = 1; seed <= 6; seed++)
+            {
+                ReleaseUiInput();
+                EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+                game = Object.FindAnyObjectByType<CellStageGame>();
+                Random.InitState(seed);
+                game.BuildWorld();
+                game.cam.Snap();
+                least = Mathf.Min(least, game.creatures.creatures.Count(c => { var s = game.cam.Cam.WorldToViewportPoint(c.transform.position); return s.x > 0f && s.x < 1f && s.y > 0f && s.y < 1f; }));
+                if (seed != 1) continue;
+                game.food.FaceAll(game.cam.Cam);
+                Render(game.cam.Cam, Path.Combine(outDir, "12-cell-start.png"));
+            }
+            Expect($"there are cells in sight as soon as you start ({least} or more)", least >= CreatureSpawner.InSight);
+
+            // Food reaches the edge of the pool.
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i / 12f * Mathf.PI * 2f;
+                var spot = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (PlayerCell.ArenaRadius - 25f);
+                leastFood = Mathf.Min(leastFood, game.food.items.Count(f => !f.eaten && Flat(f.transform.position, spot) < 25f));
+            }
+            Expect($"there is food near the edge too, all the way round ({leastFood} or more pieces)", leastFood >= 1);
+
+            // Company on a long swim: hold still in an empty corner, and cells come.
+            int lonely = 99;
+            foreach (var spot in new[] { new Vector3(95f, 0f, 0f), new Vector3(-70f, 0f, 70f), new Vector3(0f, 0f, -110f) })
+            {
+                game.player.transform.position = spot;
+                game.cam.Snap();
+                foreach (var c in game.creatures.creatures) if (Flat(c.transform.position, spot) < 60f) c.transform.position = -spot;
+                bool popped = false;
+                for (int i = 0; i < 20; i++)
+                {
+                    var was = game.creatures.creatures.Select(c => c.transform.position).ToList();
+                    if (!game.creatures.KeepCompany()) break;
+                    for (int k = 0; k < was.Count; k++)
+                        if (was[k] != game.creatures.creatures[k].transform.position) popped |= Flat(was[k], spot) < game.cam.ViewReach || Flat(game.creatures.creatures[k].transform.position, spot) < game.cam.ViewReach;
+                }
+                lonely = Mathf.Min(lonely, game.creatures.creatures.Count(c => Flat(c.transform.position, spot) < game.cam.ViewReach + 19f));
+                Expect("cells never appear or vanish in sight", !popped);
+            }
+            Expect($"wherever you swim there are cells about ({lonely} or more)", lonely >= CreatureSpawner.Company);
+
+            // The chunk of asteroid.
+            game.player.transform.position = Vector3.zero;
+            game.cam.Snap();
+            var chunks = game.chunks;
+            int came = 0;
+            for (int i = 0; i < 40; i++) { chunks.NewPool(); if (chunks.chunk != null) came++; }
+            Expect($"some pools have a chunk of asteroid, not all ({came} of 40)", came > 10 && came < 38);
+            chunks.Clear();
+            Expect("one drifts in out of sight", chunks.DriftIn() && Flat(chunks.chunk.position, Vector3.zero) > game.cam.ViewReach);
+            foreach (var c in game.creatures.creatures) if (Flat(c.transform.position, Vector3.zero) < 12f) c.transform.position += Vector3.right * 40f;
+            chunks.Make(new Vector3(6f, 0f, 2f));
+            chunks.Step(0.02f);
+            Expect("it doesn't crumble until it is touched", chunks.chunk != null);
+            game.food.FaceAll(game.cam.Cam);
+            UiKit_Capture(game.hud.Canvas, game.cam.Cam);
+            Render(game.cam.Cam, Path.Combine(outDir, "12a-asteroid-chunk.png"));
+            int drops0 = game.drops.items.Count;
+            game.player.transform.position = chunks.chunk.position - new Vector3(chunks.Radius, 0f, 0f);
+            chunks.Step(0.02f);
+            Expect("touching it makes it crumble", chunks.chunk == null && chunks.Crumbs > 10);
+            Expect("and it leaves a part you don't have", game.drops.items.Count == drops0 + 1 && !game.IsUnlocked(game.drops.items[drops0].partId));
+            for (int i = 0; i < 8; i++) chunks.Step(0.03f);
+            Render(game.cam.Cam, Path.Combine(outDir, "12b-asteroid-crumbles.png"));
+            for (int i = 0; i < 40; i++) chunks.Step(0.03f);
+            Expect("the crumbs are gone soon after", chunks.Crumbs == 0);
+            foreach (var id in PartDrops.Droppable) if (!game.IsUnlocked(id)) game.drops.Make(id, new Vector3(50f, 0f, 50f));
+            chunks.Clear();
+            Expect("none come once there is no part left to find", !chunks.DriftIn());
+            Debug.Log("[Spork] cell life check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Check: bubbles are solid, vary in size and pop on spikes; snowflakes slow cells; eating heals; creatures steer round.
         /// Saves a preview of bubbles and snowflakes in the pool.
         public static void CheckObstacles()
@@ -837,6 +927,14 @@ namespace Spork.EditorTools
             Expect("player pushed out of a bubble", (player.transform.position - bubble.transform.position).magnitude >= bubble.radius + pr - 0.01f);
             Expect("player stops swimming into a bubble", ((Vector3)velF.GetValue(player)).x >= -0.001f);
             Expect("a cell with no spike doesn't pop it", !bubble.popped);
+            float back = ((Vector3)velF.GetValue(player)).x;
+            Expect($"it bounces off a little (came in at 3, goes back at {back:0.0})", back > 1f && back < 3f);
+            Expect("and the bubble jiggles", bubble.Jiggling);
+            float thin = 1f, fat = 1f;
+            for (int i = 0; i < 10; i++) { bubble.StepJiggle(0.03f, game.cam.Cam.transform); thin = Mathf.Min(thin, bubble.Shown.x / bubble.Shown.y); fat = Mathf.Max(fat, bubble.Shown.x / bubble.Shown.y); }
+            Expect($"squashing and stretching ({thin:0.00} to {fat:0.00})", thin < 0.93f && fat > 1.03f);
+            for (int i = 0; i < 40; i++) bubble.StepJiggle(0.03f, game.cam.Cam.transform);
+            Expect("until it is round again", !bubble.Jiggling && bubble.Shown == Vector3.one * bubble.size);
 
             // Bubble: a spike pops it.
             var spiky = CellDesign.Starter();
@@ -1668,8 +1766,10 @@ namespace Spork.EditorTools
                 player.transform.position = keepPos;
                 Expect("the drifting background wasn't made bigger (it follows the player anyway)", game.decor.GetComponentsInChildren<Renderer>(true).Length < 500);
                 int seaweed = game.food.items.Count(f => f.kind == FoodKind.Plant);
-                Debug.Log($"[Spork] seaweed in the pool: {seaweed}");
-                Expect("there is less seaweed in the pool than before (190)", seaweed <= 120 && seaweed >= 80);
+                // Food used to stop 80 out from the middle, with 190 pieces of seaweed there: counted the same way, for the same space.
+                float thick = seaweed * (80f * 80f) / (game.food.radius * game.food.radius);
+                Debug.Log($"[Spork] seaweed in the pool: {seaweed}, {thick:0} in the space that used to hold 190");
+                Expect("the seaweed is thinner than it used to be (190)", thick <= 120f && thick >= 80f);
             }
 
             // Poison: a toxin gland leaves a trail of clouds as the cell swims.

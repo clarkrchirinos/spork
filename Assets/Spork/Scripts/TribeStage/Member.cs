@@ -183,7 +183,7 @@ namespace Spork.TribeStage
 
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
-        void Face(Vector3 at, float dt)
+        public void Face(Vector3 at, float dt)
         {
             var d = at - Position;
             d.y = 0f;
@@ -405,7 +405,7 @@ namespace Spork.TribeStage
             if (load > 0) { BringHome(); return; }
             if (village.NextWork(this, out var next, out var spot)) { Begin(next, spot); return; }
             restUntil = clock + 1.5f + Mathf.Repeat(seed * 0.37f + trips * 1.7f, 4f);
-            if (village.Night && job != Job.Guard && village.game != null)
+            if (village.Night && job != Job.Guard)
             {
                 // Its own place by the fire.
                 restUntil = clock + 2f;

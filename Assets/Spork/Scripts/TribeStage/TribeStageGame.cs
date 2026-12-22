@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Spork.Cell;
 using Spork.Creature;
 using Spork.CreatureStage;
+using Spork.Gameplay;
 using Spork.Menu;
 using Spork.UI;
 using UnityEngine;
@@ -22,6 +23,15 @@ namespace Spork.TribeStage
         public Material waterMaterial;
         public Material groundMaterial;
 
+        /// The night of the first fire, or playing. (More are added with the later pieces.)
+        public enum Mode { Playing, FirstFire }
+        public Mode mode;
+        public FirstFire firstFire;
+        /// What is left of the creature's DNA, kept for the stage after this one.
+        public int dna;
+        public readonly AutoSave autoSave = new AutoSave();
+        /// The friends that came along from the creature stage (null if there are none).
+        public Village pack;
         public Island island;
         public WayFinder finder;
         public TribeCamera view;
@@ -41,7 +51,7 @@ namespace Spork.TribeStage
         /// Everybody of every village.
         public readonly List<Member> everyone = new List<Member>();
 
-        public const string SceneName = "TribeStage";
+        public const string SceneName = StageHandoff.TribeScene;
         /// Typing this fills the island with as many creatures as there can ever be, to see how fast it runs (for testing).
         public const string CrowdCode = "crowd";
         /// The most ways looked for in one step.
@@ -61,8 +71,16 @@ namespace Spork.TribeStage
 
         void Start()
         {
-            BuildWorld(Island.UseNew());
-            Begin(CreatureDesign.Starter());
+            // A saved game goes back to its own island, and so does the creature that has just found fire.
+            var saved = SaveGame.TakePending(SceneName);
+            var from = StageHandoff.TakeTribe();
+            BuildWorld(saved != null ? saved.map : from.creature != null ? from.map : Island.UseNew());
+            if (saved != null) LoadSave(saved);
+            else
+            {
+                dna = from.dna;
+                Begin(from.creature ?? CreatureDesign.Starter(), from.pack, true);
+            }
             shadowsBefore = SetShadows(ShadowDistance);
         }
 
@@ -105,8 +123,9 @@ namespace Spork.TribeStage
             ideas.Build(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
-            // (There's nothing to save yet.)
-            pause.saveButton.interactable = false;
+            pause.onSave = Save;
+            firstFire = new GameObject("First fire").AddComponent<FirstFire>();
+            firstFire.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
         }
 
@@ -125,21 +144,86 @@ namespace Spork.TribeStage
             return m;
         }
 
-        /// A new tribe by its fire: the chief and four others.
-        public void Begin(CreatureDesign creature)
+        /// A new tribe by its fire: the chief and four others, and the friends that came along. fire: it starts with the night
+        /// of the first fire, and nobody has a job yet; otherwise it is morning and they are at work.
+        public void Begin(CreatureDesign creature, List<SpeciesEntry> friends = null, bool fire = false)
         {
-            home = NewVillage("Your village", new Vector3(Island.NestSpot.x, Island.Height(Island.NestSpot.x, Island.NestSpot.y), Island.NestSpot.y));
-            home.StartLife(this, 20, 10, 5, 5);
+            NewHome(20, 10, 5, 5);
             Join(home, creature, Job.None, true);
-            foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, job);
-            WildHerds(new System.Random(unchecked(Island.Map + 5)));
+            foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
+            BringPack(friends);
+            WildHerds();
+            if (fire) firstFire.Begin();
+            else hud.Toast("This is your tribe. They know their jobs; you say what to build and who does what.", 8f);
             Step(0f);
-            hud.Toast("This is your tribe. They know their jobs; you say what to build and who does what.", 8f);
         }
 
-        void WildHerds(System.Random rnd)
+        void NewHome(int food, int wood, int rocks, int shells)
         {
-            var kinds = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Shy || e.kind == CreatureKind.Calm);
+            home = NewVillage("Your village", new Vector3(Island.NestSpot.x, Island.Height(Island.NestSpot.x, Island.NestSpot.y), Island.NestSpot.y));
+            home.StartLife(this, food, wood, rocks, shells);
+        }
+
+        /// The pack lives by your fire. (They only keep you company until the wild creatures of the stage are made.)
+        void BringPack(List<SpeciesEntry> friends)
+        {
+            if (friends == null || friends.Count == 0) return;
+            pack = NewVillage("Pack", home.at, false);
+            pack.guests = this;
+            foreach (var e in friends) Join(pack, e.design, Job.None, false, SpeciesLibrary.Scale(e.kind)).seed += 997;
+            packKinds = friends;
+        }
+
+        List<SpeciesEntry> packKinds = new List<SpeciesEntry>();
+
+        // ---------- Saving ----------
+
+        /// Save (pause menu): the tribe, its village and what it knows, its creature, island and pack, and the time of day.
+        public bool Save()
+        {
+            // (Until the first morning, the save from the hilltop is the one to go back to.)
+            if (mode == Mode.FirstFire) return false;
+            var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
+            var t = s.tribe = new TribeSave { time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
+            home.SaveTo(t);
+            t.pack.AddRange(packKinds);
+            return SaveGame.Write(s);
+        }
+
+        /// Continue: carries on from a save.
+        public void LoadSave(SaveData s)
+        {
+            var creature = s.creature ?? CreatureDesign.Starter();
+            dna = s.dna;
+            var t = s.tribe;
+            NewHome(t.goods[0], t.goods[1], t.goods[2], t.goods[3]);
+            home.Restore(t, creature);
+            BringPack(t.pack);
+            WildHerds();
+            day.time = t.time;
+            view.LookAt(t.focus, t.distance);
+            view.wantYaw = t.turn;
+            view.Snap();
+            Step(0f);
+            hud.Toast("Welcome back! " + creature.name + "'s tribe carries on where you saved.", 5f);
+        }
+
+        /// Saves the game by itself now and then.
+        public void StepAutoSave(float dt)
+        {
+            if (mode == Mode.Playing && !Paused && autoSave.Step(dt, Save) && !hud.ToastShowing) hud.Toast("Game saved", 1.5f);
+        }
+
+        void OnApplicationQuit()
+        {
+            if (AutoSave.On && home != null) Save();
+        }
+
+        void WildHerds()
+        {
+            var rnd = new System.Random(unchecked(Island.Map + 5));
+            // (Nobody hunts what their pack is made of.)
+            var kinds = SpeciesLibrary.All.FindAll(e => (e.kind == CreatureKind.Shy || e.kind == CreatureKind.Calm) && !packKinds.Exists(p => p.design.name == e.design.name));
             for (int i = 0; i < Herds && kinds.Count > 0; i++)
             {
                 var e = kinds[rnd.Next(kinds.Count)];
@@ -159,7 +243,8 @@ namespace Spork.TribeStage
         /// They are only here to be looked at.
         public void StandInCrowd()
         {
-            if (villages.Count > 1 + Herds) return;
+            if (crowded) return;
+            crowded = true;
             var rnd = new System.Random(3);
             var design = home.members[0].body.design;
             while (home.members.Count < 20) Join(home, design, (Job)(1 + home.members.Count % 4));
@@ -180,10 +265,12 @@ namespace Spork.TribeStage
             }
             for (int i = 0; i < 2 && giants.Count > 0; i++)
                 Join(NewVillage("giant", Somewhere(rnd), false), giants[i % giants.Count].design, Job.Hunter, false, SpeciesLibrary.Scale(CreatureKind.Giant));
-            var pack = NewVillage("pack", home.at + Vector3.right * 3f, false);
-            for (int i = 0; i < 3 && wild.Count > 0; i++) Join(pack, wild[(i * 5 + 1) % wild.Count].design, Job.None);
+            var three = NewVillage("pack", home.at + Vector3.right * 3f, false);
+            for (int i = pack != null ? pack.members.Count : 0; i < 3 && wild.Count > 0; i++) Join(three, wild[(i * 5 + 1) % wild.Count].design, Job.None);
             nextSort = 0f;
         }
+
+        bool crowded;
 
         /// Some place on the island that can be walked to, not too near your village.
         Vector3 Somewhere(System.Random rnd, float within = 999f)
@@ -202,17 +289,21 @@ namespace Spork.TribeStage
         {
             if (Paused) return;
             clock += dt;
-            view.Step(dt);
-            day.Step(dt, view.focus);
+            bool night = mode == Mode.FirstFire;
+            if (night) firstFire.Step(dt);
+            else { view.Step(dt); day.Step(dt, view.focus); }
             sites.Step(dt, view.Cam);
-            home?.Step(dt);
+            if (mode == Mode.Playing) home?.Step(dt);
             foreach (var p in prey)
                 if (p.Gone && (p.goneFor -= dt) <= 0f) p.Return();
             FindWays();
             GeometryUtility.CalculateFrustumPlanes(view.Cam, planes);
             if (clock >= nextSort) { nextSort = clock + SortGap; SortNear(); }
-            foreach (var m in everyone) if (!m.Gone) m.Step(dt, Seen(m));
-            PushApart();
+            // (Before the fire burns, the others wait in the dark.)
+            bool waiting = mode == Mode.FirstFire && firstFire.phase < FirstFire.Phase.Flare;
+            foreach (var m in everyone) if (!m.Gone && !(waiting && !m.chief)) m.Step(dt, Seen(m));
+            if (dt > 0f) PushApart();
+            if (mode == Mode.FirstFire) return;
             orders.Step(dt);
             hud.Step(dt, orders, view.Cam);
         }
@@ -338,7 +429,7 @@ namespace Spork.TribeStage
         /// The thinking stone was clicked, or the Ideas button or I pressed.
         public void OpenIdeas()
         {
-            if (Paused) return;
+            if (Paused || mode != Mode.Playing) return;
             orders.LetGo();
             buildings.Cancel();
             ideas.Open();
@@ -367,6 +458,8 @@ namespace Spork.TribeStage
         /// Esc: stops placing a building; lets go of whoever is picked; with nobody picked, the pause panel.
         public void Escape()
         {
+            // (Holding any key skips the first fire.)
+            if (mode == Mode.FirstFire) return;
             if (pause.IsOpen) pause.Escape();
             else if (ideas.IsOpen) ideas.Close();
             else if (buildings.placing.HasValue) buildings.Cancel();
@@ -414,7 +507,7 @@ namespace Spork.TribeStage
 
         public void TypeForCheck(char ch)
         {
-            if (Paused) return;
+            if (Paused || mode != Mode.Playing) return;
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
             if (!typed.EndsWith(CrowdCode)) return;
@@ -427,9 +520,10 @@ namespace Spork.TribeStage
         {
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
             if (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame) { if (ideas.IsOpen) ideas.Close(); else OpenIdeas(); }
-            if (!Paused) ReadInput(Time.deltaTime);
+            if (!Paused && mode == Mode.Playing) ReadInput(Time.deltaTime);
             // (After a hitch nobody makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
+            StepAutoSave(Time.deltaTime);
         }
 
         void OnDestroy()

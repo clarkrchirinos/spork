@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Spork.Creature;
+using UnityEngine;
+
+namespace Spork.TribeStage
+{
+    /// Everything of the tribe stage in a saved game (besides the creature, its DNA and its island, which every stage saves the
+    /// same way). Kinds of things are saved as their numbers.
+    [Serializable]
+    public class TribeSave
+    {
+        [Serializable]
+        public class SavedMember
+        {
+            public bool chief;
+            public int job, carrying, load;
+            public float grown = 1f, yaw;
+            public Vector3 at;
+        }
+
+        [Serializable]
+        public class SavedBuilding
+        {
+            public int kind;
+            public Vector3 at, far;
+            public float progress, crop;
+        }
+
+        [Serializable]
+        public class SavedEgg
+        {
+            public Vector3 at;
+            public float left;
+        }
+
+        /// The time of day, and how far it is to the next meal.
+        public float time, eaten;
+        /// Food, wood, stone, shells.
+        public int[] goods = new int[4];
+        public List<SavedMember> members = new List<SavedMember>();
+        public List<SavedBuilding> buildings = new List<SavedBuilding>();
+        public List<SavedEgg> eggs = new List<SavedEgg>();
+        /// Ideas found; the silly pairs that were tried (one after the other); and what lies on the stone (nothing, or two).
+        public List<int> ideas = new List<int>(), tried = new List<int>(), lying = new List<int>();
+        public float tinkered;
+        /// The friends that came along: a copy, so a change in the species maker leaves them alone.
+        public List<SpeciesEntry> pack = new List<SpeciesEntry>();
+        /// Where the view was.
+        public Vector3 focus;
+        public float turn, distance;
+    }
+
+    public partial class Village
+    {
+        public void SaveTo(TribeSave s)
+        {
+            s.eaten = eaten;
+            s.goods = goods.ToArray();
+            foreach (var m in members)
+                s.members.Add(new TribeSave.SavedMember
+                {
+                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, grown = m.grown, at = m.Position, yaw = m.transform.eulerAngles.y
+                });
+            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop });
+            foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
+            s.ideas.AddRange(stone.found.Select(i => (int)i));
+            foreach (var (a, b) in stone.tried) { s.tried.Add((int)a); s.tried.Add((int)b); }
+            if (stone.lying.HasValue) { s.lying.Add((int)stone.lying.Value.a); s.lying.Add((int)stone.lying.Value.b); }
+            s.tinkered = stone.progress;
+        }
+
+        /// Brings everything back, in a village that has just begun its life (with its goods) and has nobody in it yet.
+        public void Restore(TribeSave s, CreatureDesign creature)
+        {
+            eaten = s.eaten;
+            foreach (var k in s.members)
+            {
+                var m = game.Join(this, creature, (Job)k.job, k.chief);
+                m.transform.SetPositionAndRotation(k.at, Quaternion.Euler(0f, k.yaw, 0f));
+                m.goal = k.at;
+                if (k.grown < 1f) m.Grow(k.grown);
+                if (k.load <= 0) continue;
+                m.carrying = (Good)k.carrying;
+                m.load = k.load;
+                m.wear.Carry(m.carrying);
+            }
+            foreach (var k in s.buildings)
+            {
+                var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress);
+                if (b.Done) Finished(b, false);
+                b.crop = k.crop;
+            }
+            foreach (var k in s.eggs) PutEgg(k.at, k.left);
+            foreach (int i in s.ideas) stone.found.Add((Idea)i);
+            for (int i = 0; i + 1 < s.tried.Count; i += 2) stone.tried.Add(((Thing)s.tried[i], (Thing)s.tried[i + 1]));
+            foreach (var idea in stone.found.ToList()) Learned(idea);
+            if (s.lying.Count == 2) stone.Lay((Thing)s.lying[0], (Thing)s.lying[1], s.tinkered);
+        }
+    }
+}

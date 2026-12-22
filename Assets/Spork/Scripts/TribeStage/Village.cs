@@ -107,7 +107,7 @@ namespace Spork.TribeStage
         {
             var root = new GameObject("campfire").transform;
             root.SetParent(transform, false);
-            fire = root;
+            flames = Firelight.Flames(root);
             Piece(root, "stones", MeshKit.Cached("fireStones", b =>
             {
                 for (int i = 0; i < 9; i++)
@@ -121,13 +121,6 @@ namespace Spork.TribeStage
                 for (int i = 0; i < 5; i++)
                     MeshKit.Cone(b, Matrix4x4.Rotate(Quaternion.Euler(0f, i * 72f, 0f)) * MeshKit.TRS(new Vector3(0f, 0.08f, -0.85f), new Vector3(-38f, 0f, 0f), Vector3.one), 6, 0.13f, 1.15f, 0.09f);
             }), CellAssets.part, Island.Bark);
-            void Flame(string name, float wide, float tall, Color c) => Piece(root, name, MeshKit.Cached(name, b =>
-            {
-                for (int i = 0; i < 4; i++)
-                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(Mathf.Cos(i * 1.7f), 0f, Mathf.Sin(i * 1.7f)) * wide * 0.45f + Vector3.up * 0.25f, new Vector3(-90f + i * 5f, i * 40f, 0f), Vector3.one), 6, wide * 0.55f, tall * (1f - i * 0.14f));
-            }), CellAssets.glow, c);
-            Flame("fireOuter", 0.7f, 1.5f, new Color(1.5f, 0.55f, 0.12f));
-            Flame("fireInner", 0.42f, 1.75f, new Color(1.9f, 1.3f, 0.4f));
         }
 
         /// Three feathers on the chief's head.

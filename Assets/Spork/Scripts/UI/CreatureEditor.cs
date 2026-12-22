@@ -156,6 +156,12 @@ namespace Spork.UI
         public bool MakerMode => makerDone != null;
         public CreatureKind MakerKind => entry != null ? entry.kind : CreatureKind.Calm;
         public bool NewCreature { get; private set; }
+        /// The last visit, before the first fire: the button lights it.
+        public bool LastTime { get; private set; }
+        public Button DoneButton => doneBtn;
+        public Text TopLine => newHint;
+        const string GrownLegs = "Your fish has grown legs! Change it as you like, then press Walk!";
+        public const string LastLine = "One last change. Your whole tribe will look like this.", LightText = "Light the fire!";
         public bool IsOpen => open;
         public Canvas Canvas => canvas;
 
@@ -207,6 +213,16 @@ namespace Spork.UI
         static RectTransform At(Component c, Vector2 anchor, float x0, float y0, float x1, float y1) =>
             ((RectTransform)c.transform).Place(anchor, anchor, new Vector2(x0, y0), new Vector2(x1, y1));
 
+        /// The buttons left of the Done button, and where they are.
+        readonly List<(Button button, float x0, float x1)> beside = new List<(Button, float, float)>();
+
+        /// The Done button is this much wider than for "Walk!", and the ones beside it make room.
+        void PlaceDone(float wider)
+        {
+            At(doneBtn, TopRight, -156f - wider, -76f, -16f, -16f);
+            foreach (var (b, x0, x1) in beside) At(b, TopRight, x0 - wider, -68f, x1 - wider, -24f);
+        }
+
         void BuildUi(Transform root)
         {
             // Top left: the DNA (or, in the species maker, the kind of creature).
@@ -236,24 +252,24 @@ namespace Spork.UI
                 b.GetComponent<RectTransform>().Place(new Vector2(i / 3f, 0f), new Vector2((i + 1) / 3f, 1f), new Vector2(i == 0 ? 7f : 3f, 7f), new Vector2(i == 2 ? -7f : -3f, -7f));
                 modeTabs.Add((b, m));
             }
-            newHint = UiKit.Label(root, "Your fish has grown legs! Change it as you like, then press Walk!", 20, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            newHint = UiKit.Label(root, GrownLegs, 20, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             At(newHint, TopMid, -360f, -112f, 360f, -80f);
             newHint.gameObject.SetActive(false);
 
             // Top right: undo, redo, mirror and the way out.
             doneBtn = UiKit.Btn(root, "Done", "Walk!", 26, CreatorLook.Coral, CreatorLook.OnCoral, Close);
-            At(doneBtn, TopRight, -156f, -76f, -16f, -16f);
             CreatorLook.Lift(doneBtn.gameObject);
             Button Small(string name, string label, float x0, float x1, UnityEngine.Events.UnityAction a)
             {
                 var b = UiKit.Btn(root, name, label, 17, CreatorLook.Panel, CreatorLook.Ink, a);
-                At(b, TopRight, x0, -68f, x1, -24f);
+                beside.Add((b, x0, x1));
                 CreatorLook.Lift(b.gameObject);
                 return b;
             }
             mirrorLabel = Small("Mirror", "Mirror on", -274f, -168f, () => { mirror = !mirror; Refresh(); }).GetComponentInChildren<Text>();
             redoBtn = Small("Redo", "Redo", -354f, -282f, () => Redo());
             undoBtn = Small("Undo", "Undo", -432f, -360f, () => Undo());
+            PlaceDone(0f);
 
             // Bottom middle: the creature's name, and one line of help.
             var nameBox = At(CreatorLook.Card(root, "Name"), BottomMid, -190f, 66f, 190f, 118f);
@@ -650,7 +666,7 @@ namespace Spork.UI
         float savedFogStart, savedFogEnd;
 
         /// Opens the editor on the player's creature. newCreature: the first time, straight after the fish stage.
-        public void Open(CreatureDesign design, int dna, IEnumerable<string> found, bool newCreature = false)
+        public void Open(CreatureDesign design, int dna, IEnumerable<string> found, bool newCreature = false, bool lastTime = false)
         {
             working = design.Clone();
             budget = dna;
@@ -662,6 +678,7 @@ namespace Spork.UI
             testWalk = false;
             yaw = 140f; pitch = 14f; zoom = 1f;
             NewCreature = newCreature;
+            LastTime = lastTime;
             open = true;
             stage.gameObject.SetActive(true);
             body.move = 0;
@@ -673,8 +690,10 @@ namespace Spork.UI
             now = Take();
             nameField.gameObject.SetActive(true);
             nameField.SetTextWithoutNotify(working.name);
-            newHint.gameObject.SetActive(newCreature);
-            doneBtn.GetComponentInChildren<Text>().text = MakerMode ? "Done" : "Walk!";
+            newHint.gameObject.SetActive(newCreature || lastTime);
+            newHint.text = lastTime ? LastLine : GrownLegs;
+            doneBtn.GetComponentInChildren<Text>().text = MakerMode ? "Done" : lastTime ? LightText : "Walk!";
+            PlaceDone(lastTime ? 50f : 0f);
             dnaBox.gameObject.SetActive(!MakerMode);
             kindBox.gameObject.SetActive(MakerMode);
             canvas.enabled = true;

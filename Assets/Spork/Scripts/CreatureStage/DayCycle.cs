@@ -115,10 +115,10 @@ namespace Spork.CreatureStage
             HideFlies();
         }
 
-        /// The golden evening (for the ending on the hilltop).
-        public void Sunset()
+        /// The light of some other time (for the ending on the hilltop), without changing what time it is.
+        public void Show(float t)
         {
-            Apply(SunsetAt);
+            Apply(t);
             HideFlies();
         }
 

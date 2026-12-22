@@ -1,14 +1,18 @@
+using System.Collections.Generic;
 using Spork.Cell;
+using Spork.Creature;
 using Spork.Fish;
 
 namespace Spork.Gameplay
 {
     /// Carries the player's creature from one stage into the next (scenes don't share objects): the cell into the fish
-    /// stage, and the fish into the creature stage. A stage played on its own finds nothing here and starts with a starter.
+    /// stage, the fish into the creature stage, and the creature (with its island and its pack) into the tribe stage. A stage
+    /// played on its own finds nothing here and starts with a starter.
     public static class StageHandoff
     {
         public const string FishScene = "FishStage";
         public const string CreatureScene = "CreatureStage";
+        public const string TribeScene = "TribeStage";
 
         public static CellDesign cell;
         public static int dna;
@@ -46,6 +50,21 @@ namespace Spork.Gameplay
             var r = (fish, fishDna);
             fish = null;
             fishDna = 0;
+            return r;
+        }
+
+        static (CreatureDesign creature, int dna, int map, List<SpeciesEntry> pack) tribe;
+        public static bool TribeWaiting => tribe.creature != null;
+
+        /// Light the fire!: the creature, its DNA, the island it lives on and the friends that come along.
+        public static void StoreTribe(CreatureDesign creature, int dna, int map, List<SpeciesEntry> pack) =>
+            tribe = (creature?.Clone(), dna, map, pack.ConvertAll(e => e.Clone()));
+
+        /// Takes the stored creature and all that comes with it (once); the creature is null if there is none.
+        public static (CreatureDesign creature, int dna, int map, List<SpeciesEntry> pack) TakeTribe()
+        {
+            var r = tribe;
+            tribe = default;
             return r;
         }
     }

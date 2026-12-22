@@ -137,14 +137,20 @@ namespace Spork.TribeStage
         /// Pays for it and puts its first posts down. Null if it doesn't fit or costs too much.
         public Building Place(BuildingKind kind, Vector3 at)
         {
-            var v = game.home;
-            var info = Of(kind);
-            if (!Fits(kind, at, out _) || !v.Pay(info.Price)) return null;
+            if (!Fits(kind, at, out _) || !game.home.Pay(Of(kind).Price)) return null;
             at.y = Island.Height(at.x, at.z);
             var far = at;
+            if (kind == BuildingKind.Bridge) Across(at, out at, out far);
+            return Put(kind, at, far, 0f);
+        }
+
+        /// It stands there, built this far (a new one, or one from a saved game).
+        public Building Put(BuildingKind kind, Vector3 at, Vector3 far, float progress)
+        {
+            var v = game.home;
+            var info = Of(kind);
             bool bridge = kind == BuildingKind.Bridge;
-            if (bridge) Across(at, out at, out far);
-            var b = new Building { kind = kind, at = at, far = far };
+            var b = new Building { kind = kind, at = at, far = far, progress = progress };
             b.model = Model(kind, v.transform, v.Colour);
             b.model.SetPositionAndRotation(at, bridge ? Quaternion.LookRotation(far - at) : Facing(at));
             b.site = new Worksite { work = Work.Build, building = b, at = at, radius = info.radius, middle = at + Vector3.up * 1.2f, size = info.radius };

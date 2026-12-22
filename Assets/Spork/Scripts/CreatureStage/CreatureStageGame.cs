@@ -76,6 +76,8 @@ namespace Spork.CreatureStage
         public const string MakerCode = "sporklnd";
         /// Typing this while walking opens the designer's tribe maker (the strangers who land in the tribe stage).
         public const string TribeCode = "sporktrb";
+        /// Typing this while walking fills the brain bar and goes straight to the hilltop scene and the tribe stage (for testing).
+        public const string FireCode = "gotribe";
 
         void Start()
         {
@@ -298,6 +300,8 @@ namespace Spork.CreatureStage
             RefreshHud();
             hud.SetPack(wild.pack.Count);
             hud.Toast("Welcome back! " + design.name + " carries on where you saved.", 5f);
+            // It was clever enough already: on to the hilltop and the first fire.
+            if (Brain.Full(xp)) ending.Begin();
         }
 
         // ---------- The editor ----------
@@ -319,15 +323,15 @@ namespace Spork.CreatureStage
 
         public bool PointerOverUI => UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
 
-        /// Opens the creature editor. newCreature: the first time, straight after the fish stage.
-        public void OpenEditor(bool newCreature = false)
+        /// Opens the creature editor. newCreature: the first time, straight after the fish stage. lastTime: before the first fire.
+        public void OpenEditor(bool newCreature = false, bool lastTime = false)
         {
             mode = Mode.Editing;
             // Always good light to work in, whatever the time outside.
             day.Noon();
             cam.follow = false;
             hud.Show(false);
-            editor.Open(design, dna, unlocked, newCreature);
+            editor.Open(design, dna, unlocked, newCreature, lastTime);
         }
 
         // ---------- The secret species and tribe makers ----------
@@ -391,6 +395,12 @@ namespace Spork.CreatureStage
         public void CloseEditor(CreatureDesign d, int dnaLeft)
         {
             dna = dnaLeft;
+            if (editor.LastTime)
+            {
+                design = d;
+                ending.LightTheFire();
+                return;
+            }
             hud.Show(true);
             autoSave.Soon();
             StartWalking(d);
@@ -979,7 +989,7 @@ namespace Spork.CreatureStage
             hud.Step(dt);
             mating.Step(dt);
             hud.StepDamage(dt, cam.Cam);
-            if (mode == Mode.Ending) { day.Sunset(); ending.Step(dt); return; }
+            if (mode == Mode.Ending) { day.Show(ending.DayTime); ending.Step(dt); return; }
             if (mode == Mode.Walking)
             {
                 day.Step(dt, player.transform.position);
@@ -1032,6 +1042,11 @@ namespace Spork.CreatureStage
             {
                 typed = "";
                 OpenTribeMaker();
+            }
+            else if (typed.EndsWith(FireCode))
+            {
+                typed = "";
+                AddXp(Brain.Total);
             }
         }
 

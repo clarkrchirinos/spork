@@ -2238,7 +2238,8 @@ namespace Spork.EditorTools
         }
 
         /// Check: filling the brain bar starts the hilltop ending: the creature on the hilltop with its pack round it, the
-        /// camera rising, then the card with Main Menu. Picture 71.
+        /// camera rising, then night, lightning in a tree, and the burning branch in its mouth; then the creator's last visit,
+        /// which goes on to the tribe stage. Pictures 71 to 71d.
         [MenuItem("Spork/Check Creature Ending")]
         public static void CheckCreatureEnding()
         {
@@ -2252,6 +2253,7 @@ namespace Spork.EditorTools
             for (int i = 0; i < 3; i++) { home.members[i].friend = true; wild.Invite(home.members[i]); }
             game.AddXp(Brain.Total - Brain.PerSegment);
             Expect("7 segments full: still walking", game.mode == CreatureStageGame.Mode.Walking && !game.ending.Active);
+            game.dna = 77;
             game.AddXp(Brain.PerSegment);
             Expect("the 8th segment starts the ending", game.mode == CreatureStageGame.Mode.Ending && game.ending.Active);
             p.usePressed = true;
@@ -2264,10 +2266,66 @@ namespace Spork.EditorTools
             Directory.CreateDirectory(outDir);
             Render(game.cam.Cam, Path.Combine(outDir, "71-creature-ending.png"));
             float camY = game.cam.Cam.transform.position.y;
-            for (float t = 0f; t < HilltopEnding.SceneTime * 0.4f + HilltopEnding.LastFade + 0.3f; t += dt) game.Step(dt);
-            Expect("the camera rises", game.cam.Cam.transform.position.y > camY);
-            Expect("then the card says the tribe stage comes next, with Main Menu", game.ending.CardShowing && game.ending.cardText.text.Contains("tribe stage comes next")
-                && game.ending.menuButton != null && game.ending.menuButton.gameObject.activeInHierarchy);
+            var end = game.ending;
+            var cam = game.cam.Cam;
+            void Until(System.Func<bool> done, float most) { for (float t = 0f; t < most && !done(); t += dt) game.Step(dt); }
+            Until(() => end.phase == HilltopEnding.Phase.Night, 5f);
+            Expect("the camera rises", end.phase == HilltopEnding.Phase.Night && cam.transform.position.y > camY);
+            float light = cam.backgroundColor.grayscale;
+            Until(() => end.phase == HilltopEnding.Phase.Strike, 5f);
+            Expect("night falls", end.phase == HilltopEnding.Phase.Strike && cam.backgroundColor.grayscale < light * 0.5f);
+            game.Step(0.05f);
+            game.Step(0.05f);
+            Render(cam, Path.Combine(outDir, "71b-lightning.png"));
+            var bolt = end.transform.Find("lightning");
+            var lamp = end.GetComponentInChildren<Light>();
+            Expect("lightning hits a tree beside the creature", bolt != null && bolt.gameObject.activeSelf && (end.treeAt - top).magnitude < HilltopEnding.TreeAway + 2f && !game.island.InObstacle(end.treeAt, 1f, out _));
+            bool OnScreen(Vector3 at) { var v = cam.WorldToViewportPoint(at); return v.z > 0f && v.x > 0.05f && v.x < 0.95f && v.y > 0.05f && v.y < 0.95f; }
+            Until(() => end.phase == HilltopEnding.Phase.Take, 5f);
+            Expect("the tree is on fire and lights up the night, and a burning branch lies in front of it", end.burning == 1f && lamp != null && lamp.intensity > 10f && Shader.GetGlobalColor("_SporkFireColor").r > 0.5f
+                && !bolt.gameObject.activeSelf && end.fade.color.a < 0.01f && (end.branchAt - end.treeAt).magnitude < 3f);
+            Expect("the creature and the tree are both in view", OnScreen(p.body.transform.position + Vector3.up) && OnScreen(end.treeAt + Vector3.up * 2f));
+            // The ground between the creature and the tree is even enough to walk.
+            float steepest = Enumerable.Range(1, 6).Select(k => Mathf.Abs(Island.Height(Mathf.Lerp(top.x, end.branchAt.x, k / 6f), Mathf.Lerp(top.z, end.branchAt.z, k / 6f)) - Island.Height(Mathf.Lerp(top.x, end.branchAt.x, (k - 1) / 6f), Mathf.Lerp(top.z, end.branchAt.z, (k - 1) / 6f)))).Max();
+            Expect($"the way to the tree is even enough ({steepest:0.00} m at most in one step)", steepest < 0.7f);
+            Until(() => end.holding, 8f);
+            for (float t = 0f; t < 0.8f; t += dt) game.Step(dt);
+            var branch = end.transform.Find("burning branch");
+            Expect("the creature walks up and takes it in its mouth", end.holding && branch != null && (branch.position - p.body.MouthPoint).magnitude < 0.3f * p.size && (p.transform.position - end.branchAt).magnitude < 4f * p.size);
+            Render(cam, Path.Combine(outDir, "71c-burning-branch.png"));
+
+            Until(() => game.editor.IsOpen, 8f);
+            var ed = game.editor;
+            Expect("then the creature creator opens one last time, with the DNA and parts there are", ed.IsOpen && ed.LastTime && game.mode == CreatureStageGame.Mode.Editing && ed.budget == 77 && ed.unlocked.SetEquals(game.unlocked) && ed.working.name == game.design.name);
+            Expect("it says what it is for, and its button lights the fire", ed.TopLine.gameObject.activeInHierarchy && ed.TopLine.text == "One last change. Your whole tribe will look like this."
+                && ed.DoneButton.GetComponentInChildren<UnityEngine.UI.Text>().text == "Light the fire!");
+            Expect("the fire and the night are gone from the screen meanwhile", !end.card.enabled && Shader.GetGlobalColor("_SporkFireColor").maxColorComponent == 0f && (Color)cam.backgroundColor == Island.Sky);
+            ed.PlaceCamera();
+            Spork.UI.UiKit.CaptureWith(ed.Canvas, cam);
+            Render(cam, Path.Combine(outDir, "71d-last-visit.png"));
+            Render(cam, Path.Combine(outDir, "71d-last-visit.png"));
+            ed.Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            Spork.Gameplay.StageHandoff.TakeTribe();
+            int loads = Spork.Menu.MainMenu.Loads;
+            ed.DoneButton.onClick.Invoke();
+            Expect("Light the fire! goes to the tribe stage", !ed.IsOpen && Spork.Menu.MainMenu.Loads == loads + 1 && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.TribeScene && Spork.Gameplay.StageHandoff.TribeWaiting);
+            Spork.Gameplay.StageHandoff.TakeTribe();
+
+            // Holding a key skips to the creator, but not one that was still held from before.
+            game = OpenCreatureStage();
+            foreach (char ch in CreatureStageGame.FireCode) game.TypeForCheck(ch);
+            Expect("typing gotribe goes to the hilltop too", game.mode == CreatureStageGame.Mode.Ending && Brain.Full(game.xp) && !game.book.IsOpen);
+            for (float t = 0f; t < 3f; t += dt) game.ending.Step(dt, true);
+            Expect("a key still held from before doesn't skip it", game.ending.phase == HilltopEnding.Phase.Scene);
+            game.ending.Step(dt, false);
+            for (float t = 0f; t < Spork.UI.HoldToSkip.Hold + 0.1f; t += dt) game.ending.Step(dt, true);
+            Expect("holding one does", game.ending.phase == HilltopEnding.Phase.FadeOut);
+            for (float t = 0f; t < HilltopEnding.LastFade + 0.1f; t += dt) game.ending.Step(dt, true);
+            Expect("and the creator opens all the same", game.editor.IsOpen && game.editor.LastTime);
+            game.editor.Close();
+            Spork.Gameplay.StageHandoff.TakeTribe();
+            game.OpenEditor();
+            Expect("on any other visit the button says Walk! again", !game.editor.LastTime && game.editor.DoneButton.GetComponentInChildren<UnityEngine.UI.Text>().text == "Walk!" && !game.editor.TopLine.gameObject.activeSelf);
             Debug.Log("[Spork] creature ending check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 

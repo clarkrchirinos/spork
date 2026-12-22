@@ -37,7 +37,9 @@ namespace Spork.TribeStage
         public int Limit => buildings.Exists(b => b.kind == BuildingKind.Store && b.Done) ? BigStore : SmallStore;
         public int Beds => FireBeds + HutBeds * buildings.Count(b => b.kind == BuildingKind.Hut && b.Done);
         public bool Hungry => game != null && Count(Good.Food) == 0;
-        public bool Night => game != null && game.day.Night > 0.5f;
+        public bool Night => (game != null ? game : guests) is TribeStageGame g && g != null && g.day.Night > 0.5f;
+        /// The pack that lives with you: guests of this game, who sit by the fire at night too.
+        public TribeStageGame guests;
 
         public void StartLife(TribeStageGame g, int food, int wood, int rocks, int shells)
         {
@@ -254,7 +256,7 @@ namespace Spork.TribeStage
         /// A member's own place by the fire.
         public bool Seat(Member m, out Vector3 spot)
         {
-            int i = members.IndexOf(m);
+            int i = members.IndexOf(m) + (guests != null ? MaxMembers : 0);
             float a = i * 2.39996f, r = FireRing * 0.75f + (i % 3) * 1.5f;
             return finder.Snap(at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r, 3f, out spot);
         }
@@ -272,6 +274,12 @@ namespace Spork.TribeStage
             float a = (members.Count + eggs.Count) * 1.3f + 0.6f;
             var spot = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 2.5f;
             spot.y = Island.Height(spot.x, spot.z);
+            PutEgg(spot, EggTime);
+            return true;
+        }
+
+        void PutEgg(Vector3 spot, float left)
+        {
             var egg = new GameObject("egg").transform;
             egg.SetParent(transform, false);
             egg.position = spot;
@@ -284,8 +292,7 @@ namespace Spork.TribeStage
                     MeshKit.Sphere(b, MeshKit.TRS(Vector3.up * 0.4f + new Vector3(d.x * 0.32f, d.y * 0.44f, d.z * 0.32f), Vector3.zero, Vector3.one * 0.045f), 5, 3);
                 }
             }), CellAssets.part, new Color(0.85f, 0.7f, 0.5f));
-            eggs.Add(new Egg { model = egg, left = EggTime });
-            return true;
+            eggs.Add(new Egg { model = egg, left = left });
         }
 
         void Hatch(Egg egg)
@@ -301,7 +308,7 @@ namespace Spork.TribeStage
 
         // ---------- Time passes ----------
 
-        public void Finished(Building b)
+        public void Finished(Building b, bool tell = true)
         {
             game.sites.all.Remove(b.site);
             Heaps();
@@ -317,7 +324,7 @@ namespace Spork.TribeStage
                 finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
                 finder.Changed((b.at + b.far) * 0.5f, (b.far - b.at).magnitude * 0.5f + 3f);
             }
-            game.hud.Toast(b.kind switch
+            if (tell) game.hud.Toast(b.kind switch
             {
                 BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds.",
                 BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
@@ -361,32 +368,26 @@ namespace Spork.TribeStage
             }
         }
 
-        Transform fire;
-        Light lamp;
-        static readonly Color FireColor = new Color(1f, 0.55f, 0.22f);
+        Transform flames;
+        Firelight lamp;
+        /// How big the fire is (1 as always), and a burning branch that gives the light instead, before there is a fire.
+        public float burning = 1f;
+        public Vector3? torch;
+
+        /// Only the fire moves (while the first fire is being lit).
+        public void Flicker(float dt)
+        {
+            clock += dt;
+            FireLight(dt);
+        }
 
         /// The fire flickers, and lights up the village, most of all at night.
         void FireLight(float dt)
         {
-            if (fire == null) return;
-            if (lamp == null)
-            {
-                lamp = new GameObject("firelight").AddComponent<Light>();
-                lamp.type = LightType.Point;
-                lamp.transform.SetParent(fire, false);
-                lamp.transform.localPosition = Vector3.up * 2.2f;
-                lamp.range = 30f;
-                lamp.color = FireColor;
-                lamp.shadows = LightShadows.None;
-            }
-            float flicker = 1f + 0.09f * Mathf.Sin(clock * 9.1f) + 0.07f * Mathf.Sin(clock * 14.7f + 1f), night = game.day.Night;
-            lamp.intensity = Mathf.Lerp(2f, 26f, night) * flicker;
-            var p = lamp.transform.position;
-            Shader.SetGlobalVector("_SporkFireAt", new Vector4(p.x, p.y, p.z, 30f));
-            Shader.SetGlobalColor("_SporkFireColor", FireColor.linear * (Mathf.Lerp(0.15f, 2.2f, night) * flicker));
-            foreach (Transform t in fire)
-                if (t.name.StartsWith("fireO") || t.name.StartsWith("fireI"))
-                    t.localScale = new Vector3(1f, 1f + 0.16f * Mathf.Sin(clock * (t.name == "fireOuter" ? 8f : 11f)), 1f);
+            if (flames == null) return;
+            if (lamp == null) lamp = new Firelight(flames.parent);
+            lamp.Set(torch ?? at + Vector3.up * 2.2f, game.day.Night, torch.HasValue ? 0.4f : burning, clock);
+            Firelight.Flicker(flames, clock, burning);
         }
     }
 }

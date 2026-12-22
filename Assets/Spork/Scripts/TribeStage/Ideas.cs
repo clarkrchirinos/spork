@@ -172,14 +172,20 @@ namespace Spork.TribeStage
         public bool Begin(Thing a, Thing b)
         {
             if (Why(a, b) != null || !game.home.Pay(Ideas.Price(a, b))) return false;
+            Lay(a, b, 0f);
+            return true;
+        }
+
+        /// The two things lie on the stone, and somebody has tinkered with them this long already (0..1).
+        public void Lay(Thing a, Thing b, float tinkered)
+        {
             lying = (a, b);
-            progress = 0f;
+            progress = tinkered;
             nextLook = 0f;
             things = new GameObject("things").transform;
             things.SetParent(transform, false);
             Lay(a, -0.48f);
             Lay(b, 0.48f);
-            return true;
         }
 
         void Lay(Thing t, float x)

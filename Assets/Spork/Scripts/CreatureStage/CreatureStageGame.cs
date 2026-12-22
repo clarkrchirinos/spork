@@ -573,7 +573,9 @@ namespace Spork.CreatureStage
             }
             var mouth = player.body.MouthPoint;
             float reach = MouthReach * player.size;
-            var f = food.Reachable(mouth, reach, s.CanEatPlants, s.CanEatMeat);
+            // (A long raised neck bends down to the ground.)
+            var low = new Vector3(mouth.x, Mathf.Min(mouth.y, player.transform.position.y + 1f), mouth.z);
+            var f = food.Reachable(low, reach, s.CanEatPlants, s.CanEatMeat);
             if (f != null)
             {
                 food.Eat(f);

@@ -1315,6 +1315,17 @@ namespace Spork.EditorTools
             Expect("a beak eats fruit but not meat", Eats("beak", LandFoodKind.Fruit) && !Eats("beak", LandFoodKind.Meat));
             Expect("a fang maw eats meat but not fruit", Eats("maw", LandFoodKind.Meat) && !Eats("maw", LandFoodKind.Fruit));
             Expect("a snout eats both", Eats("snout_land", LandFoodKind.Fruit) && Eats("snout_land", LandFoodKind.Meat));
+            // A neck like a giraffe's: the mouth is far above the ground, but it bends down to eat.
+            var tall = Mouth("beak");
+            for (int i = 0; i < tall.sections.Count; i++) tall.sections[i].rise += 3f * Mathf.InverseLerp(tall.sections.Count * 0.5f, 0f, i);
+            p.Apply(tall);
+            Stand(open);
+            var under = p.body.MouthPoint;
+            var low = food.DropFruit(under, 0);
+            float up = under.y - low.at.y;
+            game.Step(dt);
+            Expect($"a mouth on a long raised neck ({up:0.0} m up) still eats off the ground", up > 2.5f && !food.items.Contains(low));
+            if (food.items.Contains(low)) food.Eat(low);
             Expect("meat gives more DNA than fruit", CreatureStageGame.MeatDna > CreatureStageGame.FruitDna);
 
             // Berries.

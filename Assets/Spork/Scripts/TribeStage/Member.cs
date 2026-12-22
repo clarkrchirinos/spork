@@ -11,6 +11,8 @@ namespace Spork.TribeStage
     public class Member : MonoBehaviour
     {
         public enum State { Working, Ordered }
+        /// How far it is with a piece of work: on the way there, at it, or bringing home what it got.
+        public enum Task { None, Going, Doing, Carrying }
 
         public Village village;
         public bool chief;
@@ -23,6 +25,22 @@ namespace Spork.TribeStage
         /// A number of its own, so they don't all do the same thing at the same moment.
         public int seed;
         public Vector3 velocity;
+
+        public Task task;
+        public Worksite site;
+        /// What it carries, and how much.
+        public Good carrying;
+        public int load;
+        public JobWear wear;
+        /// Hatched not long ago: 0 just out of the egg, 1 grown up.
+        public float grown = 1f;
+        /// A wild creature that was caught. It is away for a while, then another one comes.
+        public bool Gone;
+        public float goneFor;
+        /// Held by a hunter: it can't walk on for this long.
+        float hold;
+        int struck, tries;
+        float fullSize, workClock, chase, nextLook;
 
         /// Where it is going, the corners on the way there, and which one is next.
         public Vector3 goal;
@@ -59,6 +77,7 @@ namespace Spork.TribeStage
             village = v;
             size = s;
             seed = number * 7919 + 13;
+            fullSize = s;
             finder = v.finder;
             island = v.island;
             body = gameObject.AddComponent<CreatureBody>();
@@ -68,6 +87,8 @@ namespace Spork.TribeStage
             stats = CreatureStats.From(design);
             far = gameObject.AddComponent<FarBody>();
             far.Init(body);
+            wear = gameObject.AddComponent<JobWear>();
+            wear.Init(this);
             body.groundAt = p => finder.GroundY(p.x, p.z);
             transform.localScale = Vector3.one * size;
             goal = transform.position;
@@ -78,9 +99,201 @@ namespace Spork.TribeStage
         /// The player sends it somewhere.
         public void Order(Vector3 to)
         {
+            Leave();
             state = State.Ordered;
             restUntil = float.MaxValue;
             GoTo(to);
+        }
+
+        /// The player sends it to do some work once; then it goes back to its job.
+        public void OrderWork(Worksite s, Vector3 spot)
+        {
+            Begin(s, spot);
+            state = State.Ordered;
+        }
+
+        /// It got another job: it leaves what its old job had it do (unless you sent it).
+        public void NewJob()
+        {
+            wear.Carry(null);
+            if (load > 0) wear.Carry(carrying);
+            if (state == State.Ordered || task == Task.Carrying) return;
+            Leave();
+            Stop();
+            restUntil = clock + 0.3f;
+        }
+
+        // ---------- Work ----------
+
+        /// Its strength and speed: half when there is nothing to eat.
+        float Pace => village.Hungry ? 0.5f : 1f;
+        const float WorkWalk = 0.8f, StrikeTime = 0.9f, ChaseTime = 45f;
+        public const float YoungSize = 0.5f, GrowTime = 60f;
+
+        void Begin(Worksite s, Vector3 spot)
+        {
+            Leave();
+            site = s;
+            if (s.work != Work.Build && s.work != Work.Hunt) s.taken = this;
+            task = Task.Going;
+            tries = 0;
+            workClock = chase = 0f;
+            GoTo(spot);
+        }
+
+        /// Stops what it was working at. (What it carries it keeps, and brings home later.)
+        public void Leave()
+        {
+            if (site != null && site.taken == this) site.taken = null;
+            site = null;
+            task = Task.None;
+            body.armReach = 0f;
+        }
+
+        /// Can't get there or can't catch it: nobody tries that one again for a while.
+        void GiveUp()
+        {
+            if (site != null) site.skipUntil = village.game.sites.clock + 60f;
+            Finish();
+        }
+
+        void Finish()
+        {
+            Leave();
+            state = State.Working;
+            restUntil = clock + 0.5f + Mathf.Repeat(seed * 0.37f + trips++ * 0.7f, 1.2f);
+        }
+
+        void BringHome()
+        {
+            task = Task.Carrying;
+            tries = 0;
+            GoTo(village.StoreSpot(this));
+        }
+
+        static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+        void Face(Vector3 at, float dt)
+        {
+            var d = at - Position;
+            d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(d), 300f * dt);
+        }
+
+        void StepTask(float dt)
+        {
+            if (task == Task.Carrying)
+            {
+                if (Walking) return;
+                if (Flat(Position, village.StoreAt) > village.StoreReach + Radius && ++tries < 4) { GoTo(village.StoreSpot(this)); return; }
+                village.Put(carrying, load);
+                load = 0;
+                wear.Carry(null);
+                Finish();
+                return;
+            }
+            if (!site.Ready(village.game.sites.clock)) { Finish(); return; }
+            if (site.work == Work.Hunt) { StepHunt(dt); return; }
+            if (Walking) return;
+            if (task == Task.Going)
+            {
+                if (Flat(Position, site.at) < site.radius + Radius + 2.4f) task = Task.Doing;
+                else if (++tries < 4 && village.game.sites.Spot(site, this, out var spot)) GoTo(spot);
+                else GiveUp();
+                return;
+            }
+            Face(site.at, dt);
+            Swing(dt);
+            if (site.work == Work.Build)
+            {
+                if (village.game.buildings.Raise(site.building, dt * Pace)) { village.Finished(site.building); Finish(); }
+                return;
+            }
+            workClock += dt * Pace;
+            if (workClock >= site.Time) Got(village.game.sites.Take(site));
+        }
+
+        /// Arms or mouth busy at the work.
+        void Swing(float dt)
+        {
+            body.armReach = 0.5f + 0.5f * Mathf.Sin(clock * 7f);
+            if (Mathf.Repeat(clock, 0.8f) < dt) body.MouthVisual?.Act(clock);
+        }
+
+        void Got(int much)
+        {
+            var good = site.Gives;
+            // (Still holding something else from before: that counts as brought.)
+            if (load > 0 && carrying != good) { village.Put(carrying, load); load = 0; }
+            carrying = good;
+            load += much;
+            body.armReach = 0f;
+            if (site.taken == this) site.taken = null;
+            site = null;
+            if (load <= 0) { Finish(); return; }
+            wear.Carry(good);
+            BringHome();
+        }
+
+        void StepHunt(float dt)
+        {
+            var prey = site.prey;
+            float gap = Flat(Position, prey.Position), reach = Radius + prey.Radius + 0.8f;
+            chase += dt;
+            if (chase > ChaseTime) { GiveUp(); return; }
+            if (gap < reach)
+            {
+                task = Task.Doing;
+                Stop();
+                prey.hold = 1.2f;
+                Face(prey.Position, dt);
+                Swing(dt);
+                workClock += dt * Pace;
+                if (workClock < StrikeTime) return;
+                workClock = 0f;
+                if (prey.Struck()) Got(site.Brings);
+                return;
+            }
+            task = Task.Going;
+            if (clock < nextLook || WantsWay || Walking && Flat(goal, prey.Position) < 2.5f) return;
+            nextLook = clock + 1f;
+            if (finder.Snap(prey.Position, 4f, out var to)) GoTo(to);
+        }
+
+        void Stop()
+        {
+            way.Clear();
+            corner = 0;
+            WantsWay = false;
+        }
+
+        /// Hit by a hunter. True if that was the last it could take.
+        bool Struck()
+        {
+            if (++struck < 2 + Mathf.RoundToInt(size)) return false;
+            Gone = true;
+            goneFor = Worksites.PreyBack;
+            gameObject.SetActive(false);
+            return true;
+        }
+
+        /// Another one comes to where the herd is.
+        public void Return()
+        {
+            Gone = false;
+            struck = 0;
+            hold = 0f;
+            Stop();
+            transform.position = goal = village.at;
+            gameObject.SetActive(true);
+        }
+
+        /// How big it is now (young ones start small).
+        public void Grow(float to)
+        {
+            grown = Mathf.Clamp01(to);
+            size = fullSize * Mathf.Lerp(YoungSize, 1f, grown);
+            transform.localScale = Vector3.one * size;
         }
 
         public void GoTo(Vector3 to)
@@ -106,7 +319,9 @@ namespace Spork.TribeStage
         public void Step(float dt, bool seen)
         {
             clock += dt;
-            if (!Walking) StepIdle();
+            hold -= dt;
+            if (task != Task.None) StepTask(dt);
+            else if (!Walking) StepIdle(dt);
             StepWalk(dt);
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             body.walk = Mathf.Clamp01(speed / Mathf.Max(0.1f, Speed));
@@ -117,7 +332,7 @@ namespace Spork.TribeStage
             else far.Pose();
         }
 
-        void StepIdle()
+        void StepIdle(float dt)
         {
             if (state == State.Ordered)
             {
@@ -126,8 +341,21 @@ namespace Spork.TribeStage
                 if (clock < restUntil) return;
                 state = State.Working;
             }
-            else if (clock < restUntil) return;
+            else if (clock < restUntil)
+            {
+                if (village.Night && job != Job.Guard) Face(village.at, dt);
+                return;
+            }
+            if (load > 0) { BringHome(); return; }
+            if (village.NextWork(this, out var next, out var spot)) { Begin(next, spot); return; }
             restUntil = clock + 1.5f + Mathf.Repeat(seed * 0.37f + trips * 1.7f, 4f);
+            if (village.Night && job != Job.Guard && village.game != null)
+            {
+                // Its own place by the fire.
+                restUntil = clock + 2f;
+                if (village.Seat(this, out var seat) && Flat(seat, Position) > 1.5f) GoTo(seat);
+                return;
+            }
             if (village.Errand(this, trips++, out var to)) GoTo(to);
         }
 
@@ -137,14 +365,14 @@ namespace Spork.TribeStage
         {
             var from = Position;
             var wish = Vector3.zero;
-            if (!WantsWay && corner < way.Count)
+            if (!WantsWay && corner < way.Count && hold <= 0f)
             {
                 var d = way[corner] - from;
                 d.y = 0f;
                 bool last = corner == way.Count - 1;
                 if (d.magnitude < (last ? ArriveGap : CornerGap)) { corner++; stuck = 0f; }
                 // (Slowing down for the last bit, so it doesn't run past.)
-                else wish = d.normalized * Mathf.Min(state == State.Ordered ? Speed : Speed * StrollPace, last ? d.magnitude * 3f + 0.4f : 99f);
+                else wish = d.normalized * Mathf.Min(Speed * Pace * (state == State.Ordered ? 1f : task != Task.None ? WorkWalk : StrollPace), last ? d.magnitude * 3f + 0.4f : 99f);
             }
             velocity = Vector3.Lerp(velocity, wish, 1f - Mathf.Exp(-7f * dt));
             if (wish == Vector3.zero && velocity.sqrMagnitude < 0.01f) velocity = Vector3.zero;

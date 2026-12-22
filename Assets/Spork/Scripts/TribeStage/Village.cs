@@ -9,8 +9,8 @@ namespace Spork.TribeStage
     public enum Job { None, Gatherer, Hunter, Builder, Guard }
 
     /// A village: its fire and the members who live there. Yours, or (later) one of the strangers'.
-    /// For now the jobs are only strolls: gatherers go to the trees and back, guards walk round, the others stay about.
-    public class Village : MonoBehaviour
+    /// Yours has goods, buildings, eggs and real work; the others only stroll about for now.
+    public partial class Village : MonoBehaviour
     {
         public string title;
         public Vector3 at;
@@ -60,6 +60,7 @@ namespace Spork.TribeStage
             m.job = job;
             m.Init(this, design, chief ? size * Member.ChiefSize : size, number);
             if (chief) Headdress(m);
+            else m.wear.Show(job);
             members.Add(m);
             return m;
         }
@@ -91,7 +92,7 @@ namespace Spork.TribeStage
 
         // ---------- Simple models, until there are drawings ----------
 
-        static void Piece(Transform parent, string name, Mesh mesh, Material mat, Color c)
+        public static void Piece(Transform parent, string name, Mesh mesh, Material mat, Color c)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -105,6 +106,7 @@ namespace Spork.TribeStage
         {
             var root = new GameObject("campfire").transform;
             root.SetParent(transform, false);
+            fire = root;
             Piece(root, "stones", MeshKit.Cached("fireStones", b =>
             {
                 for (int i = 0; i < 9; i++)

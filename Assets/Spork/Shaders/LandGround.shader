@@ -26,6 +26,7 @@ Shader "Spork/LandGround"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "FireLight.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -69,11 +70,11 @@ Shader "Spork/LandGround"
                     input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                     input.shadowMask = half4(1, 1, 1, 1);
                     half4 shiny = UniversalFragmentPBR(input, i.color.rgb, 0, half3(0, 0, 0), _Smoothness, 1, half3(0, 0, 0), 1);
-                    return half4(MixFog(shiny.rgb, i.fog), 1);
+                    return half4(MixFog(shiny.rgb + i.color.rgb * FireLight(i.positionWS, n), i.fog), 1);
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 half3 lit = sun.color * saturate(dot(n, sun.direction)) * sun.shadowAttenuation * sun.distanceAttenuation;
-                half3 c = i.color.rgb * (lit + SampleSH(n));
+                half3 c = i.color.rgb * (lit + SampleSH(n) + FireLight(i.positionWS, n));
                 return half4(MixFog(c, i.fog), 1);
             }
             ENDHLSL

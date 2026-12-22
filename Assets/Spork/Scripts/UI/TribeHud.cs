@@ -6,8 +6,8 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The tribe stage's screen: who is picked, the keys, messages, the box being dragged, and a dot over everyone picked
-    /// (so they can be found under the trees too). Stores, jobs and buildings come with the village.
+    /// The tribe stage's screen: what the village has, who does what, what can be built and what to do next; who is picked, the
+    /// keys, messages, the box being dragged, and a dot over everyone picked (so they can be found under the trees too).
     public class TribeHud : MonoBehaviour
     {
         public Canvas Canvas { get; private set; }
@@ -22,10 +22,165 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the middle button\n"
-            + "<b>Pick</b>  click, or drag a box\n<b>Same job</b>  double click\n<b>Send</b>  right click\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  right click\n<b>Village, chief</b>  F, F again";
 
-        public void Build()
+        TribeStageGame game;
+        public Text goalText, tribeText, tipText;
+        public readonly Text[] goodText = new Text[4];
+        public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
+        public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
+        public Button eggButton;
+        public readonly Button[] buildButton = new Button[2];
+        Text jobless;
+        RectTransform tip;
+
+        static readonly Job[] Jobs = { Job.Gatherer, Job.Hunter, Job.Builder, Job.Guard };
+        static readonly string[] Does = { "fruit and shells", "meat", "builds, wood, stone", "keeps watch" };
+
+        static Image Box(Transform root, string name, Vector2 anchor, Vector2 min, Vector2 max)
         {
+            var b = UiKit.Box(root, name, UiKit.Panel, UiKit.Round);
+            b.rectTransform.Place(anchor, anchor, min, max);
+            return b;
+        }
+
+        static Text Line(Transform box, string text, int size, Color c, float x, float y, float w, float h, TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
+        {
+            var t = UiKit.Label(box, text, size, c, anchor, style);
+            t.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x, -y - h), new Vector2(x + w, -y));
+            return t;
+        }
+
+        /// A button that keys can't press by accident (WASD and the space bar move and press the buttons otherwise).
+        static Button Press(Transform root, string name, string label, int size, UnityEngine.Events.UnityAction click)
+        {
+            var b = UiKit.Btn(root, name, label, size, UiKit.ButtonBg, UiKit.Ink, click);
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            return b;
+        }
+
+        void BuildVillage(Transform root)
+        {
+            var stores = Box(root, "Goods", Vector2.up, new Vector2(16f, -128f), new Vector2(386f, -16f));
+            for (int i = 0; i < 4; i++)
+            {
+                float x = 16f + i * 87f;
+                var dot = UiKit.Box(stores.transform, "colour", JobWear.GoodColor((Good)i), UiKit.Circle);
+                dot.type = Image.Type.Simple;
+                dot.raycastTarget = false;
+                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x, -36f), new Vector2(x + 20f, -16f));
+                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x + 27f, 10f, 60f, 32f, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Line(stores.transform, ((Good)i).ToString(), 15, UiKit.Muted, x, 42f, 84f, 20f);
+            }
+            tribeText = Line(stores.transform, "", 17, UiKit.Ink, 16f, 72f, 340f, 30f);
+            tribeText.supportRichText = true;
+
+            var jobs = Box(root, "Jobs", Vector2.up, new Vector2(16f, -376f), new Vector2(386f, -140f));
+            Line(jobs.transform, "Jobs", 20, UiKit.Accent, 16f, 8f, 100f, 28f, TextAnchor.MiddleLeft, FontStyle.Bold);
+            jobless = Line(jobs.transform, "", 16, UiKit.Ink, 120f, 8f, 234f, 28f, TextAnchor.MiddleRight);
+            for (int i = 0; i < Jobs.Length; i++)
+            {
+                var job = Jobs[i];
+                float y = 42f + i * 47f;
+                Line(jobs.transform, job + "s", 19, UiKit.Ink, 16f, y, 190f, 22f, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Line(jobs.transform, Does[i], 14, UiKit.Muted, 16f, y + 21f, 200f, 18f);
+                jobText[job] = Line(jobs.transform, "0", 22, UiKit.Ink, 262f, y, 44f, 40f, TextAnchor.MiddleCenter, FontStyle.Bold);
+                foreach (int by in new[] { -1, 1 })
+                {
+                    var b = Press(jobs.transform, job + (by > 0 ? " more" : " fewer"), by > 0 ? "+" : "-", 24, () => game.PressJob(job, by));
+                    float x = by > 0 ? 310f : 218f;
+                    ((RectTransform)b.transform).Place(Vector2.up, Vector2.up, new Vector2(x, -y - 40f), new Vector2(x + 44f, -y));
+                    jobButton[(job, by)] = b;
+                }
+            }
+
+            var goal = Box(root, "Goal", Vector2.one, new Vector2(-396f, -106f), new Vector2(-16f, -16f));
+            Line(goal.transform, "What next?", 16, UiKit.Accent, 16f, 7f, 340f, 22f, TextAnchor.MiddleLeft, FontStyle.Bold);
+            goalText = Line(goal.transform, "", 18, UiKit.Ink, 16f, 30f, 350f, 52f, TextAnchor.UpperLeft);
+
+            var bar = UiKit.Rect("Build", root).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-282f, 16f), new Vector2(282f, 84f));
+            Button Big(int i, string name, string what, UnityEngine.Events.UnityAction click)
+            {
+                var b = Press(bar, name, "<b>" + name + "</b>\n<size=14>" + what + "</size>", 21, click);
+                ((RectTransform)b.transform).Place(Vector2.zero, Vector2.zero, new Vector2(i * 190f, 0f), new Vector2(i * 190f + 184f, 68f));
+                b.GetComponentInChildren<Text>().fontStyle = FontStyle.Normal;
+                return b;
+            }
+            eggButton = Big(0, "Egg", Village.EggFood + " food, 1 bed", () => game.PressEgg());
+            for (int i = 0; i < 2; i++)
+            {
+                var kind = (BuildingKind)i;
+                var info = Buildings.Of(kind);
+                buildButton[i] = Big(i + 1, info.name, info.wood + " wood" + (info.stone > 0 ? ", " + info.stone + " stone" : "") + ": " + info.does, () => game.PressBuild(kind));
+            }
+
+            var t = UiKit.Box(root, "Tip", UiKit.Panel, UiKit.Round);
+            t.raycastTarget = false;
+            tip = t.rectTransform;
+            tipText = UiKit.Label(t.transform, "", 17, UiKit.Ink, TextAnchor.MiddleCenter);
+            tip.gameObject.SetActive(false);
+        }
+
+        static void Set(Text t, string words) { if (t.text != words) t.text = words; }
+        static void Dim(Button b, bool ready)
+        {
+            var c = ready ? UiKit.ButtonBg : new Color(UiKit.ButtonBg.r, UiKit.ButtonBg.g, UiKit.ButtonBg.b, 0.55f) * 0.8f;
+            if (b.image.color != c) b.image.color = c;
+        }
+
+        float nextLook;
+
+        void StepVillage(Orders orders, Camera cam)
+        {
+            var v = game.home;
+            if (v == null) return;
+            // The words don't have to be worked out again every moment.
+            if (clock >= nextLook)
+            {
+                nextLook = clock + 0.15f;
+                for (int i = 0; i < 4; i++)
+                {
+                    int n = v.Count((Good)i);
+                    Set(goodText[i], n.ToString());
+                    goodText[i].color = n >= v.Limit ? UiKit.Accent : i == 0 && n < 5 ? new Color(1f, 0.45f, 0.4f) : UiKit.Ink;
+                }
+                Set(tribeText, "Tribe <b>" + v.members.Count + "</b>" + (v.eggs.Count > 0 ? " and " + v.eggs.Count + (v.eggs.Count == 1 ? " egg" : " eggs") : "") + "    Beds <b>" + v.Beds + "</b>    Room <b>" + v.Limit + "</b>    " + (v.Night ? "Night" : "Day"));
+                foreach (var j in Jobs) Set(jobText[j], v.CountOf(j).ToString());
+                int free = v.CountOf(Job.None), young = v.members.Count(m => m.grown < 1f);
+                Set(jobless, (free > 0 ? free + " without a job" : "") + (free > 0 && young > 0 ? ", " : "") + (young > 0 ? young + " growing up" : ""));
+                jobless.color = free > 0 ? UiKit.Accent : UiKit.Muted;
+                Set(goalText, game.Goal());
+                foreach (var j in Jobs) { Dim(jobButton[(j, 1)], free > 0); Dim(jobButton[(j, -1)], v.CountOf(j) > 0); }
+                Dim(eggButton, v.NoEgg == null);
+                for (int i = 0; i < 2; i++)
+                {
+                    var info = Buildings.Kinds[i];
+                    Dim(buildButton[i], v.Has((Good.Wood, info.wood), (Good.Stone, info.stone)) && !(i == 1 && v.buildings.Exists(b => b.kind == BuildingKind.Store)));
+                }
+            }
+            // By the pointer: what a click there does.
+            string words = null;
+            var at = Vector3.zero;
+            if (game.buildings.placing.HasValue)
+            {
+                at = game.buildings.shadowAt + Vector3.up * 4.2f;
+                words = game.buildings.fits ? "Click: build it here" : game.buildings.Fits(game.buildings.placing.Value, game.buildings.shadowAt, out string why) ? null : why;
+            }
+            else if (orders.hover != null)
+            {
+                at = orders.hover.prey != null ? orders.hover.prey.Middle : orders.hover.middle;
+                words = "Right click: " + orders.hover.Words;
+            }
+            var p = words != null ? cam.WorldToViewportPoint(at) : Vector3.back;
+            tip.gameObject.SetActive(p.z > 0f);
+            if (p.z <= 0f) return;
+            Set(tipText, words);
+            tip.Place(p, p, new Vector2(-150f, 26f), new Vector2(150f, 58f));
+        }
+
+        public void Build(TribeStageGame g)
+        {
+            game = g;
             Canvas = UiKit.MakeCanvas(gameObject, 10);
             var root = Canvas.transform;
 
@@ -37,9 +192,11 @@ namespace Spork.UI
             keysText.lineSpacing = 1.2f;
             keysText.rectTransform.Fill(14f);
 
-            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 20f, 260f, 24, out pickedText);
+            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 260f, 24, out pickedText);
             toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -84f, 370f, 22, out toastText);
             toastBox.gameObject.SetActive(false);
+
+            BuildVillage(root);
 
             var b = UiKit.Box(root, "Box", new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.2f));
             b.raycastTarget = false;
@@ -97,6 +254,7 @@ namespace Spork.UI
             clock += dt;
             if (ToastShowing && clock > toastUntil) toastBox.gameObject.SetActive(false);
             SetPicked(orders.picked);
+            StepVillage(orders, cam);
             box.gameObject.SetActive(orders.box.HasValue);
             if (orders.box.HasValue) At(box, orders.box.Value.min, orders.box.Value.max);
             while (dots.Count < orders.picked.Count)

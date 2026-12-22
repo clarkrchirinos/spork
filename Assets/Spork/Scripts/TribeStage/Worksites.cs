@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.CreatureStage;
+using UnityEngine;
+
+namespace Spork.TribeStage
+{
+    public enum Good { Food, Wood, Stone, Shell }
+    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build }
+
+    /// One thing a member can work at: a tree, a rock, a bush, a shell, a wild creature, or a building going up.
+    public class Worksite
+    {
+        public Work work;
+        /// Where it is, and how far from its middle one stands to work at it.
+        public Vector3 at;
+        public float radius;
+        /// For the pointer: the ball round it that counts as pointing at it.
+        public Vector3 middle;
+        public float size;
+        public LandFood.FruitTree tree;
+        public LandFood.Bush bush;
+        public Transform shell;
+        public Member prey;
+        public Building building;
+        /// Who is on the way to it or at it (nobody else goes there by itself; many can build and hunt together).
+        public Member taken;
+        /// Bare until then (a shell that was picked up).
+        public float bareUntil;
+        /// Somebody couldn't get there: nobody goes there by itself until then.
+        public float skipUntil;
+
+        public Vector3 At => prey != null ? prey.Position : at;
+
+        public bool Ready(float clock) => work switch
+        {
+            Work.Fruit => tree != null ? tree.ripe && tree.left > 0 : bush.left > 0,
+            Work.Shell => clock >= bareUntil,
+            Work.Hunt => prey != null && !prey.Gone,
+            Work.Build => building != null && !building.Done,
+            _ => true,
+        };
+
+        public bool Free(Member m) => work == Work.Build || work == Work.Hunt || taken == null || taken == m;
+
+        public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, _ => Good.Food };
+        /// How long the work takes (seconds; buildings have their own), and how much it brings.
+        public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, _ => 1f };
+        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, _ => 3 };
+
+        public string Words => work switch
+        {
+            Work.Fruit => tree != null ? "pick the fruit" : "pick the berries",
+            Work.Shell => "pick up the shell",
+            Work.Wood => "chop wood",
+            Work.Stone => "break off stone",
+            Work.Hunt => "hunt it",
+            _ => "help build",
+        };
+    }
+
+    /// Everything on the island a member can work at, the nearest to your village first.
+    public class Worksites : MonoBehaviour
+    {
+        public const int Shells = 40;
+        public const float ShellBack = 45f, ShellReach = 100f, PreyBack = 90f;
+        /// How far from the fire they go by themselves.
+        public const float Reach = 130f;
+        public static readonly Color[] ShellColors = { new Color(1f, 0.9f, 0.78f), new Color(1f, 0.72f, 0.68f), new Color(0.86f, 0.78f, 0.95f) };
+
+        public readonly List<Worksite> all = new List<Worksite>();
+        public LandFood food;
+        WayFinder finder;
+        Vector3 home;
+        public float clock;
+
+        public void Init(Island island, WayFinder f, Vector3 homeAt)
+        {
+            finder = f;
+            home = homeAt;
+            food = new GameObject("Food").AddComponent<LandFood>();
+            food.transform.SetParent(transform, false);
+            food.Init(island);
+            foreach (var t in food.trees)
+            {
+                var o = t.o;
+                all.Add(new Worksite { work = Work.Fruit, tree = t, at = new Vector3(o.at.x, o.foot, o.at.y), radius = o.radius, middle = new Vector3(o.at.x, o.crown + o.spread * 0.35f, o.at.y), size = o.spread * 1.1f });
+            }
+            foreach (var b in food.bushes) all.Add(new Worksite { work = Work.Fruit, bush = b, at = b.at, radius = 0.6f, middle = b.at + Vector3.up * 0.5f, size = 0.9f });
+            foreach (var o in island.obstacles)
+            {
+                if (o.tree && o.fruit) continue;
+                var at = new Vector3(o.at.x, o.foot, o.at.y);
+                all.Add(o.tree ? new Worksite { work = Work.Wood, at = at, radius = o.radius, middle = new Vector3(o.at.x, o.crown + o.spread * 0.35f, o.at.y), size = o.spread * 1.1f }
+                    : new Worksite { work = Work.Stone, at = at, radius = o.radius, middle = at + Vector3.up * (o.top - o.foot) * 0.4f, size = o.radius * 1.15f });
+            }
+            ScatterShells(new System.Random(unchecked(Island.Map + 77)));
+            Sort();
+        }
+
+        public void Sort() => all.Sort((a, b) => Flat(a.at - home).CompareTo(Flat(b.at - home)));
+        static float Flat(Vector3 d) => d.x * d.x + d.z * d.z;
+
+        static Mesh ShellMesh => MeshKit.Cached("tribeShell", b =>
+        {
+            // A fan of ribs from one corner.
+            for (int i = -3; i <= 3; i++)
+                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.05f, -0.18f), new Vector3(-16f, i * 17f, 0f), new Vector3(1f, 0.6f, 1f)), 5, 0.02f, 0.42f - Mathf.Abs(i) * 0.035f, 0.075f);
+            MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.05f, -0.18f), Vector3.zero, new Vector3(0.09f, 0.05f, 0.06f)), 6, 4);
+        });
+
+        void ScatterShells(System.Random rnd)
+        {
+            int made = 0;
+            for (int tries = 0; made < Shells && tries < 20000; tries++)
+            {
+                float a = (float)rnd.NextDouble() * Mathf.PI * 2f, r = 8f + (float)rnd.NextDouble() * (ShellReach - 8f);
+                float x = home.x + Mathf.Cos(a) * r, z = home.z + Mathf.Sin(a) * r;
+                float dry = -Island.Depth(x, z);
+                // On the sand, just above the water.
+                if (Island.Out(x, z) > 1.05f || Island.WaterY(x, z) != Island.SeaY || dry < 0.1f || dry > 1.2f) continue;
+                if (!finder.Snap(new Vector3(x, 0f, z), 1.5f, out var p)) continue;
+                var go = new GameObject("shell");
+                go.transform.SetParent(transform, false);
+                go.transform.SetPositionAndRotation(p, Quaternion.FromToRotation(Vector3.up, Island.Normal(p.x, p.z)) * Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f));
+                go.transform.localScale = Vector3.one * (1.1f + (float)rnd.NextDouble() * 0.5f);
+                Village.Piece(go.transform, "fan", ShellMesh, CellAssets.part, ShellColors[made % ShellColors.Length]);
+                all.Add(new Worksite { work = Work.Shell, shell = go.transform, at = p, radius = 0.1f, middle = p + Vector3.up * 0.2f, size = 0.6f });
+                made++;
+            }
+        }
+
+        public void Step(float dt, Camera cam)
+        {
+            clock += dt;
+            food.Step(dt, cam);
+            foreach (var s in all)
+                if (s.shell != null && s.shell.gameObject.activeSelf != clock >= s.bareUntil) s.shell.gameObject.SetActive(clock >= s.bareUntil);
+        }
+
+        /// The place where a member stands to work at something. False if it can't get there.
+        public bool Spot(Worksite s, Member m, out Vector3 spot)
+        {
+            var at = s.At;
+            // On the side it comes from; builders spread out all round.
+            float a = s.work == Work.Build ? m.seed * 1.7f : Mathf.Atan2(m.Position.z - at.z, m.Position.x - at.x);
+            for (int i = 0; i < 6; i++)
+            {
+                float turn = a + (i + 1) / 2 * (i % 2 == 0 ? 1f : -1f) * 1.05f, r = s.radius + 0.75f + m.Radius * 0.5f;
+                var p = at + new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * r;
+                if (finder.Snap(p, 1.6f, out spot)) return true;
+            }
+            spot = at;
+            return false;
+        }
+
+        /// The nearest thing to the village for some kind of work that is ready and that nobody else is at.
+        public Worksite Nearest(Work work, Member m, out Vector3 spot)
+        {
+            spot = default;
+            foreach (var s in all)
+                if (s.work == work && s.Ready(clock) && clock >= s.skipUntil && s.Free(m) && Flat(s.At - home) < Reach * Reach && Spot(s, m, out spot)) return s;
+            return null;
+        }
+
+        /// The nearest other thing like this one that nobody is at (when several are sent to one tree).
+        public Worksite Like(Worksite one, Member m, out Vector3 spot)
+        {
+            spot = default;
+            Worksite best = null;
+            float bestD = 30f * 30f;
+            foreach (var s in all)
+            {
+                float d = Flat(s.At - one.At);
+                if (s.work == one.work && d < bestD && s.Ready(clock) && s.Free(m) && Spot(s, m, out var p)) { best = s; bestD = d; spot = p; }
+            }
+            return best;
+        }
+
+        /// The work is done: what is taken is gone for a while. Returns how much there was.
+        public int Take(Worksite s)
+        {
+            switch (s.work)
+            {
+                case Work.Fruit:
+                    int got = 0;
+                    while (got < s.Brings && (s.tree != null ? food.Pick(s.tree) : food.EatBerry(s.bush))) got++;
+                    return got;
+                case Work.Shell:
+                    s.bareUntil = clock + ShellBack;
+                    s.shell.gameObject.SetActive(false);
+                    return s.Brings;
+                default:
+                    return s.Brings;
+            }
+        }
+
+        /// What the pointer is on, or null.
+        public Worksite Under(Ray ray)
+        {
+            float ground = LandCamera.GroundUnder(ray, out var hit) ? (hit - ray.origin).magnitude + 1.5f : 400f;
+            Worksite best = null;
+            float bestD = float.MaxValue;
+            foreach (var s in all)
+            {
+                if (!s.Ready(clock)) continue;
+                var middle = s.prey != null ? s.prey.Middle : s.middle;
+                float along = Vector3.Dot(middle - ray.origin, ray.direction);
+                if (along <= 0f || along > ground + s.size) continue;
+                float off = (ray.GetPoint(along) - middle).magnitude;
+                // (Small things far off are easier to hit than they look.)
+                float r = Mathf.Max(s.prey != null ? Mathf.Max(s.prey.Radius, s.prey.Height * 0.5f) : s.size, along * 0.012f);
+                if (off > r || along - r >= bestD) continue;
+                bestD = along - r;
+                best = s;
+            }
+            return best;
+        }
+    }
+}

@@ -13,6 +13,8 @@ namespace Spork.TribeStage
         public readonly List<Member> picked = new List<Member>();
         /// The box being dragged, in screen dots (null if none is).
         public Rect? box;
+        /// What the pointer is on that whoever is picked could work at (null: nothing).
+        public Worksite hover;
         TribeStageGame game;
         Vector2 pressedAt;
         bool pressed;
@@ -57,13 +59,19 @@ namespace Spork.TribeStage
             return best;
         }
 
-        /// A left click. The second on the same member in a short time picks everyone in view with its job.
-        public void Click(Vector2 screen)
+        /// A left click (add: with Shift, so the others stay picked, or this one is let go). The second on the same member in a short time picks everyone in view with its job.
+        public void Click(Vector2 screen, bool add = false)
         {
             var m = At(screen);
             bool twice = m != null && m == lastClicked && clock - lastClick <= DoubleTime;
             lastClicked = m;
             lastClick = clock;
+            if (add)
+            {
+                if (m != null && !picked.Remove(m)) picked.Add(m);
+                lastClicked = null;
+                return;
+            }
             picked.Clear();
             if (m == null) return;
             if (!twice || m.chief) { picked.Add(m); return; }
@@ -78,13 +86,13 @@ namespace Spork.TribeStage
         }
 
         /// Everyone of yours inside a box on the screen.
-        public void PickBox(Rect r)
+        public void PickBox(Rect r, bool add = false)
         {
-            picked.Clear();
+            if (!add) picked.Clear();
             foreach (var m in game.home.members)
             {
                 var p = game.view.Cam.WorldToScreenPoint(m.Middle);
-                if (p.z > 0f && r.Contains((Vector2)p)) picked.Add(m);
+                if (p.z > 0f && r.Contains((Vector2)p) && !picked.Contains(m)) picked.Add(m);
             }
         }
 
@@ -92,13 +100,39 @@ namespace Spork.TribeStage
 
         // ---------- Sending ----------
 
-        /// A right click on the ground: everyone picked goes there. False if nobody can.
+        /// What there is to work at under a spot on the screen, or null.
+        public Worksite WorkAt(Vector2 screen) => game.sites.Under(game.view.Cam.ScreenPointToRay(screen));
+
+        /// A right click on the ground: everyone picked goes there. On something to work at: they do that. False if nobody can.
         public bool Send(Vector2 screen)
         {
             if (picked.Count == 0) return false;
+            var site = WorkAt(screen);
+            if (site != null && SendToWork(site)) return true;
             if (LandCamera.GroundUnder(game.view.Cam.ScreenPointToRay(screen), out var at) && SendTo(at)) return true;
             game.hud.Toast("They can't get there on foot.");
             return false;
+        }
+
+        /// Everyone picked works at this once (or at others like it close by, where there is room for only one). Young ones only
+        /// come along.
+        public bool SendToWork(Worksite site)
+        {
+            int sent = 0;
+            var at = site.At;
+            // Your word goes before whoever was on its way there by itself.
+            if (site.taken != null && !picked.Contains(site.taken)) site.taken.Order(site.taken.Position);
+            foreach (var m in picked)
+            {
+                if (m.grown < 1f) continue;
+                var s = site;
+                if (!s.Free(m) || !game.sites.Spot(s, m, out var spot)) s = game.sites.Like(site, m, out spot);
+                if (s == null) continue;
+                m.OrderWork(s, spot);
+                sent++;
+            }
+            if (sent > 0) Mark(new Vector3(at.x, Island.Height(at.x, at.z), at.z));
+            return sent > 0;
         }
 
         /// Sends everyone picked to a place; they spread out round it.
@@ -123,6 +157,19 @@ namespace Spork.TribeStage
         public void ReadMouse(Mouse mouse, bool overUi)
         {
             var at = mouse.position.ReadValue();
+            hover = null;
+            if (game.buildings.placing.HasValue)
+            {
+                // Placing a building: a click puts it down, a right click stops.
+                LetGo();
+                game.buildings.Point(at);
+                if (overUi) return;
+                if (mouse.leftButton.wasPressedThisFrame) game.buildings.Drop();
+                else if (mouse.rightButton.wasPressedThisFrame) game.buildings.Cancel();
+                return;
+            }
+            bool add = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+            if (picked.Count > 0 && !overUi && !pressed) hover = WorkAt(at);
             if (mouse.leftButton.wasPressedThisFrame && !overUi) { pressed = true; pressedAt = at; }
             if (pressed)
             {
@@ -130,8 +177,8 @@ namespace Spork.TribeStage
                 box = dragged ? Rect.MinMaxRect(Mathf.Min(at.x, pressedAt.x), Mathf.Min(at.y, pressedAt.y), Mathf.Max(at.x, pressedAt.x), Mathf.Max(at.y, pressedAt.y)) : (Rect?)null;
                 if (!mouse.leftButton.isPressed)
                 {
-                    if (box.HasValue) PickBox(box.Value);
-                    else Click(at);
+                    if (box.HasValue) PickBox(box.Value, add);
+                    else Click(at, add);
                     LetGo();
                 }
             }

@@ -1,0 +1,110 @@
+using Spork.Cell;
+using Spork.Creature;
+using Spork.CreatureStage;
+using UnityEngine;
+
+namespace Spork.TribeStage
+{
+    /// What a member carries for its job, hung on its skin so it fits any body: a basket (gatherer), a pointed stick (hunter),
+    /// a hammer (builder) or a shield (guard); and whatever it is bringing home.
+    public class JobWear : MonoBehaviour
+    {
+        Member member;
+        Transform thing, load;
+        public Job Shown { get; private set; }
+        /// What it is seen carrying home (null: nothing).
+        public Good? Carried { get; private set; }
+
+        static readonly Color Straw = new Color(0.9f, 0.7f, 0.36f), Red = new Color(0.86f, 0.24f, 0.2f);
+
+        public void Init(Member m) => member = m;
+
+        /// A holder on the skin: its forward runs along the back, its up points away from the body.
+        Transform Hang(string name, float along, float around, float off)
+        {
+            var b = member.body;
+            var p = b.Surface(along, around, out var up);
+            var ahead = b.Surface(Mathf.Min(1f, along + 0.06f), around, out _) - b.Surface(Mathf.Max(0f, along - 0.06f), around, out _);
+            ahead = Vector3.ProjectOnPlane(ahead, up);
+            if (ahead.sqrMagnitude < 1e-8f) ahead = Vector3.ProjectOnPlane(Vector3.forward, up);
+            var t = new GameObject(name).transform;
+            t.SetParent(b.Torso, false);
+            t.localPosition = p + up * off * b.PartSize;
+            t.localRotation = Quaternion.LookRotation(ahead, up);
+            t.localScale = Vector3.one * b.PartSize;
+            return t;
+        }
+
+        static void Part(Transform t, string key, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(t, key, MeshKit.Cached("wear " + key, build), CellAssets.part, c);
+        static Matrix4x4 Up(float x, float y, float z) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f, 0f, 0f), Vector3.one);
+
+        public void Show(Job job)
+        {
+            if (job == Shown && (thing != null || job == Job.None)) return;
+            Shown = job;
+            if (thing != null) CellAssets.Kill(thing.gameObject);
+            thing = null;
+            switch (job)
+            {
+                case Job.Gatherer:
+                    thing = Hang("basket", 0.5f, 0f, -0.03f);
+                    Part(thing, "basket", Straw, b => { MeshKit.Cone(b, Up(0f, 0f, 0f), 10, 0.15f, 0.2f, 0.23f); MeshKit.Cone(b, Up(0f, 0.19f, 0f), 10, 0.25f, 0.05f, 0.25f); });
+                    Part(thing, "basket inside", new Color(0.35f, 0.22f, 0.14f), b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.22f, 0f), Vector3.zero, new Vector3(0.2f, 0.035f, 0.2f)), 10, 4));
+                    break;
+                case Job.Hunter:
+                    thing = Hang("stick", 0.5f, 32f, 0.05f);
+                    Part(thing, "stick", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.6f), Vector3.zero, Vector3.one), 6, 0.035f, 1.2f, 0.035f));
+                    Part(thing, "stick point", Color.Lerp(Island.RockColor, Color.white, 0.35f), b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.58f), Vector3.zero, Vector3.one), 5, 0.085f, 0.26f));
+                    Part(thing, "stick band", Red, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.44f), Vector3.zero, Vector3.one), 7, 0.055f, 0.12f, 0.055f));
+                    break;
+                case Job.Builder:
+                    thing = Hang("hammer", 0.5f, 35f, 0.05f);
+                    Part(thing, "hammer handle", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.32f), Vector3.zero, Vector3.one), 6, 0.035f, 0.62f, 0.035f));
+                    Part(thing, "hammer head", Color.Lerp(Island.RockColor, Color.black, 0.15f), b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, -0.17f, 0.3f), new Vector3(-90f, 0f, 0f), Vector3.one), 7, 0.12f, 0.34f, 0.12f));
+                    break;
+                case Job.Guard:
+                    thing = Hang("shield", 0.52f, 58f, 0.03f);
+                    Part(thing, "shield", new Color(0.3f, 0.55f, 0.62f), b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(0.3f, 0.06f, 0.3f)), 14, 6));
+                    Part(thing, "shield knob", Straw, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(0.1f, 0.05f, 0.1f)), 8, 5));
+                    break;
+            }
+        }
+
+        public void Carry(Good? good)
+        {
+            if (good == Carried) return;
+            Carried = good;
+            if (load != null) CellAssets.Kill(load.gameObject);
+            load = null;
+            if (!good.HasValue) return;
+            load = Hang("load", 0.5f, 0f, member.job == Job.Gatherer ? 0.2f : 0.04f);
+            Village.Piece(load, "load", GoodMesh(good.Value, 1), CellAssets.part, GoodColor(good.Value));
+        }
+
+        public static Color GoodColor(Good g) => g switch
+        {
+            Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
+        };
+
+        /// A little heap of something: level 1 is an armful, 5 a full store.
+        public static Mesh GoodMesh(Good g, int level) => MeshKit.Cached("heap " + g + level, b =>
+        {
+            int left = level * (level + 1) / 2 + 2, row = level + 1;
+            for (int y = 0; left > 0 && row > 0; y++, row--)
+                for (int x = 0; x < row; x++)
+                {
+                    float px = (x - (row - 1) * 0.5f) * 0.24f, py = 0.1f + y * 0.19f;
+                    if (g == Good.Wood) MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, -0.42f), Vector3.zero, Vector3.one), 7, 0.115f, 0.84f, 0.1f);
+                    else
+                        for (int z = -1; z <= 1; z++)
+                        {
+                            var at = new Vector3(px, py, z * 0.23f);
+                            if (g == Good.Food) MeshKit.Sphere(b, MeshKit.TRS(at, Vector3.zero, new Vector3(0.12f, 0.13f, 0.12f)), 7, 5);
+                            else if (g == Good.Stone) MeshKit.Sphere(b, MeshKit.TRS(at, new Vector3(0f, x * 50f + z * 31f, 0f), new Vector3(0.15f, 0.11f, 0.13f)), 6, 4, 0.25f, x + z + 4);
+                            else MeshKit.Cone(b, MeshKit.TRS(at + Vector3.down * 0.08f, new Vector3(-90f, x * 40f, 0f), Vector3.one), 7, 0.11f, 0.15f, 0.02f);
+                        }
+                    left--;
+                }
+        });
+    }
+}

@@ -41,6 +41,7 @@ Shader "Spork/CreatureSkin"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "FireLight.hlsl"
             #include "Sea.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 skin : TEXCOORD0; float4 rest : TEXCOORD1; };
@@ -180,6 +181,7 @@ Shader "Spork/CreatureSkin"
                 float3 h = normalize(sun.direction + v);
                 half gleam = pow(saturate(dot(n, h)), lerp(14, 160, shine)) * shine * 0.9;
                 lit += sun.color * gleam * sun.shadowAttenuation * saturate(nl * 5);
+                lit += c * FireLight(i.positionWS, n);
                 lit += SeaSun(i.positionWS, n, sun.color) * c * (0.4 + 0.6 * sun.shadowAttenuation);
                 // Scales flash silver as the fish turns.
                 lit += scaleShine * sun.color * (0.25 * wrap + 0.6 * pow(saturate(dot(n, h)), 10));

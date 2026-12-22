@@ -60,6 +60,7 @@ namespace Spork.TribeStage
             canvas.enabled = true;
             skip.Reset();
             home.burning = 0f;
+            Bare(true);
             game.day.time = DayCycle.MidnightAt;
             var chief = home.Chief;
             branch = Firelight.Branch(transform, out flames);
@@ -74,6 +75,13 @@ namespace Spork.TribeStage
             all = 0f;
             home.Flicker(0f);
             PlaceCamera();
+        }
+
+        /// Nobody is a chief yet and nothing has been gathered: no headdress and no heaps of goods, until the game begins.
+        void Bare(bool on)
+        {
+            home.Chief.headdress.gameObject.SetActive(!on);
+            home.ShowHeaps(!on);
         }
 
         /// How far its mouth is from its middle.
@@ -180,6 +188,7 @@ namespace Spork.TribeStage
             DropBranch();
             home.torch = null;
             home.burning = 1f;
+            Bare(false);
             if (early)
             {
                 Put(home.Chief, Quaternion.Euler(0f, -75f, 0f) * Vector3.forward, 1.3f + Reach(home.Chief) + 2f);

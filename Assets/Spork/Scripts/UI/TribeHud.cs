@@ -22,8 +22,8 @@ namespace Spork.UI
         public bool BoxShowing => box.gameObject.activeSelf;
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
-        const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the middle button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  right click\n<b>Village, chief</b>  F, F again\n<b>Ideas</b>  I, or click the thinking stone";
+        const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the right button\n"
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Village, chief</b>  F, F again";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -33,6 +33,7 @@ namespace Spork.UI
         public Button eggButton;
         public readonly Button[] buildButton = new Button[Buildings.Kinds.Length];
         public Button ideasButton;
+        public StrangerHud strangers;
         Text ideasText;
         RectTransform bar;
         int barShows = -1;
@@ -112,7 +113,7 @@ namespace Spork.UI
             bar = UiKit.Rect("Build", root);
             Button Big(string name, string costs, string does, UnityEngine.Events.UnityAction click)
             {
-                var b = Press(bar, name, "<b>" + name + "</b>\n<size=14>" + costs + "\n" + does + "</size>", 20, click);
+                var b = Press(bar, name, "<b>" + (name.Length > 10 ? "<size=17>" + name + "</size>" : name) + "</b>\n<size=14>" + costs + "\n" + does + "</size>", 20, click);
                 b.GetComponentInChildren<Text>().fontStyle = FontStyle.Normal;
                 return b;
             }
@@ -167,15 +168,18 @@ namespace Spork.UI
         void LayBar(Village v)
         {
             var shown = new List<Button> { eggButton };
-            for (int i = 0; i < buildButton.Length; i++)
+            foreach (int i in Enumerable.Range(0, buildButton.Length).OrderBy(i => i == (int)BuildingKind.Thinking ? -1 : i))
             {
                 var idea = Buildings.Kinds[i].idea;
-                bool on = idea == Idea.None || v.Knows(idea);
+                // (One thinking stone is enough: then its button makes room.)
+                bool on = i == (int)BuildingKind.Thinking ? !v.buildings.Exists(b => b.kind == BuildingKind.Thinking) : idea == Idea.None || v.Knows(idea);
                 buildButton[i].gameObject.SetActive(on);
                 if (on) shown.Add(buildButton[i]);
             }
-            if (shown.Count == barShows) return;
-            barShows = shown.Count;
+            int now = 0;
+            for (int i = 0; i < buildButton.Length; i++) if (buildButton[i].gameObject.activeSelf) now |= 1 << i;
+            if (now == barShows) return;
+            barShows = now;
             const float wide = 146f, gap = 6f;
             float all = shown.Count * (wide + gap) - gap;
             bar.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-all * 0.5f, 16f), new Vector2(all * 0.5f, 88f));
@@ -217,7 +221,7 @@ namespace Spork.UI
                 LayBar(v);
                 for (int i = 0; i < buildButton.Length; i++)
                     Dim(buildButton[i], v.Has(Buildings.Kinds[i].Price) && v.buildings.FindAll(b => b.kind == (BuildingKind)i).Count < Buildings.Kinds[i].most);
-                Set(ideasText, "<b>Ideas  " + v.stone.found.Count + " of " + Ideas.Count + "</b>\n<size=15>" + (v.stone.lying.HasValue ? "Tinkering... " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : v.stone.found.Count == Ideas.Count ? "You found them all!" : "Try two things together") + "</size>");
+                Set(ideasText, "<b>Ideas  " + v.stone.found.Count + " of " + Ideas.Count + "</b>\n<size=15>" + (v.stone.lying.HasValue ? "Tinkering... " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : !v.stone.Built ? "Build a thinking stone first" : v.stone.found.Count == Ideas.Count ? "You found them all!" : "Try two things together") + "</size>");
             }
             // By the pointer: what a click there does.
             string words = null;
@@ -235,7 +239,7 @@ namespace Spork.UI
             else if (orders.hover != null)
             {
                 at = orders.hover.prey != null ? orders.hover.prey.Middle : orders.hover.middle;
-                words = "Right click: " + orders.hover.Words;
+                words = "Click: " + orders.hover.Words;
             }
             var p = words != null ? cam.WorldToViewportPoint(at) : Vector3.back;
             tip.gameObject.SetActive(p.z > 0f);
@@ -259,10 +263,11 @@ namespace Spork.UI
             keysText.rectTransform.Fill(14f);
 
             pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 260f, 24, out pickedText);
-            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -84f, 370f, 22, out toastText);
+            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -196f, 370f, 22, out toastText);
             toastBox.gameObject.SetActive(false);
 
             BuildVillage(root);
+            strangers = new StrangerHud(game, root);
 
             var b = UiKit.Box(root, "Box", new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.2f));
             b.raycastTarget = false;
@@ -285,6 +290,8 @@ namespace Spork.UI
         {
             toastText.text = text;
             toastBox.gameObject.SetActive(true);
+            // (In a narrow window it lies over the boxes at the sides.)
+            toastBox.transform.SetAsLastSibling();
             toastUntil = clock + secs;
         }
 
@@ -322,6 +329,7 @@ namespace Spork.UI
             SetPicked(orders.picked);
             StepVillage(orders, cam);
             StepThought(cam);
+            strangers.Step(dt, cam);
             box.gameObject.SetActive(orders.box.HasValue);
             if (orders.box.HasValue) At(box, orders.box.Value.min, orders.box.Value.max);
             while (dots.Count < orders.picked.Count)

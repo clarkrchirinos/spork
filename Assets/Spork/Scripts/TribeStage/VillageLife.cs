@@ -38,7 +38,7 @@ namespace Spork.TribeStage
         public int Beds => FireBeds + HutBeds * buildings.Count(b => b.kind == BuildingKind.Hut && b.Done);
         public bool Hungry => game != null && Count(Good.Food) == 0;
         public bool Night => (game != null ? game : guests) is TribeStageGame g && g != null && g.day.Night > 0.5f;
-        /// The pack that lives with you: guests of this game, who sit by the fire at night too.
+        /// The pack that lives with you, or strangers: guests of this game, who sit by the fire at night too.
         public TribeStageGame guests;
 
         public void StartLife(TribeStageGame g, int food, int wood, int rocks, int shells)
@@ -74,11 +74,16 @@ namespace Spork.TribeStage
 
         Transform paths;
 
-        /// Flat stones from the fire to the thinking stone and to every building, once they have thought of paths.
+        /// Flat stones from the fire to every building, once they have thought of paths.
         void LayPaths()
         {
             if (!Knows(Idea.Paths)) return;
-            if (paths != null) { CellAssets.Kill(paths.GetComponentInChildren<MeshFilter>().sharedMesh); CellAssets.Kill(paths.gameObject); }
+            if (paths != null)
+            {
+                var old = paths.GetComponentInChildren<MeshFilter>();
+                if (old != null) CellAssets.Kill(old.sharedMesh);
+                CellAssets.Kill(paths.gameObject);
+            }
             paths = new GameObject("paths").transform;
             paths.SetParent(transform, false);
             var b = new MeshKit.Builder();
@@ -95,9 +100,8 @@ namespace Spork.TribeStage
                     n++;
                 }
             }
-            Way(stone.at, ThinkingStone.Radius);
             foreach (var o in buildings) if (o.kind != BuildingKind.Bridge) Way(o.at, Buildings.Of(o.kind).radius);
-            Piece(paths, "stones", b.Build("paths"), CellAssets.part, Color.Lerp(Island.RockColor, Color.white, 0.25f));
+            if (n > 0) Piece(paths, "stones", b.Build("paths"), CellAssets.part, Color.Lerp(Island.RockColor, Color.white, 0.25f));
         }
 
         class Flying { public Transform t; public Vector3 from, to; public float age; }
@@ -156,6 +160,10 @@ namespace Spork.TribeStage
             float r = (Store != null ? Buildings.Of(BuildingKind.Store).radius : 1.2f) + 0.6f + m.Radius * 0.5f;
             return finder.Snap(c + d * r, 3f, out var spot) ? spot : c;
         }
+
+        /// Nobody sees the heaps during the night of the first fire.
+        public bool HeapsShown => heapRoot != null && heapRoot.gameObject.activeSelf;
+        public void ShowHeaps(bool on) { if (heapRoot != null) heapRoot.gameObject.SetActive(on); }
 
         Transform heapRoot;
         readonly Transform[] heaps = new Transform[4];
@@ -319,6 +327,7 @@ namespace Spork.TribeStage
                 b.site = new Worksite { work = Work.Garden, building = b, at = b.at, radius = r, middle = b.at + Vector3.up * 0.6f, size = r };
                 game.sites.all.Insert(0, b.site);
             }
+            else if (b.kind == BuildingKind.Thinking) stone.Raised(b);
             else if (b.kind == BuildingKind.Bridge)
             {
                 finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
@@ -328,6 +337,7 @@ namespace Spork.TribeStage
             {
                 BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds.",
                 BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
+                BuildingKind.Thinking => "The thinking stone is ready. Click it, and try two things together!",
                 BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
                 _ => "The bridge is ready: straight over the lake!",
             }, 5f);
@@ -385,8 +395,10 @@ namespace Spork.TribeStage
         void FireLight(float dt)
         {
             if (flames == null) return;
+            // (The strangers' fires only flicker: the light goes to the fire nearest to what you look at.)
+            if (game == null) { Firelight.Flicker(flames, clock, burning); return; }
             if (lamp == null) lamp = new Firelight(flames.parent);
-            lamp.Set(torch ?? at + Vector3.up * 2.2f, game.day.Night, torch.HasValue ? 0.4f : burning, clock);
+            lamp.Set(torch ?? game.strangers.NearestFire(game.view.focus, at) + Vector3.up * 2.2f, game.day.Night, torch.HasValue ? 0.4f : burning, clock);
             Firelight.Flicker(flames, clock, burning);
         }
     }

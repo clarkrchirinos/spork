@@ -12,8 +12,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace Spork.TribeStage
 {
-    /// Sets up and runs the tribe stage: the island, your village and its work, the view from above and your orders. (The
-    /// ideas, the strangers and the rest are added piece by piece.)
+    /// Sets up and runs the tribe stage: the island, your village and its work, the strangers, the view from above and your
+    /// orders. (The fights, the feast and the rest are added piece by piece.)
     public class TribeStageGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -42,6 +42,7 @@ namespace Spork.TribeStage
         public Worksites sites;
         public Buildings buildings;
         public DayCycle day;
+        public Strangers strangers;
         /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
         public readonly List<Member> prey = new List<Member>();
         public const int Herds = 4, HerdSize = 3;
@@ -54,6 +55,8 @@ namespace Spork.TribeStage
         public const string SceneName = StageHandoff.TribeScene;
         /// Typing this fills the island with as many creatures as there can ever be, to see how fast it runs (for testing).
         public const string CrowdCode = "crowd";
+        /// Typing this brings the next raft at once, or fills the newest tribe's hearts (for testing).
+        public const string LevelCode = "lvlup";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -115,6 +118,8 @@ namespace Spork.TribeStage
             sites.Init(island, finder, at);
             buildings = new GameObject("Buildings").AddComponent<Buildings>();
             buildings.Init(this);
+            strangers = new GameObject("Strangers").AddComponent<Strangers>();
+            strangers.Init(this);
             hud = new GameObject("HUD").AddComponent<TribeHud>();
             hud.Build(this);
             orders = new GameObject("Orders").AddComponent<Orders>();
@@ -129,7 +134,7 @@ namespace Spork.TribeStage
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
         }
 
-        Village NewVillage(string name, Vector3 at, bool fire = true)
+        public Village NewVillage(string name, Vector3 at, bool fire = true)
         {
             var v = new GameObject(name).AddComponent<Village>();
             v.Init(name, at, island, finder, fire);
@@ -153,6 +158,7 @@ namespace Spork.TribeStage
             foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
             BringPack(friends);
             WildHerds();
+            strangers.Begin(Random.Range(1, 1000000));
             if (fire) firstFire.Begin();
             else hud.Toast("This is your tribe. They know their jobs; you say what to build and who does what.", 8f);
             Step(0f);
@@ -186,6 +192,7 @@ namespace Spork.TribeStage
             var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
             var t = s.tribe = new TribeSave { time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
             home.SaveTo(t);
+            strangers.SaveTo(t);
             t.pack.AddRange(packKinds);
             return SaveGame.Write(s);
         }
@@ -200,6 +207,8 @@ namespace Spork.TribeStage
             home.Restore(t, creature);
             BringPack(t.pack);
             WildHerds();
+            if (t.version < 1) strangers.Begin(Random.Range(1, 1000000));
+            else strangers.Restore(t);
             day.time = t.time;
             view.LookAt(t.focus, t.distance);
             view.wantYaw = t.turn;
@@ -244,7 +253,7 @@ namespace Spork.TribeStage
         public void StandInCrowd()
         {
             if (crowded) return;
-            crowded = true;
+            crowded = strangers.off = true;
             var rnd = new System.Random(3);
             var design = home.members[0].body.design;
             while (home.members.Count < 20) Join(home, design, (Job)(1 + home.members.Count % 4));
@@ -293,7 +302,7 @@ namespace Spork.TribeStage
             if (night) firstFire.Step(dt);
             else { view.Step(dt); day.Step(dt, view.focus); }
             sites.Step(dt, view.Cam);
-            if (mode == Mode.Playing) home?.Step(dt);
+            if (mode == Mode.Playing) { home?.Step(dt); strangers.Step(dt); }
             foreach (var p in prey)
                 if (p.Gone && (p.goneFor -= dt) <= 0f) p.Return();
             FindWays();
@@ -350,12 +359,12 @@ namespace Spork.TribeStage
             for (int i = 0; i < everyone.Count; i++)
             {
                 var a = everyone[i];
-                if (a.Gone) continue;
+                if (a.Gone || a.aboard) continue;
                 var p = a.Position;
                 for (int j = i + 1; j < everyone.Count; j++)
                 {
                     var b = everyone[j];
-                    if (b.Gone) continue;
+                    if (b.Gone || b.aboard) continue;
                     var d = b.Position - p;
                     d.y = 0f;
                     float min = (a.Radius + b.Radius) * 0.75f, sq = d.sqrMagnitude;
@@ -386,8 +395,15 @@ namespace Spork.TribeStage
             var site = v.buildings.Find(b => !b.Done);
             if (site != null) return "Your " + Buildings.Of(site.kind).name.ToLowerInvariant() + " is being built: " + Mathf.FloorToInt(site.progress * 100f) + "%.";
             var stone = v.stone;
+            if (Mathf.Repeat(clock, 40f) < 20f && strangers.Goal() is string wish) return wish;
+            if (!stone.Built)
+            {
+                var think = Buildings.Of(BuildingKind.Thinking);
+                return v.Has(think.Price) ? "Build a thinking stone: press it below, then click a spot near the fire." : "Get " + think.stone + " stone for a thinking stone. Builders break it off rocks.";
+            }
             if (stone.lying.HasValue) return "Somebody is tinkering at the thinking stone: " + Mathf.FloorToInt(stone.progress * 100f) + "%.";
-            if (stone.found.Count + stone.tried.Count == 0) return "Click the thinking stone by the fire, and try two things together.";
+            if (stone.found.Count + stone.tried.Count == 0) return "Click the thinking stone, and try two things together.";
+
             bool full = v.members.Count + v.eggs.Count >= Village.MaxMembers;
             if (!full && v.members.Count + v.eggs.Count >= v.Beds)
                 return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: press Hut below, then click a spot near the fire.";
@@ -430,6 +446,11 @@ namespace Spork.TribeStage
         public void OpenIdeas()
         {
             if (Paused || mode != Mode.Playing) return;
+            if (!home.stone.Built)
+            {
+                hud.Toast(home.buildings.Exists(b => b.kind == BuildingKind.Thinking) ? "The thinking stone isn't finished yet. Builders work on it." : "Build a thinking stone first: press it at the bottom.", 4f);
+                return;
+            }
             orders.LetGo();
             buildings.Cancel();
             ideas.Open();
@@ -463,6 +484,7 @@ namespace Spork.TribeStage
             if (pause.IsOpen) pause.Escape();
             else if (ideas.IsOpen) ideas.Close();
             else if (buildings.placing.HasValue) buildings.Cancel();
+            else if (hud.strangers.Open != null) hud.strangers.Close();
             else if (orders.picked.Count > 0) orders.Drop();
             else { orders.LetGo(); pause.Open(); }
         }
@@ -493,8 +515,9 @@ namespace Spork.TribeStage
             if (mouse != null && Application.isFocused)
             {
                 bool overUi = UnityEngine.EventSystems.EventSystem.current != null && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
-                if (!orders.box.HasValue && !mouse.middleButton.isPressed) way += EdgeWay(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
-                if (mouse.middleButton.isPressed) view.Turn(mouse.delta.ReadValue().x * TribeCamera.DragTurn);
+                bool turning = mouse.middleButton.isPressed || mouse.rightButton.isPressed;
+                if (!orders.box.HasValue && !turning) way += EdgeWay(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
+                if (turning) view.Turn(mouse.delta.ReadValue().x * TribeCamera.DragTurn);
                 if (!overUi) view.Zoom(mouse.scroll.ReadValue().y);
                 orders.ReadMouse(mouse, overUi);
             }
@@ -510,6 +533,7 @@ namespace Spork.TribeStage
             if (Paused || mode != Mode.Playing) return;
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
+            if (typed.EndsWith(LevelCode)) { typed = ""; strangers.LevelUp(); return; }
             if (!typed.EndsWith(CrowdCode)) return;
             typed = "";
             StandInCrowd();

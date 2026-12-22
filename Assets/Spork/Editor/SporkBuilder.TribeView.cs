@@ -333,7 +333,18 @@ namespace Spork.EditorTools
             game.hud.Step(0f, orders, cam);
             Expect("a ring lies at its feet, a dot over its head, and the screen says who it is", orders.GetComponentsInChildren<MeshRenderer>().Count(r => r.name == "ring") == 1 && game.hud.DotsShowing == 1 && game.hud.pickedText.text == "1 guard");
             orders.Click(On(game.home.members[0]) + new Vector2(0f, cam.pixelHeight * 0.3f));
-            Expect("a click on empty ground lets go", orders.picked.Count == 0);
+            Expect("a click on the ground sends it there, and it stays picked", orders.picked.Count == 1 && orders.picked[0].state == Member.State.Ordered);
+            foreach (var m in game.home.members) m.Order(m.Position);
+            var here = new Vector2(400f, 300f);
+            orders.ReadRight(true, true, here);
+            orders.ReadRight(false, true, here + new Vector2(60f, 0f));
+            orders.ReadRight(false, false, here + new Vector2(60f, 0f));
+            Expect("dragging with the right button only turns the view", orders.picked.Count == 1);
+            orders.ReadRight(true, true, here);
+            orders.ReadRight(false, false, here + Vector2.one);
+            Expect("a short right click lets go", orders.picked.Count == 0);
+            orders.Click(On(game.home.members[0]) + new Vector2(0f, cam.pixelHeight * 0.3f));
+            Expect("with nobody picked a click on the ground does nothing", orders.picked.Count == 0 && game.home.members.All(m => (m.goal - m.Position).magnitude < 0.6f));
             var gatherers = game.home.members.Where(m => m.job == Job.Gatherer).ToList();
             orders.Step(1f);
             orders.Click(On(gatherers[0]));
@@ -366,7 +377,9 @@ namespace Spork.EditorTools
             var target = OnGround(game.home.at + new Vector3(3f, 0f, 14f));
             var goals = game.home.members.ToDictionary(m => m, m => m.goal);
             game.finder.Snap(target, 5f, out target);
-            Expect("a right click sends the picked ones", orders.Send(cam.WorldToScreenPoint(target)) && orders.picked.All(m => m.state == Member.State.Ordered));
+            foreach (var m in game.home.members) { m.Found(); goals[m] = m.goal; }
+            orders.Click(cam.WorldToScreenPoint(target));
+            Expect("a left click sends the picked ones", orders.picked.Count == 3 && orders.picked.All(m => m.state == Member.State.Ordered));
             var sent = orders.picked.ToList();
             Expect("nobody else is sent", game.home.members.Except(sent).All(m => m.goal == goals[m]) && sent.All(m => m.goal != goals[m]));
             bool There(Member m, Vector3 at, float within) => new Vector2(m.Position.x - at.x, m.Position.z - at.z).magnitude < within;
@@ -446,9 +459,9 @@ namespace Spork.EditorTools
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             var game = OpenTribeStage();
             float shadows = TribeStageGame.SetShadows(TribeStageGame.ShadowDistance);
-            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
+            var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32) { hideFlags = HideFlags.HideAndDontSave };
             rt.Create();
-            var tiny = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var tiny = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
             const float dt = 1f / 60f;
             try
             {
@@ -497,6 +510,21 @@ namespace Spork.EditorTools
                 for (int i = 0; i < 30; i++) { watch.Restart(); game.Step(dt); busy.Add(watch.Elapsed.TotalMilliseconds); }
                 Debug.Log($"[Spork] sending 20 right across the island: {busy.Average():0.0} ms a step, {busy.Max():0.0} at most");
                 Expect("sending all 20 right across the island doesn't make it stutter (under 16 ms a step)", busy.Max() < 16.0);
+
+                // The game as it is played: all four tribes ashore, with their huts, fires and favours.
+                game = OpenTribeStage();
+                view = game.view;
+                for (int k = 0; k < 4; k++)
+                {
+                    game.strangers.LevelUp();
+                    for (float t = 0f; t < 52f; t += 0.1f) game.strangers.Step(0.1f);
+                    game.strangers.LevelUp();
+                }
+                Expect("all four tribes are ashore", game.strangers.tribes.All(t => t.Here));
+                foreach (var t in game.strangers.tribes) { t.hearts = 0; game.strangers.AskFrom(t, Ask.Lost); }
+                Measure("the usual height, with four tribes ashore", game.home.at, TribeCamera.StartDistance);
+                Measure("the usual height over strangers", game.strangers.tribes[3].at, TribeCamera.StartDistance);
+                Measure("the highest over strangers", game.strangers.tribes[3].at, TribeCamera.MaxDistance);
             }
             finally
             {

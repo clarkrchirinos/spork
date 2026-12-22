@@ -92,6 +92,8 @@ namespace Spork.EditorTools
                 Expect("the pack came along too, and can't be hunted", game.pack != null && game.pack.members.Count == 2 && game.pack.members.All(m => m.body.design.name == friend) && !game.prey.Any(p => p.body.design.name == friend));
                 Expect("it is night, there is no fire yet, and only the scene is on the screen", game.mode == TribeStageGame.Mode.FirstFire && game.day.Night == 1f && v.burning == 0f && !game.hud.Canvas.enabled && fire.canvas.enabled);
                 Expect("it can't be saved until the morning", !game.Save());
+                bool Seen(string name) => v.GetComponentsInChildren<MeshRenderer>().Any(r => r.transform.parent.name == name);
+                Expect("no headdress, no thinking stone and no heaps of goods in the scene", !Seen("headdress") && !v.HeapsShown && !v.stone.Built && v.buildings.Count == 0 && !Seen("food"));
                 Expect("the others are far off", v.members.Where(m => !m.chief).All(m => From(m) > 9f));
 
                 for (float t = 0f; t < 1.4f; t += dt) game.Step(dt);
@@ -118,6 +120,7 @@ namespace Spork.EditorTools
                 Render(cam, Path.Combine(outDir, "80d-first-fire-dawn.png"));
                 var before = cam.transform.position;
                 Until(() => game.mode == TribeStageGame.Mode.Playing, 10f);
+                Expect("now the chief has its headdress, and the goods lie there", Seen("headdress") && v.HeapsShown && Seen("food"));
                 Expect("the sun comes up, and the view rises to the one from above without a jump", game.day.Night == 0f && (cam.transform.position - before).magnitude < 25f && Vector3.Angle(cam.transform.forward, game.home.at - cam.transform.position) < 3f && cam.transform.position.y > v.at.y + 12f);
                 var last = cam.transform.position;
                 game.Step(dt);
@@ -147,7 +150,7 @@ namespace Spork.EditorTools
                     v = game.home;
                     for (float t = 0f; t < after; t += dt) game.Step(dt);
                     for (float t = 0f; t < Spork.UI.HoldToSkip.Hold + 0.1f; t += dt) game.firstFire.Step(dt, true);
-                    good &= game.mode == TribeStageGame.Mode.Playing && v.burning == 1f && game.firstFire.branch == null && game.day.Night == 0f && game.hud.Canvas.enabled && game.everyone.Except(game.prey).All(m => From(m) < 10f);
+                    good &= game.mode == TribeStageGame.Mode.Playing && v.HeapsShown && v.Chief.headdress.gameObject.activeSelf && v.burning == 1f && game.firstFire.branch == null && game.day.Night == 0f && game.hud.Canvas.enabled && game.everyone.Except(game.prey).All(m => From(m) < 10f);
                     game.Step(dt);
                 }
                 Expect("holding a key skips to the first morning, with everyone by the fire", good);
@@ -201,6 +204,7 @@ namespace Spork.EditorTools
                 Raise(BuildingKind.Store, 1.01f);
                 Raise(BuildingKind.Garden, 1.01f);
                 Raise(BuildingKind.Bridge, 1.01f);
+                Raise(BuildingKind.Thinking, 1.01f);
                 Raise(BuildingKind.Hut, 0.4f);
                 v.buildings.Find(b => b.kind == BuildingKind.Garden).crop = 7.5f;
                 Set(Good.Food, 61); Set(Good.Wood, 33); Set(Good.Stone, 22); Set(Good.Shell, 80);
@@ -252,7 +256,7 @@ namespace Spork.EditorTools
                 string now = Whole(again);
                 if (now != was) { var (p, q) = (was.Split('\n'), now.Split('\n')); for (int i = 0; i < Mathf.Min(p.Length, q.Length); i++) if (p[i] != q[i]) Debug.Log($"[Spork] line {i}: {p[i]} became {q[i]}"); }
                 Expect("goods, members, buildings, eggs, ideas, crossed-off pairs and the stone are just as they were", now == was);
-                Expect("that was a village with some of everything", w.members.Count >= 6 && w.buildings.Count == 5 && w.buildings.Count(b => b.Done) == 4 && w.eggs.Count == 1 && w.stone.found.Count == 6 && w.stone.tried.Count == 2 && w.stone.lying.HasValue);
+                Expect("that was a village with some of everything", w.members.Count >= 6 && w.buildings.Count == 6 && w.buildings.Count(b => b.Done) == 5 && w.stone.Built && w.eggs.Count == 1 && w.stone.found.Count == 6 && w.stone.tried.Count == 2 && w.stone.lying.HasValue);
                 Expect("the buildings do what they did: beds, room, a garden to pick and one to go on building", w.Beds == beds && w.Limit == limit && w.Limit == 100 && again.sites.all.Count(s => s.work == Work.Garden || s.work == Work.Build) == sites
                     && w.buildings.All(b => (b.model.position - b.at).magnitude < 0.01f));
                 Expect("the bridge can be walked on", again.finder.OnBridge((bridge.at.x + bridge.far.x) * 0.5f, (bridge.at.z + bridge.far.z) * 0.5f, out _) && again.finder.Find(bridge.at, bridge.far, way) && Length(bridge.at, way) < (bridge.far - bridge.at).magnitude * 1.2f);

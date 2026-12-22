@@ -19,7 +19,7 @@ namespace Spork.TribeStage
             public Thing a, b;
             /// What it does, and a hint for while it isn't found.
             public string does, hint;
-            /// It only gets a use once strangers land on the island (a later piece of the stage).
+            /// It only gets a use with a later piece of the stage (the fights, and your own rafts).
             public bool later;
         }
 
@@ -42,7 +42,7 @@ namespace Spork.TribeStage
             I(Idea.Drums, Thing.Meat, Thing.Wood, "Your war cry will last longer.", "Boom! Boom! Boom!", true),
             I(Idea.FacePaint, Thing.Fruit, Thing.Shell, "Your tribe wears its own colours.", "Everyone would know who you are."),
             I(Idea.FireDance, Thing.Shell, Thing.Fire, "They dance round the fire at night.", "Nights by the fire are a bit quiet."),
-            I(Idea.Gifts, Thing.Shell, Thing.Shell, "You will be able to send shells to other tribes.", "Something pretty for somebody else.", true),
+            I(Idea.Gifts, Thing.Shell, Thing.Shell, "You can send a gift of shells to other tribes.", "Something pretty for somebody else."),
             I(Idea.Paths, Thing.Stone, Thing.Stone, "Walking near the village is faster.", "It is so bumpy round the village."),
             I(Idea.Bridge, Thing.Wood, Thing.Wood, "You can build a bridge over the lake.", "The long way round the lake takes ages."),
             I(Idea.Rafts, Thing.Wood, Thing.Fire, "You will be able to sail to other beaches.", "What is out there on the sea?", true),
@@ -79,11 +79,13 @@ namespace Spork.TribeStage
         public static string Words((Good good, int much)[] price) => price.Length == 0 ? "Free" : string.Join(", ", price.Select(p => p.much + " " + p.good.ToString().ToLowerInvariant() + (p.good == Good.Shell ? "s" : "")));
     }
 
-    /// The thinking stone by the fire: two things are laid on it, somebody tinkers with them for a while, and it turns out to be
+    /// The thinking stone, once it is built (before that nobody can think of anything): two things are laid on it, somebody tinkers with them for a while, and it turns out to be
     /// an idea or a silly mess. Remembers what was found and which pairs were no good.
     public class ThinkingStone : MonoBehaviour
     {
-        public const float TinkerTime = 20f, Radius = 1.1f, FromFire = 7f;
+        /// Radius: of the whole building. Top: how high up the two hollows are that things are laid in.
+        public const float TinkerTime = 20f, Radius = 2.1f, Top = 1.13f;
+        public bool Built => site != null;
 
         public readonly HashSet<Idea> found = new HashSet<Idea>();
         /// The silly pairs that were tried (the lower thing first).
@@ -110,49 +112,67 @@ namespace Spork.TribeStage
         public void Init(TribeStageGame g, Village v)
         {
             game = g;
-            // On the side the view starts from, clear of the goods; or wherever there is room.
-            at = v.at;
-            for (int ring = 0; ring < 4; ring++)
-            {
-                bool ok = false;
-                for (int i = 0; i < 16 && !ok; i++)
-                {
-                    float a = (-40f + (i + 1) / 2 * (i % 2 == 0 ? 22.5f : -22.5f)) * Mathf.Deg2Rad;
-                    at = v.at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (FromFire + ring);
-                    at.y = Island.Height(at.x, at.z);
-                    ok = !g.island.InObstacle(at, Radius + 1f, out _) && Island.Depth(at.x, at.z) < -0.2f && Island.Normal(at.x, at.z).y > 0.9f && g.finder.Snap(at, 2f, out _);
-                }
-                if (ok) break;
-            }
             transform.SetParent(v.transform, false);
-            transform.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, Island.Normal(at.x, at.z)));
-            Model();
-            site = new Worksite { work = Work.Think, stone = this, at = at, radius = Radius, middle = at + Vector3.up * 0.6f, size = Radius * 1.25f };
-            g.sites.all.Insert(0, site);
-            g.island.obstacles.Add(new Island.Obstacle { at = new Vector2(at.x, at.z), radius = Radius, top = at.y + 1.2f, foot = at.y, model = transform });
-            g.finder.Changed(at, Radius + 2f);
         }
 
-        void Model()
+        /// The building is ready: from now on it can be clicked, and tinkered at.
+        public void Raised(Building b)
         {
-            Village.Piece(transform, "rock", MeshKit.Cached("thinkingRock", b =>
+            at = b.at;
+            transform.SetPositionAndRotation(at, b.model.rotation);
+            b.site = site = new Worksite { work = Work.Think, stone = this, at = at, radius = Radius, middle = at + Vector3.up, size = Radius };
+            game.sites.all.Insert(0, site);
+        }
+
+        /// A round floor of flat stones with the table in the middle, and a half ring of tall leaning stones behind it, painted
+        /// with spirals and with a lamp hanging between them.
+        public static void Model(System.Action<string, Color, System.Action<MeshKit.Builder>> piece, Color colour)
+        {
+            Matrix4x4 Up(float x, float y, float z) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f, 0f, 0f), Vector3.one);
+            // The tall stones: how far round, and how tall.
+            var tall = new[] { (-62f, 1.9f), (-21f, 2.8f), (21f, 3.05f), (62f, 2.1f) };
+            Matrix4x4 Standing(float turn, float high) => Matrix4x4.Rotate(Quaternion.Euler(0f, 180f + turn, 0f)) * MeshKit.TRS(new Vector3(0f, high * 0.45f, 1.68f), new Vector3(-9f, 0f, turn * 0.04f), Vector3.one);
+            piece("floor", Color.Lerp(Island.RockColor, Color.white, 0.18f), b =>
             {
-                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.12f, 0f), Vector3.zero, new Vector3(1.15f, 0.6f, 1.05f)), 11, 7, 0.1f, 5);
-                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.42f, 0f), new Vector3(-90f, 0f, 0f), Vector3.one), 11, 0.98f, 0.34f, 1.12f);
-            }), CellAssets.part, new Color(0.52f, 0.5f, 0.66f));
-            Village.Piece(transform, "hollows", MeshKit.Cached("thinkingHollows", b =>
+                MeshKit.Cone(b, Up(0f, -0.35f, 0f), 14, 2.1f, 0.5f, 2.02f);
+                for (int i = 0; i < 9; i++) { float a = (i * 40f + 20f) * Mathf.Deg2Rad; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.55f, 0.16f, Mathf.Sin(a) * 1.55f), new Vector3(0f, i * 40f, 0f), new Vector3(0.5f, 0.07f, 0.42f)), 8, 4, 0.1f, i + 1); }
+                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.1f), Vector3.zero, new Vector3(0.75f, 0.12f, 0.4f)), 9, 4, 0.08f, 3);
+            });
+            piece("rock", new Color(0.52f, 0.5f, 0.66f), b =>
             {
-                foreach (float x in new[] { -0.48f, 0.48f }) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, 0.76f, 0f), Vector3.zero, new Vector3(0.38f, 0.035f, 0.38f)), 14, 4);
-            }), CellAssets.part, new Color(0.3f, 0.28f, 0.42f));
-            // Painted dots round the edge.
-            Village.Piece(transform, "dots", MeshKit.Cached("thinkingDots", b =>
+                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(0.95f, 0.6f, 0.75f)), 11, 7, 0.1f, 5);
+                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.76f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(1f, 0.82f, 1f)), 11, 0.9f, 0.34f, 1.08f);
+                foreach (var (turn, high) in tall) MeshKit.Sphere(b, Standing(turn, high) * Matrix4x4.Scale(new Vector3(0.46f, high * 0.58f, 0.27f)), 8, 7, 0.09f, Mathf.RoundToInt(high * 10f));
+            });
+            piece("hollows", new Color(0.3f, 0.28f, 0.42f), b =>
             {
-                for (int i = 0; i < 12; i++)
+                foreach (float x in new[] { -0.48f, 0.48f }) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, Top - 0.01f, 0f), Vector3.zero, new Vector3(0.38f, 0.035f, 0.38f)), 14, 4);
+            });
+            piece("spirals", new Color(1f, 0.78f, 0.25f), b =>
+            {
+                foreach (var (turn, high) in tall)
+                    for (int i = 0; i < 15; i++)
+                    {
+                        float a = i * 0.62f, r = 0.02f + i * 0.0155f;
+                        MeshKit.Sphere(b, Standing(turn, high) * MeshKit.TRS(new Vector3(Mathf.Cos(a) * r, high * 0.2f + Mathf.Sin(a) * r, -0.27f), Vector3.zero, new Vector3(0.036f, 0.036f, 0.05f)), 5, 4);
+                    }
+                for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.05f, 0.95f, Mathf.Sin(a) * 0.86f), Vector3.zero, Vector3.one * 0.06f), 6, 4); }
+            });
+            piece("ribbons", colour, b =>
+            {
+                // A rope from top to top, with little flags.
+                for (int s = 0; s < tall.Length - 1; s++)
                 {
-                    float a = i * Mathf.PI / 6f;
-                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.06f, 0.61f, Mathf.Sin(a) * 1.06f), Vector3.zero, Vector3.one * 0.065f), 6, 4);
+                    Vector3 p = Standing(tall[s].Item1, tall[s].Item2).MultiplyPoint3x4(new Vector3(0f, tall[s].Item2 * 0.4f, 0f)), q = Standing(tall[s + 1].Item1, tall[s + 1].Item2).MultiplyPoint3x4(new Vector3(0f, tall[s + 1].Item2 * 0.4f, 0f));
+                    Vector3 On(float t) => Vector3.Lerp(p, q, t) + Vector3.down * Mathf.Sin(t * Mathf.PI) * 0.22f;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Vector3 u = On(i / 6f), w = On((i + 1) / 6f);
+                        MeshKit.Cone(b, Matrix4x4.TRS(u, Quaternion.LookRotation(w - u), Vector3.one), 5, 0.035f, (w - u).magnitude, 0.035f);
+                        if (i % 2 == 1) MeshKit.Cone(b, MeshKit.TRS(u, new Vector3(90f, 0f, 0f), new Vector3(1f, 0.3f, 1f)), 4, 0.13f, 0.34f);
+                    }
                 }
-            }), CellAssets.part, new Color(1f, 0.78f, 0.25f));
+            });
         }
 
         // ---------- Trying two things ----------
@@ -160,6 +180,7 @@ namespace Spork.TribeStage
         /// Why these two can't be tried now, or null if they can.
         public string Why(Thing a, Thing b)
         {
+            if (!Built) return "Build a thinking stone first.";
             if (lying.HasValue) return "Somebody is still tinkering.";
             if (Tried(a, b)) return "That was no good. Nobody wants to try it again.";
             var idea = Ideas.From(a, b);
@@ -192,7 +213,7 @@ namespace Spork.TribeStage
         {
             var root = new GameObject(t.ToString()).transform;
             root.SetParent(things, false);
-            root.localPosition = new Vector3(x, 0.77f, 0f);
+            root.localPosition = new Vector3(x, Top, 0f);
             root.localScale = Vector3.one * 0.62f;
             if (t == Thing.Fire)
                 Village.Piece(root, "flame", MeshKit.Cached("smallFlame", b =>
@@ -231,7 +252,7 @@ namespace Spork.TribeStage
                 Puff(new Color(1.7f, 1.3f, 0.4f), CellAssets.glow, 22, 3.2f);
                 game.home.Learned(idea);
                 var info = Ideas.Of(idea);
-                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.does + (info.later ? " (Once strangers come.)" : ""), 8f);
+                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.does + (info.later ? " (It has no use yet.)" : ""), 8f);
                 game.hud.Think(who, UI.Pictures.Of(idea));
             }
             else
@@ -254,7 +275,7 @@ namespace Spork.TribeStage
                 var root = new GameObject("puff").transform;
                 root.SetParent(transform, false);
                 float a = R() * Mathf.PI * 2f, wide = 0.25f + R() * 0.6f;
-                root.position = at + Vector3.up * 0.9f;
+                root.position = at + Vector3.up * (Top + 0.2f);
                 Village.Piece(root, "ball", MeshKit.Cached("tribePuff", b => MeshKit.Sphere(b, Matrix4x4.identity, 7, 5)), mat, c);
                 bits.Add(new Bit { t = root, speed = new Vector3(Mathf.Cos(a) * wide, 0.5f + R(), Mathf.Sin(a) * wide) * speed, lasts = 0.9f + R() * 0.8f, size = 0.07f + R() * 0.1f });
             }
@@ -274,7 +295,7 @@ namespace Spork.TribeStage
                 b.t.position += b.speed * dt;
                 b.t.localScale = Vector3.one * (b.size * Mathf.Sin(Mathf.PI * Mathf.Sqrt(b.age / b.lasts)));
             }
-            if (!lying.HasValue || site.taken != null || clock < nextLook) return;
+            if (!lying.HasValue || !Built || site.taken != null || clock < nextLook) return;
             nextLook = clock + 0.5f;
             var who = Tinkerer(out var spot);
             if (who != null) who.OrderWork(site, spot);

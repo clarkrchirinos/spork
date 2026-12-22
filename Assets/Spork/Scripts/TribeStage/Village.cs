@@ -8,8 +8,8 @@ namespace Spork.TribeStage
 {
     public enum Job { None, Gatherer, Hunter, Builder, Guard }
 
-    /// A village: its fire and the members who live there. Yours, or (later) one of the strangers'.
-    /// Yours has goods, buildings, eggs and real work; the others only stroll about for now.
+    /// A village: its fire and the members who live there. Yours, or one of the strangers'.
+    /// Yours has goods, buildings, eggs and real work; the others only stroll about.
     public partial class Village : MonoBehaviour
     {
         public string title;
@@ -59,7 +59,7 @@ namespace Spork.TribeStage
             m.chief = chief;
             m.job = job;
             m.Init(this, design, chief ? size * Member.ChiefSize : size, number);
-            if (chief) Headdress(m);
+            if (chief) m.headdress = Headdress.Put(m.body);
             else m.wear.Show(job);
             if (Knows(Idea.FacePaint)) m.wear.Paint();
             members.Add(m);
@@ -103,6 +103,10 @@ namespace Spork.TribeStage
             CellAssets.Tint(r, c);
         }
 
+        public bool HasFire => flames != null;
+        /// The strangers light theirs when they have come ashore.
+        public void LightFire() { if (!HasFire) Campfire(); }
+
         void Campfire()
         {
             var root = new GameObject("campfire").transform;
@@ -123,24 +127,5 @@ namespace Spork.TribeStage
             }), CellAssets.part, Island.Bark);
         }
 
-        /// Three feathers on the chief's head.
-        static void Headdress(Member m)
-        {
-            var b = m.body;
-            var p = b.Surface(0.86f, 0f, out _);
-            var root = new GameObject("headdress").transform;
-            root.SetParent(b.Torso, false);
-            root.localPosition = p - Vector3.up * 0.03f;
-            root.localScale = Vector3.one * b.PartSize;
-            Piece(root, "feathers", MeshKit.Cached("chiefFeathers", k =>
-            {
-                for (int i = -2; i <= 2; i++)
-                {
-                    float tall = 0.62f - Mathf.Abs(i) * 0.09f;
-                    var lean = Matrix4x4.Rotate(Quaternion.Euler(-14f, 0f, -i * 24f));
-                    MeshKit.Sphere(k, lean * MeshKit.TRS(new Vector3(0f, tall * 0.55f, 0f), Vector3.zero, new Vector3(0.075f, tall * 0.5f, 0.025f)), 6, 6);
-                }
-            }), CellAssets.part, new Color(1f, 0.72f, 0.2f));
-        }
     }
 }

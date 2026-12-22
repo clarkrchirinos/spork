@@ -7,7 +7,8 @@ using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    public enum BuildingKind { Hut, Store, Garden, Bridge }
+    /// (Saved by number: only ever add new ones at the end.)
+    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking }
 
     /// A building of a village: paid for when it is placed, then built up by the builders.
     public class Building
@@ -49,6 +50,7 @@ namespace Spork.TribeStage
             new Info { name = "Store", does = "room for 100", wood = 10, stone = 5, most = 1, radius = 2.6f, time = 30f },
             new Info { name = "Garden", does = "food grows in it", wood = 5, food = 10, most = 2, radius = 2.3f, time = 18f, idea = Idea.Garden },
             new Info { name = "Bridge", does = "over the lake", wood = 25, most = 1, radius = 1.5f, time = 45f, idea = Idea.Bridge },
+            new Info { name = "Thinking stone", does = "to find ideas", stone = 5, most = 1, radius = ThinkingStone.Radius, time = 15f },
         };
         /// How much can grow in a garden before it is picked, and how long each takes.
         public const float GardenFull = 12f, GrowTime = 12f;
@@ -117,7 +119,7 @@ namespace Spork.TribeStage
             why = null;
             if (d < Nearest) why = "Too close to the fire.";
             else if (d > Farthest) why = "Too far from the fire.";
-            else if (new Vector2(v.stone.at.x - at.x, v.stone.at.z - at.z).magnitude < r + ThinkingStone.Radius + Alley) why = "Leave some room round the thinking stone.";
+
             else if (v.buildings.Exists(b => new Vector2(b.at.x - at.x, b.at.z - at.z).magnitude < r + Of(b.kind).radius + Alley)) why = "Leave some room between buildings.";
             else if (game.island.InObstacle(new Vector3(at.x, Island.Height(at.x, at.z), at.z), r + 0.5f, out _)) why = "Something is in the way.";
             else
@@ -130,6 +132,21 @@ namespace Spork.TribeStage
                 }
             if (why == null && !game.finder.Snap(at, 2f, out _)) why = "Nobody can get there.";
             return why == null;
+        }
+
+        /// The nearest place to the fire where this kind fits, or null.
+        public Vector3? Room(BuildingKind kind)
+        {
+            var c = game.home.at;
+            for (float r = Nearest + 0.5f; r < Farthest; r += 1f)
+                for (int i = 0; i < 16; i++)
+                {
+                    // On the side the view starts from first.
+                    float a = (-40f + (i + 1) / 2 * (i % 2 == 0 ? 22.5f : -22.5f)) * Mathf.Deg2Rad, x = c.x + Mathf.Cos(a) * r, z = c.z + Mathf.Sin(a) * r;
+                    var p = new Vector3(x, Island.Height(x, z), z);
+                    if (Fits(kind, p, out _)) return p;
+                }
+            return null;
         }
 
         public static string Enough(BuildingKind kind) => (Of(kind).most == 1 ? "One " : "Two ") + Of(kind).name.ToLowerInvariant() + (Of(kind).most == 1 ? " is enough." : "s are enough.");
@@ -152,7 +169,7 @@ namespace Spork.TribeStage
             bool bridge = kind == BuildingKind.Bridge;
             var b = new Building { kind = kind, at = at, far = far, progress = progress };
             b.model = Model(kind, v.transform, v.Colour);
-            b.model.SetPositionAndRotation(at, bridge ? Quaternion.LookRotation(far - at) : Facing(at));
+            b.model.SetPositionAndRotation(at, bridge ? Quaternion.LookRotation(far - at) : Facing(kind, at));
             b.site = new Worksite { work = Work.Build, building = b, at = at, radius = info.radius, middle = at + Vector3.up * 1.2f, size = info.radius };
             v.buildings.Add(b);
             game.sites.all.Insert(0, b.site);
@@ -171,9 +188,10 @@ namespace Spork.TribeStage
             return b;
         }
 
-        /// The door looks at the fire.
-        Quaternion Facing(Vector3 at)
+        /// The door looks at the fire. (The tall stones behind the thinking stone never hide it from the usual view.)
+        Quaternion Facing(BuildingKind kind, Vector3 at)
         {
+            if (kind == BuildingKind.Thinking) return Quaternion.Euler(0f, 180f, 0f);
             var d = game.home.at - at;
             d.y = 0f;
             return d.sqrMagnitude < 0.01f ? Quaternion.identity : Quaternion.LookRotation(d);
@@ -259,7 +277,7 @@ namespace Spork.TribeStage
                     shadow.localScale = new Vector3(1f, 1f, (b - a).magnitude / BridgeModel);
                 }
             }
-            else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(shadowAt));
+            else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(placing.Value, shadowAt));
             shadow.gameObject.SetActive(on);
             if (!on) return;
             foreach (var r in shadowParts) CellAssets.Tint(r, fits ? GoodColor : BadColor);
@@ -304,6 +322,7 @@ namespace Spork.TribeStage
                 Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.55f, 1.72f), Vector3.zero, new Vector3(0.62f, 0.85f, 0.32f)), 12, 8));
                 Piece("posts", Island.Bark, b => { foreach (float x in new[] { -0.8f, 0.8f }) MeshKit.Cone(b, Up(x, -0.3f, 2f), 6, 0.11f, 1.75f, 0.09f); });
             }
+            else if (kind == BuildingKind.Thinking) ThinkingStone.Model(Piece, colour);
             else if (kind == BuildingKind.Garden)
             {
                 // Three beds of dark earth with a ring of stones and a few painted sticks round them.

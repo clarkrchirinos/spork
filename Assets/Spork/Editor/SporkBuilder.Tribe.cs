@@ -17,13 +17,13 @@ namespace Spork.EditorTools
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).
         public static void CheckTribe()
         {
-            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckFirstFire, CheckTribeSave, CheckTribeSpeed, RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews });
+            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckFirstFire, CheckTribeSave, CheckStrangers, CheckStrangersIslands, CheckTribeSpeed, RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews });
         }
 
         /// Check: the code word opens the tribe maker; New, Edit and Delete (asks twice) work; the name, mood, likes and hut
         /// are set with the real buttons, and everything comes back from the file; picking four for a game is fair, never
         /// doubles, and only uses stand-ins to fill up. (It saves to a scratch file here, never the real list.)
-        /// Still to come, with the strangers: that a change in the maker leaves a saved game alone.
+        /// (That a change in the maker leaves a saved game alone is in CheckStrangers.)
         [MenuItem("Spork/Check Tribe Maker")]
         public static void CheckTribeMaker()
         {

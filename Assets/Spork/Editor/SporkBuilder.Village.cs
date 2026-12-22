@@ -25,6 +25,15 @@ namespace Spork.EditorTools
             return null;
         }
 
+        /// A thinking stone stands near the fire, all built.
+        static Building RaiseStone(TribeStageGame game)
+        {
+            var at = game.buildings.Room(BuildingKind.Thinking).Value;
+            var b = game.buildings.Put(BuildingKind.Thinking, at, at, 1f);
+            game.home.Finished(b, false);
+            return b;
+        }
+
         /// Check: each job brings its goods; stores and beds have limits; huts, eggs and eating work and cost what they should;
         /// no food halves speed; job things are worn and change with the job, on any body; at night all but the guards are by the
         /// fire; the screen's real buttons do these things.

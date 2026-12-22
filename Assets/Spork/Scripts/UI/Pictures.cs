@@ -72,6 +72,12 @@ namespace Spork.UI
             p.Line(Meat, x - 12f * s, y + 8f * s, 25f * s, x + 12f * s, y - 8f * s, 14f * s).Line(Color.Lerp(Meat, Color.white, 0.35f), x - 20f * s, y + 18f * s, 7f * s, x - 8f * s, y + 20f * s, 5f * s);
         }
 
+        public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
+        /// A hut going up, and somebody nobody can find.
+        public static Sprite Hut => Make("hut", p => p.Line(Pale, 32f, 24f, 12f, 68f, 24f, 12f).Line(Pale, 32f, 36f, 12f, 68f, 36f, 12f).Line(Straw, 20f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 80f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 34f, 54f, 8f, 66f, 54f, 8f).Line(Straw, 50f, 58f, 12f, 50f, 70f, 8f).Line(Dark, 50f, 18f, 8f, 50f, 32f, 8f));
+        public static Sprite Lost => Make("lost", p => p.Line(Orange, 32f, 70f, 7f, 42f, 84f, 7f).Line(Orange, 42f, 84f, 7f, 60f, 84f, 7f).Line(Orange, 60f, 84f, 7f, 70f, 70f, 7f).Line(Orange, 70f, 70f, 7f, 66f, 58f, 7f).Line(Orange, 66f, 58f, 7f, 50f, 46f, 7f).Line(Orange, 50f, 46f, 7f, 50f, 34f, 7f).Dot(Orange, 50f, 15f, 9f));
+        public static Sprite Of(Good g) => Of(g switch { Good.Food => Thing.Fruit, Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, _ => Thing.Shell });
+
         /// Two marks for a silly pair: a puff of soot with stars for eyes.
         public static Sprite Oops => Make("oops", p =>
         {

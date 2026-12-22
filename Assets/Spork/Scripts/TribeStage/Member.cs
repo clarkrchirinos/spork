@@ -32,6 +32,12 @@ namespace Spork.TribeStage
         public Good carrying;
         public int load;
         public JobWear wear;
+        /// A chief's (null for the others).
+        public Transform headdress;
+        /// On a raft: it stands where it is put.
+        public bool aboard;
+        /// Lost: it stays where it is, unless somebody leads it.
+        public bool lost;
         /// Hatched not long ago: 0 just out of the egg, 1 grown up.
         public float grown = 1f;
         /// A wild creature that was caught. It is away for a while, then another one comes.
@@ -99,6 +105,33 @@ namespace Spork.TribeStage
             restUntil = clock + number * 0.37f % 3f;
         }
 
+        /// Onto a raft, or off it.
+        public void Board(bool on)
+        {
+            aboard = on;
+            Stop();
+            velocity = Vector3.zero;
+            body.groundAt = on ? null : p => finder.GroundY(p.x, p.z);
+        }
+
+        /// It got lost here.
+        public void Lost(Vector3 where)
+        {
+            Leave();
+            Stop();
+            lost = true;
+            state = State.Ordered;
+            transform.position = goal = where;
+        }
+
+        /// It isn't lost any more, and goes about its job again.
+        public void Found()
+        {
+            lost = false;
+            state = State.Working;
+            restUntil = clock + 1f;
+        }
+
         /// The player sends it somewhere.
         public void Order(Vector3 to)
         {
@@ -137,7 +170,7 @@ namespace Spork.TribeStage
         {
             Leave();
             site = s;
-            if (s.work != Work.Build && s.work != Work.Hunt) s.taken = this;
+            if (s.work != Work.Build && s.work != Work.Hunt && s.work != Work.Help) s.taken = this;
             task = Task.Going;
             tries = 0;
             workClock = chase = 0f;
@@ -147,11 +180,15 @@ namespace Spork.TribeStage
         /// Stops what it was working at. (What it carries it keeps, and brings home later.)
         public void Leave()
         {
+            var was = site;
             if (site != null && site.taken == this) site.taken = null;
             site = null;
             task = Task.None;
             body.armReach = 0f;
             DropFetch();
+            if (was == null || was.work != Work.Bring) return;
+            wear.Carry(load > 0 ? carrying : (Good?)null);
+            if (!was.done) village.game.strangers.Dropped(was);
         }
 
         void DropFetch()
@@ -211,6 +248,7 @@ namespace Spork.TribeStage
             }
             if (!site.Ready(village.game.sites.clock)) { Finish(); return; }
             if (site.work == Work.Hunt) { StepHunt(dt); return; }
+            if (site.work == Work.Lead) { StepLead(dt); return; }
             if (Walking) return;
             if (task == Task.Going)
             {
@@ -219,8 +257,14 @@ namespace Spork.TribeStage
                 else GiveUp();
                 return;
             }
+            if (site.work == Work.Bring) { village.game.strangers.Arrived(site); Finish(); return; }
             Face(site.at, dt);
             Swing(dt);
+            if (site.work == Work.Help)
+            {
+                if (village.game.strangers.Raise(site.tribe, dt * Pace)) Finish();
+                return;
+            }
             if (site.work == Work.Build)
             {
                 if (village.game.buildings.Raise(site.building, dt * Pace)) { village.Finished(site.building); Finish(); }
@@ -234,6 +278,32 @@ namespace Spork.TribeStage
             workClock += dt * Pace;
             if (workClock >= site.Time) Got(village.game.sites.Take(site, village.Carries(site) - (load > 0 && carrying == site.Gives ? load : 0)));
         }
+
+        /// To somebody who is lost, and then home with it; it waits if that one can't keep up.
+        void StepLead(float dt)
+        {
+            var other = site.prey;
+            if (Walking) return;
+            if (task == Task.Going)
+            {
+                if (Flat(Position, other.Position) < Radius + other.Radius + 2.6f) { task = Task.Doing; tries = 0; }
+                else if (++tries < 4 && village.game.sites.Spot(site, this, out var spot)) { GoTo(spot); return; }
+                else { GiveUp(); return; }
+            }
+            var to = site.tribe.at;
+            if (Flat(Position, to) < 12f)
+            {
+                Face(other.Position, dt);
+                if (Flat(other.Position, to) > 15f) return;
+                village.game.strangers.LedHome(site.tribe);
+                Finish();
+                return;
+            }
+            if (++tries < 5 && finder.Snap(to + (Position - to).normalized * 5f, 8f, out var near)) GoTo(near);
+            else GiveUp();
+        }
+
+        bool WaitsForLost => site != null && site.work == Work.Lead && task == Task.Doing && Flat(Position, site.prey.Position) > 9f;
 
         /// Arms or mouth busy at the work.
         void Swing(float dt)
@@ -363,6 +433,15 @@ namespace Spork.TribeStage
         public void Step(float dt, bool seen)
         {
             clock += dt;
+            if (aboard)
+            {
+                body.walk = 0f;
+                if (!seen) return;
+                body.Tick(dt, 0f);
+                if (far.Near) body.Animate(clock);
+                else far.Pose();
+                return;
+            }
             hold -= dt;
             if (task != Task.None) StepTask(dt);
             else if (!Walking) StepIdle(dt);
@@ -390,9 +469,11 @@ namespace Spork.TribeStage
 
         void StepIdle(float dt)
         {
+            if (lost) return;
             if (state == State.Ordered)
             {
-                if (chief) return;
+                // (Your chief stays where you sent it; theirs strolls about like the others.)
+                if (chief && village.game != null) return;
                 if (restUntil == float.MaxValue) { restUntil = clock + StayTime; return; }
                 if (clock < restUntil) return;
                 state = State.Working;
@@ -421,7 +502,7 @@ namespace Spork.TribeStage
         {
             var from = Position;
             var wish = Vector3.zero;
-            if (!WantsWay && corner < way.Count && hold <= 0f)
+            if (!WantsWay && corner < way.Count && hold <= 0f && !WaitsForLost)
             {
                 var d = way[corner] - from;
                 d.y = 0f;

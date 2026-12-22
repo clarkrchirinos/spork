@@ -63,11 +63,33 @@ namespace Spork.EditorTools
             var pictures = Ideas.All.Select(x => Pictures.Of(x.idea)).Concat(System.Enum.GetValues(typeof(Thing)).Cast<Thing>().Select(Pictures.Of)).ToList();
             Expect("every thing and idea has its own picture", pictures.Distinct().Count() == 21 && pictures.All(s => s.texture.GetPixels32().Count(c => c.a > 200) > 1200));
 
-            // The stone, and opening the page.
-            Expect("the thinking stone lies near the fire, and nobody can walk through it", Flat(stone.at, v.at) > 5f && Flat(stone.at, v.at) < 11f && !game.finder.Stands(stone.at));
+            // The stone is a building.
+            Expect("there is no thinking stone at first, and nothing can be tried", !stone.Built && !stone.Begin(Thing.Wood, Thing.Fruit) && v.GetComponentsInChildren<MeshRenderer>().All(r => r.name != "hollows"));
+            game.OpenIdeas();
+            Expect("the page doesn't open, and the screen says what to build", !page.IsOpen && hud.toastText.text.Contains("Build a thinking stone first"));
+            game.Step(dt);
+            var press = hud.buildButton[(int)BuildingKind.Thinking];
+            Expect("there is a button for it, which costs 5 stone", press.gameObject.activeSelf && press.GetComponentInChildren<UnityEngine.UI.Text>().text.Contains("5 stone") && game.Goal().Contains("thinking stone"));
+            press.onClick.Invoke();
+            var stoneAt = game.buildings.Room(BuildingKind.Thinking).Value;
+            game.view.LookAt(stoneAt, 25f);
+            game.view.Snap();
+            game.buildings.Point(game.view.Cam.WorldToScreenPoint(stoneAt));
+            Expect("a click puts it down and it is paid for", game.buildings.fits && game.buildings.Drop() && v.Count(Good.Stone) == 0);
+            game.OpenIdeas();
+            Expect("half built it can't be used", !page.IsOpen && hud.toastText.text.Contains("isn't finished"));
+            v.GiveJob(v.members[1], Job.Builder);
+            Until(90f, () => stone.Built);
+            Expect("the builders finish it, and its button makes room", stone.Built && !press.gameObject.activeSelf == (game.home.buildings.Count == 1));
+            game.Step(0.2f);
+            Expect("one is enough", !press.gameObject.activeSelf && !game.buildings.Fits(BuildingKind.Thinking, RoomFor(game, BuildingKind.Hut).Value, out string enough) && enough == "One thinking stone is enough.");
+            Set(Good.Stone, 5);
+
+            // Opening the page.
+            Expect("it stands near the fire, and nobody can walk through it", Flat(stone.at, v.at) >= Buildings.Nearest && Flat(stone.at, v.at) < 20f && !game.finder.Stands(stone.at));
             game.view.LookAt(v.at, 25f);
             game.view.Snap();
-            foreach (var m in v.members) m.transform.position = OnGround(v.at + new Vector3(-6f - m.seed % 3, 0f, 4f));
+            foreach (var m in v.members) { m.Leave(); m.state = Member.State.Working; m.transform.position = OnGround(v.at + new Vector3(-6f - m.seed % 3, 0f, 4f)); }
             game.orders.picked.Add(v.members[1]);
             game.orders.Click(game.view.Cam.WorldToScreenPoint(stone.site.middle));
             Expect("a click on it opens the ideas page, and whoever was picked stays picked", page.IsOpen && game.orders.picked.Count == 1);
@@ -146,11 +168,12 @@ namespace Spork.EditorTools
             Expect("trying everything finds all 15 and crosses off 6", stone.found.Count == 15 && stone.tried.Count == 6);
             game.OpenIdeas();
             page.Show(Idea.Rafts);
-            Expect("the ones that wait for the strangers say so", page.about.text.Contains("no use yet") && Ideas.All.Count(x => x.later) == 5);
+            Expect("the ones that have no use yet say so", page.about.text.Contains("no use yet") && Ideas.All.Count(x => x.later) == 4);
             page.Close();
 
             // What each does, one at a time from here on.
             game = OpenTribeStage();
+            RaiseStone(game);
             v = game.home; hud = game.hud; stone = v.stone; page = game.ideas;
             Run(0.5f);
             Expect("nobody can build a garden or a bridge before thinking of it", !hud.buildButton[2].gameObject.activeSelf && !hud.buildButton[3].gameObject.activeSelf && !game.buildings.Fits(BuildingKind.Garden, RoomFor(game, BuildingKind.Hut).Value, out _));
@@ -382,9 +405,10 @@ namespace Spork.EditorTools
                     game.finder.Snap(b.far, 4f, out var b0);
                     walk = game.finder.Find(a0, b0, way) && Length(a0, way) < (b.far - b.at).magnitude * 1.35f + 6f && Trouble(game.island, game.finder, a0, way) == null;
                 }
+                RaiseStone(game);
                 bool reach = game.sites.Spot(v.stone.site, v.members[1], out var by) && game.finder.Find(v.members[1].Position, by, way);
                 int fish = game.sites.all.Count(s => s.work == Work.Fish);
-                Expect($"island {n * 7717}: the thinking stone can be reached, {fish} places to fish, and a bridge {(b == null ? "does NOT fit" : walk ? "goes over the lake" : "can't be walked over")}", reach && Length(v.at, new List<Vector3> { v.stone.at }) < 11f && fish >= 4 && walk);
+                Expect($"island {n * 7717}: the thinking stone can be reached, {fish} places to fish, and a bridge {(b == null ? "does NOT fit" : walk ? "goes over the lake" : "can't be walked over")}", reach && Length(v.at, new List<Vector3> { v.stone.at }) < 20f && fish >= 4 && walk);
             }
             Debug.Log("[Spork] ideas on ten islands check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
@@ -411,6 +435,7 @@ namespace Spork.EditorTools
             void Learn(params Idea[] ideas) { foreach (var i in ideas) { v.stone.found.Add(i); v.Learned(i); } }
             try
             {
+                RaiseStone(game);
                 Run(5f);
                 v.stone.Begin(Thing.Fruit, Thing.Wood);
                 Run(14f);

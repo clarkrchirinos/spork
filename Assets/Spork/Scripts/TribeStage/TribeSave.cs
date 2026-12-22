@@ -35,6 +35,12 @@ namespace Spork.TribeStage
             public float left;
         }
 
+        /// 0: before the thinking stone was a building and the strangers came.
+        public int version;
+        public const int Now = 1;
+        /// The strange tribes, and how long this game has been going.
+        public List<StrangerTribe> strangers = new List<StrangerTribe>();
+        public float sinceStart;
         /// The time of day, and how far it is to the next meal.
         public float time, eaten;
         /// Food, wood, stone, shells.
@@ -56,12 +62,13 @@ namespace Spork.TribeStage
     {
         public void SaveTo(TribeSave s)
         {
+            s.version = TribeSave.Now;
             s.eaten = eaten;
             s.goods = goods.ToArray();
             foreach (var m in members)
                 s.members.Add(new TribeSave.SavedMember
                 {
-                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, grown = m.grown, at = m.Position, yaw = m.transform.eulerAngles.y
+                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f
                 });
             foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop });
             foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
@@ -92,6 +99,9 @@ namespace Spork.TribeStage
                 if (b.Done) Finished(b, false);
                 b.crop = k.crop;
             }
+            // (It was there from the start then.)
+            if (s.version < 1 && !stone.Built && game.buildings.Room(BuildingKind.Thinking) is Vector3 room)
+                Finished(game.buildings.Put(BuildingKind.Thinking, room, room, 1f), false);
             foreach (var k in s.eggs) PutEgg(k.at, k.left);
             foreach (int i in s.ideas) stone.found.Add((Idea)i);
             for (int i = 0; i + 1 < s.tried.Count; i += 2) stone.tried.Add(((Thing)s.tried[i], (Thing)s.tried[i + 1]));

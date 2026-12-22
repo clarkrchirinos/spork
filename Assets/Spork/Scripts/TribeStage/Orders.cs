@@ -6,8 +6,9 @@ using UnityEngine.InputSystem;
 
 namespace Spork.TribeStage
 {
-    /// Picking your members (a click, a box, or a double click for everyone with the same job) and sending them somewhere
-    /// (right click). Picked ones have a ring at their feet.
+    /// The mouse. Left: picks your members (a click, a box, or a double click for everyone with the same job), and with somebody
+    /// picked sends them where you click. Right: turns the view while dragged (see TribeStageGame); a short click lets go of
+    /// whoever is picked, or stops placing a building. Picked ones have a ring at their feet.
     public class Orders : MonoBehaviour
     {
         public readonly List<Member> picked = new List<Member>();
@@ -18,6 +19,8 @@ namespace Spork.TribeStage
         TribeStageGame game;
         Vector2 pressedAt;
         bool pressed;
+        /// The right button went down here, and hasn't moved since.
+        Vector2? rightAt;
         Member lastClicked;
         float lastClick = -9f, clock;
 
@@ -62,6 +65,7 @@ namespace Spork.TribeStage
         /// Is the thinking stone at this spot on the screen (with none of yours before it)?
         public bool OnStone(Vector2 screen)
         {
+            if (!game.home.stone.Built) return false;
             var ray = game.view.Cam.ScreenPointToRay(screen);
             var site = game.home.stone.site;
             float along = Vector3.Dot(site.middle - ray.origin, ray.direction);
@@ -72,7 +76,9 @@ namespace Spork.TribeStage
         /// Is the pointer on the thinking stone?
         public bool overStone;
 
-        /// A left click (add: with Shift, so the others stay picked, or this one is let go). The second on the same member in a short time picks everyone in view with its job.
+        /// A left click. On a member of yours: picks it (add: with Shift, so the others stay picked, or this one is let go); the
+        /// second on the same one in a short time picks everyone in view with its job. On the thinking stone or a village of
+        /// strangers: opens its page or card. Anywhere else: whoever is picked goes there, or does the work there.
         public void Click(Vector2 screen, bool add = false)
         {
             var m = At(screen);
@@ -85,9 +91,16 @@ namespace Spork.TribeStage
                 lastClicked = null;
                 return;
             }
-            if (m == null && OnStone(screen)) { game.OpenIdeas(); return; }
+            if (m == null)
+            {
+                if (OnStone(screen)) { game.OpenIdeas(); return; }
+                var site = picked.Count > 0 ? WorkAt(screen) : null;
+                var tribe = site?.tribe == null ? game.strangers.Under(game.view.Cam.ScreenPointToRay(screen)) : null;
+                if (tribe != null) game.hud.strangers.Show(tribe);
+                else if (picked.Count > 0) Send(screen);
+                return;
+            }
             picked.Clear();
-            if (m == null) return;
             if (!twice || m.chief) { picked.Add(m); return; }
             foreach (var o in game.home.members)
                 if (!o.chief && o.job == m.job && InView(o)) picked.Add(o);
@@ -117,7 +130,14 @@ namespace Spork.TribeStage
         /// What there is to work at under a spot on the screen, or null.
         public Worksite WorkAt(Vector2 screen) => game.sites.Under(game.view.Cam.ScreenPointToRay(screen));
 
-        /// A right click on the ground: everyone picked goes there. On something to work at: they do that. False if nobody can.
+        /// A short click with the right button: stops placing a building, or lets go of whoever is picked.
+        public void RightClick()
+        {
+            if (game.buildings.placing.HasValue) game.buildings.Cancel();
+            else Drop();
+        }
+
+        /// To a spot on the ground: everyone picked goes there. On something to work at: they do that. False if nobody can.
         public bool Send(Vector2 screen)
         {
             if (picked.Count == 0) return false;
@@ -172,15 +192,15 @@ namespace Spork.TribeStage
         {
             var at = mouse.position.ReadValue();
             hover = null;
+            ReadRight(mouse.rightButton.wasPressedThisFrame && !overUi, mouse.rightButton.isPressed, at);
             overStone = !overUi && !pressed && !game.buildings.placing.HasValue && OnStone(at);
             if (game.buildings.placing.HasValue)
             {
-                // Placing a building: a click puts it down, a right click stops.
+                // Placing a building: a click puts it down.
                 LetGo();
                 game.buildings.Point(at);
                 if (overUi) return;
                 if (mouse.leftButton.wasPressedThisFrame) game.buildings.Drop();
-                else if (mouse.rightButton.wasPressedThisFrame) game.buildings.Cancel();
                 return;
             }
             bool add = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
@@ -197,13 +217,22 @@ namespace Spork.TribeStage
                     LetGo();
                 }
             }
-            if (mouse.rightButton.wasPressedThisFrame && !overUi) Send(at);
+        }
+
+        /// The right button: a click if it comes up again near where it went down (otherwise it was a drag that turned the view).
+        public void ReadRight(bool down, bool held, Vector2 at)
+        {
+            if (down) rightAt = at;
+            if (!rightAt.HasValue) return;
+            if ((at - rightAt.Value).magnitude > DragGap * Dots) rightAt = null;
+            else if (!held) { rightAt = null; RightClick(); }
         }
 
         /// Forgets a press that was under way (the pause panel opened).
         public void LetGo()
         {
             pressed = false;
+            rightAt = null;
             box = null;
         }
 

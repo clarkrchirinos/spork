@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     public enum Good { Food, Wood, Stone, Shell }
-    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build, Fish, Garden, Think }
+    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build, Fish, Garden, Think, Bring, Lead, Help }
 
     /// One thing a member can work at: a tree, a rock, a bush, a shell, a wild creature, or a building going up.
     public class Worksite
@@ -24,6 +24,11 @@ namespace Spork.TribeStage
         public Member prey;
         public Building building;
         public ThinkingStone stone;
+        /// For a tribe of strangers: what is brought to them (as a gift, or what they asked for), and whether it got there.
+        public StrangerTribe tribe;
+        public Good good;
+        public int much;
+        public bool gift, done;
         /// The place to stand, if there is only one (on the shore, to fish); and the fish swimming there.
         public Vector3? stand;
         public Transform fish;
@@ -45,10 +50,12 @@ namespace Spork.TribeStage
             Work.Fish => fish.gameObject.activeSelf,
             Work.Garden => building.crop >= Brings,
             Work.Think => stone.lying.HasValue,
+            Work.Lead => tribe.favour.Ask == Ask.Lost,
+            Work.Help => tribe.favour.Ask == Ask.Help,
             _ => true,
         };
 
-        public bool Free(Member m) => work == Work.Build || work == Work.Hunt || taken == null || taken == m;
+        public bool Free(Member m) => work == Work.Build || work == Work.Hunt || work == Work.Help || taken == null || taken == m;
 
         public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, _ => Good.Food };
         /// How long the work takes (seconds; buildings have their own), and how much it brings.
@@ -65,6 +72,8 @@ namespace Spork.TribeStage
             Work.Fish => "catch fish",
             Work.Garden => "pick what grew",
             Work.Think => "tinker with it",
+            Work.Lead => "lead it home",
+            Work.Help => "help them build",
             _ => "help build",
         };
     }
@@ -205,7 +214,7 @@ namespace Spork.TribeStage
             if (s.stand.HasValue) return finder.Snap(s.stand.Value, 1.6f, out spot);
             var at = s.At;
             // On the side it comes from; builders spread out all round.
-            float a = s.work == Work.Build ? m.seed * 1.7f : Mathf.Atan2(m.Position.z - at.z, m.Position.x - at.x);
+            float a = s.work == Work.Build || s.work == Work.Help ? m.seed * 1.7f : Mathf.Atan2(m.Position.z - at.z, m.Position.x - at.x);
             for (int i = 0; i < 6; i++)
             {
                 float turn = a + (i + 1) / 2 * (i % 2 == 0 ? 1f : -1f) * 1.05f, r = s.radius + 0.75f + m.Radius * 0.5f;

@@ -23,7 +23,7 @@ The cell has left the pool. It is now a small fish in a shallow bay near the sho
 | Editor access | At the start of the stage, then **only in your cave** (by mating there, see below). |
 | Death | You wake up in your cave with full health and keep your progress (a quiet spot if you have no cave yet). |
 | Start | Pressing **!** in the cell stage goes straight to the fish editor, with the cell's design turned into a fish. |
-| End | Reaching the shore plays a short scene of the fish crawling onto the beach, then a "creature stage comes next" card. |
+| End | Reaching the shore plays a short scene of the fish crawling onto the beach, then the creature creator opens. |
 | World | One bay, a few minutes across: sandy seabed you can see, shells and stones set into it, bigger rocks, seaweed scattered around. One rock is a small cave. The shore is at one end. |
 | Sound | New underwater effects and a few sea tunes, which the user picks on the sound picker page. |
 | Also in | Mating and eggs, and the user's own drawings. |
@@ -96,7 +96,7 @@ The cell has left the pool. It is now a small fish in a shallow bay near the sho
 
 ### The ending
 - When the fish reaches the shore: the camera swings to the side, and the fish swims up into the shallows and pulls itself onto the sand with its fins (about 6 seconds).
-- Then the fade, and a card: *"Your fish has crawled onto land. The creature stage comes next."* with a Main Menu button.
+- Then the fade, and the creature stage opens in its creature creator. No card.
 
 ## Fish parts
 
@@ -181,7 +181,7 @@ Parts are low-poly meshes made in code, in the same look as the cell parts. They
 - `FishFood.cs`: seaweed and meat in 3D.
 - `Ink.cs`: the ink cloud, and chasers losing track inside it.
 - `FishMating.cs`: mate, egg and hatching in the cave.
-- `ShoreCrawl.cs`: the ending scene and the "comes next" card.
+- `ShoreCrawl.cs`: the ending scene, then on to the creature stage.
 - `FishSounds.cs`: effects and music made in code.
 
 ### New scripts in `Scripts/UI/`
@@ -207,7 +207,7 @@ Parts are low-poly meshes made in code, in the same look as the cell parts. They
 The user asked for these too. They are each big enough to be their own piece of work, so they come after the fish stage:
 
 - **Saving the game** and a working Continue, for both stages.
-- **The creature stage** on land. For now the fish stage ends on the "comes next" card.
+- **The creature stage** on land. The fish stage hands the fish on to it.
 
 ## End-to-end check
 
@@ -235,7 +235,7 @@ New batch checks in `SporkBuilder.Fish.cs`, added to `CheckEverything` beside al
   - entering the cave fills segment 1, grows the brain and the fish, and adds a friend;
   - 15 food fills segment 2;
   - the intruder spawns in the cave; biting it (carnivore) or inking or dashing it 3 times (herbivore) makes it leave, which fills segment 3;
-  - then "go to the shore" appears, and reaching the shore starts the ending, which ends on the card;
+  - then "go to the shore" appears, and reaching the shore starts the ending, which opens the creature stage;
   - E only calls a mate inside the home cave;
   - dying wakes the fish in the cave.
 - **`CheckFishCreatures`:**

@@ -8,11 +8,10 @@ namespace Spork.FishStage
 {
     /// The fish stage's ending: when the fish reaches the shore, the camera swings round to the side, the fish swims up
     /// into the shallows with a splash, then pulls itself up the purple grass beach in heaves of its fins. Then the
-    /// screen fades and a card says the fish has crawled onto land, and after a moment (or Go on) the creature stage opens
-    /// with this fish, which grows legs there. Main Menu goes back to the menu instead.
+    /// screen fades and the creature stage opens with this fish, straight in the creature creator, where it has legs.
     public class ShoreCrawl : MonoBehaviour
     {
-        public enum Phase { None, Swim, Crawl, Fade, Card }
+        public enum Phase { None, Swim, Crawl, Fade }
 
         /// How long each part takes (seconds): swimming into the shallows, crawling up the beach, and the fade.
         public const float SwimTime = 2.2f, CrawlTime = 6f, FadeTime = 1.4f;
@@ -22,18 +21,13 @@ namespace Spork.FishStage
         public const float BeachReach = 10f;
         /// The camera: how far to the side and how high it sits, and how long it takes to swing round.
         public const float CamSide = 9f, CamHeight = 2.2f, CamSwing = 1.6f;
-        public const string CardText = "Your fish has crawled onto land!\nNow it grows legs: on to the creature stage.";
-        /// How long the card stays up before the creature stage opens by itself (Go on skips the wait).
-        public const float CardHold = 3.5f;
 
         public Phase phase;
         public float clock;
         /// Where the fish starts, where it reaches the water's edge, and where it stops on the beach.
         public Vector3 from, edge, land;
-        public Canvas card;
+        public Canvas cover;
         public Image fade;
-        public Text cardText;
-        public Button menuButton, goOnButton;
         /// True once the creature stage has been asked for (so it only happens once).
         public bool leaving;
         public bool splashed;
@@ -48,7 +42,7 @@ namespace Spork.FishStage
         public void Init(FishStageGame g)
         {
             game = g;
-            BuildCard();
+            BuildCover();
         }
 
         /// The water's edge straight up the beach from x: the first spot where the sand comes up to the surface.
@@ -110,7 +104,6 @@ namespace Spork.FishStage
             return (flat, inHeave < 0.6f ? 1f : 0.15f);
         }
 
-
         /// One frame of the scene (the game calls this while in the Ending mode).
         public void Step(float dt)
         {
@@ -148,12 +141,9 @@ namespace Spork.FishStage
                     p.body.swim = 0.05f;
                     p.body.Tick(dt * 0.5f);
                     p.body.Animate(p.clock += dt);
-                    card.enabled = true;
+                    cover.enabled = true;
                     fade.color = new Color(0.04f, 0.06f, 0.1f, Mathf.Clamp01(clock / FadeTime));
-                    if (clock >= FadeTime) ShowCard();
-                    break;
-                case Phase.Card:
-                    if (clock >= CardHold) GoOn();
+                    if (clock >= FadeTime) GoOn();
                     break;
             }
         }
@@ -204,20 +194,8 @@ namespace Spork.FishStage
             foreach (var (t, _) in drops) if (t != null) CellAssets.Kill(t.gameObject);
             drops.Clear();
             fade.color = new Color(0.04f, 0.06f, 0.1f, 0f);
-            cardText.transform.parent.gameObject.SetActive(false);
-            card.enabled = false;
+            cover.enabled = false;
             if (game != null) { game.hud.Show(true); game.cam.follow = true; }
-        }
-
-        public bool CardShowing => card.enabled && cardText.transform.parent.gameObject.activeSelf;
-
-        void ShowCard()
-        {
-            phase = Phase.Card;
-            clock = 0f;
-            fade.color = new Color(0.04f, 0.06f, 0.1f, 1f);
-            cardText.transform.parent.gameObject.SetActive(true);
-            Spork.Menu.MainMenu.FreeMouse();
         }
 
         /// On to the creature stage: the fish (and its DNA) go with it, and the creature stage turns it into a land creature.
@@ -225,29 +203,20 @@ namespace Spork.FishStage
         {
             if (leaving || game == null) return;
             leaving = true;
+            Spork.Menu.MainMenu.FreeMouse();
             Spork.Gameplay.StageHandoff.StoreFish(game.design, game.dna);
             Spork.Menu.MainMenu.Load(Spork.Gameplay.StageHandoff.CreatureScene);
         }
 
-        void BuildCard()
+        void BuildCover()
         {
-            var host = new GameObject("Shore card");
+            var host = new GameObject("Shore fade");
             host.transform.SetParent(transform, false);
-            card = UiKit.MakeCanvas(host, 30);
-            fade = UiKit.Box(card.transform, "Fade", new Color(0.04f, 0.06f, 0.1f, 0f), null);
+            cover = UiKit.MakeCanvas(host, 30);
+            fade = UiKit.Box(cover.transform, "Fade", new Color(0.04f, 0.06f, 0.1f, 0f), null);
             fade.rectTransform.Fill(-800f); // oversized, so it covers any screen shape
             fade.raycastTarget = false;
-            var box = UiKit.Box(card.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -130f), new Vector2(330f, 130f));
-            cardText = UiKit.Label(box, CardText, 30, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            cardText.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(24f, 80f), new Vector2(-24f, -20f));
-            menuButton = UiKit.Btn(box, "Main menu", "Main Menu", 22, UiKit.Accent, UiKit.AccentInk,
-                () => Spork.Menu.MainMenu.Load(Spork.Menu.MainMenu.SceneName));
-            menuButton.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-230f, 22f), new Vector2(-10f, 74f));
-            goOnButton = UiKit.Btn(box, "Go on", "Go on", 22, UiKit.Accent, UiKit.AccentInk, GoOn);
-            goOnButton.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(10f, 22f), new Vector2(230f, 74f));
-            box.gameObject.SetActive(false);
-            card.enabled = false;
+            cover.enabled = false;
         }
     }
 }

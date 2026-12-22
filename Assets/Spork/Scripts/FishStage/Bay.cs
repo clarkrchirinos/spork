@@ -476,6 +476,44 @@ namespace Spork.FishStage
         /// from a perfect circle (degrees), so it looks natural but has no corners.
         public const float LipRound = 7f, MouthWobble = 2.5f;
 
+        /// The mouth wobbles a little (smoothly, all the way round) so it isn't a perfect circle. b: how far round it (radians).
+        static float Wobble(float b) => (Mathf.Sin(b * 3f + 0.7f) * 0.6f + Mathf.Sin(b * 5f + 2.1f) * 0.4f) * MouthWobble;
+
+        /// The way out of the mouth, and the two directions across it.
+        static (Vector3 w, Vector3 u, Vector3 v) MouthAxes(Vector3 opening)
+        {
+            var w = opening.normalized;
+            var u = Vector3.Cross(w, Vector3.up).normalized;
+            if (u.sqrMagnitude < 0.01f) u = Vector3.right;
+            return (w, u, Vector3.Cross(w, u));
+        }
+
+        /// How far a point is from the cave's rock (less than 0: inside it), and the way straight out of the rock there. This
+        /// is the same wall CaveMesh draws: one thickness all round, ending in a rounded lip at the wobbly mouth.
+        /// shut: as if the mouth were filled in (for fish too big for it).
+        public float CaveGap(Vector3 p, out Vector3 away, bool shut = false)
+        {
+            float mid = (CaveInner + CaveOuter) * 0.5f, half = (CaveOuter - CaveInner) * 0.5f;
+            var rel = p - caveCentre;
+            float d = rel.magnitude;
+            var dir = d > 1e-4f ? rel / d : -caveOpening;
+            var (w, u, v) = MouthAxes(caveOpening);
+            float along = Vector3.Dot(dir, w), x = Vector3.Dot(dir, u), y = Vector3.Dot(dir, v);
+            float b = Mathf.Atan2(y, x), rim = CaveOpening + Mathf.Rad2Deg * half / mid + Wobble(b);
+            if (shut || Mathf.Acos(Mathf.Clamp(along, -1f, 1f)) * Mathf.Rad2Deg >= rim)
+            {
+                away = d >= mid ? dir : -dir;
+                return Mathf.Abs(d - mid) - half;
+            }
+            // In front of the mouth, or in it: the nearest rock is the middle of the lip on this side.
+            float a = rim * Mathf.Deg2Rad;
+            var lip = (w * Mathf.Cos(a) + (u * Mathf.Cos(b) + v * Mathf.Sin(b)) * Mathf.Sin(a)) * mid;
+            var off = rel - lip;
+            float gap = off.magnitude;
+            away = gap > 1e-4f ? off / gap : w;
+            return gap - half;
+        }
+
         /// The cave: a thick rocky shell with a round mouth. It is built around the mouth (rings going out from it), so the
         /// mouth is one smooth curve, and the wall's edge rounds over from the outside to the inside like a lip.
         public static Mesh CaveMesh(Vector3 opening)
@@ -483,10 +521,7 @@ namespace Spork.FishStage
             const int cols = 40;           // around the mouth
             const int ringsPerSide = 18;   // from the mouth to the back, on the outside and again on the inside
             const int lip = 6;             // round the edge of the mouth
-            var w = opening.normalized;
-            var u = Vector3.Cross(w, Vector3.up).normalized;
-            if (u.sqrMagnitude < 0.01f) u = Vector3.right;
-            var v = Vector3.Cross(w, u);
+            var (w, u, v) = MouthAxes(opening);
             float mid = (CaveInner + CaveOuter) * 0.5f, half = (CaveOuter - CaveInner) * 0.5f;
             // The profile from the inside back, along the inside wall to the mouth, round the lip, then along the outside to
             // the back: each step is (distance from the centre, angle from the mouth's middle).
@@ -511,8 +546,7 @@ namespace Spork.FishStage
                 for (int i = 0; i <= cols; i++)
                 {
                     float b = 2f * Mathf.PI * (i % cols) / cols;
-                    // The mouth wobbles a little (smoothly, all the way round) so it isn't a perfect circle.
-                    float wob = (Mathf.Sin(b * 3f + 0.7f) * 0.6f + Mathf.Sin(b * 5f + 2.1f) * 0.4f) * MouthWobble;
+                    float wob = Wobble(b);
                     var (r, a, outside) = profile[j];
                     float near = Mathf.InverseLerp(CaveOpening + LipRound + 40f, CaveOpening, a);
                     a += wob * near;
@@ -563,7 +597,7 @@ namespace Spork.FishStage
         public bool InCave(Vector3 p) => (p - caveCentre).magnitude < CaveInner && p.y > caveCentre.y - 3f;
 
         /// How wide the cave's mouth is (radius), so big fish can tell they won't fit.
-        public static float OpeningRadius => CaveOuter * Mathf.Sin(CaveOpening * Mathf.Deg2Rad);
+        public static float OpeningRadius => (CaveInner + CaveOuter) * 0.5f * Mathf.Sin(CaveOpening * Mathf.Deg2Rad);
 
         /// Can a swimmer of this radius get through the cave's mouth?
         public static bool FitsInCave(float radius) => radius < OpeningRadius * 0.85f;
@@ -587,21 +621,12 @@ namespace Spork.FishStage
                     p = r.centre + r.turn * local;
                 }
             }
-            // The cave: a thick shell with a hole in it.
-            var rel = p - caveCentre;
-            float d = rel.magnitude;
-            if (d < CaveOuter + radius && d > 0.001f)
+            // The cave: pushed straight out of the rock wherever it touches (twice, for a fish touching both sides of the mouth).
+            bool shut = !canEnterCave || !FitsInCave(radius);
+            for (int i = 0; i < 2; i++)
             {
-                var dir = rel / d;
-                var along = Vector3.Dot(rel, caveOpening);
-                var side = (rel - caveOpening * along).magnitude;
-                bool throughMouth = canEnterCave && along > 0f && side + radius < OpeningRadius && FitsInCave(radius);
-                if (!throughMouth)
-                {
-                    float mid = (CaveInner + CaveOuter) * 0.5f;
-                    if (d < mid) { if (d > CaveInner - radius) p = caveCentre + dir * (CaveInner - radius); }
-                    else p = caveCentre + dir * (CaveOuter + radius);
-                }
+                float gap = CaveGap(p, out var away, shut);
+                if (gap < radius) p += away * (radius - gap);
             }
             // The seabed and the surface.
             float floor = SeabedY(p.x, p.z) + radius * 0.7f;
@@ -620,15 +645,9 @@ namespace Spork.FishStage
                 var s = new Vector3(local.x / (r.radii.x + radius), local.y / (r.radii.y + radius), local.z / (r.radii.z + radius));
                 if (s.sqrMagnitude < 1f) return true;
             }
-            float d = (p - caveCentre).magnitude;
-            if (d > CaveInner - radius && d < CaveOuter * 1.12f + radius)
-            {
-                var rel = p - caveCentre;
-                float along = Vector3.Dot(rel, caveOpening);
-                float side = (rel - caveOpening * along).magnitude;
-                bool mouth = along > 0f && side + radius < OpeningRadius;
-                if (!mouth) return true;
-            }
+            // (The outside is bumpy: a little more room there, except round the mouth.)
+            float bumps = (p - caveCentre).magnitude > CaveOuter && Vector3.Angle(p - caveCentre, caveOpening) > CaveOpening + 30f ? 0.8f : 0f;
+            if (CaveGap(p, out _) < radius + bumps) return true;
             return SeabedY(p.x, p.z) > p.y - radius * 0.5f;
         }
 

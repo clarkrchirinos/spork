@@ -442,6 +442,43 @@ namespace Spork.EditorTools
             for (int i = 0; i < 200; i++) back = bay.Constrain(Vector3.MoveTowards(back, bay.caveCentre, 0.1f), 0.8f);
             Expect("the cave can't be entered through its back wall", !bay.InCave(back));
 
+            // What stops a fish is the rock it can see: the drawn wall, all over, and nothing where there is water.
+            {
+                var verts = bay.cave.GetComponent<MeshFilter>().sharedMesh.vertices;
+                float worst = 0f, worstLip = 0f;
+                foreach (var v in verts)
+                {
+                    float off = Mathf.Abs(bay.CaveGap(bay.caveCentre + v, out _));
+                    worst = Mathf.Max(worst, off);
+                    if (Vector3.Angle(v, bay.caveOpening) < Spork.FishStage.Bay.CaveOpening + 5f) worstLip = Mathf.Max(worstLip, off);
+                }
+                Expect($"the cave's wall is where it is drawn (within {worst:0.00} m, {worstLip:0.00} round the mouth)", worst < 0.62f && worstLip < 0.3f);
+                // Fish of a few sizes swim straight in at spots all over the mouth: they're never stopped short of the rock.
+                bool never = true;
+                int tried = 0, entered = 0;
+                var ax = bay.caveOpening;
+                var across = Vector3.Cross(ax, Vector3.up).normalized;
+                var upward = Vector3.Cross(across, ax);
+                foreach (float r in new[] { 0.5f, 1f, 1.6f })
+                    for (int k = 0; k < 24; k++)
+                    {
+                        float a = k * 2.399f, o = Mathf.Sqrt((k + 0.5f) / 24f) * 4.5f;
+                        var q = bay.caveCentre + (across * Mathf.Cos(a) + upward * Mathf.Sin(a)) * o + ax * 11f;
+                        for (int i = 0; i < 90; i++)
+                        {
+                            var want = q - ax * 0.1f;
+                            var got = bay.Constrain(want, r);
+                            // Pushed aside by something? Then rock, the sand or the surface must really be touching it.
+                            if ((got - want).magnitude > 0.001f)
+                                never &= bay.CaveGap(want, out _) < r + 0.001f || Spork.FishStage.Bay.SeabedY(want.x, want.z) + r * 0.7f > want.y - 0.05f || want.y > Spork.FishStage.Bay.WaterY - r;
+                            q = got;
+                        }
+                        tried++;
+                        if (bay.InCave(q)) entered++;
+                    }
+                Expect($"nothing invisible stops a fish at the cave's mouth ({entered} of {tried} tries swam in)", never && entered > tried / 2);
+            }
+
             // Inside the cave the camera comes in too, so the fish stays in view whichever way it looks.
             bool seen = true;
             foreach (var yaw in new[] { 0f, 90f, 180f, 270f })
@@ -752,35 +789,17 @@ namespace Spork.EditorTools
                 Expect("it pulls itself up the beach in heaves, ending on the dry sand", Spork.FishStage.Bay.SeabedY(end.x, end.z) > Spork.FishStage.Bay.WaterY + 0.3f
                     && end.z - Spork.FishStage.ShoreCrawl.EdgeZ(end.x) > 6f && end.y > Spork.FishStage.Bay.WaterY && speeds.Max() > speeds.Min() * 3f + 0.5f);
                 Expect("the camera swung round to watch from the side", Mathf.Abs(Vector3.Dot(side, Vector3.right)) > 5f && (cam.transform.position - camStart).magnitude > 3f);
-                Run(Spork.FishStage.ShoreCrawl.FadeTime + 0.2f);
-                Expect("then the screen fades and the card says the fish crawled onto land and goes on to the creature stage, with Go on and Main Menu buttons, and the mouse is free",
-                    shore.CardShowing && shore.fade.color.a > 0.99f && shore.cardText.text.Contains("crawled onto land") && shore.cardText.text.Contains("creature stage")
-                    && shore.menuButton.gameObject.activeInHierarchy && shore.goOnButton.gameObject.activeInHierarchy
-                    && Cursor.lockState == CursorLockMode.None && Cursor.visible);
-                Spork.UI.UiKit.CaptureWith(shore.card, cam);
-                Render(cam, System.IO.Path.Combine(shots, "51d-fish-ending-card.png"));
                 int loads = Spork.Menu.MainMenu.Loads;
                 Spork.Gameplay.StageHandoff.TakeFish();
-                shore.goOnButton.onClick.Invoke();
+                Run(Spork.FishStage.ShoreCrawl.FadeTime * 0.5f);
+                Expect("then the screen fades, with nothing to read or press", shore.phase == Spork.FishStage.ShoreCrawl.Phase.Fade && shore.fade.color.a > 0.2f && Spork.Menu.MainMenu.Loads == loads
+                    && shore.cover.GetComponentsInChildren<UnityEngine.UI.Text>(true).Length == 0 && shore.cover.GetComponentsInChildren<UnityEngine.UI.Button>(true).Length == 0);
+                Run(Spork.FishStage.ShoreCrawl.FadeTime + 1f);
                 var (carried, carriedDna) = Spork.Gameplay.StageHandoff.TakeFish();
-                Expect("Go on opens the creature stage, carrying this fish and its DNA", Spork.Menu.MainMenu.Loads == loads + 1 && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.CreatureScene
+                Expect("and the creature stage opens by itself (once), carrying this fish and its DNA, with the mouse free", shore.fade.color.a > 0.99f && Spork.Menu.MainMenu.Loads == loads + 1
+                    && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.CreatureScene && Cursor.lockState == CursorLockMode.None && Cursor.visible
                     && carried != null && carried.parts.Count == game.design.parts.Count && carried.bodyColor == game.design.bodyColor && carriedDna == game.dna);
-                // Waiting on the card does the same by itself.
-                shore.leaving = false;
-                shore.clock = 0f;
-                loads = Spork.Menu.MainMenu.Loads;
-                Run(Spork.FishStage.ShoreCrawl.CardHold * 0.5f);
-                bool early = Spork.Menu.MainMenu.Loads != loads;
-                Run(Spork.FishStage.ShoreCrawl.CardHold * 0.5f + 0.3f);
-                Run(1f);
-                Expect("left on the card, it goes on to the creature stage by itself after a few seconds (once)", !early && Spork.Menu.MainMenu.Loads == loads + 1
-                    && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.CreatureScene && Spork.Gameplay.StageHandoff.FishWaiting);
-                Spork.Gameplay.StageHandoff.TakeFish();
-                loads = Spork.Menu.MainMenu.Loads;
-                shore.menuButton.onClick.Invoke();
-                Expect("Main Menu goes back to the main menu", Spork.Menu.MainMenu.Loads == loads + 1 && Spork.Menu.MainMenu.LastLoad == Spork.Menu.MainMenu.SceneName);
                 shore.Stop();
-                shore.card.renderMode = RenderMode.ScreenSpaceOverlay;
             }
 
             // Dying wakes the fish in its cave.

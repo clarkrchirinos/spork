@@ -130,14 +130,14 @@ Shader "Spork/Sprite"
                 half3 outC = lerp(_ShadowColor.rgb, col, a / max(outA, 1e-4));
                 if (_Glass > 0.0)
                 {
-                    // The inside of a bubble: clear in the middle, brighter and rainbow-tinted toward the edge.
+                    // The inside of a bubble: clear in the middle, brighter toward the edge, with just a hint of rainbow.
                     float2 g = (i.uv - 0.5) / _Glass;
                     float d = length(g);
                     float in_ = 1.0 - smoothstep(0.95, 1.0, d);
                     float rim = d * d * d * d;
                     float swirl = sin(g.x * 3.0 + _Time.y * 0.6 + _Phase) + cos(g.y * 3.4 - _Time.y * 0.5);
                     half3 film = 0.5 + 0.5 * cos(6.28 * (d * 1.1 + swirl * 0.12 + float3(0.0, 0.33, 0.67)));
-                    half3 gc = lerp(half3(0.55, 0.9, 1.0), film, 0.45);
+                    half3 gc = lerp(half3(0.62, 0.9, 1.0), film, 0.18);
                     float glint = 1.0 - smoothstep(0.0, 0.24, length((g - float2(-0.42, 0.46)) * float2(1.0, 1.5)));
                     float low = smoothstep(0.5, 0.9, d) * saturate(dot(g, float2(0.6, -0.75)));
                     half ga = saturate(rim * 0.42 + 0.07 + glint * 0.75 + low * 0.35) * in_;

@@ -58,21 +58,32 @@ namespace Spork.Cell
         }
         readonly List<(PartDef def, Transform part, Vector3 tip)> mouths = new List<(PartDef, Transform, Vector3)>();
 
-        /// The farthest-out point of a part's model, in the part's own space (its +Z points away from the cell).
-        static Vector3 TipOf(Transform part)
+        /// The farthest-out point of a part's model as it is really drawn, in the part's own space (its +Z points away
+        /// from the cell), and how far the model reaches to each side near that end. Measured once for each kind of part.
+        static (Vector3 tip, float half) ShapeOf(string id, Transform part)
         {
-            float far = 0.2f, y = 0f;
+            if (shapes.TryGetValue(id, out var known)) return known;
+            var points = new List<Vector3>();
             foreach (var mf in part.GetComponentsInChildren<MeshFilter>())
+                foreach (var v in mf.sharedMesh.vertices) points.Add(part.InverseTransformPoint(mf.transform.TransformPoint(v)));
+            float far = 0.2f, y = 0f, half = 0.05f;
+            foreach (var q in points) if (q.z > far) { far = q.z; y = q.y; }
+            foreach (var q in points) if (q.z > far * 0.5f) half = Mathf.Max(half, Mathf.Abs(q.x));
+            return shapes[id] = (new Vector3(0f, y, far), half);
+        }
+        static readonly Dictionary<string, (Vector3 tip, float half)> shapes = new Dictionary<string, (Vector3, float)>();
+
+        /// Each snapper jaw as it is drawn, flat on the water: a rounded bar from its root to its tip, this thick (radius).
+        public IEnumerable<(PartDef def, Vector3 from, Vector3 to, Vector3 tip, float radius)> Jaws()
+        {
+            foreach (var (def, part, tip) in mouths)
             {
-                var b = mf.sharedMesh.bounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
-                    var q = part.InverseTransformPoint(mf.transform.TransformPoint(corner));
-                    if (q.z > far) { far = q.z; y = q.y; }
-                }
+                if (part == null || def.id != "jaw") continue;
+                float r = Mathf.Min(ShapeOf(def.id, part).half, tip.z * 0.5f);
+                Vector3 a = part.position, b = part.TransformPoint(new Vector3(0f, tip.y, tip.z - r));
+                a.y = b.y = 0f;
+                yield return (def, a, b, part.TransformPoint(tip), r * part.lossyScale.x);
             }
-            return new Vector3(0f, y, far);
         }
 
         /// The model of a placed part, or null.
@@ -249,8 +260,8 @@ namespace Spork.Cell
             var visual = go.GetComponent<PartVisual>();
             if (visual != null) visual.mirrored = Mathf.DeltaAngle(0f, p.angle) < -7f && Mathf.DeltaAngle(0f, p.angle) > -173f;
             parts.Add((p, visual));
-            if (def.group == PartGroup.Mouth) mouths.Add((def, go.transform, TipOf(go.transform)));
-            if (def.spike > 0f) spikes.Add((go.transform, TipOf(go.transform)));
+            if (def.group == PartGroup.Mouth) mouths.Add((def, go.transform, ShapeOf(def.id, go.transform).tip));
+            if (def.spike > 0f) spikes.Add((go.transform, ShapeOf(def.id, go.transform).tip));
             if (hitboxes)
             {
                 // The colliders sit on the part's own pieces, so they move, bend and resize with it.
@@ -418,6 +429,16 @@ namespace Spork.Cell
             var l = transform.InverseTransformPoint(world);
             float a = W + pad / unit, b = L + pad / unit;
             return l.x / a * (l.x / a) + l.z / b * (l.z / b) < 1f;
+        }
+
+        /// How far this body's edge is from its middle in a world direction (world units, flat on the water).
+        public float EdgeToward(Vector3 direction)
+        {
+            var l = transform.InverseTransformDirection(direction);
+            var flat = new Vector2(l.x, l.z);
+            if (flat.sqrMagnitude < 1e-8f) return Mathf.Min(W, L) * transform.lossyScale.x;
+            flat.Normalize();
+            return transform.lossyScale.x / Mathf.Sqrt(flat.x / W * (flat.x / W) + flat.y / L * (flat.y / L));
         }
 
         /// The placed part whose shape the ray hits first, or null.

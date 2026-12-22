@@ -208,7 +208,7 @@ namespace Spork.Gameplay
                 bitMat.SetFloat("_Glass", 0f);
                 bitMat.SetFloat("_Highlight", 0f);
                 bitMat.SetFloat("_RimDark", 0f);
-                bitMat.SetColor("_ShadowColor", new Color(0f, 0.1f, 0.15f, 0.45f));
+                bitMat.SetColor("_ShadowColor", Color.clear);
             }
             Scatter();
         }

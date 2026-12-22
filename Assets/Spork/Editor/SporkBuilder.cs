@@ -767,6 +767,34 @@ namespace Spork.EditorTools
             Debug.Log($"[Spork] lvlup: progress {game.progress:0.000}, DNA {dnaNow} -> {game.dna}, mode {game.mode}");
             Expect("lvlup reaches the next zone", Zones.At(game.progress) == 1 && game.dna == dnaNow + CellStageGame.LevelUpDna && game.mode == CellStageGame.Mode.Transition);
 
+            // Each part of the bar takes its own number of foods, whatever they are.
+            {
+                var snack = game.food.items.First(f => f.kind == FoodKind.Plant);
+                int dnaKeep = game.dna;
+                var took = new List<int>();
+                for (int z = 0; z < Zones.All.Length; z++)
+                {
+                    game.zone = z;
+                    game.progress = z / (float)Zones.All.Length;
+                    int n = 0;
+                    while (n < 50)
+                    {
+                        game.mode = CellStageGame.Mode.Swimming;
+                        snack.eaten = false;
+                        snack.gameObject.SetActive(true);
+                        snack.kind = n % 2 == 0 ? FoodKind.Plant : FoodKind.Meat;
+                        game.Eat(snack);
+                        n++;
+                        if (game.mode == CellStageGame.Mode.Transition || game.progress >= 1f) break;
+                    }
+                    took.Add(n);
+                }
+                snack.kind = FoodKind.Plant;
+                game.dna = dnaKeep;
+                Debug.Log("[Spork] food to fill each part of the bar: " + string.Join(", ", took));
+                Expect("the four parts take 10, 15, 15 and 20 food", took.SequenceEqual(new[] { 10, 15, 15, 20 }) && game.progress == 1f);
+            }
+
             // lvld: typing it takes the cell straight down a zone, with no swim animation; nothing happens in the first zone.
             var onTyped = typeof(CellStageGame).GetMethod("OnTyped", Any);
             void TypeCode(string code) { foreach (var ch in code) onTyped.Invoke(game, new object[] { ch }); }
@@ -972,6 +1000,10 @@ namespace Spork.EditorTools
             // Snowflake: not solid, but slow going.
             player.Apply(CellDesign.Starter());
             var flake = field.Make(ObstacleKind.Snowflake, 7f, new Vector3(-30f, 0f, -30f));
+            // (Again with nothing else in the way.)
+            var near = field.obstacles.FindAll(o => o != flake && (o.transform.position - flake.transform.position).magnitude < o.radius + 3f);
+            Debug.Log($"[Spork] beside the snowflake: {near.Count} other obstacles ({string.Join(", ", near.Select(o => $"{o.kind} {(o.transform.position - flake.transform.position).magnitude - o.radius:0.0} away"))})");
+            foreach (var o in near) o.transform.position += new Vector3(0f, 0f, 90f);
             player.transform.position = flake.transform.position;
             velF.SetValue(player, new Vector3(3f, 0f, 0f));
             for (int i = 0; i < 25; i++) field.Resolve(0.02f);
@@ -1065,7 +1097,14 @@ namespace Spork.EditorTools
                 player.body.Beat(1f / 60f);
                 pUpd.Invoke(player, null);
             }
-            Expect("no swim sound while the cell isn't swimming", snd.swims == stillSwims && player.body.strokes > wags0 + wags);
+            int stillWags = player.body.strokes - wags0 - wags;
+            float Bright(AudioClip c) { var d = new float[c.samples]; c.GetData(d, 0); double jump = 0, all = 1e-9; for (int i = 1; i < d.Length; i++) { jump += (d[i] - d[i - 1]) * (d[i] - d[i - 1]); all += d[i] * d[i]; } return (float)System.Math.Sqrt(jump / all); }
+            float fastBright = snd.swish.Average(Bright), slowBright = snd.slowSwish.Average(Bright);
+            Debug.Log($"[Spork] 5 s of drifting: {stillWags} wags, {snd.slowSwims} slow strokes of {snd.slowSwish[0].length:0.00} s; brightness {fastBright:0.0000} swimming, {slowBright:0.0000} drifting; loudness {snd.swish.Average(Rms) * CellSounds.SwimVolume:0.000} and {snd.slowSwish.Average(Rms) * CellSounds.SlowVolume:0.000}");
+            Expect("drifting, each wag plays the slow stroke instead", snd.swims == stillSwims && stillWags >= 2 && snd.slowSwims == stillWags);
+            const float echoes = 1.2f; // (every sound rings on this long after it ends)
+            Expect("the slow stroke is longer, muffled and quieter, but can be heard", snd.slowSwish[0].length - echoes > (snd.swish[0].length - echoes) * 1.6f && slowBright < fastBright * 0.7f
+                && snd.slowSwish.Average(Rms) * CellSounds.SlowVolume < snd.swish.Average(Rms) * CellSounds.SwimVolume * 0.9f && snd.slowSwish.Average(Rms) * CellSounds.SlowVolume > 0.004f);
             float wagFast = 2f * Mathf.PI / (CellBody.BeatRest + CellBody.BeatSwim);
             Debug.Log($"[Spork] one wag takes {wagFast:0.00}s at full speed, {2f * Mathf.PI / CellBody.BeatRest:0.00}s at rest; the sound is {CellSounds.SwimStroke:0.00}s");
             Expect("each sound finishes before the next wag", wagFast >= CellSounds.SwimStroke);
@@ -1249,14 +1288,27 @@ namespace Spork.EditorTools
                 pal.transform.SetPositionAndRotation(new Vector3(0f, 0f, 2f), Quaternion.Euler(0f, 180f, 0f));
             }
             Expect("they can't hurt the player, spikes and all", player.health == myHp && pal.health == palHp);
-            // The same cell as a wild creature does bite (so the check above means something).
+            // The same from behind one shoulder, where the player has no jaw to meet its jaw.
+            var spot = Quaternion.Euler(0f, 135f, 0f) * new Vector3(0f, 0f, 1.7f);
+            var facing = Quaternion.Euler(0f, 315f, 0f);
+            for (int f = 0; f < 120; f++)
+            {
+                pal.transform.SetPositionAndRotation(spot, facing);
+                pal.Step(1f / 60f);
+            }
+            Expect("nor from behind", player.health == myHp && pal.health == palHp);
+            pal.transform.position = new Vector3(30f, 0f, 30f);
+            // A wild creature with the same jaw: jaw against jaw they bounce, from behind it bites (so the checks above mean something).
             var wild = spawner.creatures.First(c => !c.kin);
             wild.transform.SetPositionAndRotation(new Vector3(0f, 0f, 2f), Quaternion.Euler(0f, 180f, 0f));
-            pal.transform.position = new Vector3(30f, 0f, 30f);
+            wild.body.Animate(0f);
+            Expect("a wild creature's jaw against the player's jaw touches it", Combat.JawsClash(wild.body, player.body, out _));
+            wild.transform.SetPositionAndRotation(spot, facing);
+            Expect("and from behind there is no jaw in the way", !Combat.JawsClash(wild.body, player.body, out _));
             for (int f = 0; f < 120 && player.health == myHp; f++)
             {
+                wild.transform.SetPositionAndRotation(spot, facing);
                 wild.Step(1f / 60f);
-                wild.transform.SetPositionAndRotation(new Vector3(0f, 0f, 2f), Quaternion.Euler(0f, 180f, 0f));
             }
             Expect("a wild creature in the same spot does bite", player.health < myHp);
             player.Heal();
@@ -1518,6 +1570,35 @@ namespace Spork.EditorTools
                 Expect($"the {tm.name.ToLower()} has no background round it", corner < 0.01f && middle > 0.95f);
             }
             Debug.Log($"[Spork] stone shading {mat.GetFloat("_ShadeStrength"):0.0}, shine {mat.GetFloat("_Highlight"):0.00}; shell shine {shells[0].GetComponentInChildren<MeshRenderer>().sharedMaterial.GetFloat("_Highlight"):0.00}");
+            var glass = field.obstacles.First(o => o.kind == ObstacleKind.Bubble).GetComponentInChildren<MeshRenderer>().sharedMaterial;
+            Expect("bubbles have no shadow line under them, big or tiny", glass.GetColor("_ShadowColor").a == 0f && field.BitMaterial.GetColor("_ShadowColor").a == 0f && glass.GetFloat("_Glass") > 0.2f);
+            {
+                // The shapes drifting over the deep water: whenever one jumps round to the other side, nobody can see it.
+                var water = game.decor;
+                var keep = game.player.transform.position;
+                var was = water.Shapes().ToList();
+                int jumps = 0;
+                float worst = 0f, quickest = 0f;
+                for (int f = 0; f < 1800; f++)
+                {
+                    game.player.transform.position += new Vector3(6f, 0f, 2.5f) / 30f;
+                    water.Step(1f / 30f, f / 30f);
+                    var now = water.Shapes().ToList();
+                    for (int i = 0; i < now.Count; i++)
+                    {
+                        quickest = Mathf.Max(quickest, Mathf.Abs(now[i].shown - was[i].shown));
+                        if ((now[i].at - was[i].at).magnitude < 5f) continue;
+                        jumps++;
+                        worst = Mathf.Max(worst, was[i].shown, now[i].shown);
+                    }
+                    was = now;
+                }
+                game.player.transform.position = keep;
+                water.Step(0f, 0f);
+                Debug.Log($"[Spork] a minute of swimming: {jumps} shapes went round to the other side, showing at most {worst:0.000}; the quickest fade was {quickest:0.000} in a frame");
+                Expect("shapes on the sea floor fade away before they go, and fade in", jumps > 20 && worst < 0.02f && quickest < 0.05f);
+                Expect("the ones near the player show fully", was.Count > 0 && Decor.Shown(new Vector3(20f, 0f, 10f), 62f) == 1f);
+            }
             Expect("both are shaded, with a drop shadow", mat.shader.name == "Spork/Sprite" && mat.GetFloat("_ShadeStrength") > 1.5f
                 && shells[0].GetComponentInChildren<MeshRenderer>().sharedMaterial.GetColor("_ShadowColor").a > 0.2f);
             // However each one is turned, its light still comes from the top left of the screen.
@@ -1695,6 +1776,59 @@ namespace Spork.EditorTools
                 Expect($"jaws hitting mouth to mouth bounce both cells backwards ({(playerBites ? "player" : "creature")} bites)", pv.z < -Combat.JawBounce * 0.9f && biter.velocity.z > Combat.JawBounce * 0.9f
                     && player.health == player.maxHealth && biter.health == biter.maxHealth);
             }
+            // Jaws that only pass near each other don't bounce, from in front or from the side; as soon as they touch, they do.
+            {
+                Reset(new Vector3(30f, 0f, -30f));
+                biter.transform.position = Vector3.zero;
+                var meet = player.body.MouthTips().First(m => m.def.id == "jaw").tip - biter.body.MouthTips().First(m => m.def.id == "jaw").tip;
+                bool Clash(Vector3 off) { biter.transform.position = meet + off; return Combat.JawsClash(player.body, biter.body, out _); }
+                float ahead = 0f, beside = 0f;
+                for (float g = 0f; g < 3f; g += 0.01f) { if (Clash(Vector3.forward * g)) ahead = g; if (Clash(Vector3.right * g)) beside = g; }
+                float wide = player.body.Jaws().First().radius * 2f;
+                Debug.Log($"[Spork] jaws bounce up to {ahead:0.00} apart in front and {beside:0.00} to the side (a jaw is {wide:0.00} wide)");
+                Expect("jaws bounce only when they touch", ahead < 0.15f && beside <= wide + 0.15f && Clash(Vector3.zero));
+                // The tip is a real point of the jaw.
+                var jawModel = player.body.PartModel(player.body.design.parts.First(x => x.id == "jaw").uid);
+                float real = jawModel.GetComponentsInChildren<MeshFilter>().SelectMany(mf => mf.sharedMesh.vertices.Select(v => jawModel.InverseTransformPoint(mf.transform.TransformPoint(v)).z)).Max();
+                float used = jawModel.InverseTransformPoint(player.body.MouthTips().First(m => m.def.id == "jaw").tip).z;
+                Expect($"a jaw's reach ends where its drawing does ({used:0.00} and {real:0.00})", Mathf.Abs(real - used) < 0.03f);
+
+                // Long thin cells side by side: pushed apart only when their sides touch.
+                var needle = Make("Needle", ("sieve", 0f));
+                needle.length = 1.9f;
+                needle.width = 0.55f;
+                var n1 = game.creatures.Spawn(new CreatureEntry { design = needle, size = CreatureSize.Normal }, new Vector3(0f, 0f, 60f));
+                var n2 = game.creatures.Spawn(new CreatureEntry { design = needle, size = CreatureSize.Normal }, new Vector3(0f, 0f, 60f));
+                n1.transform.rotation = n2.transform.rotation = Quaternion.identity;
+                var apart = typeof(CreatureSpawner).GetMethod("Separate", Any | System.Reflection.BindingFlags.Static);
+                float Pushed(Vector3 off)
+                {
+                    n1.transform.position = new Vector3(0f, 0f, 60f);
+                    n2.transform.position = n1.transform.position + off;
+                    apart.Invoke(null, new object[] { n1.transform, n1.body, 1f, n2.transform, n2.body, 1f });
+                    return (n2.transform.position - n1.transform.position).magnitude - off.magnitude;
+                }
+                float side = n1.body.W * n1.Scale * 2f, end = n1.body.L * n1.Scale * 2f;
+                float clearSide = Pushed(Vector3.right * (side + 0.05f)), clearEnd = Pushed(Vector3.forward * (end + 0.05f)), into = Pushed(Vector3.right * side * 0.6f), nose = Pushed(Vector3.forward * end * 0.6f);
+                Debug.Log($"[Spork] two needles ({side:0.0} wide, {end:0.0} long together): pushed {clearSide:0.00} beside each other, {clearEnd:0.00} end to end; overlapping {into:0.00} and {nose:0.00}");
+                Expect("bodies push each other only when their outlines meet", clearSide < 0.001f && clearEnd < 0.001f && into > 0.1f && nose > 0.1f);
+                foreach (var c in new[] { n1, n2 }) { game.creatures.creatures.Remove(c); Object.DestroyImmediate(c.gameObject); }
+            }
+            // Biting a cell with a toxin gland is safe: only its trail stings.
+            {
+                Reset(new Vector3(-30f, 0f, 30f));
+                player.Heal();
+                biter.health = biter.maxHealth;
+                biter.transform.SetPositionAndRotation(Vector3.zero, Quaternion.Euler(0f, 90f, 0f));
+                biter.body.Animate(0f);
+                biter.transform.position = player.body.MouthTips().First(m => m.def.id == "jaw").tip + Vector3.forward * biter.body.W * biter.Scale * 0.95f;
+                typeof(PlayerCell).GetField("biteReady", Any).SetValue(player, 0f);
+                typeof(PlayerCell).GetMethod("BiteCreatures", Any).Invoke(player, new object[] { game });
+                Debug.Log($"[Spork] biting the side of a cell with a toxin gland: it has {biter.health:0}/{biter.maxHealth:0} left, the player {player.health:0}");
+                Expect("biting a cell with a toxin gland doesn't hurt the player", biter.health < biter.maxHealth && player.health == player.maxHealth);
+                biter.health = biter.maxHealth;
+                typeof(CreatureCell).GetField("fleeUntil", Any).SetValue(biter, 0f);
+            }
             biter.velocity = Vector3.zero;
             typeof(CreatureCell).GetField("jumpUntil", Any).SetValue(biter, 0f);
 
@@ -1702,6 +1836,9 @@ namespace Spork.EditorTools
             // cell runs away from the hunter.
             {
                 var hunted = game.creatures.creatures.First(c => c.entry == plain);
+                // (In still water: a current that happens to lie here would carry them both off sideways.)
+                var streams = game.currents;
+                game.currents = null;
                 var huntSpot = new Vector3(60f, 0f, 60f);
                 biter.transform.SetPositionAndRotation(huntSpot, Quaternion.LookRotation(Vector3.forward));
                 hunted.transform.SetPositionAndRotation(huntSpot + new Vector3(0f, 0f, 5f), Quaternion.LookRotation(Vector3.forward));
@@ -1731,6 +1868,7 @@ namespace Spork.EditorTools
                 Debug.Log($"[Spork] hunt: bitten {bit} (health {hunted.health:0}/{hunted.maxHealth:0}), gap {startGap:0.0} -> {gapAtBite:0.0} at the bite -> {gapAfter:0.0} after; player health {player.health:0}");
                 Expect("the hunter chases the other cell and bites it", bit && hunted.health < hunted.maxHealth);
                 Expect("the bitten cell runs away from the hunter (not from the player)", gapAfter > gapAtBite + 0.5f);
+                game.currents = streams;
                 biter.huntTarget = null;
                 biter.nextHuntRoll = 0f;
                 hunted.health = hunted.maxHealth;
@@ -1796,6 +1934,22 @@ namespace Spork.EditorTools
             Debug.Log($"[Spork] player in the poison: health {hp0:0} -> {afterSting:0}, then {player.health:0} straight after");
             Expect("anything swimming into the trail is hurt", Mathf.Approximately(hp0 - afterSting, player.maxHealth * PlayerCell.PoisonShare));
             Expect("a little at a time, not every frame", Mathf.Approximately(player.health, afterSting));
+            {
+                // Close to a cloud, but with nothing of it on the body: no sting. Nor once it has all but faded.
+                player.Heal();
+                var one = poison.clouds.OrderBy(c => c.age).First();
+                float edge = player.body.W * player.transform.localScale.x + one.radius;
+                bool At(float share) { player.transform.SetPositionAndRotation(one.at + Vector3.right * edge * share, Quaternion.identity); return poison.clouds.Where(c => c != one).ToList() is var rest && Alone(rest); }
+                bool Alone(List<PoisonTrail.Cloud> rest) { foreach (var c in rest) poison.clouds.Remove(c); bool hit = poison.InPoison(player, player.body, true, out _); poison.clouds.AddRange(rest); return hit; }
+                bool inside = At(0.6f), beside = At(1f);
+                float age = one.age;
+                one.age = one.life * 0.9f;
+                bool faded = At(0f);
+                one.age = age;
+                Debug.Log($"[Spork] sting: body in the cloud {inside}, body just beside it {beside}, in a cloud nearly gone {faded}");
+                Expect("the trail stings only where it can be seen", inside && !beside && !faded);
+                Reset(cloud.at);
+            }
             var victim = game.creatures.creatures.First(c => c.entry == plain);
             victim.transform.position = poison.clouds[1].at;
             float vHp = victim.health;

@@ -17,6 +17,10 @@ namespace Spork.Gameplay
             public bool dark;
             public float speed, turn, depth, phase;
             public Vector3 baseScale;
+            /// Its full colour in this zone, and how much of it shows right now (it fades near the edge of the area).
+            public Color color;
+            public float shown = -1f;
+            public MaterialPropertyBlock look;
         }
 
         readonly List<Blob> blobs = new List<Blob>();
@@ -88,6 +92,7 @@ namespace Spork.Gameplay
                 mpb.SetFloat("_Ghost", ghost);
                 mpb.SetFloat("_Softness", dark ? R(0.55f, 0.8f) : R(0.8f, 1f));
                 r.SetPropertyBlock(mpb);
+                b.look = mpb;
                 blobs.Add(b);
             }
 
@@ -112,13 +117,12 @@ namespace Spork.Gameplay
             var z = Zones.All[Mathf.Clamp(zone, 0, Zones.All.Length - 1)];
             foreach (var b in blobs)
             {
-                var mpb = new MaterialPropertyBlock();
-                b.r.GetPropertyBlock(mpb);
                 float k = Mathf.InverseLerp(-3.5f, -14f, b.depth);
                 var c = b.dark ? Color.Lerp(z.dark, z.water * 0.5f, k * 0.4f) : z.light;
                 c.a = b.dark ? Mathf.Min(1f, z.dark.a * 1.35f) * Mathf.Lerp(1f, 0.8f, k) : z.light.a * 1.6f;
-                mpb.SetColor("_BaseColor", c);
-                b.r.SetPropertyBlock(mpb);
+                b.color = c;
+                b.shown = -1f;
+                Fade(b, follow != null ? follow.position : Vector3.zero);
             }
             var look = new MaterialPropertyBlock();
             look.SetColor("_Water", z.water);
@@ -130,15 +134,45 @@ namespace Spork.Gameplay
             specksR.SetPropertyBlock(look);
         }
 
+        /// A shape fades away over this last share of the way out to the edge of the area, so it is already gone when it
+        /// jumps round to the other side, and it fades in from nothing there.
+        public const float FadeBand = 0.3f;
+
+        /// How much of a shape shows this far from the middle: 1 well inside, 0 at the edge.
+        public static float Shown(Vector3 from, float area)
+        {
+            float out_ = Mathf.Max(Mathf.Abs(from.x), Mathf.Abs(from.z)) / area;
+            return Mathf.SmoothStep(0f, 1f, (1f - out_) / FadeBand);
+        }
+
+        void Fade(Blob b, Vector3 centre)
+        {
+            float shown = Shown(b.t.position - centre, area);
+            if (Mathf.Abs(shown - b.shown) < 0.004f && (shown > 0f) == (b.shown > 0f)) return;
+            b.shown = shown;
+            var c = b.color;
+            c.a *= shown;
+            b.look.SetColor("_BaseColor", c);
+            b.r.SetPropertyBlock(b.look);
+        }
+
+        /// Every drifting shape's spot and how much of it shows (for the checks).
+        public IEnumerable<(Vector3 at, float shown)> Shapes()
+        {
+            foreach (var b in blobs) yield return (b.t.position, b.shown);
+        }
+
         void Follow(Vector3 c)
         {
             deep.position = new Vector3(c.x, DeepY, c.z);
             specks.position = new Vector3(c.x, SpecksY, c.z);
         }
 
-        void LateUpdate()
+        void LateUpdate() => Step(Time.deltaTime, Time.time);
+
+        /// One frame of drifting, dt seconds long.
+        public void Step(float dt, float t)
         {
-            float dt = Time.deltaTime, t = Time.time;
             var c = follow != null ? follow.position : Vector3.zero;
             foreach (var b in blobs)
             {
@@ -153,6 +187,7 @@ namespace Spork.Gameplay
                 if (p.z - c.z < -area) p.z += area * 2f;
                 p.y = b.depth;
                 b.t.position = p;
+                Fade(b, c);
                 float breathe = 1f + Mathf.Sin(t * 0.4f + b.phase) * 0.06f;
                 b.t.localScale = new Vector3(b.baseScale.x * breathe, b.baseScale.y / breathe, 1f);
             }

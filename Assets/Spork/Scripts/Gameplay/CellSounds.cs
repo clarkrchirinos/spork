@@ -87,6 +87,7 @@ namespace Spork.Gameplay
             {
                 // Swimming: pitch and depth both vary, length never does.
                 swish.Add(Clip("Swish " + i, Depth(Stroke(RandomPitch()), RandomDepth())));
+                slowSwish.Add(Clip("Slow swish " + i, Depth(Stroke(RandomPitch(), SlowStretch, SlowTone), SlowDepth)));
                 // Cell: pitch varies, depth stays put.
                 blub.Add(Clip("Blub " + i, Depth(Blub(RandomPitch() * 0.9f), 0.45f)));
                 // Bubble pop: pitch and depth both vary.
@@ -129,10 +130,23 @@ namespace Spork.Gameplay
             return Nearness(d.magnitude);
         }
 
+        /// The stroke while the cell slows down or drifts: this much slower, this muffled, this much deeper in the water, and quieter.
+        public const float SlowStretch = 1.8f, SlowTone = 0.5f, SlowDepth = 0.8f, SwimVolume = 0.4f, SlowVolume = 0.2f;
+        public readonly List<AudioClip> slowSwish = new List<AudioClip>();
+        public int slowSwims;
+
+        /// One slow, dampened stroke, for a wag of the flagellum while the cell isn't swimming.
+        public void SwimSlow()
+        {
+            if (slowSwish.Count == 0) return;
+            flat.PlayOneShot(Pick(slowSwish), SlowVolume * Fx);
+            slowSwims++;
+        }
+
         public void Swim()
         {
             if (swish.Count == 0) return;
-            flat.PlayOneShot(Pick(swish), 0.4f * Fx);
+            flat.PlayOneShot(Pick(swish), SwimVolume * Fx);
             swims++;
         }
 
@@ -330,15 +344,16 @@ namespace Spork.Gameplay
         }
 
         /// "Soft stroke": a muffled push of water. Noise through a lowpass that opens then closes, swelling and fading over 0.8 s.
-        public static float[] Stroke(float p)
+        /// slow stretches it out, and tone below 1 muffles it.
+        public static float[] Stroke(float p, float slow = 1f, float tone = 1f)
         {
-            var o = new float[Mathf.CeilToInt(0.85f * Rate)];
+            var o = new float[Mathf.CeilToInt(SwimStroke * slow * Rate)];
             var lp = new Biquad();
             var noise = new System.Random(Random.Range(0, int.MaxValue));
             for (int i = 0; i < o.Length; i++)
             {
-                float t = i / (float)Rate;
-                lp.Lowpass(Exp(t, (0f, 220f * p), (0.3f, 700f * p), (0.8f, 180f * p)), 0.8f);
+                float t = i / (float)Rate / slow;
+                lp.Lowpass(Exp(t, (0f, 220f * p), (0.3f, 700f * p), (0.8f, 180f * p)) * tone, 0.8f);
                 float g = Lin(t, (0f, 0f), (0.3f, 1f), (0.8f, 0f));
                 o[i] = lp.Run((float)(noise.NextDouble() * 2.0 - 1.0)) * g;
             }

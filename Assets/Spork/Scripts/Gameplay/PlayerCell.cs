@@ -99,11 +99,16 @@ namespace Spork.Gameplay
                 }
             }
 
-            // One soft stroke for every wag of the flagellum while actively swimming.
+            // One soft stroke for every wag of the flagellum while actively swimming. Slowing down or drifting, the tail
+            // still wags: each wag is then a slower, muffled stroke.
             if (body.strokes != lastStroke)
             {
                 lastStroke = body.strokes;
-                if (dir != Vector3.zero && game.sounds != null) game.sounds.Swim();
+                if (game.sounds != null)
+                {
+                    if (dir != Vector3.zero) game.sounds.Swim();
+                    else if (body.design != null && body.design.parts.Exists(x => x.id == "flagellum")) game.sounds.SwimSlow();
+                }
             }
 
             var desired = dir * stats.speed;
@@ -241,8 +246,6 @@ namespace Spork.Gameplay
                         return;
                     }
                     c.Hurt(Combat.BiteDamage(stats), transform.position);
-                    float thorns = Combat.Thorns(c.stats);
-                    if (thorns > 0f) Hurt(thorns, c.transform.position);
                     return;
                 }
             }

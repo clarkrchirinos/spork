@@ -105,15 +105,23 @@ namespace Spork.Gameplay
             Show(cloud);
         }
 
+        /// How much bigger than its radius a puff is drawn by now: it spreads a little as it ages.
+        static float Spread(Cloud c) => 0.8f + 0.4f * Mathf.Sqrt(c.age / c.life);
+
+        /// How strongly a puff shows, from 1 to 0: it fades over the last third of its life.
+        static float Strength(Cloud c) => Mathf.Clamp01((1f - c.age / c.life) * 3f);
+
+        /// A puff is soft: its edge is too faint to see, so only this share of it stings, and only until it has half faded.
+        public const float StingShare = 0.6f, StingStrength = 0.5f;
+
         void Show(Cloud c)
         {
             if (c.t == null) return;
-            float k = c.age / c.life;
             // Puffs up a little as it spreads, and fades out toward the end.
-            c.t.localScale = Vector3.one * c.radius * 2f * (0.8f + 0.4f * Mathf.Sqrt(k));
+            c.t.localScale = Vector3.one * c.radius * 2f * Spread(c);
             var cam = game != null && game.cam != null ? game.cam.Cam : null;
             if (cam != null) c.t.rotation = cam.transform.rotation;
-            CellAssets.Tint(c.r, new Color(Purple.r, Purple.g, Purple.b, Purple.a * Mathf.Clamp01((1f - k) * 3f) * Mathf.Clamp01(c.age * 8f + 0.3f)));
+            CellAssets.Tint(c.r, new Color(Purple.r, Purple.g, Purple.b, Purple.a * Strength(c) * Mathf.Clamp01(c.age * 8f + 0.3f)));
         }
 
         void Update()
@@ -156,18 +164,14 @@ namespace Spork.Gameplay
             return true;
         }
 
-        /// True if this cell is touching a cloud of poison left by someone it can be stung by.
+        /// True if this cell's body is in the part of a poison cloud that can be seen, left by someone it can be stung by.
         public bool InPoison(Component who, CellBody body, bool friend, out Vector3 from)
         {
             from = default;
-            float r = body.Radius * who.transform.localScale.x * 0.8f;
-            var p = who.transform.position;
             foreach (var c in clouds)
             {
                 if (c.owner == who || (friend && c.ownerIsFriend)) continue;
-                var d = p - c.at;
-                d.y = 0f;
-                if (d.magnitude > c.radius + r) continue;
+                if (Strength(c) < StingStrength || !body.Contains(c.at, c.radius * Spread(c) * StingShare)) continue;
                 from = c.at;
                 return true;
             }

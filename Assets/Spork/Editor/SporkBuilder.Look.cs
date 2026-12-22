@@ -294,6 +294,8 @@ namespace Spork.EditorTools
                 EditorUtility.SetDirty(m);
             }
             Set("Bubble", 0f, glass);
+            // No drop shadow: under a see-through ring it showed as a second line below the bubble.
+            M("Bubble").SetColor("_ShadowColor", Color.clear);
             Set("Snowflake", 0.25f);
             Set("Stone", 0.4f);
             Set("Shell", 0.4f);

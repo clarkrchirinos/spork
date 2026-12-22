@@ -89,8 +89,8 @@ namespace Spork.Gameplay
         {
             var d = a.position - b.position;
             d.y = 0f;
-            float ra = ab.Radius * a.localScale.x, rb = bb.Radius * b.localScale.x;
-            return d.magnitude < ra + rb + Reach * Mathf.Max(a.localScale.x, b.localScale.x);
+            // Their real outlines, on the side facing each other.
+            return d.magnitude < ab.EdgeToward(d) + bb.EdgeToward(-d) + Reach * Mathf.Max(a.localScale.x, b.localScale.x);
         }
 
         bool Ready(Component who) => !ready.TryGetValue(who, out var at) || clock >= at;

@@ -10,10 +10,6 @@ namespace Spork.Gameplay
         /// How much a bite from this cell hurts, before size.
         public static float BiteDamage(CellStats s) => 14f + s.bite * 16f;
 
-        /// How much biting this cell's body hurts the biter (toxin; spikes work by where they point, and a spark organ shocks
-        /// whatever touches it, see SparkShocks).
-        public static float Thorns(CellStats s) => s.toxin * 12f;
-
         /// Biting into a spike: the bite does nothing and the biter takes this much.
         public const float SpikeDamage = 22f;
 
@@ -25,19 +21,32 @@ namespace Spork.Gameplay
         /// How hard two cells bounce apart when their snapper jaws hit each other.
         public const float JawBounce = 7f;
 
-        /// Whether a snapper jaw on one cell touches a snapper jaw on the other: jaw meets jaw, so nobody bites.
+        /// How close two jaws must be to count as touching (times each cell's size): next to nothing.
+        public const float JawTouch = 0.04f;
+
+        /// How far apart two flat lines are at their closest.
+        static float LineGap(Vector3 a0, Vector3 a1, Vector3 b0, Vector3 b1)
+        {
+            float To(Vector3 p, Vector3 s, Vector3 e)
+            {
+                var d = e - s;
+                return (s + d * (d.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector3.Dot(p - s, d) / d.sqrMagnitude) : 0f) - p).magnitude;
+            }
+            float Side(Vector3 p, Vector3 s, Vector3 e) => (e.x - s.x) * (p.z - s.z) - (e.z - s.z) * (p.x - s.x);
+            if (Side(a0, b0, b1) * Side(a1, b0, b1) < 0f && Side(b0, a0, a1) * Side(b1, a0, a1) < 0f) return 0f;
+            return Mathf.Min(Mathf.Min(To(a0, b0, b1), To(a1, b0, b1)), Mathf.Min(To(b0, a0, a1), To(b1, a0, a1)));
+        }
+
+        /// Whether a snapper jaw on one cell touches a snapper jaw on the other, as they are drawn: jaw meets jaw, so nobody bites.
         public static bool JawsClash(CellBody a, CellBody b, out Vector3 at)
         {
             at = default;
-            foreach (var (da, ta, ra) in a.MouthTips())
+            foreach (var (da, a0, a1, ta, ra) in a.Jaws())
             {
-                if (da.id != "jaw") continue;
-                foreach (var (db, tb, rb) in b.MouthTips())
+                foreach (var (db, b0, b1, tb, rb) in b.Jaws())
                 {
-                    if (db.id != "jaw") continue;
-                    var d = ta - tb;
-                    d.y = 0f;
-                    if (d.magnitude > ra + rb) continue;
+                    float touch = JawTouch * (a.transform.lossyScale.x + b.transform.lossyScale.x);
+                    if (LineGap(a0, a1, b0, b1) > ra + rb + touch) continue;
                     at = (ta + tb) * 0.5f;
                     a.MouthAct(da, ta);
                     b.MouthAct(db, tb);
@@ -49,7 +58,7 @@ namespace Spork.Gameplay
     }
 
     /// One of the designer's creatures swimming in the pool. It wanders, grazes or hunts depending on its mouths,
-    /// runs from bigger meat-eaters, bites with its mouths and hurts whoever bites its spikes, toxin or spark.
+    /// runs from bigger meat-eaters, bites with its mouths and hurts whoever bites its spikes.
     [RequireComponent(typeof(CellBody))]
     public class CreatureCell : MonoBehaviour
     {
@@ -136,9 +145,7 @@ namespace Spork.Gameplay
                 if (!t.body.Contains(tip, reach)) continue;
                 biteReady = Time.time + 0.9f;
                 body.MouthAct(def, tip);
-                float thorns = Combat.Thorns(t.stats);
                 t.Hurt(Combat.BiteDamage(stats) * Mathf.Clamp(Scale / Mathf.Max(0.01f, t.Scale), 0.4f, 3f), transform.position);
-                if (thorns > 0f) Hurt(thorns, t.transform.position);
                 if (!t.Alive) huntTarget = null;
                 return;
             }
@@ -484,17 +491,6 @@ namespace Spork.Gameplay
                 biteReady = Time.time + 0.9f;
                 body.MouthAct(def, tip);
                 player.Hurt(Combat.BiteDamage(stats) * Mathf.Clamp(ratio, 0.4f, 3f), transform.position);
-                // Biting spikes, toxin or spark hurts.
-                float thorns = Combat.Thorns(player.stats);
-                if (thorns > 0f)
-                {
-                    if (player.stats.spike > 0f)
-                    {
-                        Spiked(thorns, player.transform.position);
-                        player.Bumped(transform.position);
-                    }
-                    else Hurt(thorns, player.transform.position);
-                }
                 return;
             }
         }
@@ -715,12 +711,17 @@ namespace Spork.Gameplay
             }
         }
 
+        /// How deep two soft bodies press into each other before they are pushed apart: they touch at this share of their edges.
+        public const float BodySoft = 0.92f;
+
         static void Separate(Transform a, CellBody ab, float am, Transform b, CellBody bb, float bm)
         {
-            float ra = ab.Radius * a.localScale.x * 0.8f, rb = bb.Radius * b.localScale.x * 0.8f;
             var d = b.position - a.position;
             d.y = 0f;
-            float gap = d.magnitude, need = ra + rb;
+            float gap = d.magnitude;
+            if (gap > (ab.W + ab.L) * a.localScale.x + (bb.W + bb.L) * b.localScale.x) return;
+            // Their real outlines on the side facing each other, so a long thin cell isn't pushed by water beside it.
+            float need = (ab.EdgeToward(d) + bb.EdgeToward(-d)) * BodySoft;
             if (gap >= need || gap < 1e-4f) return;
             var push = d / gap * (need - gap);
             float share = bm / (am + bm);

@@ -22,6 +22,8 @@ namespace Spork.Gameplay
         public const int Hearts = 5;
         public const float HeartSpin = 140f, HeartSize = 0.62f;
         public static readonly Color Wash = new Color(1f, 0.9f, 0.96f);
+        /// The soft shadow under the hearts and the egg.
+        public static readonly Color Shade = new Color(0f, 0.12f, 0.14f, 0.35f);
         /// When the egg is laid, every creature this close (times the player's size) swims away from it for this long.
         public const float ScareRadius = 30f, ScareTime = 6f;
         /// The new cell hatches in the middle of the pool, and everything within this distance of the middle is cleared away.
@@ -52,6 +54,7 @@ namespace Spork.Gameplay
                 heartMat.SetFloat("_ShadeStrength", 0f);
                 heartMat.SetFloat("_Glass", 0f);
                 heartMat.SetFloat("_EdgeLight", 0f);
+                heartMat.SetColor("_ShadowColor", Shade);
                 heartMat.SetFloat("_Highlight", 0f);
                 heartMat.SetFloat("_RimDark", 0f);
                 eggMat = new Material(g.bubbleMaterial) { name = "Egg" };
@@ -59,6 +62,7 @@ namespace Spork.Gameplay
                 eggMat.SetFloat("_ShadeStrength", 0f);
                 eggMat.SetFloat("_Glass", 0f);
                 eggMat.SetFloat("_EdgeLight", 0f);
+                eggMat.SetColor("_ShadowColor", Shade);
                 eggMat.SetFloat("_Highlight", 0f);
                 eggMat.SetFloat("_RimDark", 0f);
                 eggMat.SetColor("_BaseColor", Color.white);

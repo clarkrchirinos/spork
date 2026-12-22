@@ -54,6 +54,7 @@ namespace Spork.FishStage
                 heartMat.SetFloat("_ShadeStrength", 0f);
                 heartMat.SetFloat("_Glass", 0f);
                 heartMat.SetFloat("_EdgeLight", 0f);
+                heartMat.SetColor("_ShadowColor", Courtship.Shade);
                 heartMat.SetFloat("_Highlight", 0f);
                 heartMat.SetFloat("_RimDark", 0f);
             }

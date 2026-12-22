@@ -247,8 +247,8 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
   - giant stomp and roar;
   - hurt;
   - mating call.
-- **Picked and in the game** (`CreatureSounds.cs`): footsteps = Soft pad, jump = Hup!, friend made or part found = Warm hum. Still to pick: bite, bone dig, mating call, music.
-- **Music:** about 4 land tunes, through the music volume; the user picks one (or one per area). "Curious" plays in the creature editor.
+- **Picked and in the game** (`CreatureSounds.cs`): footsteps = Soft pad, jump = Hup!, friend made or part found = Warm hum, bite in a fight = Jaw snap, digging = Scrape, longer and dampened (stops if E is let go), calling a mate = Gentle howl.
+- **Music:** the user picked "Meadow breeze" for the whole island, through the music volume. "Curious" plays in the creature editor.
 
 ## Saving
 

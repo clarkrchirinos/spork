@@ -329,6 +329,29 @@ namespace Spork.Menu
             return n;
         }
 
+        /// The creature stage's background music: "Meadow breeze", the user's pick from the sound picker.
+        public const string LandTuneName = "Meadow breeze";
+        /// Its own loudness before the music volume.
+        public const float LandMusicBase = 0.4f;
+
+        /// "Meadow breeze": D major, a walking bass, two high bells calling and three softer, lower ones answering.
+        /// The sound picker page has the same list.
+        public static List<Note> LandNotes()
+        {
+            var n = new List<Note>();
+            int[][] chords = { new[] { 50, 54, 57 }, new[] { 47, 50, 54 }, new[] { 43, 47, 50 }, new[] { 45, 49, 52 } };
+            int[] root = { 38, 35, 31, 33 }, fifth = { 45, 42, 38, 40 };
+            float[] at = { 0f, 1f, 2f, 2.5f, 3f }, loud = { 0.5f, 0.45f, 0.3f, 0.3f, 0.3f };
+            int[][] bells = { new[] { 78, 81, 69, 71, 74 }, new[] { 78, 74, 71, 69, 66 }, new[] { 74, 79, 71, 74, 71 }, new[] { 76, 73, 69, 71, 73 } };
+            for (int c = 0; c < 4; c++)
+            {
+                foreach (var m in chords[c]) n.Add(new Note(c * 4f, 3.7f, m, Pad, 0.45f));
+                for (int k = 0; k < 4; k++) n.Add(new Note(c * 4f + k, 0.8f, k % 2 == 1 ? fifth[c] : root[c], Bass, 0.6f));
+                for (int k = 0; k < at.Length; k++) n.Add(new Note(c * 4f + at[k], 0.9f, bells[c][k], Bell, loud[k]));
+            }
+            return n;
+        }
+
         static double Hz(int midi) => 440.0 * System.Math.Pow(2.0, (midi - 69) / 12.0);
         const double Tau = System.Math.PI * 2.0;
 

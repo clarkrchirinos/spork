@@ -37,6 +37,8 @@ namespace Spork.CreatureStage
         public LandMating mating;
         public HilltopEnding ending;
         public CreatureSounds sounds;
+        /// The music while walking the island (it fades out while the creature editor is open).
+        public Spork.Menu.CreatorMusic music;
         int stepsHeard, jumpsHeard;
         float nextStepSound, nextHappySound;
         bool nestHintShown;
@@ -118,6 +120,9 @@ namespace Spork.CreatureStage
             cam.Init(camera, player.transform, island);
             sounds = new GameObject("Creature sounds").AddComponent<CreatureSounds>();
             sounds.Build();
+            music = new GameObject("Land music").AddComponent<Spork.Menu.CreatorMusic>();
+            music.Build("Tune " + Spork.Menu.MenuSounds.LandTuneName, Spork.Menu.MenuSounds.Tune(Spork.Menu.MenuSounds.LandNotes()), Spork.Menu.MenuSounds.LandMusicBase);
+            music.isOpen = () => mode != Mode.Editing;
             hud = new GameObject("HUD").AddComponent<LandHud>();
             hud.Build();
             mating = new GameObject("Home nest").AddComponent<LandMating>();
@@ -679,7 +684,10 @@ namespace Spork.CreatureStage
         {
             var near = wild.InReach(player, 2f, null, false);
             bool held = player.useHeld && (near == null || !near.friend);
+            var before = bones.digging;
             var pile = bones.Dig(player.transform.position, player.Radius, held, dt);
+            if (bones.digging != null && bones.digging != before) sounds.Dig();
+            else if (before != null && bones.digging == null && pile == null) sounds.StopDig();
             if (pile == null) return;
             var def = FindPart();
             if (def != null)
@@ -704,7 +712,7 @@ namespace Spork.CreatureStage
             if (pal == null || !pal.friend)
             {
                 // Bones are dug by holding E (StepDigging); at the nest E calls a mate.
-                if (bones.InReach(player.transform.position, player.Radius) == null) mating.Call();
+                if (bones.InReach(player.transform.position, player.Radius) == null && mating.Call()) sounds.MateCall();
                 return;
             }
             if (pal.inPack)
@@ -751,6 +759,7 @@ namespace Spork.CreatureStage
             if (w == null || !w.Awake || clock < nextAttack) return false;
             if (social.with == w) EndSocial();
             nextAttack = clock + AttackGap;
+            sounds.Bite();
             player.body.MouthVisual?.Act(player.clock);
             float dmg = wild.Hit(w, AttackPower);
             hud.Damage(w.Position + Vector3.up * (w.Height + 0.4f), dmg, cam.Cam);

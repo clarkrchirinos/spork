@@ -67,7 +67,7 @@ namespace Spork.FishStage
 
         /// Crunch grains: lots of tiny clicks of noise, each through its own band picked at random between lo and hi,
         /// spread over dur seconds and thinning out (as on the picker page).
-        static void Grains(float[] o, System.Random r, float at, float p, int count, float dur, float lo, float hi, float q, float amp, float len)
+        internal static void Grains(float[] o, System.Random r, float at, float p, int count, float dur, float lo, float hi, float q, float amp, float len)
         {
             for (int g = 0; g < count; g++)
             {
@@ -113,20 +113,24 @@ namespace Spork.FishStage
         /// "Low song, soft": a low note that slides up (200 Hz to 300, then 340) and sinks back (240), sung by a soft,
         /// natural voice: three sine partials with an uneven wobble, plus breath that follows the pitch, all muffled.
         /// Swells in over 0.4 s and fades out by 1.6 s.
-        public static float[] LowSongSoft(float p)
+        public static float[] LowSongSoft(float p) =>
+            SongVoice(p, 1.65f, 900f, 1.2f, 4.5f, 2.5f, 0.3f, 0.08f, new[] { (0f, 200f), (0.5f, 300f), (1.1f, 340f), (1.6f, 240f) }, new[] { (0f, 0f), (0.4f, 0.38f), (1.2f, 0.34f), (1.6f, 0f) });
+
+        /// A soft, natural voice singing one gliding note (songVoice on the picker page): notes are the pitches it slides
+        /// between (seconds, Hz), loud is how it swells and fades, vibA and vibDepth its wobble, second and third its overtones.
+        internal static float[] SongVoice(float p, float len, float cut, float breathy, float vibA, float vibDepth, float second, float third, (float at, float v)[] notes, (float at, float v)[] loud)
         {
-            const float len = 1.65f, vibA = 4.5f, vibDepth = 2.5f;
             var o = new float[Mathf.CeilToInt(len * Rate)];
             var lp = new CellSounds.Biquad();
-            lp.Lowpass(900f, 0.6f);
+            lp.Lowpass(cut, 0.6f);
             var breath = new CellSounds.Biquad();
             var noise = new System.Random(Random.Range(0, int.MaxValue));
-            float[] mult = { 1f, 2f, 3f }, amp = { 1f, 0.3f, 0.08f };
+            float[] mult = { 1f, 2f, 3f }, amp = { 1f, second, third };
             var phase = new double[3];
             for (int i = 0; i < o.Length; i++)
             {
                 float t = i / (float)Rate;
-                float f = CellSounds.Exp(t, (0f, 200f * p), (0.5f, 300f * p), (1.1f, 340f * p), (1.6f, 240f * p));
+                float f = CellSounds.Exp(t, notes) * p;
                 // Two wobbles at different speeds, added together, so the wobble is uneven like a real voice.
                 float wob = (Mathf.Sin(2f * Mathf.PI * vibA * t) + Mathf.Sin(2f * Mathf.PI * vibA * 1.37f * t)) * vibDepth * p;
                 float s = 0f;
@@ -136,9 +140,8 @@ namespace Spork.FishStage
                     s += (float)System.Math.Sin(phase[k]) * amp[k];
                 }
                 breath.Bandpass(f * 2f, 7f);
-                s += breath.Run((float)(noise.NextDouble() * 2.0 - 1.0)) * 1.2f;
-                float g = CellSounds.Lin(t, (0f, 0f), (0.4f, 0.38f), (1.2f, 0.34f), (1.6f, 0f));
-                o[i] = lp.Run(s) * g;
+                s += breath.Run((float)(noise.NextDouble() * 2.0 - 1.0)) * breathy;
+                o[i] = lp.Run(s) * CellSounds.Lin(t, loud);
             }
             return o;
         }

@@ -2117,6 +2117,18 @@ namespace Spork.EditorTools
             });
             Expect("the footstep is the picked Soft pad: short, clear and ending in silence", Good(s.step, "Soft pad", CreatureSounds.Versions, 0.1f, 0.25f));
             Expect("the jump is the picked Hup!", Good(s.jump, "Hup!", CreatureSounds.Versions, 0.15f, 0.25f));
+            Expect("the bite is the picked Jaw snap", Good(s.bite, "Jaw snap", CreatureSounds.Versions, 0.05f, 0.2f));
+            Expect("digging is the picked Scrape, longer and dampened, and lasts about as long as a dig", Good(s.dig, "Scrape, longer and dampened", 3, BonePiles.DigTime - 0.2f, BonePiles.DigTime));
+            Expect("the mating call is the picked Gentle howl", Good(s.mate, "Gentle howl", 3, 2f, 2.2f));
+            var tune = game.music;
+            Expect("the music is the picked Meadow breeze, a 16 s loop with real sound in it", tune.clip.name.Contains("Meadow breeze") && Mathf.Abs(tune.clip.length - Spork.Menu.MenuSounds.TuneLength) < 0.05f && tune.source.loop && Loudness(tune.clip) > 0.02f);
+            for (int i = 0; i < 40; i++) tune.Step(0.05f);
+            Expect("it plays while walking, through the music volume", game.mode == CreatureStageGame.Mode.Walking && tune.level == 1f && Mathf.Abs(tune.source.volume - Spork.Menu.MenuSounds.LandMusicBase * Spork.Menu.GameSettings.Music) < 1e-3f);
+            var was = game.mode;
+            game.mode = CreatureStageGame.Mode.Editing;
+            for (int i = 0; i < 40; i++) tune.Step(0.05f);
+            Expect("and fades out in the creature editor", tune.level == 0f && tune.source.volume == 0f);
+            game.mode = was;
             Expect("making a friend is the picked Warm hum", Good(s.friend, "Warm hum", 1, 0.9f, 1.2f));
 
             Run(1f);
@@ -2155,9 +2167,32 @@ namespace Spork.EditorTools
             p.transform.position = at;
             p.velocity = Vector3.zero;
             p.useHeld = true;
+            Run(0.5f);
+            p.useHeld = false;
+            Run(0.2f);
+            Expect("digging scrapes once, and letting go stops it", s.digs == 1 && !pile.dug && !s.digging.isPlaying);
+            p.useHeld = true;
             Run(BonePiles.DigTime + 0.2f);
             p.useHeld = false;
+            Expect("starting over scrapes again, once for the whole dig", s.digs == 2);
             Expect("finding a part in a bone pile hums", pile.dug && s.friends == hums + 1);
+
+            var foe = game.wild.all.First(w => w.Awake && !w.friend && !w.Giant);
+            int snaps = s.bites;
+            bool hit = game.Attack(foe), again = game.Attack(foe);
+            Expect("each bite in a fight snaps, once", hit && !again && s.bites == snaps + 1);
+
+            p.usePressed = true;
+            game.Step(dt);
+            Expect("E away from the nest calls no mate", s.mateCalls == 0);
+            p.transform.position = LandMating.NestAt + new Vector3(0f, 0f, 2f);
+            p.velocity = Vector3.zero;
+            p.usePressed = true;
+            game.Step(dt);
+            Expect("calling a mate at the nest howls once", s.mateCalls == 1 && game.mating.Active);
+            p.usePressed = true;
+            game.Step(dt);
+            Expect("and not again while it is on its way", s.mateCalls == 1);
 
             Debug.Log("[Spork] creature sounds check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }

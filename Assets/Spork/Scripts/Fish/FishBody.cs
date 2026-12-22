@@ -140,6 +140,12 @@ namespace Spork.Fish
         /// Starts off straight and levels out.
         static float Ease(float k) { k = Mathf.Clamp01(k); return k - k * k * 0.5f; }
 
+        /// Each body has its own skin shape: it goes when the body does (fish come and go all the time).
+        void OnDestroy()
+        {
+            if (mesh != null) CellAssets.Kill(mesh);
+        }
+
         void BuildSkin()
         {
             var s = design.sections;

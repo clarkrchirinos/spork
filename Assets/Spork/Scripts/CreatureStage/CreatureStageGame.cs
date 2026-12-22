@@ -49,6 +49,7 @@ namespace Spork.CreatureStage
         public LandHud hud;
         public CreatureEditor editor;
         public SpeciesMaker maker;
+        public TribeMaker tribeMaker;
         /// Pictures of the parts for the editor's list (made by the builder; named by part id).
         public Texture2D[] partIcons;
         /// The parts found so far: the starter extras, the parts the fish brought, and whatever has been found since.
@@ -73,6 +74,8 @@ namespace Spork.CreatureStage
         public const string XpCode = "lvlup";
         /// Typing this while walking opens the designer's species maker (to make and change the wild creatures).
         public const string MakerCode = "sporklnd";
+        /// Typing this while walking opens the designer's tribe maker (the strangers who land in the tribe stage).
+        public const string TribeCode = "sporktrb";
 
         void Start()
         {
@@ -138,6 +141,8 @@ namespace Spork.CreatureStage
             editor.Init(this);
             maker = new GameObject("Species maker").AddComponent<SpeciesMaker>();
             maker.Init(this);
+            tribeMaker = new GameObject("Tribe maker").AddComponent<TribeMaker>();
+            tribeMaker.Init(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
@@ -323,20 +328,35 @@ namespace Spork.CreatureStage
             editor.Open(design, dna, unlocked, newCreature);
         }
 
-        // ---------- The secret species maker ----------
+        // ---------- The secret species and tribe makers ----------
 
         public void OpenMaker()
+        {
+            LeaveIsland();
+            maker.Show(true);
+        }
+
+        public void OpenTribeMaker()
+        {
+            LeaveIsland();
+            tribeMaker.Show(true);
+        }
+
+        /// Out of the walking view, into a maker's list.
+        void LeaveIsland()
         {
             mode = Mode.Editing;
             day.Noon();
             cam.follow = false;
             hud.Show(false);
-            maker.Show(true);
+            // The tribe code ends in a B, which is also the book's key.
+            book.Show(false);
         }
 
         public void CloseMaker()
         {
             maker.Show(false);
+            tribeMaker.Show(false);
             hud.Show(true);
             cam.follow = true;
             cam.Snap();
@@ -351,6 +371,17 @@ namespace Spork.CreatureStage
             {
                 done(saved);
                 maker.Show(true);
+            });
+        }
+
+        /// The same for a tribe's creature.
+        public void EditTribe(CreatureDesign d, System.Action<CreatureDesign> done)
+        {
+            tribeMaker.Show(false);
+            editor.OpenForTribe(d, saved =>
+            {
+                done(saved);
+                tribeMaker.Show(true);
             });
         }
 
@@ -992,6 +1023,11 @@ namespace Spork.CreatureStage
             {
                 typed = "";
                 OpenMaker();
+            }
+            else if (typed.EndsWith(TribeCode))
+            {
+                typed = "";
+                OpenTribeMaker();
             }
         }
 

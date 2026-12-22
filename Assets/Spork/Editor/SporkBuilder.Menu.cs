@@ -943,6 +943,7 @@ namespace Spork.EditorTools
         {
             CheckCellAndFish();
             CheckCreature();
+            CheckTribe();
         }
 
         /// The first half of CheckEverything: the menus, the cell stage and the fish stage. It shares nothing with the

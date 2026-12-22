@@ -16,7 +16,7 @@ namespace Spork.UI
     /// In Build, click and drag the body up or down to make it stand higher or lower: the feet stay on the floor (unless you
     /// lift one). Handles show only near the cursor: hip, knee and foot on a leg, dots along the spine (scroll to make the
     /// body thicker or thinner there, drag to bend it) and arrows at the ends that make the body longer or shorter.
-    /// Every change can be undone. The same screen is the secret species maker.
+    /// Every change can be undone. The same screen is used by the secret species and tribe makers.
     public class CreatureEditor : MonoBehaviour
     {
         /// The stand is far off over the sea, out of sight of the island.
@@ -147,7 +147,7 @@ namespace Spork.UI
         /// "Test walk": the creature walks on the spot so you can see the legs move.
         public bool testWalk;
 
-        // The secret species maker.
+        // The secret species and tribe makers.
         SpeciesEntry entry;
         System.Action<SpeciesEntry> makerDone;
         public bool MakerMode => makerDone != null;
@@ -690,6 +690,13 @@ namespace Spork.UI
             var all = new List<string>();
             foreach (var p in CreaturePartCatalog.All) all.Add(p.id);
             Open(entry.design, 99999, all);
+        }
+
+        /// The same for a tribe's creature: there is no kind to pick.
+        public void OpenForTribe(CreatureDesign d, System.Action<CreatureDesign> done)
+        {
+            OpenForMaker(new SpeciesEntry { design = d }, e => done(e.design));
+            kindBox.gameObject.SetActive(false);
         }
 
         public void Close()

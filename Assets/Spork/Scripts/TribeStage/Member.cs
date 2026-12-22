@@ -39,7 +39,10 @@ namespace Spork.TribeStage
         public float goneFor;
         /// Held by a hunter: it can't walk on for this long.
         float hold;
-        int struck, tries;
+        float struck;
+        int tries;
+        /// Meat of something it hit from far off, still to be picked up.
+        Transform fetch;
         float fullSize, workClock, chase, nextLook;
 
         /// Where it is going, the corners on the way there, and which one is next.
@@ -148,6 +151,13 @@ namespace Spork.TribeStage
             site = null;
             task = Task.None;
             body.armReach = 0f;
+            DropFetch();
+        }
+
+        void DropFetch()
+        {
+            if (fetch != null) CellAssets.Kill(fetch.gameObject);
+            fetch = null;
         }
 
         /// Can't get there or can't catch it: nobody tries that one again for a while.
@@ -192,6 +202,13 @@ namespace Spork.TribeStage
                 Finish();
                 return;
             }
+            if (fetch != null)
+            {
+                if (Walking) return;
+                if (Flat(Position, fetch.position) > Radius + 2.5f && ++tries < 4) { GoTo(fetch.position); return; }
+                Got(village.Carries(site));
+                return;
+            }
             if (!site.Ready(village.game.sites.clock)) { Finish(); return; }
             if (site.work == Work.Hunt) { StepHunt(dt); return; }
             if (Walking) return;
@@ -209,8 +226,13 @@ namespace Spork.TribeStage
                 if (village.game.buildings.Raise(site.building, dt * Pace)) { village.Finished(site.building); Finish(); }
                 return;
             }
+            if (site.work == Work.Think)
+            {
+                if (site.stone.Tinker(dt * Pace, this)) Finish();
+                return;
+            }
             workClock += dt * Pace;
-            if (workClock >= site.Time) Got(village.game.sites.Take(site));
+            if (workClock >= site.Time) Got(village.game.sites.Take(site, village.Carries(site) - (load > 0 && carrying == site.Gives ? load : 0)));
         }
 
         /// Arms or mouth busy at the work.
@@ -228,17 +250,26 @@ namespace Spork.TribeStage
             carrying = good;
             load += much;
             body.armReach = 0f;
+            DropFetch();
             if (site.taken == this) site.taken = null;
+            var done = site;
             site = null;
             if (load <= 0) { Finish(); return; }
             wear.Carry(good);
+            // Room for more (one tree or bush doesn't fill a basket): on to the next one close by, or one nearer to home.
+            if (done.work == Work.Fruit && load < village.Carries(done))
+            {
+                var more = village.game.sites.Like(done, this, out var spot) ?? village.game.sites.Nearest(Work.Fruit, this, out spot);
+                if (more != null) { Begin(more, spot); return; }
+            }
             BringHome();
         }
 
         void StepHunt(float dt)
         {
             var prey = site.prey;
-            float gap = Flat(Position, prey.Position), reach = Radius + prey.Radius + 0.8f;
+            bool sling = village.Knows(Idea.Slings);
+            float gap = Flat(Position, prey.Position), close = Radius + prey.Radius + 0.8f, reach = sling ? Mathf.Max(close, SlingReach) : close;
             chase += dt;
             if (chase > ChaseTime) { GiveUp(); return; }
             if (gap < reach)
@@ -251,7 +282,16 @@ namespace Spork.TribeStage
                 workClock += dt * Pace;
                 if (workClock < StrikeTime) return;
                 workClock = 0f;
-                if (prey.Struck()) Got(site.Brings);
+                if (gap > close) village.Throw(Middle, prey.Middle);
+                if (!prey.Struck(village.Knows(Idea.Spears) ? SpearHit : 1f)) return;
+                if (gap <= close) { Got(village.Carries(site)); return; }
+                // Hit from far off: it has to go and get the meat.
+                fetch = new GameObject("meat").transform;
+                fetch.SetParent(village.transform, false);
+                fetch.position = new Vector3(prey.Position.x, finder.GroundY(prey.Position.x, prey.Position.z), prey.Position.z);
+                ThinkingStone.MeatModel(fetch);
+                tries = 0;
+                GoTo(fetch.position);
                 return;
             }
             task = Task.Going;
@@ -267,10 +307,14 @@ namespace Spork.TribeStage
             WantsWay = false;
         }
 
-        /// Hit by a hunter. True if that was the last it could take.
-        bool Struck()
+        /// How much harder a hit with a spear is, and from how far off a sling hits.
+        public const float SpearHit = 1.5f, SlingReach = 8f;
+
+        /// Hit by a hunter, this hard. True if that was the last it could take.
+        bool Struck(float hard)
         {
-            if (++struck < 2 + Mathf.RoundToInt(size)) return false;
+            struck += hard;
+            if (struck < 2 + Mathf.RoundToInt(size)) return false;
             Gone = true;
             goneFor = Worksites.PreyBack;
             gameObject.SetActive(false);
@@ -281,7 +325,7 @@ namespace Spork.TribeStage
         public void Return()
         {
             Gone = false;
-            struck = 0;
+            struck = 0f;
             hold = 0f;
             Stop();
             transform.position = goal = village.at;
@@ -323,6 +367,7 @@ namespace Spork.TribeStage
             if (task != Task.None) StepTask(dt);
             else if (!Walking) StepIdle(dt);
             StepWalk(dt);
+            if (village.game != null) Dance(dt);
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             body.walk = Mathf.Clamp01(speed / Mathf.Max(0.1f, Speed));
             if (body.walk < 0.03f) body.walk = 0f;
@@ -330,6 +375,17 @@ namespace Spork.TribeStage
             body.Tick(dt, speed / size);
             if (far.Near) body.Animate(clock);
             else far.Pose();
+        }
+
+        /// Is it dancing by the fire? (At night, once that has been thought of.)
+        public bool Dancing => body.move == 2;
+
+        void Dance(float dt)
+        {
+            bool on = village.Night && village.Knows(Idea.FireDance) && job != Job.Guard && task == Task.None && state == State.Working && !Walking && velocity == Vector3.zero && Flat(Position, village.at) < 11f;
+            if (on == Dancing) return;
+            body.move = on ? 2 : 0;
+            body.moveTime = seed % 10 * 0.07f;
         }
 
         void StepIdle(float dt)
@@ -372,7 +428,7 @@ namespace Spork.TribeStage
                 bool last = corner == way.Count - 1;
                 if (d.magnitude < (last ? ArriveGap : CornerGap)) { corner++; stuck = 0f; }
                 // (Slowing down for the last bit, so it doesn't run past.)
-                else wish = d.normalized * Mathf.Min(Speed * Pace * (state == State.Ordered ? 1f : task != Task.None ? WorkWalk : StrollPace), last ? d.magnitude * 3f + 0.4f : 99f);
+                else wish = d.normalized * Mathf.Min(Speed * Pace * village.PathPace(from) * (state == State.Ordered ? 1f : task != Task.None ? WorkWalk : StrollPace), last ? d.magnitude * 3f + 0.4f : 99f);
             }
             velocity = Vector3.Lerp(velocity, wish, 1f - Mathf.Exp(-7f * dt));
             if (wish == Vector3.zero && velocity.sqrMagnitude < 0.01f) velocity = Vector3.zero;

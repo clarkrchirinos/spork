@@ -1,11 +1,13 @@
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
+using Spork.Creature;
 using Spork.CreatureStage;
 using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    public enum BuildingKind { Hut, Store }
+    public enum BuildingKind { Hut, Store, Garden, Bridge }
 
     /// A building of a village: paid for when it is placed, then built up by the builders.
     public class Building
@@ -15,6 +17,12 @@ namespace Spork.TribeStage
         public float progress;
         public Transform model;
         public Worksite site;
+        /// A garden: how much there is to pick, and the plants that show it.
+        public float crop;
+        public Transform plants;
+        public int plantLevel = -1;
+        /// A bridge: its two ends (`at` is the one it is built from).
+        public Vector3 far;
         public bool Done => progress >= 1f;
     }
 
@@ -24,15 +32,28 @@ namespace Spork.TribeStage
         public struct Info
         {
             public string name, does;
-            public int wood, stone;
+            public int wood, stone, food;
+            /// The most a village can have of it.
+            public int most;
             public float radius, time;
+            /// It can only be built once this has been thought of.
+            public Idea idea;
+
+            public (Good, int)[] Price => new[] { (Good.Wood, wood), (Good.Stone, stone), (Good.Food, food) }.Where(p => p.Item2 > 0).ToArray();
+            public string Costs => Ideas.Words(Price);
         }
 
         public static readonly Info[] Kinds =
         {
-            new Info { name = "Hut", does = "4 beds", wood = 12, radius = 2.3f, time = 24f },
-            new Info { name = "Store", does = "room for 100", wood = 10, stone = 5, radius = 2.6f, time = 30f },
+            new Info { name = "Hut", does = "4 beds", wood = 12, most = 99, radius = 2.3f, time = 24f },
+            new Info { name = "Store", does = "room for 100", wood = 10, stone = 5, most = 1, radius = 2.6f, time = 30f },
+            new Info { name = "Garden", does = "food grows in it", wood = 5, food = 10, most = 2, radius = 2.3f, time = 18f, idea = Idea.Garden },
+            new Info { name = "Bridge", does = "over the lake", wood = 25, most = 1, radius = 1.5f, time = 45f, idea = Idea.Bridge },
         };
+        /// How much can grow in a garden before it is picked, and how long each takes.
+        public const float GardenFull = 12f, GrowTime = 12f;
+        /// A bridge's width, how far above the water its ends are at least, and how long its model is before it is stretched.
+        public const float BridgeWidth = 3.4f, BridgeDry = 0.7f, BridgeModel = 50f;
         public static Info Of(BuildingKind k) => Kinds[(int)k];
 
         /// How far from the fire they can be, and the room to walk between two of them.
@@ -51,15 +72,52 @@ namespace Spork.TribeStage
 
         public void Init(TribeStageGame g) => game = g;
 
+        /// Straight over the middle of the lake, from the shore nearest to where one points to the one across from it: a is
+        /// the end nearer to the village. False if that isn't by the lake.
+        public bool Across(Vector3 at, out Vector3 a, out Vector3 b)
+        {
+            a = b = at;
+            var lake = new Vector3(Island.LakeSpot.x, 0f, Island.LakeSpot.y);
+            var way = new Vector3(at.x - lake.x, 0f, at.z - lake.z);
+            if (way.magnitude > Island.LakeRadius * 1.9f) return false;
+            way = way.sqrMagnitude < 1f ? Vector3.right : way.normalized;
+            bool Shore(Vector3 dir, out Vector3 p)
+            {
+                p = lake;
+                for (float r = 10f; r < Island.LakeRadius * 1.6f; r += 0.25f)
+                {
+                    p = lake + dir * r;
+                    p.y = Island.Height(p.x, p.z);
+                    if (p.y > Island.LakeY + BridgeDry) { p.y += 0.04f; return true; }
+                }
+                return false;
+            }
+            if (!Shore(way, out a) || !Shore(-way, out b)) return false;
+            if ((b - game.home.at).sqrMagnitude < (a - game.home.at).sqrMagnitude) (a, b) = (b, a);
+            return true;
+        }
+
+        bool BridgeFits(Vector3 at, out string why)
+        {
+            why = !Across(at, out var a, out var b) ? "Point at the lake: that is where a bridge goes." : !game.finder.Snap(a, 3f, out _) || !game.finder.Snap(b, 3f, out _) ? "Nobody can get to its ends." : null;
+            for (float t = 0f; why == null && t <= 1f; t += 0.02f)
+                if (game.island.InObstacle(Vector3.Lerp(a, b, t), BridgeWidth * 0.5f, out _)) why = "A tree or a rock is in the way. Turn it a little.";
+            return why == null;
+        }
+
         /// Can this kind stand here? If not, says why.
         public bool Fits(BuildingKind kind, Vector3 at, out string why)
         {
             var v = game.home;
-            float r = Of(kind).radius, d = new Vector2(at.x - v.at.x, at.z - v.at.z).magnitude;
+            var info = Of(kind);
+            if (info.idea != Idea.None && !v.Knows(info.idea)) { why = "Nobody has thought of that yet."; return false; }
+            if (v.buildings.FindAll(o => o.kind == kind).Count >= info.most) { why = Enough(kind); return false; }
+            if (kind == BuildingKind.Bridge) return BridgeFits(at, out why);
+            float r = info.radius, d = new Vector2(at.x - v.at.x, at.z - v.at.z).magnitude;
             why = null;
             if (d < Nearest) why = "Too close to the fire.";
             else if (d > Farthest) why = "Too far from the fire.";
-            else if (kind == BuildingKind.Store && v.buildings.Exists(b => b.kind == BuildingKind.Store)) why = "One store is enough.";
+            else if (new Vector2(v.stone.at.x - at.x, v.stone.at.z - at.z).magnitude < r + ThinkingStone.Radius + Alley) why = "Leave some room round the thinking stone.";
             else if (v.buildings.Exists(b => new Vector2(b.at.x - at.x, b.at.z - at.z).magnitude < r + Of(b.kind).radius + Alley)) why = "Leave some room between buildings.";
             else if (game.island.InObstacle(new Vector3(at.x, Island.Height(at.x, at.z), at.z), r + 0.5f, out _)) why = "Something is in the way.";
             else
@@ -74,19 +132,26 @@ namespace Spork.TribeStage
             return why == null;
         }
 
+        public static string Enough(BuildingKind kind) => (Of(kind).most == 1 ? "One " : "Two ") + Of(kind).name.ToLowerInvariant() + (Of(kind).most == 1 ? " is enough." : "s are enough.");
+
         /// Pays for it and puts its first posts down. Null if it doesn't fit or costs too much.
         public Building Place(BuildingKind kind, Vector3 at)
         {
             var v = game.home;
             var info = Of(kind);
-            if (!Fits(kind, at, out _) || !v.Pay((Good.Wood, info.wood), (Good.Stone, info.stone))) return null;
+            if (!Fits(kind, at, out _) || !v.Pay(info.Price)) return null;
             at.y = Island.Height(at.x, at.z);
-            var b = new Building { kind = kind, at = at };
+            var far = at;
+            bool bridge = kind == BuildingKind.Bridge;
+            if (bridge) Across(at, out at, out far);
+            var b = new Building { kind = kind, at = at, far = far };
             b.model = Model(kind, v.transform, v.Colour);
-            b.model.SetPositionAndRotation(at, Facing(at));
+            b.model.SetPositionAndRotation(at, bridge ? Quaternion.LookRotation(far - at) : Facing(at));
             b.site = new Worksite { work = Work.Build, building = b, at = at, radius = info.radius, middle = at + Vector3.up * 1.2f, size = info.radius };
             v.buildings.Add(b);
             game.sites.all.Insert(0, b.site);
+            Show(b);
+            if (bridge) return b;
             game.island.obstacles.Add(new Island.Obstacle { at = new Vector2(at.x, at.z), radius = info.radius, top = at.y + 4f, foot = at.y, model = b.model });
             game.finder.Changed(at, info.radius + 2f);
             // Whoever stood there steps aside.
@@ -97,7 +162,6 @@ namespace Spork.TribeStage
                 var side = (d.sqrMagnitude < 0.01f ? Vector2.right : d.normalized) * (info.radius + m.Radius + 0.3f);
                 if (game.finder.Snap(at + new Vector3(side.x, 0f, side.y), 5f, out var p)) m.transform.position = p;
             }
-            Show(b);
             return b;
         }
 
@@ -122,7 +186,35 @@ namespace Spork.TribeStage
         static void Show(Building b)
         {
             float k = Mathf.SmoothStep(0f, 1f, b.progress);
+            // (A bridge gets longer instead, from one shore to the other.)
+            if (b.kind == BuildingKind.Bridge) { b.model.localScale = new Vector3(1f, 1f, Mathf.Lerp(0.05f, 1f, b.progress) * (b.far - b.at).magnitude / BridgeModel); return; }
             b.model.localScale = new Vector3(Mathf.Lerp(0.85f, 1f, k), Mathf.Lerp(0.1f, 1f, k), Mathf.Lerp(0.85f, 1f, k));
+        }
+
+        /// Food grows in a garden, and the plants show how much there is.
+        public void Grow(Building b, float dt)
+        {
+            b.crop = Mathf.Min(GardenFull, b.crop + dt / GrowTime);
+            int level = Mathf.FloorToInt(b.crop / 3f);
+            if (level == b.plantLevel) return;
+            b.plantLevel = level;
+            if (b.plants != null) CellAssets.Kill(b.plants.gameObject);
+            b.plants = new GameObject("plants").transform;
+            b.plants.SetParent(b.model, false);
+            void Each(int upTo, System.Action<float, float, int> put)
+            {
+                for (int i = 0; i < 12; i++) if (i % 4 < upTo) put((i % 4 - 1.5f) * 0.85f, (i / 4 - 1) * 1f, i);
+            }
+            Village.Piece(b.plants, "leaves", MeshKit.Cached("garden leaves", m => Each(4, (x, z, i) =>
+            {
+                MeshKit.Cone(m, Up(x, 0.25f, z), 5, 0.05f, 0.75f, 0.03f);
+                for (int k = 0; k < 4; k++) MeshKit.Sphere(m, Matrix4x4.Translate(new Vector3(x, 0.5f + k * 0.12f, z)) * Matrix4x4.Rotate(Quaternion.Euler(0f, k * 90f + i * 25f, 0f)) * MeshKit.TRS(new Vector3(0.18f, 0f, 0f), new Vector3(0f, 0f, 25f), new Vector3(0.2f, 0.03f, 0.09f)), 6, 4);
+            })), CellAssets.part, new Color(0.36f, 0.68f, 0.5f));
+            if (level > 0)
+                Village.Piece(b.plants, "fruit", MeshKit.Cached("garden fruit " + level, m => Each(level, (x, z, i) =>
+                {
+                    for (int k = 0; k < 3; k++) MeshKit.Sphere(m, MeshKit.TRS(new Vector3(x + Mathf.Cos(k * 2.1f) * 0.15f, 0.72f + k * 0.13f, z + Mathf.Sin(k * 2.1f) * 0.15f), Vector3.zero, Vector3.one * 0.12f), 7, 5);
+                })), CellAssets.part, JobWear.GoodColor(Good.Food));
         }
 
         // ---------- Placing ----------
@@ -151,10 +243,19 @@ namespace Spork.TribeStage
         {
             if (!placing.HasValue) return;
             bool on = LandCamera.GroundUnder(game.view.Cam.ScreenPointToRay(screen), out shadowAt);
-            shadow.gameObject.SetActive(on);
             fits = on && Fits(placing.Value, shadowAt, out _);
+            if (placing == BuildingKind.Bridge)
+            {
+                on &= Across(shadowAt, out var a, out var b);
+                if (on)
+                {
+                    shadow.SetPositionAndRotation(a + Vector3.up * 0.05f, Quaternion.LookRotation(b - a));
+                    shadow.localScale = new Vector3(1f, 1f, (b - a).magnitude / BridgeModel);
+                }
+            }
+            else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(shadowAt));
+            shadow.gameObject.SetActive(on);
             if (!on) return;
-            shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(shadowAt));
             foreach (var r in shadowParts) CellAssets.Tint(r, fits ? GoodColor : BadColor);
         }
 
@@ -196,6 +297,33 @@ namespace Spork.TribeStage
                 });
                 Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.55f, 1.72f), Vector3.zero, new Vector3(0.62f, 0.85f, 0.32f)), 12, 8));
                 Piece("posts", Island.Bark, b => { foreach (float x in new[] { -0.8f, 0.8f }) MeshKit.Cone(b, Up(x, -0.3f, 2f), 6, 0.11f, 1.75f, 0.09f); });
+            }
+            else if (kind == BuildingKind.Garden)
+            {
+                // Three beds of dark earth with a ring of stones and a few painted sticks round them.
+                Piece("earth", new Color(0.3f, 0.2f, 0.2f), b => { for (int i = -1; i <= 1; i++) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.02f, i), Vector3.zero, new Vector3(1.85f, 0.3f, 0.42f)), 14, 6, 0.05f, i + 3); });
+                Piece("stones", Island.RockColor, b =>
+                {
+                    for (int i = 0; i < 22; i++) { float a = i * Mathf.PI / 11f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 2.2f, 0.08f, Mathf.Sin(a) * 2f), new Vector3(0f, i * 47f, 0f), new Vector3(0.26f, 0.2f, 0.22f)), 6, 4, 0.2f, i + 1); }
+                });
+                Piece("sticks", colour, b => { for (int i = 0; i < 6; i++) { float a = (i + 0.5f) * Mathf.PI / 3f; MeshKit.Cone(b, Up(Mathf.Cos(a) * 2.2f, 0f, Mathf.Sin(a) * 2f, 0f, i * 40f), 6, 0.07f, 1.1f, 0.04f); } });
+            }
+            else if (kind == BuildingKind.Bridge)
+            {
+                // Planks on posts, from here (z 0) to the other shore, with a rope along both sides.
+                Piece("planks", new Color(0.7f, 0.5f, 0.34f), b =>
+                {
+                    int n = Mathf.RoundToInt(BridgeModel / 0.62f);
+                    for (int i = 0; i < n; i++) MeshKit.Cone(b, MeshKit.TRS(new Vector3(-BridgeWidth * 0.52f + (i * 37 % 5 - 2) * 0.05f, -0.07f, (i + 0.5f) * BridgeModel / n), new Vector3(0f, 90f + (i * 53 % 7 - 3) * 0.6f, 0f), new Vector3(1f, 0.22f, 1f)), 6, 0.31f, BridgeWidth * 1.04f, 0.31f);
+                });
+                Piece("posts", Island.Bark, b =>
+                {
+                    for (int i = 0; i <= 10; i++) foreach (float x in new[] { -1f, 1f }) MeshKit.Cone(b, Up(x * BridgeWidth * 0.5f, i == 0 || i == 10 ? -0.6f : -3.4f, i * BridgeModel / 10f), 6, 0.13f, i == 0 || i == 10 ? 1.7f : 4.4f, 0.1f);
+                });
+                Piece("rope", colour, b =>
+                {
+                    for (int i = 0; i < 10; i++) foreach (float x in new[] { -1f, 1f }) MeshKit.Cone(b, MeshKit.TRS(new Vector3(x * BridgeWidth * 0.5f, 0.9f, i * BridgeModel / 10f), Vector3.zero, Vector3.one), 5, 0.05f, BridgeModel / 10f, 0.05f);
+                });
             }
             else
             {

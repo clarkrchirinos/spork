@@ -59,6 +59,19 @@ namespace Spork.TribeStage
             return best;
         }
 
+        /// Is the thinking stone at this spot on the screen (with none of yours before it)?
+        public bool OnStone(Vector2 screen)
+        {
+            var ray = game.view.Cam.ScreenPointToRay(screen);
+            var site = game.home.stone.site;
+            float along = Vector3.Dot(site.middle - ray.origin, ray.direction);
+            if (along <= 0f || (ray.GetPoint(along) - site.middle).magnitude > Mathf.Max(site.size, along * 0.02f)) return false;
+            return At(screen) == null && (!LandCamera.GroundUnder(ray, out var ground) || (ground - ray.origin).magnitude > along - site.size);
+        }
+
+        /// Is the pointer on the thinking stone?
+        public bool overStone;
+
         /// A left click (add: with Shift, so the others stay picked, or this one is let go). The second on the same member in a short time picks everyone in view with its job.
         public void Click(Vector2 screen, bool add = false)
         {
@@ -72,6 +85,7 @@ namespace Spork.TribeStage
                 lastClicked = null;
                 return;
             }
+            if (m == null && OnStone(screen)) { game.OpenIdeas(); return; }
             picked.Clear();
             if (m == null) return;
             if (!twice || m.chief) { picked.Add(m); return; }
@@ -158,6 +172,7 @@ namespace Spork.TribeStage
         {
             var at = mouse.position.ReadValue();
             hover = null;
+            overStone = !overUi && !pressed && !game.buildings.placing.HasValue && OnStone(at);
             if (game.buildings.placing.HasValue)
             {
                 // Placing a building: a click puts it down, a right click stops.

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     public enum Good { Food, Wood, Stone, Shell }
-    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build }
+    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build, Fish, Garden, Think }
 
     /// One thing a member can work at: a tree, a rock, a bush, a shell, a wild creature, or a building going up.
     public class Worksite
@@ -23,6 +23,10 @@ namespace Spork.TribeStage
         public Transform shell;
         public Member prey;
         public Building building;
+        public ThinkingStone stone;
+        /// The place to stand, if there is only one (on the shore, to fish); and the fish swimming there.
+        public Vector3? stand;
+        public Transform fish;
         /// Who is on the way to it or at it (nobody else goes there by itself; many can build and hunt together).
         public Member taken;
         /// Bare until then (a shell that was picked up).
@@ -38,6 +42,9 @@ namespace Spork.TribeStage
             Work.Shell => clock >= bareUntil,
             Work.Hunt => prey != null && !prey.Gone,
             Work.Build => building != null && !building.Done,
+            Work.Fish => fish.gameObject.activeSelf,
+            Work.Garden => building.crop >= Brings,
+            Work.Think => stone.lying.HasValue,
             _ => true,
         };
 
@@ -45,8 +52,8 @@ namespace Spork.TribeStage
 
         public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, _ => Good.Food };
         /// How long the work takes (seconds; buildings have their own), and how much it brings.
-        public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, _ => 1f };
-        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, _ => 3 };
+        public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, Work.Fish => 5f, Work.Garden => 2f, _ => 1f };
+        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, Work.Think => 0, _ => 3 };
 
         public string Words => work switch
         {
@@ -55,6 +62,9 @@ namespace Spork.TribeStage
             Work.Wood => "chop wood",
             Work.Stone => "break off stone",
             Work.Hunt => "hunt it",
+            Work.Fish => "catch fish",
+            Work.Garden => "pick what grew",
+            Work.Think => "tinker with it",
             _ => "help build",
         };
     }
@@ -62,8 +72,10 @@ namespace Spork.TribeStage
     /// Everything on the island a member can work at, the nearest to your village first.
     public class Worksites : MonoBehaviour
     {
-        public const int Shells = 40;
-        public const float ShellBack = 45f, ShellReach = 100f, PreyBack = 90f;
+        public const int Shells = 40, FishSpots = 12;
+        public const float ShellBack = 45f, ShellReach = 100f, PreyBack = 90f, FishBack = 25f;
+        /// Has fishing been thought of? (Before that nobody sees the fish.)
+        public bool fishing;
         /// How far from the fire they go by themselves.
         public const float Reach = 130f;
         public static readonly Color[] ShellColors = { new Color(1f, 0.9f, 0.78f), new Color(1f, 0.72f, 0.68f), new Color(0.86f, 0.78f, 0.95f) };
@@ -95,6 +107,7 @@ namespace Spork.TribeStage
                     : new Worksite { work = Work.Stone, at = at, radius = o.radius, middle = at + Vector3.up * (o.top - o.foot) * 0.4f, size = o.radius * 1.15f });
             }
             ScatterShells(new System.Random(unchecked(Island.Map + 77)));
+            ScatterFish(new System.Random(unchecked(Island.Map + 78)));
             Sort();
         }
 
@@ -130,10 +143,58 @@ namespace Spork.TribeStage
             }
         }
 
+        /// Three little fish going round and round.
+        static Mesh FishMesh => MeshKit.Cached("tribeFish", b =>
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var to = Matrix4x4.Rotate(Quaternion.Euler(0f, i * 125f, 0f)) * MeshKit.TRS(new Vector3(0.55f + i * 0.17f, 0f, 0f), Vector3.zero, Vector3.one);
+                MeshKit.Sphere(b, to * MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(0.12f, 0.11f, 0.3f)), 7, 5);
+                MeshKit.Cone(b, to * MeshKit.TRS(new Vector3(0f, 0f, -0.24f), new Vector3(0f, 180f, 0f), new Vector3(1f, 0.35f, 1f)), 5, 0.03f, 0.22f, 0.16f);
+                MeshKit.Cone(b, to * MeshKit.TRS(new Vector3(0f, 0.08f, 0.04f), new Vector3(-120f, 0f, 0f), new Vector3(0.35f, 1f, 1f)), 4, 0.08f, 0.16f);
+            }
+        });
+
+        /// Places where fish swim just off the shore, the sea's or the lake's, a little apart from each other.
+        void ScatterFish(System.Random rnd)
+        {
+            var spots = new List<Vector3>();
+            for (int tries = 0; spots.Count < FishSpots && tries < 6000; tries++)
+            {
+                float a = (float)rnd.NextDouble() * Mathf.PI * 2f, r = 10f + (float)rnd.NextDouble() * (ShellReach - 10f);
+                float x = home.x + Mathf.Cos(a) * r, z = home.z + Mathf.Sin(a) * r, dry = -Island.Depth(x, z);
+                // (With its feet in the water: the shore slopes gently.)
+                if (Island.Out(x, z) > 1.1f || dry < -0.55f || dry > 0.3f || !finder.Snap(new Vector3(x, 0f, z), 1.5f, out var p)) continue;
+                if (spots.Exists(o => Flat(o - p) < 81f)) continue;
+                for (int i = 0; i < 12; i++)
+                {
+                    float turn = i * Mathf.PI / 6f;
+                    var at = p + new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * 3.2f;
+                    if (Island.Depth(at.x, at.z) < 0.4f) continue;
+                    at.y = Island.WaterY(at.x, at.z);
+                    var go = new GameObject("fish").transform;
+                    go.SetParent(transform, false);
+                    go.position = at;
+                    Village.Piece(go, "fish", FishMesh, CellAssets.part, new Color(1f, 0.6f, 0.25f));
+                    go.gameObject.SetActive(false);
+                    all.Add(new Worksite { work = Work.Fish, fish = go, stand = p, at = at, radius = 1.4f, middle = at, size = 1.3f });
+                    spots.Add(p);
+                    break;
+                }
+            }
+        }
+
         public void Step(float dt, Camera cam)
         {
             clock += dt;
             food.Step(dt, cam);
+            foreach (var s in all)
+            {
+                if (s.fish == null) continue;
+                bool there = fishing && clock >= s.bareUntil;
+                if (s.fish.gameObject.activeSelf != there) s.fish.gameObject.SetActive(there);
+                if (there) s.fish.localRotation = Quaternion.Euler(0f, clock * 70f + s.at.x * 20f, 0f);
+            }
             foreach (var s in all)
                 if (s.shell != null && s.shell.gameObject.activeSelf != clock >= s.bareUntil) s.shell.gameObject.SetActive(clock >= s.bareUntil);
         }
@@ -141,6 +202,7 @@ namespace Spork.TribeStage
         /// The place where a member stands to work at something. False if it can't get there.
         public bool Spot(Worksite s, Member m, out Vector3 spot)
         {
+            if (s.stand.HasValue) return finder.Snap(s.stand.Value, 1.6f, out spot);
             var at = s.At;
             // On the side it comes from; builders spread out all round.
             float a = s.work == Work.Build ? m.seed * 1.7f : Mathf.Atan2(m.Position.z - at.z, m.Position.x - at.x);
@@ -155,11 +217,12 @@ namespace Spork.TribeStage
         }
 
         /// The nearest thing to the village for some kind of work that is ready and that nobody else is at.
-        public Worksite Nearest(Work work, Member m, out Vector3 spot)
+        /// (Or for either of two kinds. A building is gone to however far off it is.)
+        public Worksite Nearest(Work work, Member m, out Vector3 spot, Work or = Work.Think)
         {
             spot = default;
             foreach (var s in all)
-                if (s.work == work && s.Ready(clock) && clock >= s.skipUntil && s.Free(m) && Flat(s.At - home) < Reach * Reach && Spot(s, m, out spot)) return s;
+                if ((s.work == work || s.work == or && or != Work.Think) && s.Ready(clock) && clock >= s.skipUntil && s.Free(m) && (work == Work.Build || Flat(s.At - home) < Reach * Reach) && Spot(s, m, out spot)) return s;
             return null;
         }
 
@@ -177,21 +240,29 @@ namespace Spork.TribeStage
             return best;
         }
 
-        /// The work is done: what is taken is gone for a while. Returns how much there was.
-        public int Take(Worksite s)
+        /// The work is done: what is taken is gone for a while. Most: as much as one can carry. Returns how much there was.
+        public int Take(Worksite s, int most)
         {
             switch (s.work)
             {
                 case Work.Fruit:
                     int got = 0;
-                    while (got < s.Brings && (s.tree != null ? food.Pick(s.tree) : food.EatBerry(s.bush))) got++;
+                    while (got < most && (s.tree != null ? food.Pick(s.tree) : food.EatBerry(s.bush))) got++;
                     return got;
                 case Work.Shell:
                     s.bareUntil = clock + ShellBack;
                     s.shell.gameObject.SetActive(false);
-                    return s.Brings;
+                    return most;
+                case Work.Fish:
+                    s.bareUntil = clock + FishBack;
+                    s.fish.gameObject.SetActive(false);
+                    return most;
+                case Work.Garden:
+                    int grew = Mathf.Min(most, Mathf.FloorToInt(s.building.crop));
+                    s.building.crop -= grew;
+                    return grew;
                 default:
-                    return s.Brings;
+                    return most;
             }
         }
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Spork.Cell;
+using Spork.Creature;
 using Spork.CreatureStage;
 using UnityEngine;
 
@@ -38,12 +39,87 @@ namespace Spork.TribeStage
         public bool Hungry => game != null && Count(Good.Food) == 0;
         public bool Night => game != null && game.day.Night > 0.5f;
 
-        public void StartLife(TribeStageGame g, int food, int wood, int stone, int shells)
+        public void StartLife(TribeStageGame g, int food, int wood, int rocks, int shells)
         {
             game = g;
-            (goods[0], goods[1], goods[2], goods[3]) = (food, wood, stone, shells);
+            (goods[0], goods[1], goods[2], goods[3]) = (food, wood, rocks, shells);
+            stone = new GameObject("thinking stone").AddComponent<ThinkingStone>();
+            stone.Init(g, this);
             FireLight(0f);
             Heaps();
+        }
+
+        // ---------- Ideas ----------
+
+        /// Where they think of new things (null for everyone but you).
+        public ThinkingStone stone;
+        public bool Knows(Idea idea) => stone != null && stone.found.Contains(idea);
+
+        /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
+        public int Carries(Worksite s) => s.Brings * (s.work == Work.Hunt && Knows(Idea.Cooking) ? 2 : 1) * (Knows(Idea.Baskets) ? 2 : 1);
+
+        /// How much faster they walk here: on the paths in and round the village.
+        public const float PathSpeed = 4f / 3f;
+        public float PathPace(Vector3 p) => Knows(Idea.Paths) && new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < Buildings.Farthest * Buildings.Farthest ? PathSpeed : 1f;
+
+        /// Something was just thought of.
+        public void Learned(Idea idea)
+        {
+            if (idea == Idea.Fishing) game.sites.fishing = true;
+            else if (idea == Idea.FacePaint) foreach (var m in members) m.wear.Paint();
+            else if (idea == Idea.Paths) LayPaths();
+        }
+
+        Transform paths;
+
+        /// Flat stones from the fire to the thinking stone and to every building, once they have thought of paths.
+        void LayPaths()
+        {
+            if (!Knows(Idea.Paths)) return;
+            if (paths != null) { CellAssets.Kill(paths.GetComponentInChildren<MeshFilter>().sharedMesh); CellAssets.Kill(paths.gameObject); }
+            paths = new GameObject("paths").transform;
+            paths.SetParent(transform, false);
+            var b = new MeshKit.Builder();
+            int n = 0;
+            void Way(Vector3 to, float stop)
+            {
+                var d = new Vector3(to.x - at.x, 0f, to.z - at.z);
+                var side = new Vector3(d.z, 0f, -d.x).normalized;
+                for (float r = 2.4f; r < d.magnitude - stop; r += 0.95f)
+                {
+                    var p = at + d.normalized * r + side * (n % 2 == 0 ? 0.28f : -0.28f);
+                    p.y = Island.Height(p.x, p.z);
+                    MeshKit.Sphere(b, Matrix4x4.TRS(p - at, Quaternion.FromToRotation(Vector3.up, Island.Normal(p.x, p.z)) * Quaternion.Euler(0f, n * 47f, 0f), new Vector3(0.5f, 0.07f, 0.4f)), 8, 4, 0.12f, n + 1);
+                    n++;
+                }
+            }
+            Way(stone.at, ThinkingStone.Radius);
+            foreach (var o in buildings) if (o.kind != BuildingKind.Bridge) Way(o.at, Buildings.Of(o.kind).radius);
+            Piece(paths, "stones", b.Build("paths"), CellAssets.part, Color.Lerp(Island.RockColor, Color.white, 0.25f));
+        }
+
+        class Flying { public Transform t; public Vector3 from, to; public float age; }
+        readonly List<Flying> flying = new List<Flying>();
+
+        /// A stone out of a sling.
+        public void Throw(Vector3 from, Vector3 to)
+        {
+            var t = new GameObject("slung stone").transform;
+            t.SetParent(transform, false);
+            t.position = from;
+            Piece(t, "stone", MeshKit.Cached("slungStone", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, Vector3.one * 0.13f), 7, 5, 0.15f, 2)), CellAssets.part, Island.RockColor);
+            flying.Add(new Flying { t = t, from = from, to = to });
+        }
+
+        void StepFlying(float dt)
+        {
+            for (int i = flying.Count - 1; i >= 0; i--)
+            {
+                var f = flying[i];
+                f.age += dt / 0.3f;
+                if (f.age >= 1f) { CellAssets.Kill(f.t.gameObject); flying.RemoveAt(i); continue; }
+                f.t.position = Vector3.Lerp(f.from, f.to, f.age) + Vector3.up * Mathf.Sin(f.age * Mathf.PI) * 0.7f;
+            }
         }
 
         // ---------- Goods ----------
@@ -149,7 +225,10 @@ namespace Spork.TribeStage
             Worksite Get(Work w, Good g, out Vector3 p)
             {
                 p = default;
-                return Count(g) < Limit ? game.sites.Nearest(w, m, out p) : null;
+                if (Count(g) >= Limit) return null;
+                // What grew in a garden first; then fruit or fish, whichever is nearer.
+                if (w == Work.Fruit) return game.sites.Nearest(Work.Garden, m, out p) ?? game.sites.Nearest(w, m, out p, Work.Fish);
+                return game.sites.Nearest(w, m, out p);
             }
             switch (m.job)
             {
@@ -226,7 +305,25 @@ namespace Spork.TribeStage
         {
             game.sites.all.Remove(b.site);
             Heaps();
-            game.hud.Toast(b.kind == BuildingKind.Hut ? "The hut is ready: " + HutBeds + " more beds." : "The store is ready: room for " + BigStore + " of everything.", 5f);
+            LayPaths();
+            if (b.kind == BuildingKind.Garden)
+            {
+                float r = Buildings.Of(b.kind).radius;
+                b.site = new Worksite { work = Work.Garden, building = b, at = b.at, radius = r, middle = b.at + Vector3.up * 0.6f, size = r };
+                game.sites.all.Insert(0, b.site);
+            }
+            else if (b.kind == BuildingKind.Bridge)
+            {
+                finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
+                finder.Changed((b.at + b.far) * 0.5f, (b.far - b.at).magnitude * 0.5f + 3f);
+            }
+            game.hud.Toast(b.kind switch
+            {
+                BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds.",
+                BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
+                BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
+                _ => "The bridge is ready: straight over the lake!",
+            }, 5f);
         }
 
         public void Step(float dt)
@@ -234,6 +331,9 @@ namespace Spork.TribeStage
             if (game == null) return;
             clock += dt;
             FireLight(dt);
+            stone.Step(dt);
+            StepFlying(dt);
+            foreach (var b in buildings) if (b.kind == BuildingKind.Garden && b.Done) game.buildings.Grow(b, dt);
             eaten += members.Count * dt / EatTime;
             while (eaten >= 1f)
             {

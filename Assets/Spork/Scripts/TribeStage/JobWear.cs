@@ -70,6 +70,35 @@ namespace Spork.TribeStage
             }
         }
 
+        Transform paint;
+        public bool Painted => paint != null;
+
+        /// The tribe's paint: the colour that stands out most from the body's own.
+        public static Color PaintColor(Color body)
+        {
+            Color.RGBToHSV(body, out float h, out float s, out _);
+            return s < 0.12f ? new Color(1f, 0.35f, 0.25f) : Color.HSVToRGB(Mathf.Repeat(h + 0.5f, 1f), 0.72f, 1f);
+        }
+
+        /// Two rows of painted dots over the neck and shoulders, from one side to the other.
+        public void Paint()
+        {
+            if (paint != null) return;
+            var b = member.body;
+            paint = new GameObject("paint").transform;
+            paint.SetParent(b.Torso, false);
+            Village.Piece(paint, "dots", MeshKit.Cached("paint " + JsonUtility.ToJson(b.design), k =>
+            {
+                foreach (float along in new[] { 0.64f, 0.74f })
+                    for (int i = -4; i <= 4; i++)
+                    {
+                        var p = b.Surface(along, i * 19f, out var up);
+                        float s = b.PartSize * (i % 2 == 0 ? 0.062f : 0.042f);
+                        MeshKit.Sphere(k, Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, up), new Vector3(s, 0.02f * b.PartSize, s)), 8, 4);
+                    }
+            }), CellAssets.part, PaintColor(b.design.bodyColor));
+        }
+
         public void Carry(Good? good)
         {
             if (good == Carried) return;

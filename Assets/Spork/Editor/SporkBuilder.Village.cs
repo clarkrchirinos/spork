@@ -46,7 +46,7 @@ namespace Spork.EditorTools
 
             Expect("it starts with 20 food, 10 wood, 5 stone, 5 shells, 5 beds and room for 50", v.Count(Good.Food) == 20 && v.Count(Good.Wood) == 10 && v.Count(Good.Stone) == 5 && v.Count(Good.Shell) == 5 && v.Beds == 5 && v.Limit == 50);
             foreach (Work w in System.Enum.GetValues(typeof(Work)))
-                if (w != Work.Build) Expect($"there is something for {w} within reach of the village", game.sites.Nearest(w, v.members[1], out _) != null);
+                if (w < Work.Build) Expect($"there is something for {w} within reach of the village", game.sites.Nearest(w, v.members[1], out _) != null);
 
             // Every job, one after the other: everyone does it until something has come in.
             foreach (var (job, good) in new[] { (Job.Gatherer, Good.Food), (Job.Gatherer, Good.Shell), (Job.Hunter, Good.Food), (Job.Builder, Good.Wood), (Job.Builder, Good.Stone) })

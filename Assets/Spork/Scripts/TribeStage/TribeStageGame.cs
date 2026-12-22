@@ -28,6 +28,7 @@ namespace Spork.TribeStage
         public Orders orders;
         public TribeHud hud;
         public PausePanel pause;
+        public IdeasPage ideas;
         public Worksites sites;
         public Buildings buildings;
         public DayCycle day;
@@ -100,6 +101,8 @@ namespace Spork.TribeStage
             hud.Build(this);
             orders = new GameObject("Orders").AddComponent<Orders>();
             orders.Init(this);
+            ideas = new GameObject("Ideas").AddComponent<IdeasPage>();
+            ideas.Build(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             // (There's nothing to save yet.)
@@ -193,7 +196,7 @@ namespace Spork.TribeStage
             return home.at;
         }
 
-        public bool Paused => pause != null && pause.IsOpen;
+        public bool Paused => pause != null && pause.IsOpen || ideas != null && ideas.IsOpen;
 
         public void Step(float dt)
         {
@@ -291,12 +294,18 @@ namespace Spork.TribeStage
             if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. Press + next to one on the left.";
             var site = v.buildings.Find(b => !b.Done);
             if (site != null) return "Your " + Buildings.Of(site.kind).name.ToLowerInvariant() + " is being built: " + Mathf.FloorToInt(site.progress * 100f) + "%.";
+            var stone = v.stone;
+            if (stone.lying.HasValue) return "Somebody is tinkering at the thinking stone: " + Mathf.FloorToInt(stone.progress * 100f) + "%.";
+            if (stone.found.Count + stone.tried.Count == 0) return "Click the thinking stone by the fire, and try two things together.";
             bool full = v.members.Count + v.eggs.Count >= Village.MaxMembers;
             if (!full && v.members.Count + v.eggs.Count >= v.Beds)
                 return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: press Hut below, then click a spot near the fire.";
             if (!full && huts > 0 && v.eggs.Count == 0 && food >= Village.EggFood && v.members.Count < 9) return "There are free beds. Lay an egg!";
             if (!v.buildings.Exists(b => b.kind == BuildingKind.Store))
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
+            foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge })
+                if (v.Knows(Buildings.Of(kind).idea) && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
+            if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
             return full ? "Your tribe is as big as it can be. Well done!" : "Make your tribe grow: " + v.members.Count + " of " + Village.MaxMembers + ".";
         }
 
@@ -313,14 +322,26 @@ namespace Spork.TribeStage
         {
             if (buildings.placing == kind) { buildings.Cancel(); return; }
             var info = Buildings.Of(kind);
-            if (kind == BuildingKind.Store && home.buildings.Exists(b => b.kind == kind)) { hud.Toast("One store is enough.", 3f); return; }
-            if (!home.Has((Good.Wood, info.wood), (Good.Stone, info.stone)))
+            if (home.buildings.FindAll(b => b.kind == kind).Count >= info.most) { hud.Toast(Buildings.Enough(kind), 3f); return; }
+            if (!home.Has(info.Price))
             {
-                hud.Toast("A " + info.name.ToLowerInvariant() + " costs " + info.wood + " wood" + (info.stone > 0 ? " and " + info.stone + " stone" : "") + ".", 3f);
+                hud.Toast("A " + info.name.ToLowerInvariant() + " costs " + info.Costs + ".", 3f);
                 return;
             }
             orders.LetGo();
             buildings.Begin(kind);
+            if (kind != BuildingKind.Bridge) return;
+            view.LookAt(new Vector3(Island.LakeSpot.x, 0f, Island.LakeSpot.y), 80f);
+            hud.Toast("Move the pointer round the lake to turn the bridge, then click. (F goes back home.)", 7f);
+        }
+
+        /// The thinking stone was clicked, or the Ideas button or I pressed.
+        public void OpenIdeas()
+        {
+            if (Paused) return;
+            orders.LetGo();
+            buildings.Cancel();
+            ideas.Open();
         }
 
         public void PressJob(Job job, int by)
@@ -347,6 +368,7 @@ namespace Spork.TribeStage
         public void Escape()
         {
             if (pause.IsOpen) pause.Escape();
+            else if (ideas.IsOpen) ideas.Close();
             else if (buildings.placing.HasValue) buildings.Cancel();
             else if (orders.picked.Count > 0) orders.Drop();
             else { orders.LetGo(); pause.Open(); }
@@ -404,6 +426,7 @@ namespace Spork.TribeStage
         void Update()
         {
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
+            if (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame) { if (ideas.IsOpen) ideas.Close(); else OpenIdeas(); }
             if (!Paused) ReadInput(Time.deltaTime);
             // (After a hitch nobody makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));

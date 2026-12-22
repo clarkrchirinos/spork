@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Spork.Creature;
 using Spork.TribeStage;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,7 +23,7 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the middle button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  right click\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  right click\n<b>Village, chief</b>  F, F again\n<b>Ideas</b>  I, or click the thinking stone";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -30,7 +31,17 @@ namespace Spork.UI
         public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
         public Button eggButton;
-        public readonly Button[] buildButton = new Button[2];
+        public readonly Button[] buildButton = new Button[Buildings.Kinds.Length];
+        public Button ideasButton;
+        Text ideasText;
+        RectTransform bar;
+        int barShows = -1;
+        /// Over somebody's head for a while: a picture of what it thought of.
+        RectTransform thought;
+        Image thoughtPicture;
+        Member thinker;
+        float thoughtUntil;
+        public Sprite Thought => thought.gameObject.activeSelf ? thoughtPicture.sprite : null;
         Text jobless;
         RectTransform tip;
 
@@ -98,27 +109,78 @@ namespace Spork.UI
             Line(goal.transform, "What next?", 16, UiKit.Accent, 16f, 7f, 340f, 22f, TextAnchor.MiddleLeft, FontStyle.Bold);
             goalText = Line(goal.transform, "", 18, UiKit.Ink, 16f, 30f, 350f, 52f, TextAnchor.UpperLeft);
 
-            var bar = UiKit.Rect("Build", root).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-282f, 16f), new Vector2(282f, 84f));
-            Button Big(int i, string name, string what, UnityEngine.Events.UnityAction click)
+            bar = UiKit.Rect("Build", root);
+            Button Big(string name, string costs, string does, UnityEngine.Events.UnityAction click)
             {
-                var b = Press(bar, name, "<b>" + name + "</b>\n<size=14>" + what + "</size>", 21, click);
-                ((RectTransform)b.transform).Place(Vector2.zero, Vector2.zero, new Vector2(i * 190f, 0f), new Vector2(i * 190f + 184f, 68f));
+                var b = Press(bar, name, "<b>" + name + "</b>\n<size=14>" + costs + "\n" + does + "</size>", 20, click);
                 b.GetComponentInChildren<Text>().fontStyle = FontStyle.Normal;
                 return b;
             }
-            eggButton = Big(0, "Egg", Village.EggFood + " food, 1 bed", () => game.PressEgg());
-            for (int i = 0; i < 2; i++)
+            eggButton = Big("Egg", Village.EggFood + " food", "needs a free bed", () => game.PressEgg());
+            for (int i = 0; i < buildButton.Length; i++)
             {
                 var kind = (BuildingKind)i;
                 var info = Buildings.Of(kind);
-                buildButton[i] = Big(i + 1, info.name, info.wood + " wood" + (info.stone > 0 ? ", " + info.stone + " stone" : "") + ": " + info.does, () => game.PressBuild(kind));
+                buildButton[i] = Big(info.name, info.Costs, info.does, () => game.PressBuild(kind));
             }
+
+            ideasButton = Press(root, "Ideas", "", 18, () => game.OpenIdeas());
+            ((RectTransform)ideasButton.transform).Place(Vector2.one, Vector2.one, new Vector2(-396f, -172f), new Vector2(-16f, -116f));
+            ideasText = ideasButton.GetComponentInChildren<Text>();
+            ideasText.fontStyle = FontStyle.Normal;
+
+            var bubble = UiKit.Box(root, "Thought", new Color(1f, 1f, 1f, 0.92f), UiKit.Circle);
+            bubble.type = Image.Type.Simple;
+            bubble.raycastTarget = false;
+            thought = bubble.rectTransform;
+            thoughtPicture = UiKit.Box(thought, "picture", Color.white);
+            thoughtPicture.raycastTarget = false;
+            thoughtPicture.rectTransform.Fill(15f);
+            thought.gameObject.SetActive(false);
 
             var t = UiKit.Box(root, "Tip", UiKit.Panel, UiKit.Round);
             t.raycastTarget = false;
             tip = t.rectTransform;
             tipText = UiKit.Label(t.transform, "", 17, UiKit.Ink, TextAnchor.MiddleCenter);
             tip.gameObject.SetActive(false);
+        }
+
+        /// Shows a picture over somebody's head for a few seconds.
+        public void Think(Member who, Sprite picture)
+        {
+            thinker = who;
+            thoughtPicture.sprite = picture;
+            thoughtUntil = clock + 7f;
+        }
+
+        void StepThought(Camera cam)
+        {
+            var p = thinker != null && clock < thoughtUntil ? cam.WorldToViewportPoint(thinker.Position + Vector3.up * (thinker.Height + 0.6f)) : Vector3.back;
+            if (thought.gameObject.activeSelf != p.z > 0f) thought.gameObject.SetActive(p.z > 0f);
+            if (p.z <= 0f) return;
+            // (It pops up.)
+            float r = 46f * Mathf.SmoothStep(0.2f, 1f, (clock - thoughtUntil + 7f) * 4f);
+            thought.Place(p, p, new Vector2(-r, 10f), new Vector2(r, 10f + r * 2f));
+        }
+
+        /// The buttons for what can be built, side by side in the middle; those nobody has thought of yet aren't there.
+        void LayBar(Village v)
+        {
+            var shown = new List<Button> { eggButton };
+            for (int i = 0; i < buildButton.Length; i++)
+            {
+                var idea = Buildings.Kinds[i].idea;
+                bool on = idea == Idea.None || v.Knows(idea);
+                buildButton[i].gameObject.SetActive(on);
+                if (on) shown.Add(buildButton[i]);
+            }
+            if (shown.Count == barShows) return;
+            barShows = shown.Count;
+            const float wide = 146f, gap = 6f;
+            float all = shown.Count * (wide + gap) - gap;
+            bar.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-all * 0.5f, 16f), new Vector2(all * 0.5f, 88f));
+            for (int i = 0; i < shown.Count; i++)
+                ((RectTransform)shown[i].transform).Place(Vector2.zero, Vector2.up, new Vector2(i * (wide + gap), 0f), new Vector2(i * (wide + gap) + wide, 0f));
         }
 
         static void Set(Text t, string words) { if (t.text != words) t.text = words; }
@@ -152,11 +214,10 @@ namespace Spork.UI
                 Set(goalText, game.Goal());
                 foreach (var j in Jobs) { Dim(jobButton[(j, 1)], free > 0); Dim(jobButton[(j, -1)], v.CountOf(j) > 0); }
                 Dim(eggButton, v.NoEgg == null);
-                for (int i = 0; i < 2; i++)
-                {
-                    var info = Buildings.Kinds[i];
-                    Dim(buildButton[i], v.Has((Good.Wood, info.wood), (Good.Stone, info.stone)) && !(i == 1 && v.buildings.Exists(b => b.kind == BuildingKind.Store)));
-                }
+                LayBar(v);
+                for (int i = 0; i < buildButton.Length; i++)
+                    Dim(buildButton[i], v.Has(Buildings.Kinds[i].Price) && v.buildings.FindAll(b => b.kind == (BuildingKind)i).Count < Buildings.Kinds[i].most);
+                Set(ideasText, "<b>Ideas  " + v.stone.found.Count + " of " + Ideas.Count + "</b>\n<size=15>" + (v.stone.lying.HasValue ? "Tinkering... " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : v.stone.found.Count == Ideas.Count ? "You found them all!" : "Try two things together") + "</size>");
             }
             // By the pointer: what a click there does.
             string words = null;
@@ -165,6 +226,11 @@ namespace Spork.UI
             {
                 at = game.buildings.shadowAt + Vector3.up * 4.2f;
                 words = game.buildings.fits ? "Click: build it here" : game.buildings.Fits(game.buildings.placing.Value, game.buildings.shadowAt, out string why) ? null : why;
+            }
+            else if (orders.overStone)
+            {
+                at = v.stone.site.middle;
+                words = v.stone.lying.HasValue ? "Somebody is tinkering: " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : "Click: try two things together";
             }
             else if (orders.hover != null)
             {
@@ -186,7 +252,7 @@ namespace Spork.UI
 
             var keys = UiKit.Box(root, "Keys", new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.72f), UiKit.Round);
             keys.raycastTarget = false;
-            keys.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), new Vector2(386f, 206f));
+            keys.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), new Vector2(386f, 228f));
             keysText = UiKit.Label(keys.transform, Keys, 16, UiKit.Ink);
             keysText.supportRichText = true;
             keysText.lineSpacing = 1.2f;
@@ -255,6 +321,7 @@ namespace Spork.UI
             if (ToastShowing && clock > toastUntil) toastBox.gameObject.SetActive(false);
             SetPicked(orders.picked);
             StepVillage(orders, cam);
+            StepThought(cam);
             box.gameObject.SetActive(orders.box.HasValue);
             if (orders.box.HasValue) At(box, orders.box.Value.min, orders.box.Value.max);
             while (dots.Count < orders.picked.Count)

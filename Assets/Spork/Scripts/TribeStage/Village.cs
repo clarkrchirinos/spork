@@ -61,6 +61,7 @@ namespace Spork.TribeStage
             m.Init(this, design, chief ? size * Member.ChiefSize : size, number);
             if (chief) Headdress(m);
             else m.wear.Show(job);
+            if (Knows(Idea.FacePaint)) m.wear.Paint();
             members.Add(m);
             return m;
         }

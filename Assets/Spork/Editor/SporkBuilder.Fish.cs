@@ -334,7 +334,16 @@ namespace Spork.EditorTools
                 game.mode = Spork.FishStage.FishStageGame.Mode.Editing;
                 sm.Step(2f);
                 bool quietInEditor = sm.level == 0f && sm.source.volume == 0f;
+                // The fish creator has the cell creator's tune, only while it is open.
+                var tune = game.creatorMusic;
                 game.mode = oldMode;
+                game.OpenEditor(false);
+                tune.Step(2f);
+                bool creatorPlays = tune.level == 1f && tune.source.loop && tune.clip.name.Contains(Spork.Menu.MenuSounds.CreatorTuneName);
+                game.editor.Close();
+                game.mode = oldMode;
+                tune.Step(2f);
+                Expect("the fish creator plays the same music as the cell creator, and it stops when you leave", creatorPlays && tune.level == 0f && tune.source.volume == 0f);
                 sm.Step(2f);
                 Expect("the sea music (Deep current, no bells) loops while swimming at the music volume, and fades out in the editor", plays && noBells && quietInEditor);
             }
@@ -800,6 +809,52 @@ namespace Spork.EditorTools
                     && Spork.Menu.MainMenu.LastLoad == Spork.Gameplay.StageHandoff.CreatureScene && Cursor.lockState == CursorLockMode.None && Cursor.visible
                     && carried != null && carried.parts.Count == game.design.parts.Count && carried.bodyColor == game.design.bodyColor && carriedDna == game.dna);
                 shore.Stop();
+
+                // Whatever the fish's shape, no part of it goes into the sand, and it doesn't hover over it either.
+                var own = game.design;
+                float worst = float.MinValue, highest = 0f, hover = 0f;
+                string worstName = "";
+                int shot = 0;
+                var shapes = FishLibrary.All.Select(e => e.design).ToList();
+                FishDesign Shape(string name, FishShape s)
+                {
+                    var d = FishDesign.Starter();
+                    d.name = name;
+                    d.SetShape(s);
+                    shapes.Add(d);
+                    return d;
+                }
+                Shape("eel", FishShape.Eel);
+                var ball = Shape("round with a belly fin", FishShape.Round);
+                ball.Add("backfin", 0.5f, 180f).scale = 1.6f;
+                var flat = Shape("flat with big fins", FishShape.Flat);
+                flat.AddPair("burstfin", 0.3f, 130f);
+                foreach (var part in flat.parts) part.scale = 1.6f;
+                var tall = Shape("as big as they get", FishShape.Normal);
+                foreach (var s in tall.sections) s.height = FishDesign.MaxRadius;
+                foreach (var design in shapes)
+                {
+                    p.Apply(design);
+                    p.transform.SetPositionAndRotation(new Vector3(shot * 9f - 30f, -4f, Spork.FishStage.Bay.ShoreZ - 12f), Quaternion.identity);
+                    shore.Begin();
+                    float all = Spork.FishStage.ShoreCrawl.SwimTime + Spork.FishStage.ShoreCrawl.CrawlTime + 0.4f;
+                    for (float t = 0f; t < all; t += 0.1f)
+                    {
+                        shore.Step(0.1f);
+                        float deep = shore.DeepInSand();
+                        if (deep > worst) { worst = deep; worstName = design.name; }
+                        if (Mathf.Abs(t - 5f) < 0.04f) { game.view.Follow(); Render(cam, System.IO.Path.Combine(shots, $"51e-crawl-{shot}.png")); }
+                    }
+                    // At the end it lies on its belly, or on the fin under its belly if it has one.
+                    if (design != ball) highest = Mathf.Max(highest, -shore.BodyInSand());
+                    hover = Mathf.Max(hover, -shore.DeepInSand());
+                    Debug.Log($"[Spork] crawl {shot} ({design.name}): belly {-shore.BodyInSand():0.00} m above the sand at the end; lowest part {-shore.DeepInSand():0.00}; bent {string.Join(", ", shore.Bent.Select(b => design.parts.Find(x => x.uid == b.Key).id + " " + b.Value.ToString("0")))}");
+                    shore.Stop();
+                    shot++;
+                }
+                p.Apply(own);
+                game.mode = Spork.FishStage.FishStageGame.Mode.Ending;
+                Expect($"{shot} different fish crawl up the beach without a single corner in the sand (deepest {worst:0.000} m: {worstName}; at the end nothing hovers: bellies at most {highest:0.00} m above it, lowest parts {hover:0.00})", shot >= 7 && worst < 0f && highest < 0.1f && hover < 0.1f);
             }
 
             // Dying wakes the fish in its cave.
@@ -1250,7 +1305,36 @@ namespace Spork.EditorTools
             }
             Debug.Log($"[Spork] the mate reached the player after {t:0.0} s; phase {mating.phase}; egg {(mating.egg != null ? mating.egg.position.ToString() : "none")}");
             Expect("it swims in through the opening and lays an egg in the cave", cameIn && mating.phase == Spork.FishStage.FishMating.Phase.Leaving && mating.egg != null && bay.InCave(mating.egg.position + Vector3.up * 0.5f));
-            Expect("an egg is a solid 3D egg", mating.egg != null && mating.egg.GetComponentsInChildren<MeshRenderer>().Length > 3);
+            {
+                // One smooth shell with nothing stuck on it, and a new colour and design each time.
+                var shell = mating.egg.GetComponentsInChildren<MeshFilter>();
+                var sm = shell[0].sharedMesh;
+                var sv = sm.vertices; var sn = sm.normals;
+                Expect("an egg is one smooth 3D shell, with no bumps", shell.Length == 1 && sv.Length > 800 && Mathf.Abs(sm.bounds.size.y - 1f) < 0.01f
+                    && Enumerable.Range(0, sv.Length - 1).All(i => Vector3.Dot(sn[i], sv[i]) > 0f && ((sv[i + 1] - sv[i]).magnitude > 0.2f || Vector3.Angle(sn[i], sn[i + 1]) < 25f)));
+                var looks = new List<(Color c, Color m, float d)>();
+                var row = new List<GameObject>();
+                for (int i = 0; i < 12; i++)
+                {
+                    var e = mating.MakeEgg(new Vector3(0f, 300f, 0f) + new Vector3(i % 6 * 0.95f - 2.4f, i / 6 * -1.25f + 0.6f, 0f), 2f);
+                    var r = e.GetComponent<MeshRenderer>();
+                    r.sharedMaterial = new Material(r.sharedMaterial);
+                    looks.Add((r.sharedMaterial.GetColor("_BaseColor"), r.sharedMaterial.GetColor("_AccentColor"), r.sharedMaterial.GetFloat("_Pattern")));
+                    row.Add(e);
+                }
+                bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;
+                Expect("each egg gets a random colour and a random design, and the design shows", looks.Select(l => l.d).Distinct().Count() >= 3
+                    && looks.All(l => l.d > 0f && !Same(l.c, l.m)) && Enumerable.Range(1, 11).All(i => !Same(looks[i].c, looks[i - 1].c)));
+                var eye = game.cam.Cam.transform;
+                var (was, wasRot) = (eye.position, eye.rotation);
+                eye.SetPositionAndRotation(new Vector3(0f, 300f, -4f), Quaternion.identity);
+                Render(game.cam.Cam, System.IO.Path.Combine(System.IO.Path.GetFullPath("Logs/previews"), "48c-fish-eggs.png"));
+                eye.SetPositionAndRotation(was, wasRot);
+                foreach (var e in row) Object.DestroyImmediate(e);
+                var fresh = mating.MakeEgg(mating.egg.position, game.player.size).transform;
+                Object.DestroyImmediate(mating.egg.gameObject);
+                mating.egg = fresh;
+            }
             var eggAt = mating.egg.position;
             {
                 var keep = game.cam.Cam.transform.position;

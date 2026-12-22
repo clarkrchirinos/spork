@@ -25,8 +25,7 @@ namespace Spork.FishStage
         public const int Hearts = 5;
         public const float HeartSpin = 140f, HeartSize = 0.32f;
         public static readonly Color Wash = new Color(1f, 0.9f, 0.96f);
-        /// The egg: pale cream with a few darker speckles, this tall times the fish's size.
-        public static readonly Color EggColor = new Color(1f, 0.95f, 0.8f), SpeckColor = new Color(0.85f, 0.7f, 0.5f);
+        /// The egg: a smooth shell in a random colour with a random design, this tall times the fish's size.
         public const float EggHeight = 0.5f;
 
         public Phase phase;
@@ -239,37 +238,86 @@ namespace Spork.FishStage
             camFrom = game.cam.Cam != null ? game.cam.Cam.transform.position : Vector3.zero;
         }
 
-        /// A 3D egg: a pale cream oval with a few speckles.
-        GameObject MakeEgg(Vector3 at, float size)
+        /// The designs an egg can have: spots, wavy stripes, patches or neat rings (patterns of the creature skin).
+        static readonly int[] EggDesigns = { 2, 3, 4, 6 };
+        const int EggShells = 6;
+
+        /// A smooth egg (thick end down), 1 tall. Each shell carries the design in another size and place.
+        static Mesh EggShell(int shell) => MeshKit.CachedMesh("fishEgg" + shell, () =>
+        {
+            const int around = 40, up = 28;
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var colors = new List<Color>();
+            var skins = new List<Vector4>();
+            var rests = new List<Vector4>();
+            var tris = new List<int>();
+            float scale = 1.7f + shell % 3 * 0.55f;
+            var shift = new Vector3(shell * 3.1f, shell * 1.7f, shell * 5.3f);
+            Vector3 At(float a, float b)
+            {
+                float y = Mathf.Cos(b);
+                float wide = 0.37f * Mathf.Sin(b) * (1f - 0.16f * y);
+                return new Vector3(Mathf.Cos(a) * wide, y * 0.5f, Mathf.Sin(a) * wide);
+            }
+            for (int j = 0; j <= up; j++)
+                for (int i = 0; i <= around; i++)
+                {
+                    float a = i * Mathf.PI * 2f / around, b = j * Mathf.PI / up;
+                    var p = At(a, b);
+                    var n = j == 0 ? Vector3.up : j == up ? Vector3.down : Vector3.Cross((At(a, b + 0.01f) - At(a, b - 0.01f)) * 50f, (At(a + 0.1f, b) - At(a - 0.1f, b)) * 50f).normalized;
+                    if (Vector3.Dot(n, p) < 0f) n = -n;
+                    verts.Add(p);
+                    normals.Add(n);
+                    colors.Add(Color.white);
+                    skins.Add(new Vector4(0f, 1f, 0f, 0.5f));
+                    // The design runs round the egg: its rings and stripes lie across, from top to bottom.
+                    rests.Add(new Vector4(p.x * scale + shift.x, p.z * scale + shift.y, p.y * scale + shift.z, 0.66f + (0.5f - p.y) * (0.5f + shell % 3 * 0.25f)));
+                }
+            for (int j = 0; j < up; j++)
+                for (int i = 0; i < around; i++)
+                {
+                    int k = j * (around + 1) + i, m = k + around + 1;
+                    tris.Add(k); tris.Add(k + 1); tris.Add(m);
+                    tris.Add(k + 1); tris.Add(m + 1); tris.Add(m);
+                }
+            var mesh = new Mesh();
+            mesh.SetVertices(verts);
+            mesh.SetNormals(normals);
+            mesh.SetColors(colors);
+            mesh.SetUVs(0, skins);
+            mesh.SetUVs(1, rests);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        });
+
+        Material eggSkin;
+
+        /// A 3D egg: smooth all over, with its own colours and design each time.
+        public GameObject MakeEgg(Vector3 at, float size)
         {
             var go = new GameObject("Egg");
             go.transform.SetParent(transform, false);
             go.transform.position = at;
-            var shell = MeshKit.Cached("fishEgg", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(0.36f, 0.5f, 0.36f)), 12, 8));
-            var speck = MeshKit.Cached("fishEggSpeck", b => MeshKit.Sphere(b, Matrix4x4.identity, 5, 3));
-            Piece(go.transform, "shell", shell, EggColor, Vector3.zero, Vector3.one);
-            var rnd = new System.Random(7);
-            for (int i = 0; i < 9; i++)
-            {
-                var dir = new Vector3((float)rnd.NextDouble() * 2f - 1f, (float)rnd.NextDouble() * 1.4f - 0.5f, (float)rnd.NextDouble() * 2f - 1f).normalized;
-                var p = Vector3.Scale(dir, new Vector3(0.36f, 0.5f, 0.36f)) * 0.98f;
-                Piece(go.transform, "speck", speck, SpeckColor, p, Vector3.one * 0.045f);
-            }
+            go.transform.rotation = Quaternion.Euler(0f, Random.value * 360f, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = EggShell(Random.Range(0, EggShells));
+            // The second colour is well away from the first, and darker or paler, so the design always shows.
+            float hue = Random.value;
+            var shell = Color.HSVToRGB(hue, Random.Range(0.4f, 0.75f), Random.Range(0.85f, 1f));
+            float other = Mathf.Repeat(hue + Random.Range(0.25f, 0.75f), 1f);
+            var marks = Random.value < 0.6f ? Color.HSVToRGB(other, Random.Range(0.6f, 0.85f), Random.Range(0.4f, 0.6f)) : Color.HSVToRGB(other, Random.Range(0.08f, 0.2f), 1f);
+            if (eggSkin != null) CellAssets.Kill(eggSkin);
+            eggSkin = new Material(Sea.Skin) { name = "egg skin" };
+            eggSkin.SetColor("_BaseColor", shell);
+            eggSkin.SetColor("_AccentColor", marks);
+            eggSkin.SetColor("_BellyColor", shell);
+            eggSkin.SetFloat("_Pattern", EggDesigns[Random.Range(0, EggDesigns.Length)]);
+            eggSkin.SetFloat("_Shine", 0.55f);
+            go.AddComponent<MeshRenderer>().sharedMaterial = eggSkin;
             // The egg mesh is 1 tall: scale it to EggHeight times the fish's size.
             go.transform.localScale = Vector3.one * size * EggHeight;
             return go;
-        }
-
-        static void Piece(Transform parent, string name, Mesh mesh, Color col, Vector3 pos, Vector3 scale)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos;
-            go.transform.localScale = scale;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = CellAssets.part;
-            CellAssets.Tint(r, col);
         }
 
         void Leave(float dt)

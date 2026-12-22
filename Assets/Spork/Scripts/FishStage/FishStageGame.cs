@@ -43,6 +43,8 @@ namespace Spork.FishStage
         public bool hasHome;
         /// The background music while swimming.
         public Spork.Menu.CreatorMusic seaMusic;
+        /// The fish creator's music, the same as the cell creator's: it comes in as the sea music fades out.
+        public Spork.Menu.CreatorMusic creatorMusic;
         /// The sound effects.
         public FishSounds sounds;
         /// The ending scene.
@@ -293,6 +295,9 @@ namespace Spork.FishStage
             seaMusic = new GameObject("Sea music").AddComponent<Spork.Menu.CreatorMusic>();
             seaMusic.Build("Tune " + Spork.Menu.MenuSounds.FishTuneName, Spork.Menu.MenuSounds.Tune(Spork.Menu.MenuSounds.FishNotes()), Spork.Menu.MenuSounds.FishMusicBase);
             seaMusic.isOpen = () => mode != Mode.Editing;
+            creatorMusic = new GameObject("Creator music").AddComponent<Spork.Menu.CreatorMusic>();
+            creatorMusic.Build();
+            creatorMusic.isOpen = () => mode == Mode.Editing && editor != null && editor.IsOpen;
             sounds = new GameObject("Fish sounds").AddComponent<FishSounds>();
             sounds.Build();
             pause = new GameObject("Pause").AddComponent<PausePanel>();

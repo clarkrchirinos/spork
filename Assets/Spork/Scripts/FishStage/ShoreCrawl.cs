@@ -33,6 +33,12 @@ namespace Spork.FishStage
         public bool splashed;
         public readonly List<(Transform t, Vector3 v)> drops = new List<(Transform, Vector3)>();
 
+        /// The gap kept between the fish's lowest point and the sand, and how fast it settles back down onto it (m/s).
+        public const float SandGap = 0.05f, SettleSpeed = 1.2f;
+        /// How far the fish is lifted from its path so that no part of it is in the sand.
+        float lift;
+        readonly List<Vector3> corners = new List<Vector3>();
+
         FishStageGame game;
         Vector3 camFrom;
         Quaternion camFromRot;
@@ -81,6 +87,76 @@ namespace Spork.FishStage
             phase = Phase.Swim;
             clock = 0f;
             splashed = false;
+            lift = 0f;
+            bent.Clear();
+        }
+
+        /// How far each part is bent up out of the sand (degrees), by its number in the design.
+        readonly Dictionary<int, float> bent = new Dictionary<int, float>();
+        public IReadOnlyDictionary<int, float> Bent => bent;
+        public const float BendStep = 4f, MostBend = 170f, UnbendSpeed = 60f;
+
+        /// How deep the lowest point of a thing (and all that is on it) is in the sand. Below 0: how far it is above it.
+        float Deep(Transform thing)
+        {
+            float deep = float.MinValue;
+            foreach (var f in thing.GetComponentsInChildren<MeshFilter>())
+            {
+                if (f.sharedMesh == null) continue;
+                f.sharedMesh.GetVertices(corners);
+                var place = f.transform.localToWorldMatrix;
+                foreach (var c in corners)
+                {
+                    var w = place.MultiplyPoint3x4(c);
+                    deep = Mathf.Max(deep, Bay.SeabedY(w.x, w.z) - w.y);
+                }
+            }
+            return deep;
+        }
+
+        /// The same for the whole fish, and for just its body.
+        public float DeepInSand() => Deep(game.player.body.transform);
+        public float BodyInSand() => Deep(game.player.body.Skin.transform);
+
+        /// Keeps the whole fish out of the sand. Swimming, it only rises when it has to; crawling, its belly lies on the
+        /// sand. Fins, tail and other parts that would go into the sand bend up out of it.
+        void KeepOnSand(Vector3 at, float dt)
+        {
+            var p = game.player;
+            float need = BodyInSand() + SandGap;
+            if (phase == Phase.Swim) need = Mathf.Max(0f, need);
+            // Up at once, down gently, so it doesn't shake.
+            lift = Mathf.Max(need, lift - SettleSpeed * dt);
+            p.transform.position = at + Vector3.up * lift;
+            foreach (var part in p.design.parts)
+            {
+                var t = p.body.PartModel(part.uid);
+                if (t == null) continue;
+                bent.TryGetValue(part.uid, out float angle);
+                angle = Mathf.Max(0f, angle - UnbendSpeed * dt);
+                // Swing it up the way it points; one pointing straight down folds flat to the side.
+                var r = t.GetComponentInChildren<Renderer>();
+                var way = r != null ? r.bounds.center - t.position : Vector3.zero;
+                var axis = Vector3.Cross(way, Vector3.up);
+                if (axis.magnitude < way.magnitude * 0.25f) axis = p.transform.forward;
+                axis.Normalize();
+                var straight = t.rotation;
+                t.rotation = Quaternion.AngleAxis(angle, axis) * straight;
+                float deep = Deep(t), best = angle, least = deep;
+                while (angle < MostBend && deep > -SandGap * 0.4f)
+                {
+                    angle += BendStep;
+                    t.rotation = Quaternion.AngleAxis(angle, axis) * straight;
+                    deep = Deep(t);
+                    if (deep < least) { least = deep; best = angle; }
+                }
+                // One that can't get clear (it is under the belly) stays as flat as it gets, and the fish lies on it.
+                if (deep > -SandGap * 0.4f) { angle = best; t.rotation = Quaternion.AngleAxis(angle, axis) * straight; }
+                bent[part.uid] = angle;
+            }
+            // Anything that still can't get clear lifts the whole fish.
+            float left = DeepInSand() + SandGap * 0.4f;
+            if (left > 0f) p.transform.position += Vector3.up * left;
         }
 
         /// Where the fish is at a moment of the scene, and how hard it is swimming (0..1, for its tail and fins).
@@ -119,13 +195,21 @@ namespace Spork.FishStage
                 {
                     var (at, swim) = FishAt(phase, clock);
                     var dir = phase == Phase.Swim ? edge - from : land - edge;
-                    dir.y = phase == Phase.Crawl ? (land.y - edge.y) : 0f;
+                    // On land it lies along the slope of the sand under it.
+                    dir.y = 0f;
+                    if (phase == Phase.Crawl)
+                    {
+                        dir = dir.normalized * p.body.Length * p.size * 0.5f;
+                        dir.y = (Bay.SeabedY(at.x + dir.x, at.z + dir.z) - Bay.SeabedY(at.x - dir.x, at.z - dir.z)) * 0.5f;
+                    }
                     if (dir.sqrMagnitude > 1e-4f)
                         p.transform.rotation = Quaternion.Slerp(p.transform.rotation, Quaternion.LookRotation(dir.normalized, Vector3.up), 1f - Mathf.Exp(-5f * dt));
                     p.transform.position = at;
                     p.body.swim = swim;
                     p.body.Tick(dt * (phase == Phase.Crawl ? 0.8f : 1.2f));
                     p.body.Animate(p.clock += dt);
+                    KeepOnSand(at, dt);
+                    at = p.transform.position;
                     // The camera swings round to the side of the fish and follows it up the beach.
                     var side = Vector3.Cross(Vector3.up, (land - from).normalized).normalized;
                     var want = at + side * CamSide + Vector3.up * CamHeight - (land - from).normalized * 2f;
@@ -140,7 +224,9 @@ namespace Spork.FishStage
                 case Phase.Fade:
                     p.body.swim = 0.05f;
                     p.body.Tick(dt * 0.5f);
+                    p.transform.position = land;
                     p.body.Animate(p.clock += dt);
+                    KeepOnSand(land, dt);
                     cover.enabled = true;
                     fade.color = new Color(0.04f, 0.06f, 0.1f, Mathf.Clamp01(clock / FadeTime));
                     if (clock >= FadeTime) GoOn();

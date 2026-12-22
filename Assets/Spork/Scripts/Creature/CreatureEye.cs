@@ -19,8 +19,9 @@ namespace Spork.Creature
         /// How closed the lids are right now, 0..1.
         public float Closed { get; private set; }
 
-        /// target: a point in the world to look at (null = straight ahead, glancing about now and then).
-        public void Animate(float t, Vector3? target)
+        /// gaze: the way to look (a direction in the world, the same one for all of a creature's eyes, so they move together);
+        /// null = straight ahead, glancing about now and then.
+        public void Animate(float t, Vector3? gaze)
         {
             t += phase;
             float every = 3.1f + phase % 1.9f;
@@ -32,10 +33,12 @@ namespace Spork.Creature
             lower.localRotation = Quaternion.Euler(Mathf.Lerp(Mathf.Lerp(60f, 50f, frown), 4f, Closed), 0f, 0f);
 
             Quaternion want;
-            if (target.HasValue)
+            if (gaze.HasValue)
             {
-                var d = frame.InverseTransformPoint(target.Value).normalized;
-                want = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Vector3.forward, d), MaxTurn);
+                // How far the gaze goes across this eye, smoothly up to MaxTurn: it never sticks at the edge, so an eye on
+                // the far side of the head keeps moving with the near one.
+                var d = frame.InverseTransformDirection(gaze.Value).normalized;
+                want = Quaternion.Euler(-d.y * MaxTurn, d.x * MaxTurn, 0f);
             }
             else
             {

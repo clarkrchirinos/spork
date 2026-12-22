@@ -33,8 +33,9 @@ namespace Spork.EditorTools
             Expect("every part has a name and a description, and costs DNA (a plain foot is free)",
                 CreaturePartCatalog.All.All(p => !string.IsNullOrEmpty(p.name) && !string.IsNullOrEmpty(p.description) && (p.cost > 0 || p.id == "foot_plain")));
             var starters = CreaturePartCatalog.Starters.Select(p => p.id).ToList();
-            Expect("the free extras are a claw, a crest and small wings (plus legs and plain feet)",
-                starters.Contains("foot_claw") && starters.Contains("crest") && starters.Contains("wings_small") && starters.Contains("leg") && starters.Contains("foot_plain") && starters.Contains("eye_green") && starters.Contains("arms") && starters.Count == 7);
+            Expect("the free extras are a claw, a crest, small wings and three noses (plus legs and plain feet)",
+                starters.Contains("foot_claw") && starters.Contains("crest") && starters.Contains("wings_small") && starters.Contains("leg") && starters.Contains("foot_plain") && starters.Contains("eye_green") && starters.Contains("arms")
+                && starters.Contains("nose_button") && starters.Contains("nose_snuffle") && starters.Contains("nostrils") && starters.Count == 10);
 
             FishDesign Fish(string mouth, params string[] more)
             {
@@ -415,12 +416,12 @@ namespace Spork.EditorTools
             RenderSettings.ambientLight = new Color(0.5f, 0.58f, 0.62f);
             var key = new GameObject("key").AddComponent<Light>();
             key.type = LightType.Directional;
-            key.intensity = 1.35f;
+            key.intensity = 1.05f;
             key.color = new Color(1f, 0.97f, 0.9f);
             key.transform.rotation = Quaternion.Euler(38f, -140f, 0f);
             var rim = new GameObject("rim").AddComponent<Light>();
             rim.type = LightType.Directional;
-            rim.intensity = 0.5f;
+            rim.intensity = 0.4f;
             rim.color = new Color(0.6f, 0.85f, 1f);
             rim.transform.rotation = Quaternion.Euler(20f, 60f, 0f);
             var cam = new GameObject("icon camera").AddComponent<Camera>();
@@ -447,8 +448,8 @@ namespace Spork.EditorTools
                 {
                     // Eyes look (nearly) straight out of the picture, wide open.
                     eye.phase = 1f;
-                    eye.Animate(0f, eye.frame.TransformPoint(new Vector3(-0.2f, 0.1f, 1f)));
-                    for (int k = 0; k < 20; k++) eye.Animate(0f, eye.frame.TransformPoint(new Vector3(-0.2f, 0.1f, 1f)));
+                    eye.Animate(0f, eye.frame.TransformDirection(new Vector3(-0.5f, 0.25f, 1f)));
+                    for (int k = 0; k < 20; k++) eye.Animate(0f, eye.frame.TransformDirection(new Vector3(-0.5f, 0.25f, 1f)));
                     view = def.id == "eye_stalk" ? (eye.frame.forward + eye.frame.right * 0.9f).normalized : (eye.frame.forward + eye.frame.right * -0.35f + eye.frame.up * 0.2f).normalized;
                     cam.transform.rotation = Quaternion.LookRotation(-view, eye.frame.up);
                 }
@@ -458,6 +459,8 @@ namespace Spork.EditorTools
                     var j = root.transform.GetChild(0);
                     view = (j.right + j.up * 0.15f + j.forward * 0.25f).normalized;
                 }
+                // Noses are seen from the front.
+                if (def.id.StartsWith("nos")) view = new Vector3(0.45f, 0.4f, 0.8f).normalized;
                 if (def.id == "plume") view = new Vector3(0.95f, 0.25f, 0.35f).normalized;
                 var renderers = root.GetComponentsInChildren<Renderer>();
                 var bounds = renderers[0].bounds;
@@ -503,6 +506,9 @@ namespace Spork.EditorTools
             game.OpenEditor();
             Expect("the editor opens on the creature, with the screen hidden behind it", ed.IsOpen && game.mode == CreatureStageGame.Mode.Editing && !game.hud.Canvas.enabled
                 && ed.budget == 60 && ed.working.legs.Count == 4);
+            for (int i = 0; i < 40; i++) { game.creatorMusic.Step(0.05f); game.music.Step(0.05f); }
+            Expect("the creature creator plays the cell creator's music, and the island's is quiet", game.creatorMusic.clip.name.Contains("Curious") && game.creatorMusic.level == 1f
+                && game.creatorMusic.source.volume > 0f && game.music.source.volume == 0f);
             Expect("every part has a picture", CreaturePartCatalog.All.All(d => game.Icon(d.id) != null));
             var horn = CreaturePartCatalog.Get("horn");
             Expect("a locked part can't be picked up or put on", !game.unlocked.Contains("horn") && !ed.PlacePart(horn, 0.8f, 0f) && !ed.Holding && ed.budget == 60);
@@ -537,6 +543,30 @@ namespace Spork.EditorTools
             Expect("reptile eyes are locked until found; stalk eyes can be used", !ed.PlacePart(CreaturePartCatalog.Get("eye_reptile"), 0.85f, 50f)
                 && !CreaturePartCatalog.Get("eye_stalk").devOnly && ed.budget == budgetEyes);
 
+            // A part over the spine can be taken off again: it comes before the dots.
+            {
+                float yaw0 = ed.yaw, pitch0 = ed.pitch;
+                int before0 = ed.working.parts.Count;
+                bool wins = true, free = false;
+                for (int i = 1; i < ed.working.sections.Count - 1; i++)
+                {
+                    ed.yaw = 90f; ed.pitch = 5f; ed.PlaceCamera();
+                    var dot = ed.HandleScreen(i);
+                    var bare = ed.DotOrPart(dot);
+                    if (bare.handle != i) continue;
+                    free = true;
+                    // On the side facing the camera, right where the dot is.
+                    ed.HitBody(cam.ScreenPointToRay(dot), out float da, out float dr);
+                    if (!ed.PlacePart(CreaturePartCatalog.Get("eye_green"), da, dr)) continue;
+                    var over = ed.DotOrPart(dot);
+                    wins &= over.handle < 0 && over.part != null && over.part.id == "eye_green";
+                    ed.RemovePart(ed.working.parts.Last(q => q.id == "eye_green"));
+                    wins &= ed.DotOrPart(dot).handle == i;
+                }
+                Expect("a part over the spine is picked before the spine's dot, and the dot is back once it's off", free && wins && ed.working.parts.Count == before0);
+                ed.yaw = yaw0; ed.pitch = pitch0; ed.PlaceCamera();
+            }
+
             // Folders.
             var shown = new HashSet<string>();
             bool tidy = true;
@@ -550,6 +580,9 @@ namespace Spork.EditorTools
             Expect("the parts are in folders, each showing only its own kind of part", tidy);
             Expect("every part is in a folder", CreaturePartCatalog.All.Where(d => !d.devOnly).All(d => shown.Contains(d.id)));
             ed.OpenFolder(2);
+            var noses = new[] { "nose_button", "nose_snuffle", "nostrils" };
+            Expect("noses are parts of their own, in the More folder, free to use from the start", noses.All(id => game.unlocked.Contains(id)
+                && Spork.UI.CreatureEditor.Folders[Spork.UI.CreatureEditor.FolderOf(CreaturePartCatalog.Get(id))].name == "More"));
             Expect("feet are in the Legs folder with the leg", ed.ShownParts().Contains("leg") && ed.ShownParts().Contains("foot_claw"));
             var (roomBottom, panelHeight) = ed.FolderFit();
             Expect($"a full folder ({Spork.UI.CreatureEditor.FolderRoom} parts) fits on the screen ({roomBottom:0} of {panelHeight:0})", roomBottom <= panelHeight);
@@ -758,6 +791,22 @@ namespace Spork.EditorTools
                 together &= body.eyes.All(e => Mathf.Abs(e.Closed - body.eyes[0].Closed) < 0.001f);
             }
             Expect("it blinks now and then, both eyes together", body.eyes.Count == 2 && closed && wide && together);
+            // Both eyes follow the cursor, together: wherever it goes, they turn the same way.
+            {
+                Vector2 Turn(CreatureEye e) { var f = body.Torso.InverseTransformDirection(e.ball.forward) - body.Torso.InverseTransformDirection(e.frame.forward); return new Vector2(Vector3.Dot(f, body.Torso.InverseTransformDirection(e.frame.right)), f.y); }
+                Vector2[] At(Vector3 local) { body.lookAt = body.Torso.TransformPoint(local); for (int i = 0; i < 60; i++) body.Animate(0f); return body.eyes.Select(Turn).ToArray(); }
+                bool same = true;
+                foreach (float z in new[] { 1f, 2.5f })
+                {
+                    var l = At(new Vector3(-1.5f, 0.3f, z)); var r = At(new Vector3(1.5f, 0.3f, z));
+                    var up = At(new Vector3(0f, 1.8f, z)); var down = At(new Vector3(0f, -1.2f, z));
+                    var across = Enumerable.Range(0, 2).Select(k => r[k].x - l[k].x).ToArray();
+                    var tall = Enumerable.Range(0, 2).Select(k => up[k].y - down[k].y).ToArray();
+                    same &= Mathf.Min(across[0], across[1]) > 0.1f && Mathf.Abs(across[0] - across[1]) < 0.05f && Mathf.Min(tall[0], tall[1]) > 0.1f && Mathf.Abs(tall[0] - tall[1]) < 0.05f;
+                }
+                body.lookAt = null;
+                Expect("both eyes follow the cursor together, the same way and as far", same);
+            }
             var head = body.Mount(new CreaturePart { id = "beak", along = 1f, around = 0f }).rot * Vector3.forward;
             Expect("a mouth on the nose points forward", head.z > 0.95f);
 
@@ -1920,6 +1969,7 @@ namespace Spork.EditorTools
             Run(BonePiles.DigTime * 0.5f + 0.2f);
             p.useHeld = false;
             Expect("holding E for 2 seconds digs the pile and finds a new part", pile.dug && game.unlocked.Count == partsBefore + 1 && game.hud.LastToast.Contains("new part"));
+            Expect("and the pile is gone", !pile.model.gameObject.activeInHierarchy && piles.Where(x => !x.dug).All(x => x.model.gameObject.activeInHierarchy));
             p.useHeld = true;
             Run(BonePiles.DigTime + 0.5f);
             p.useHeld = false;
@@ -2021,6 +2071,7 @@ namespace Spork.EditorTools
             wild.Invite(friendNest.members[0]);
             wild.Invite(friendNest.members[1]);
             p.health = 0.6f;
+            p.hunger = 0.45f;
 
             game.pause.Open();
             Expect("the pause menu has a Save button in the creature stage", game.pause.saveButton != null);
@@ -2053,7 +2104,9 @@ namespace Spork.EditorTools
             Expect("friends and the befriended species come back", fn.members.All(m => m.friend) && fn.befriended);
             var bn = w2.nests[beatIndex];
             Expect("the beaten species stays beaten, its nest empty", bn.beaten && bn.fought && bn.members.All(m => m.gone && m.beatenOnce));
-            Expect("dug bone piles stay dug", again.bones.piles[3].dug && again.bones.piles.Count(x => x.dug) == 1);
+            Expect("dug bone piles stay dug", again.bones.piles[3].dug && again.bones.piles.Count(x => x.dug) == 1 && !again.bones.piles[3].model.gameObject.activeSelf);
+            Expect("the belly is as full as it was, and the free parts are there", Mathf.Approximately(again.player.hunger, 0.45f) && CreaturePartCatalog.Starters.All(d => again.unlocked.Contains(d.id)));
+            Expect("a save from before there was hunger starts with a full belly", JsonUtility.FromJson<Spork.Gameplay.SaveData>("{\"xp\":3}").hunger == 1f);
             Expect("the pack comes back, next to you", w2.pack.Count == 2 && w2.pack.All(m => (m.Position - again.player.transform.position).magnitude < 8f));
             Expect("you stand where you saved, with the same health", (again.player.transform.position - spot).magnitude < 0.5f && Mathf.Abs(again.player.transform.eulerAngles.y - 75f) < 1f
                 && Mathf.Approximately(again.player.health, 0.6f) && again.hud.LastToast.Contains("Welcome back"));
@@ -2120,6 +2173,7 @@ namespace Spork.EditorTools
             Expect("the bite is the picked Jaw snap", Good(s.bite, "Jaw snap", CreatureSounds.Versions, 0.05f, 0.2f));
             Expect("digging is the picked Scrape, longer and dampened, and lasts about as long as a dig", Good(s.dig, "Scrape, longer and dampened", 3, BonePiles.DigTime - 0.2f, BonePiles.DigTime));
             Expect("the mating call is the picked Gentle howl", Good(s.mate, "Gentle howl", 3, 2f, 2.2f));
+            Expect("the stomach growl is a low rumble", Good(s.growl, CreatureSounds.GrowlName, 3, 1.4f, 1.6f));
             var tune = game.music;
             Expect("the music is the picked Meadow breeze, a 16 s loop with real sound in it", tune.clip.name.Contains("Meadow breeze") && Mathf.Abs(tune.clip.length - Spork.Menu.MenuSounds.TuneLength) < 0.05f && tune.source.loop && Loudness(tune.clip) > 0.02f);
             for (int i = 0; i < 40; i++) tune.Step(0.05f);

@@ -185,17 +185,16 @@ namespace Spork.EditorTools
             }
             Expect("making friends asks for all three moves, in a changing order", allThree && varied);
 
-            // ---- The arrow, meeting nests, and the book.
+            // ---- Meeting nests, and the book.
             Stand(CreatureStageGame.NestFront);
             game.Step(dt);
-            var way = game.Way();
             var nearest = wild.nests.OrderBy(n => (n.at - p.transform.position).sqrMagnitude).First();
             Run(0.6f);
-            Expect("the arrow points at the nearest nest you haven't met", way.what == "new nest" && way.at.HasValue && (way.at.Value - nearest.at).magnitude < 2f && game.hud.pointer.Showing);
+            Expect("there is no arrow on the screen", game.hud.Canvas.GetComponentsInChildren<Transform>(true).All(t => t.name != "Pointer"));
             Spork.UI.UiKit.CaptureWith(game.hud.Canvas, cam);
             // Drawn twice: the very first frame a batch run draws can have mixed-up colours.
-            Render(cam, Path.Combine(outDir, "81-creature-arrow.png"));
-            Render(cam, Path.Combine(outDir, "81-creature-arrow.png"));
+            Render(cam, Path.Combine(outDir, "81-creature-screen.png"));
+            Render(cam, Path.Combine(outDir, "81-creature-screen.png"));
             game.cam.transform.position = game.mating.marker.position + Vector3.back * 2f;
             game.mating.Step(dt);
             bool hidden = game.mating.marker.localScale.x < 0.01f;
@@ -205,7 +204,7 @@ namespace Spork.EditorTools
             Run(10f);
             Stand(nearest.at + new Vector3(0f, 0f, -16f));
             Run(1f);
-            Expect("coming near meets the species, says how it acts, and the arrow moves on", nearest.met && game.hud.LastToast.Contains(nearest.Name) && (!game.Way().at.HasValue || (game.Way().at.Value - nearest.at).magnitude > 5f));
+            Expect("coming near meets the species, and says how it acts", nearest.met && game.hud.LastToast.Contains(nearest.Name));
             game.book.Show(true);
             var stood = p.transform.position;
             p.move = Vector2.up;
@@ -228,7 +227,42 @@ namespace Spork.EditorTools
             lost.beaten = lost.fought = false;
             foreach (var n in wild.nests) n.met = true;
             Stand(CreatureStageGame.NestFront);
-            Expect("with every nest met it points at bone piles", game.Way().what == "bone pile");
+
+            // ---- Hunger.
+            {
+                var hudH = game.hud;
+                p.health = 1f; p.hunger = 1f;
+                game.Step(dt);
+                float full = hudH.hunger;
+                Run(6f);
+                float used = full - p.hunger;
+                Expect($"the belly empties slowly (a full one lasts {CreatureStageGame.BellyTime / 60f:0.0} minutes)", full > 0.99f && used > 5f / CreatureStageGame.BellyTime && used < 8f / CreatureStageGame.BellyTime && hudH.hunger == p.hunger);
+                Expect("no growling while it is full", game.sounds.growls == 0);
+                p.hunger = CreatureStageGame.HungryAt - 0.01f;
+                Run(1f);
+                Expect("when it gets low the stomach growls, and the game says so", game.sounds.growls == 1 && hudH.LastToast.Contains("growling"));
+                Run(CreatureStageGame.GrowlGap + 1f);
+                Expect("and growls again now and then", game.sounds.growls == 2 && p.health == 1f);
+                Spork.UI.UiKit.CaptureWith(hudH.Canvas, cam);
+                p.health = 0.7f;
+                game.Step(dt);
+                Render(cam, Path.Combine(outDir, "83-creature-hungry.png"));
+                Render(cam, Path.Combine(outDir, "83-creature-hungry.png"));
+                p.hunger = 0f; p.health = 1f;
+                Run(CreatureStageGame.StarveGap * 2f + 0.5f);
+                Expect($"an empty belly hurts, a little at a time (health {p.health:0.00})", p.health < 0.95f && p.health > 0.85f);
+                Stand(CreatureStageGame.NestFront);
+                p.health = CreatureStageGame.StarveHurt * 0.5f;
+                int faints = game.deaths;
+                Run(CreatureStageGame.StarveGap + 0.5f);
+                Expect("starving too long, it wakes up at the nest, not so hungry", game.deaths == faints + 1 && p.health > 0.9f && p.hunger > CreatureStageGame.HungryAt);
+                Run(6f);
+                p.hunger = 0.5f;
+                p.Feed(CreatureStageGame.FoodFill);
+                Expect("food fills it", Mathf.Approximately(p.hunger, 0.5f + CreatureStageGame.FoodFill));
+                p.hunger = 1f; p.health = 1f;
+                Stand(CreatureStageGame.NestFront);
+            }
 
             // ---- A friend in a fierce nest: the rest leave you be.
             var fierce = wild.nests.First(n => n.entry.kind == CreatureKind.Fierce);

@@ -379,6 +379,16 @@ namespace Spork.Creature
             }
         }
 
+        /// The way from the middle of its eyes to lookAt: one gaze for all of them.
+        Vector3? Gaze()
+        {
+            if (!lookAt.HasValue) return null;
+            var middle = Vector3.zero;
+            int n = 0;
+            foreach (var e in eyes) if (e != null) { middle += e.frame.position; n++; }
+            return n > 0 ? lookAt.Value - middle / n : (Vector3?)null;
+        }
+
         public void Animate(float t)
         {
             if (Skin == null) return;
@@ -389,7 +399,8 @@ namespace Spork.Creature
             // Breathing, and the happy bounce: a gentle squash and stretch.
             float puff = Mathf.Sin(t * 1.9f) * 0.008f + Mathf.Sin((1f - bounce) * 3f * Mathf.PI) * 0.07f * bounce;
             if (legs.Count > 0) Skin.transform.localScale = new Vector3(1f + puff, 1f + puff, 1f);
-            foreach (var e in eyes) if (e != null) e.Animate(t, lookAt);
+            var gaze = Gaze();
+            foreach (var e in eyes) if (e != null) e.Animate(t, gaze);
             if (legs.Count == 0) Skin.Animate(t);
             foreach (var e in parts)
             {

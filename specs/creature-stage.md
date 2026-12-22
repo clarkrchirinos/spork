@@ -33,7 +33,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 ## Player experience
 
 ### Start: from the fish stage
-1. The fish crawls onto the beach (the existing shore scene). The card now reads *"Your fish has crawled onto land! Now it grows legs: on to the creature stage."* with two buttons, **Main Menu** and **Go on**. After 3.5 seconds it goes on by itself.
+1. The fish crawls onto the beach (the existing shore scene). The screen fades and the creature creator opens straight away (no card, no buttons).
 2. **Go on** fades out and loads the **CreatureStage** scene.
 3. The creature editor opens at once, with the fish turned into a land creature:
    - the spine sections, colour and skin are kept;
@@ -83,7 +83,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
   800 XP fills the bar (every reward was raised by 5, at the user's request): for example 6 species won over plus the creatures in them, and some exploring.
 
 ### Other species and their nests
-- **20 species**, each living at its own nest (a ring of sticks or a burrow) somewhere on the island, 3 to 5 creatures each. The arrow at the screen edge points to the nearest nest you haven't met.
+- **20 species**, each living at its own nest (a ring of sticks or a burrow) somewhere on the island, 3 to 5 creatures each.
 - What a species does depends on its mouth and its kind (set in the maker):
   - **Shy** plant-eaters run away only if you run (sprint) at them or attack them. Walking up, or running past, is fine.
   - **Calm** plant-eaters and omnivores ignore you unless you fight them.
@@ -120,8 +120,13 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - **2 giants** roam the island, about 4 times your size. They chase you if you get close and hit very hard, but they are slow: you can walk away from one.
 - They can't be befriended (social moves do nothing). They can be fought: they have a lot of health and take a long time, so a full pack helps. Beating one gives 155 XP and a part. A beaten giant comes back after a few minutes.
 
+### Hunger
+- A hunger bar sits beside the health bar. A full belly lasts about 5 minutes of walking (less when sprinting); each bite fills a fifth.
+- Low (under 30%): the stomach growls now and then. Empty: health drains slowly (about a minute from full) and doesn't heal by itself.
+- Fainting wakes you at the nest with the belly at least half full. A new creature starts full.
+
 ### Bone piles
-- About 12 piles of old bones around the island. Stand at one and **hold E** for 2 seconds to dig through it.
+- About 12 piles of old bones around the island. Stand at one and **hold E** for 2 seconds to dig through it. A dug pile disappears.
 - It gives a random part you haven't found yet (a toast and a sound), or some DNA if you have them all. Each pile can be dug once.
 - 4 piles in each area, at least 30 m apart and away from nests. Letting go of E stops the dig. With every part found, a pile gives 25 DNA. A dug pile lies flat and grey.
 
@@ -132,7 +137,6 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - The mate comes from up the beach. If it can't reach you within 25 seconds, it comes straight to you. Being beaten while it's coming calls it off. E with a friend next to you still goes to the friend (the pack) first.
 
 ### Finding your way, the creature book and the time of day
-- The arrow points to the nearest nest you haven't met, then to the nearest bone pile you haven't dug. It hides while you fight or make friends.
 - Coming within 20 m of a nest for the first time "meets" the species and says how it acts.
 - **B** opens the creature book: every species (??? until met), its kind, friends and beaten counts, and places, bone piles and parts found. The game stands still while it's open.
 - Now and then a fierce creature hunts a shy or calm one nearby. The prey runs; if caught it leaves meat. Friends and species with a friend in them are never hunted, and the player gets no XP for it.
@@ -197,9 +201,9 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
   - **Try it:** Walk, Sing, Dance and Pose.
 - **Undo and Redo:** buttons, or Ctrl+Z and Ctrl+Y. DNA goes back too. The name isn't undone.
 - **It feels alive:** the creature watches the cursor, blinks, and does a little bounce when a part goes on. The part you point at lights up.
-- **Folders:** the parts are in round picture tabs on the left: Mouths, Eyes, Legs (legs and feet), Arms, Attack, Social, More (wings, defence, decoration). Each folder has room for 21 parts, so none go off the screen. Pointing at a part shows a small card with its name, cost and what it does.
+- **Folders:** the parts are in round picture tabs on the left: Mouths, Eyes, Legs (legs and feet), Arms, Attack, Social, More (wings, defence, decoration, noses). Each folder has room for 21 parts, so none go off the screen. Pointing at a part shows a small card with its name, cost and what it does.
 - **Placing:** a part dragged out of a folder sticks to the cursor until you let go. Over the body it snaps onto the skin right where the cursor is: **every part can go anywhere on the body** (with Mirror on, a part off the middle line gets a twin on the other side). Let go off the body to put it back. Drag a part on the body to move it.
-- **Body:** the fish's spine of round sections (3 to 9). Dots on the spine sit in the skin and only show when the cursor comes near: **scroll** on a dot to make the body thicker or thinner there, **drag** it up or down to bend the spine. The arrows at the ends make the body longer or shorter.
+- **Body:** the fish's spine of round sections (3 to 9). Dots on the spine sit in the skin and only show when the cursor comes near: **scroll** on a dot to make the body thicker or thinner there, **drag** it up or down to bend the spine. The arrows at the ends make the body longer or shorter. A part sitting over the spine comes before its dots, so it can always be picked up or taken off.
 - **Height:** click and drag the body up or down to make the creature stand taller or lower. The feet stay on the floor, so the legs get longer or shorter.
 - **Legs (bendy):**
   1. drag a leg from the list onto the underside or side of the body; it sticks there with its mirror twin;
@@ -254,7 +258,7 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 
 - Save (pause panel) and Continue (main menu) cover the new stage, using the same one save file. The game also saves itself (`AutoSave`): a few seconds in, every 2 minutes, after hatching, and on leaving; the save before is kept as a backup.
 - Species are saved by nest and place ("4.2"). A beaten species loads with its nest empty. The pack is invited again and stands next to you. A spot in deep water or off the island loads at the nest instead.
-- `SaveData.stage = "CreatureStage"`, plus: the creature design, DNA, XP, found parts, befriended and beaten species, dug bone piles, places found, pack members, position and facing, health.
+- `SaveData.stage = "CreatureStage"`, plus: the creature design, DNA, XP, found parts, befriended and beaten species, dug bone piles, places found, pack members, position and facing, health, hunger.
 
 ## Files (`Assets/Spork`)
 
@@ -279,12 +283,12 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 - `LandSounds.cs`: effects and music made in code.
 
 ### New scripts in `Scripts/UI/`
-- `LandHud.cs`: the 8-segment brain bar with XP fill, health, stamina, DNA, context hint (E …), toasts, arrow, the friendship bar and move icons.
+- `LandHud.cs`: the 8-segment brain bar with XP fill, health, stamina, DNA, context hint (E …), hunger, toasts, the friendship bar and move icons.
 - `CreatureEditor.cs`: the body, parts and bendy-legs editor.
 - `SpeciesMaker.cs`: the secret maker.
 
 ### Changed
-- `ShoreCrawl`: the card gets a **Go on** button that stores the fish in `StageHandoff` and loads `CreatureStage`.
+- `ShoreCrawl`: stores the fish in `StageHandoff` and loads `CreatureStage` when its fade ends.
 - `StageHandoff`: also carries a fish design.
 - `SaveGame`: creature-stage fields; Continue opens `CreatureStage`.
 - `PausePanel`, `CreatorMusic`, `MainMenu.FreeMouse`: work in the new stage too.
@@ -298,7 +302,7 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 
 - **`CheckCreatureDesign`:** every fish part becomes the right land part; fins become legs; colour, skin and spine carry over; diet comes from the mouth; a creature with only a mouth is allowed; legs keep their hip/knee/foot through save and load; stats (longer legs faster, spring foot jumps higher, wings glide, social parts raise their move).
-- **`CheckCreatureHandoff`:** the shore card's Go on stores the fish and loads the stage; it begins in the editor with that creature, the free extras unlocked, DNA + 30; Walk! puts it at the nest.
+- **`CheckCreatureHandoff`:** the end of the shore scene stores the fish and loads the stage; it begins in the editor with that creature, the free extras unlocked, DNA + 30; Walk! puts it at the nest.
 - **`CheckCreatureWalking`:** W walks forward on the ground, the mouse turns, it follows hills up and down; jump leaves the ground and lands; wings glide slower than falling; no legs = slow slither; sprint uses stamina; it can't walk into deep sea or up cliffs; click-to-walk reaches the clicked spot; the camera stays behind it and is never hidden.
 - **`CheckCreatureFood`:** shaking a tree drops fruit; a plant-eater eats fruit but not meat, a meat-eater the reverse, an omnivore both; eating heals and gives DNA and XP.
 - **`CheckCreatureSocial`:** a right copy fills the friendship bar, a wrong one lowers it; social parts and pack friends make it fill faster; befriending every creature at a nest befriends the species, gives XP and a part; giants can't be befriended.
@@ -312,7 +316,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckSaving`:** extended: a creature-stage save loads back with everything above.
 - **`CheckSounds`:** extended to every creature sound and tune.
 - **Previews in `Logs/previews`:** `60-creature-editor`, `61-creature-legs`, `62-creature-walking`, `63-island-areas`, `64-creature-fruit`, `65-creature-social`, `66-creature-fight`, `67-creature-pack`, `68-creature-giant`, `69-creature-bones`, `70-creature-nest`, `71-creature-ending`.
-- **By hand (the user):** from the main menu, play the fish stage to the shore, press Go on, build the creature, walk, make friends, fight, dig bones, mate at the nest, fill the bar.
+- **By hand (the user):** from the main menu, play the fish stage to the shore, build the creature, walk, make friends, fight, dig bones, mate at the nest, fill the bar.
 
 ## Build order (small pieces, checked one at a time)
 1. Creature design, body with legs, and the fish → creature conversion (check + preview pictures).

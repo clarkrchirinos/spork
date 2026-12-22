@@ -2,20 +2,22 @@ using UnityEngine;
 
 namespace Spork.UI
 {
-    /// The creature creator's own look: bright and light, with dark ink and a warm coral accent.
+    /// The creature creator's own look: soft greys (easy on the eyes), with dark ink and a warm coral accent.
     public static class CreatorLook
     {
-        public static readonly Color Panel = new Color(1f, 0.985f, 0.94f, 0.96f);
-        public static readonly Color Tile = new Color(0.93f, 0.915f, 0.85f, 1f);
-        public static readonly Color TileHover = new Color(1f, 0.93f, 0.7f, 1f);
-        public static readonly Color TileLocked = new Color(0.86f, 0.85f, 0.81f, 1f);
+        public static readonly Color Panel = new Color(0.66f, 0.67f, 0.69f, 0.96f);
+        public static readonly Color Tile = new Color(0.78f, 0.79f, 0.8f, 1f);
+        public static readonly Color TileHover = new Color(0.88f, 0.8f, 0.56f, 1f);
+        public static readonly Color TileLocked = new Color(0.58f, 0.59f, 0.61f, 1f);
         public static readonly Color Ink = new Color(0.17f, 0.2f, 0.27f);
-        public static readonly Color Muted = new Color(0.35f, 0.38f, 0.45f);
-        public static readonly Color Coral = new Color(0.93f, 0.36f, 0.27f);
-        public static readonly Color OnCoral = Color.white;
-        public static readonly Color Sun = new Color(1f, 0.78f, 0.25f);
+        public static readonly Color Muted = new Color(0.19f, 0.21f, 0.27f);
+        public static readonly Color Coral = new Color(0.8f, 0.3f, 0.23f);
+        public static readonly Color OnCoral = new Color(0.95f, 0.94f, 0.92f);
+        public static readonly Color Sun = new Color(0.9f, 0.7f, 0.26f);
+        /// Handles, dice, padlocks: light grey rather than white.
+        public static readonly Color Light = new Color(0.83f, 0.84f, 0.85f);
         public static readonly Color Leaf = new Color(0.33f, 0.68f, 0.42f);
-        public static readonly Color Warn = new Color(0.8f, 0.14f, 0.12f);
+        public static readonly Color Warn = new Color(0.62f, 0.07f, 0.06f);
 
         /// A rounded panel with a soft shadow under it.
         public static RectTransform Card(Transform parent, string name)

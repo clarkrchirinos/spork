@@ -28,6 +28,8 @@ namespace Spork.Gameplay
         // The creature stage. Creatures are named "nest.member" (their place in the wildlife lists).
         public CreatureDesign creature;
         public int xp, deaths;
+        /// How full its belly is (a save from before there was hunger starts full).
+        public float hunger = 1f;
         public List<string> places = new List<string>(), friends = new List<string>(), beatenOnce = new List<string>(), pack = new List<string>();
         public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), metNests = new List<int>(), dugPiles = new List<int>();
     }

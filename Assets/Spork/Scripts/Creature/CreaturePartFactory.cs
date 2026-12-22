@@ -59,18 +59,11 @@ namespace Spork.Creature
         static void Tooth(Sculpt s, Vector3 at, Vector3 to, float r) =>
             s.Tube(new[] { at, Vector3.Lerp(at, to, 0.55f) + P(0, 0, r * 0.35f), to }, new[] { r, r * 0.72f, r * 0.08f }, (k, o) => Ink.Paint(Color.Lerp(Dark(Ivory, 0.86f), Ivory, k), 0.75f), 7, 3);
 
-        static void Nostrils(Sculpt s, float x, float y, float z, float r)
-        {
-            foreach (float m in new[] { -1f, 1f }) s.Ball(P(x * m, y, z), P(r * 0.8f, r, r), Ink.Paint(Night, 0.1f), 8, 6);
-        }
-
         static void Maw(Transform t, FishPartVisual v, Material skin, bool howler)
         {
             Piece(t, "upper jaw", Sculpt.Cached("mawUp" + howler, s =>
             {
                 s.Ball(P(0, 0.045f, 0.04f), P(0.2f, 0.1f, 0.23f), d => Ink.Skin(-0.4f, 0f, howler && d.y > 0.35f ? 0.55f : 0f), 18, 11);
-                s.Ball(P(0, 0.105f, 0.2f), P(0.085f, 0.055f, 0.07f), Ink.Skin(-0.4f, 0f, 0.5f), 12, 8);
-                Nostrils(s, 0.042f, 0.125f, 0.252f, 0.016f);
                 s.Ball(P(0, -0.005f, 0.03f), P(0.165f, 0.05f, 0.2f), Ink.Paint(Gum, 0.5f), 14, 8);
                 for (int i = 0; i < 7; i++)
                 {
@@ -103,10 +96,8 @@ namespace Spork.Creature
             {
                 float z = crooner ? 0.4f : 0.28f, y = crooner ? 0.1f : 0.03f, r = crooner ? 0.082f : 0.105f;
                 s.Tube(new[] { P(0, 0.02f, -0.1f), P(0, 0.03f, 0.06f), P(0, crooner ? 0.02f : 0.035f, z * 0.62f), P(0, y, z) }, new[] { 0.19f, 0.165f, r * 1.08f, r }, (k, o) => Ink.Skin(-0.5f * o.y, 0f, 0f), 16, 5, 0.88f);
-                // A soft round nose on the end.
-                var nose = crooner ? Ink.Paint(c, 0.5f) : Ink.Skin(0f, 0f, 0.8f);
-                s.Ball(P(0, y + 0.004f, z + 0.025f), P(r * 1.12f, r * 0.95f, 0.05f), nose, 16, 9);
-                Nostrils(s, r * 0.42f, y + 0.015f, z + 0.066f, r * 0.2f);
+                // Rounded off at the end.
+                s.Ball(P(0, y, z), P(r, r * 0.88f, 0.05f), d => Ink.Skin(-0.5f * d.y, 0f, 0f), 16, 9);
                 s.Ball(P(0, -0.075f, 0.07f), P(0.12f, 0.03f, 0.15f), Ink.Paint(Gum, 0.4f), 12, 8);
             }), skin);
             var lower = Pivot(t, "lower jaw", P(0, -0.075f, -0.05f), Vector3.zero);
@@ -126,7 +117,6 @@ namespace Spork.Creature
                 s.Ball(P(0, 0.01f, -0.03f), P(0.175f, 0.145f, 0.11f), Ink.Skin(-0.2f, 0f, 0.25f), 16, 9);
                 s.Tube(new[] { P(0, 0.045f, 0f), P(0, 0.055f, 0.12f), P(0, 0.02f, singer ? 0.27f : 0.23f), P(0, -0.055f, singer ? 0.33f : 0.28f) }, new[] { 0.135f, 0.112f, 0.062f, 0.012f },
                     (k, o) => Ink.Paint(singer && k > 0.42f && k < 0.62f ? Light(c, 0.65f) : Color.Lerp(c, tip, Mathf.SmoothStep(0f, 1f, k * 1.6f - 0.7f)), 0.65f), 14, 5, 0.8f);
-                Nostrils(s, 0.045f, 0.115f, 0.1f, 0.014f);
             }), skin);
             var lower = Pivot(t, "lower beak", P(0, -0.035f, -0.03f), Vector3.zero);
             Piece(lower, "m", Sculpt.Cached("beakLow" + singer, s =>
@@ -372,6 +362,32 @@ namespace Spork.Creature
                     v.anim = FishPartVisual.Anim.Ink;
                     break;
                 }
+                case "nose_button":
+                    Piece(t, "nose", Sculpt.Cached("noseButton", s =>
+                    {
+                        s.Ball(P(0, 0, 0f), P(0.075f, 0.075f, 0.045f), Ink.Skin(-0.2f, 0f, 0.2f), 14, 9);
+                        s.Ball(P(0, 0, 0.065f), 0.082f, Ink.Paint(c, 0.85f), 18, 12);
+                    }), skin);
+                    break;
+                case "nose_snuffle":
+                    // A broad, soft nose; its nostrils open toward the front.
+                    Piece(t, "nose", Sculpt.Cached("noseSnuffle", s =>
+                    {
+                        s.Ball(P(0, 0, 0.02f), P(0.125f, 0.1f, 0.075f), Ink.Skin(-0.2f, 0f, 0.35f), 18, 11);
+                        s.Ball(P(0, 0.045f, 0.06f), P(0.112f, 0.062f, 0.06f), Ink.Paint(c, 0.6f), 18, 11);
+                        foreach (float m in new[] { -1f, 1f }) s.Ball(P(0.048f * m, 0.088f, 0.085f), P(0.02f, 0.02f, 0.026f), Ink.Paint(Night, 0.1f), 10, 7);
+                    }), skin);
+                    break;
+                case "nostrils":
+                    Piece(t, "nose", Sculpt.Cached("nostrils", s =>
+                    {
+                        foreach (float m in new[] { -1f, 1f })
+                        {
+                            s.Ball(P(0.052f * m, 0f, 0.01f), P(0.04f, 0.048f, 0.034f), Ink.Skin(-0.2f, 0f, 0.4f), 14, 9);
+                            s.Ball(P(0.052f * m, 0.012f, 0.034f), P(0.02f, 0.026f, 0.016f), Ink.Paint(Night, 0.1f), 10, 7);
+                        }
+                    }), skin);
+                    break;
                 case "bulb_land":
                 {
                     var j0 = Pivot(t, "stalk", Vector3.zero, new Vector3(-30f, 0f, 0f));

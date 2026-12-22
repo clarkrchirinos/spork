@@ -63,7 +63,7 @@ namespace Spork.UI
         string ModeHelp => Mode == EditMode.Paint ? PaintHelp : Mode == EditMode.Try ? TryHelp : Help;
         public const string NoMouth = "Your creature needs a mouth to eat. Add one before you walk.";
         public const string Locked = "You haven't found this part yet. Make friends, win fights and dig in bone piles to find parts.";
-        static readonly Color HandleColor = new Color(1f, 1f, 1f, 1f);
+        static readonly Color HandleColor = CreatorLook.Light;
 
         class Held
         {
@@ -265,7 +265,7 @@ namespace Spork.UI
             nameField.customCaretColor = true;
             nameField.caretColor = CreatorLook.Coral;
             nameField.onValueChanged.AddListener(v => { if (working != null) working.name = v; });
-            var dice = UiKit.Btn(nameBox, "Random name", "", 12, Color.white, CreatorLook.Ink, RollName);
+            var dice = UiKit.Btn(nameBox, "Random name", "", 12, CreatorLook.Light, CreatorLook.Ink, RollName);
             var die = At(dice, new Vector2(1f, 0.5f), -47f, -20f, -7f, 20f);
             foreach (var (px, py) in new[] { (0.28f, 0.28f), (0.72f, 0.28f), (0.5f, 0.5f), (0.28f, 0.72f), (0.72f, 0.72f) })
             {
@@ -454,7 +454,7 @@ namespace Spork.UI
             t.cost.raycastTarget = false;
             At(t.cost, new Vector2(1f, 0f), -28f, 3f, -3f, 28f);
             t.costText = UiKit.Label(t.cost.transform, def.cost.ToString(), 13, CreatorLook.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            t.padlock = UiKit.Box(rt, "Padlock", Color.white, FishHud.PadlockSprite());
+            t.padlock = UiKit.Box(rt, "Padlock", CreatorLook.Light, FishHud.PadlockSprite());
             t.padlock.type = Image.Type.Simple;
             t.padlock.raycastTarget = false;
             At(t.padlock, new Vector2(1f, 0f), -29f, 4f, -4f, 32f);
@@ -1097,6 +1097,76 @@ namespace Spork.UI
             return hit;
         }
 
+        /// The part whose model is really under the cursor (or a hair's breadth from it) and in front of the body, or null.
+        public CreaturePart PartTouched(Vector2 screen)
+        {
+            var cam = game.cam.Cam;
+            float slack = 5f * Mathf.Max(0.6f, Screen.height / 1080f);
+            foreach (var off in new[] { Vector2.zero, Vector2.left, Vector2.right, Vector2.up, Vector2.down })
+            {
+                var ray = cam.ScreenPointToRay(screen + off * slack);
+                float best = HitBody(ray, out float a, out float r)
+                    ? Vector3.Dot(body.Torso.TransformPoint(body.Surface(a, r, out _)) - ray.origin, ray.direction) + 0.04f : float.MaxValue;
+                CreaturePart hit = null;
+                foreach (var p in working.parts)
+                {
+                    var t = body.PartModel(p.uid);
+                    if (t == null) continue;
+                    foreach (var f in t.GetComponentsInChildren<MeshFilter>())
+                    {
+                        if (f.sharedMesh == null || !f.GetComponent<Renderer>().bounds.IntersectRay(ray)) continue;
+                        float d = HitMesh(f, ray);
+                        if (d < best) { best = d; hit = p; }
+                    }
+                }
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
+        static readonly List<Vector3> hitPoints = new List<Vector3>();
+        static readonly List<int> hitCorners = new List<int>();
+
+        /// How far along the ray it first meets this model (float.MaxValue if it misses).
+        static float HitMesh(MeshFilter f, Ray ray)
+        {
+            var o = f.transform.InverseTransformPoint(ray.origin);
+            var dir = f.transform.InverseTransformVector(ray.direction);
+            f.sharedMesh.GetVertices(hitPoints);
+            float best = float.MaxValue;
+            for (int m = 0; m < f.sharedMesh.subMeshCount; m++)
+            {
+                f.sharedMesh.GetTriangles(hitCorners, m);
+                for (int i = 0; i < hitCorners.Count; i += 3)
+                {
+                    Vector3 a = hitPoints[hitCorners[i]], e1 = hitPoints[hitCorners[i + 1]] - a, e2 = hitPoints[hitCorners[i + 2]] - a;
+                    var h = Vector3.Cross(dir, e2);
+                    float det = Vector3.Dot(e1, h);
+                    if (Mathf.Abs(det) < 1e-12f) continue;
+                    var s = o - a;
+                    float u = Vector3.Dot(s, h) / det;
+                    if (u < 0f || u > 1f) continue;
+                    var q = Vector3.Cross(s, e1);
+                    float v = Vector3.Dot(dir, q) / det;
+                    if (v < 0f || u + v > 1f) continue;
+                    // (dir was only turned and scaled with the model, so this is the distance in the world too.)
+                    float d = Vector3.Dot(e2, q) / det;
+                    if (d > 0f && d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        /// What the cursor picks here: a part sitting over the spine comes before the spine's dots, so it can always be
+        /// taken off or moved; the dot is there again just beside it.
+        public (int handle, CreaturePart part) DotOrPart(Vector2 screen)
+        {
+            int handle = HandleAt(screen);
+            if (handle < 0 || handle >= 100) return (handle, null);
+            var part = PartTouched(screen);
+            return part != null ? (-1, part) : (handle, null);
+        }
+
         /// The leg under the cursor (any bone or its foot), or null.
         public CreatureLeg LegUnder(Ray ray)
         {
@@ -1203,7 +1273,7 @@ namespace Spork.UI
         }
 
         /// Places every handle. They show only near the cursor (mouse: the cursor's screen spot, or null for none).
-        void PlaceHandles(int hot, LegHandle hotLeg, Vector2? mouse)
+        void PlaceHandles(int hot, LegHandle hotLeg, Vector2? mouse, bool hideDots = false)
         {
             var cam = game.cam.Cam;
             float near1 = Mathf.Max(0.6f, Screen.height / 1080f);
@@ -1217,7 +1287,7 @@ namespace Spork.UI
             {
                 var w = DotWorld(i);
                 dots[i].position = w;
-                bool near = hot == i || Near(w, DotShowPixels);
+                bool near = hot == i || (!hideDots && Near(w, DotShowPixels));
                 dots[i].gameObject.SetActive(near);
                 dots[i].localScale = Vector3.one * (hot == i ? 0.085f : 0.055f);
                 Tint(dots[i], hot == i ? CreatorLook.Sun : HandleColor);
@@ -1591,10 +1661,10 @@ namespace Spork.UI
         {
             bool free = !overUi && !orbiting && Mode == EditMode.Build;
             var legH = free ? LegHandleAt(mp) : default;
-            int handle = free && !legH.Valid ? HandleAt(mp) : -1;
-            var leg = free && !legH.Valid && handle < 0 ? LegUnder(ray) : null;
-            var hover = free && !legH.Valid && handle < 0 && leg == null ? PartUnder(ray) : null;
-            PlaceHandles(handle, legH, free ? mp : (Vector2?)null);
+            var (handle, onDot) = free && !legH.Valid ? DotOrPart(mp) : (-1, null);
+            var leg = free && !legH.Valid && handle < 0 && onDot == null ? LegUnder(ray) : null;
+            var hover = onDot ?? (free && !legH.Valid && handle < 0 && leg == null ? PartUnder(ray) : null);
+            PlaceHandles(handle, legH, free ? mp : (Vector2?)null, onDot != null);
             var legRoot = leg != null ? body.PartModel(leg.uid) : null;
             Point(hover != null ? body.PartModel(hover.uid) : legRoot != null ? legRoot.parent : null);
             float scroll = mouse.scroll.ReadValue().y;

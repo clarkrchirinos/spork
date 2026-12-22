@@ -37,8 +37,8 @@ namespace Spork.CreatureStage
         public LandMating mating;
         public HilltopEnding ending;
         public CreatureSounds sounds;
-        /// The music while walking the island (it fades out while the creature editor is open).
-        public Spork.Menu.CreatorMusic music;
+        /// The music while walking the island, and the creature creator's (the same as the cell creator's). One fades out as the other comes in.
+        public Spork.Menu.CreatorMusic music, creatorMusic;
         int stepsHeard, jumpsHeard;
         float nextStepSound, nextHappySound;
         bool nestHintShown;
@@ -123,6 +123,9 @@ namespace Spork.CreatureStage
             music = new GameObject("Land music").AddComponent<Spork.Menu.CreatorMusic>();
             music.Build("Tune " + Spork.Menu.MenuSounds.LandTuneName, Spork.Menu.MenuSounds.Tune(Spork.Menu.MenuSounds.LandNotes()), Spork.Menu.MenuSounds.LandMusicBase);
             music.isOpen = () => mode != Mode.Editing;
+            creatorMusic = new GameObject("Creator music").AddComponent<Spork.Menu.CreatorMusic>();
+            creatorMusic.Build();
+            creatorMusic.isOpen = () => mode == Mode.Editing && editor != null && editor.IsOpen;
             hud = new GameObject("HUD").AddComponent<LandHud>();
             hud.Build();
             mating = new GameObject("Home nest").AddComponent<LandMating>();
@@ -146,6 +149,7 @@ namespace Spork.CreatureStage
             found.Clear();
             unlocked.Clear();
             hasWalked = false;
+            FillBelly();
             mode = Mode.Walking;
             RefreshHud();
         }
@@ -216,7 +220,7 @@ namespace Spork.CreatureStage
             var s = new Gameplay.SaveData
             {
                 stage = Gameplay.StageHandoff.CreatureScene, creature = design.Clone(), dna = dna, xp = xp, deaths = deaths,
-                position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health
+                position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health, hunger = player.hunger
             };
             s.unlocked.AddRange(unlocked);
             s.places.AddRange(found);
@@ -246,6 +250,7 @@ namespace Spork.CreatureStage
             deaths = s.deaths;
             unlocked.Clear();
             foreach (var id in s.unlocked) unlocked.Add(id);
+            foreach (var def in CreaturePartCatalog.Starters) unlocked.Add(def.id);
             foreach (var p in design.parts) unlocked.Add(p.id);
             found.Clear();
             foreach (var p in s.places) found.Add(p);
@@ -267,6 +272,7 @@ namespace Spork.CreatureStage
             player.Apply(design);
             player.SetSize(Brain.SizeAt(xp));
             player.health = Mathf.Clamp(s.health, 0.2f, 1f);
+            FillBelly(s.hunger);
             var at = s.position;
             if (Island.Out(at.x, at.z) > 1f || Island.Depth(at.x, at.z) > Island.WadeDepth) at = NestFront;
             at.y = Island.Height(at.x, at.z);
@@ -378,6 +384,7 @@ namespace Spork.CreatureStage
             hud.SetDna(dna);
             hud.SetXp(xp);
             hud.SetHealth(player.health);
+            hud.SetHunger(player.hunger, player.hunger <= HungryAt);
             hud.SetStamina(player.stamina, player.tired);
         }
 
@@ -425,7 +432,7 @@ namespace Spork.CreatureStage
             }
         }
 
-        // ---------- Finding the way ----------
+        // ---------- Meeting the species ----------
 
         /// How close to a nest counts as having met the species.
         public const float MeetWithin = 20f;
@@ -452,25 +459,6 @@ namespace Spork.CreatureStage
             CreatureKind.Giant => "Giant: huge and strong, but slow.",
             _ => "Calm: they only fight if you do.",
         };
-
-        /// Where the arrow points: the nearest nest you haven't met, then the nearest bone pile you haven't dug. Null while
-        /// you're busy fighting or making friends, and when everything is found.
-        public (Vector3? at, string what) Way()
-        {
-            if (social.Active || fighting != null || mating.Active) return (null, "");
-            var p = player.transform.position;
-            Vector3? best = null;
-            string what = "";
-            float bestD = float.MaxValue;
-            void Try(Vector3 at, string name)
-            {
-                float d = (at - p).sqrMagnitude;
-                if (d < bestD) { bestD = d; best = at; what = name; }
-            }
-            foreach (var n in wild.nests) if (!n.met && !n.beaten) Try(n.at + Vector3.up * 1.5f, "new nest");
-            if (best == null) foreach (var b in bones.piles) if (!b.dug) Try(b.at + Vector3.up, "bone pile");
-            return (best, what);
-        }
 
         // ---------- Eating ----------
 
@@ -588,9 +576,62 @@ namespace Spork.CreatureStage
             eaten++;
             dna += gotDna;
             player.Heal(FoodHeal);
+            player.Feed(FoodFill);
             player.body.MouthVisual?.Act(player.clock);
             hud.SetDna(dna);
             AddXp(Brain.EatXp, "food");
+        }
+
+        // ---------- Hunger ----------
+
+        /// How long a full belly lasts (seconds of walking about; sprinting burns it faster), and how much each bite fills it.
+        public const float BellyTime = 300f, SprintHunger = 1.6f, FoodFill = 0.2f;
+        /// At this and below the stomach growls: every GrowlGap seconds, or sooner when the belly is empty.
+        public const float HungryAt = 0.3f, GrowlGap = 11f, StarvingGrowlGap = 6f;
+        /// With an empty belly it is hurt this much, this often: about a minute from full health to none.
+        public const float StarveHurt = 0.05f, StarveGap = 3f;
+        /// Waking up at the nest, the belly is at least this full.
+        public const float WakeBelly = 0.5f;
+        float growlIn, starveIn;
+        bool saidHungry, saidStarving;
+
+        void FillBelly(float to = 1f)
+        {
+            player.hunger = Mathf.Clamp01(to);
+            growlIn = 0f;
+            starveIn = StarveGap;
+            saidHungry = saidStarving = false;
+        }
+
+        void StepHunger(float dt)
+        {
+            player.hunger = Mathf.Max(0f, player.hunger - dt / BellyTime * (player.Sprinting ? SprintHunger : 1f));
+            bool hungry = player.hunger <= HungryAt, starving = player.hunger <= 0f;
+            hud.SetHunger(player.hunger, hungry);
+            if (!hungry) { saidHungry = saidStarving = false; growlIn = 0f; }
+            if (!starving) starveIn = StarveGap;
+            if (!hungry) return;
+            growlIn -= dt;
+            if (growlIn <= 0f)
+            {
+                growlIn = starving ? StarvingGrowlGap : GrowlGap;
+                sounds.Growl();
+            }
+            if (!saidHungry)
+            {
+                saidHungry = true;
+                hud.Toast("Your stomach is growling. Find something to eat!", 5f);
+            }
+            if (!starving) return;
+            if (!saidStarving)
+            {
+                saidStarving = true;
+                hud.Toast("You are starving! Eat something soon, or you will faint.", 5f);
+            }
+            starveIn -= dt;
+            if (starveIn > 0f) return;
+            starveIn = StarveGap;
+            HurtPlayer(StarveHurt);
         }
 
         // ---------- Making friends ----------
@@ -803,6 +844,7 @@ namespace Spork.CreatureStage
             if (social.Active) EndSocial();
             wild.CalmDown();
             player.Heal(1f);
+            FillBelly(Mathf.Max(player.hunger, WakeBelly));
             player.velocity = Vector3.zero; player.vy = 0f; player.grounded = true; player.walkTo = null;
             player.transform.SetPositionAndRotation(NestFront, Quaternion.LookRotation(Vector3.forward));
             wild.PackToPlayer(player);
@@ -907,9 +949,7 @@ namespace Spork.CreatureStage
                 StepEating();
                 hud.SetHint(Hint());
                 if (clock >= nextPlaceCheck) { nextPlaceCheck = clock + 0.5f; CheckPlaces(); CheckNests(); }
-                var way = Way();
-                hud.pointer.note = way.what;
-                hud.pointer.PointAt(way.at, cam.Cam, dt, player.transform.position);
+                StepHunger(dt);
                 hud.SetHealth(player.health);
                 hud.SetStamina(player.stamina, player.tired);
                 hud.StepStamina(player.Sprinting, dt);

@@ -27,7 +27,9 @@ namespace Spork.UI
             var plain = new Material(skin) { name = "sky" };
             plain.SetFloat("_Unlit", 1f);
 
-            Color Rgb(float r, float g, float b) => new Color(r, g, b, 1f);
+            // The whole place is a little dimmer than real daylight, so it is easy on the eyes.
+            const float Dim = 0.68f;
+            Color Rgb(float r, float g, float b) => new Color(r * Dim, g * Dim, b * Dim, 1f);
             var low = Rgb(0.93f, 0.95f, 0.86f);
             var mid = Rgb(0.62f, 0.85f, 0.93f);
             var high = Rgb(0.36f, 0.66f, 0.87f);
@@ -45,7 +47,7 @@ namespace Spork.UI
                     for (int p = 0; p < 4; p++)
                     {
                         float size = R(3.5f, 6.5f) * (p == 1 || p == 2 ? 1.25f : 0.85f);
-                        s.Ball(at + side * (p - 1.5f) * 6.5f + Vector3.up * R(-0.6f, 0.6f), new Vector3(size, size * 0.62f, size), d => Ink.Paint(Color.Lerp(Rgb(0.86f, 0.92f, 0.95f), Color.white, d.y + 0.5f), 0f), 14, 9);
+                        s.Ball(at + side * (p - 1.5f) * 6.5f + Vector3.up * R(-0.6f, 0.6f), new Vector3(size, size * 0.62f, size), d => Ink.Paint(Color.Lerp(Rgb(0.86f, 0.92f, 0.95f), Rgb(1f, 1f, 1f), d.y + 0.5f), 0f), 14, 9);
                     }
                 }
             });

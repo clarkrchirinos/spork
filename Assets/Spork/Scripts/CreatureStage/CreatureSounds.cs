@@ -16,18 +16,20 @@ namespace Spork.CreatureStage
         public const float PitchRange = 0.12f;
         /// The picks, by their names on the page.
         public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum", BiteName = "Jaw snap", DigName = "Scrape, longer and dampened", MateName = "Gentle howl";
+        /// The hungry stomach: "Tummy rumble" stands in until the user picks one on the sound picker page.
+        public const string GrowlName = "Tummy rumble";
         /// Loudness before the effects volume. Steps are quiet: they play a lot.
-        public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f, BiteVolume = 0.45f, DigVolume = 0.5f, MateVolume = 0.5f;
+        public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f, BiteVolume = 0.45f, DigVolume = 0.5f, MateVolume = 0.5f, GrowlVolume = 0.45f;
         /// Steps closer together than this don't each make a sound (many legs, or sprinting).
         public const float StepGap = 0.14f;
 
         public readonly List<AudioClip> step = new List<AudioClip>(), jump = new List<AudioClip>(), friend = new List<AudioClip>(),
-            bite = new List<AudioClip>(), dig = new List<AudioClip>(), mate = new List<AudioClip>();
+            bite = new List<AudioClip>(), dig = new List<AudioClip>(), mate = new List<AudioClip>(), growl = new List<AudioClip>();
         public AudioSource flat;
         /// The digging has its own, so it can stop when the digging does.
         public AudioSource digging;
         /// How many times each sound has played (for checks).
-        public int steps, jumps, friends, bites, digs, mateCalls;
+        public int steps, jumps, friends, bites, digs, mateCalls, growls;
 
         public void Build()
         {
@@ -47,6 +49,7 @@ namespace Spork.CreatureStage
             for (int i = 0; i < 3; i++)
             {
                 dig.Add(CellSounds.Clip(DigName + " " + i, Level(LongSoftScrape(RandomPitch()))));
+                growl.Add(CellSounds.Clip(GrowlName + " " + i, Level(TummyRumble(RandomPitch()))));
                 mate.Add(CellSounds.Clip(MateName + " " + i, Level(GentleHowl(RandomPitch()))));
             }
             // Always the same, like on the page.
@@ -80,6 +83,34 @@ namespace Spork.CreatureStage
         public void Bite() => Play(bite, BiteVolume, ref bites);
         /// Your creature calls a mate at its nest.
         public void MateCall() => Play(mate, MateVolume, ref mateCalls);
+
+        /// Its stomach growls: it is hungry.
+        public void Growl() => Play(growl, GrowlVolume, ref growls);
+
+        /// "Tummy rumble": a low, fluttering grumble that rises, rolls over and sinks away, 1.5 s.
+        public static float[] TummyRumble(float p)
+        {
+            const float len = 1.5f;
+            var o = new float[Mathf.CeilToInt(len * Rate)];
+            var hollow = new CellSounds.Biquad();
+            var soft = new CellSounds.Biquad();
+            soft.Lowpass(620f, 0.6f);
+            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            double phase = 0, flutter = 0;
+            for (int i = 0; i < o.Length; i++)
+            {
+                float t = i / (float)Rate;
+                phase += 2.0 * System.Math.PI * CellSounds.Lin(t, (0f, 62f), (0.35f, 98f), (0.75f, 78f), (1f, 92f), (1.5f, 50f)) * p / Rate;
+                flutter += 2.0 * System.Math.PI * CellSounds.Lin(t, (0f, 17f), (0.5f, 26f), (1.5f, 11f)) / Rate;
+                float s = 0f;
+                for (int k = 1; k <= 7; k++) s += (float)System.Math.Sin(phase * k + k) / k;
+                s += (float)(noise.NextDouble() * 2.0 - 1.0) * 0.5f;
+                float beat = 0.35f + 0.65f * Mathf.Pow(0.5f + 0.5f * (float)System.Math.Sin(flutter + 0.8 * System.Math.Sin(flutter * 0.37)), 1.5f);
+                hollow.Bandpass(CellSounds.Lin(t, (0f, 170f), (0.4f, 330f), (0.8f, 210f), (1.05f, 290f), (1.5f, 140f)) * p, 1.6f);
+                o[i] = soft.Run(hollow.Run(s) + s * 0.25f) * beat * CellSounds.Lin(t, (0f, 0f), (0.12f, 0.8f), (0.4f, 1f), (0.8f, 0.55f), (1.02f, 0.8f), (1.48f, 0f), (1.5f, 0f));
+            }
+            return o;
+        }
 
         /// Digging starts (one sound lasts as long as one dig) ...
         public void Dig()

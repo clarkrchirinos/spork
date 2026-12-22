@@ -50,6 +50,9 @@ namespace Spork.CreatureStage
         public bool Sprinting { get; private set; }
 
         public float health = 1f;
+        /// How full its belly is: 1 full, 0 starving (the game empties it slowly; see CreatureStageGame.StepHunger).
+        public float hunger = 1f;
+        public void Feed(float amount) => hunger = Mathf.Min(1f, hunger + amount);
         public const float Regen = 0.012f, RegenDelay = 4f;
         public float lastHurt = -99f;
         public void Hurt(float amount) { health = Mathf.Max(0f, health - amount); lastHurt = clock; }
@@ -155,7 +158,7 @@ namespace Spork.CreatureStage
         public void Step(float dt)
         {
             clock += dt;
-            if (health > 0f && clock - lastHurt > RegenDelay) Heal(Regen * dt);
+            if (health > 0f && hunger > 0f && clock - lastHurt > RegenDelay) Heal(Regen * dt);
             var flat = cam != null ? cam.Flat : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             var right = Vector3.Cross(Vector3.up, flat);
             // Steering with the keys forgets a clicked spot.

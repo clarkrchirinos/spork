@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace Spork.UI
 {
     /// The creature stage's screen: the brain bar of 8 segments along the top (each fills with XP, shown as a fill inside
-    /// the segment, with the XP count under the bar), DNA at the top right, health at the bottom left, stamina at the
+    /// the segment, with the XP count under the bar), DNA at the top right, health and hunger at the bottom left, stamina at the
     /// bottom middle while sprinting, a hint line saying what left click or E does here, messages, and the hurt flash.
     public class LandHud : MonoBehaviour
     {
@@ -19,15 +19,17 @@ namespace Spork.UI
         public Text xpText, dnaText, toastText, popText, hintText;
         public Image hintBox;
         Image toastBox, hurt, fade;
-        RectTransform healthFill, staminaFill, popRt;
+        RectTransform healthFill, hungerFill, staminaFill, popRt;
+        Image hungerFillImage;
+        /// The belly's colour, and its colour when it is low.
+        public static readonly Color HungerColor = new Color(0.98f, 0.66f, 0.25f), HungryColor = new Color(0.92f, 0.36f, 0.16f);
         Image staminaFillImage;
         public CanvasGroup staminaGroup;
         float toastUntil, hurtNow, popTime = -1f, staminaShownUntil = -1f, clock;
-        public float health = 1f, stamina = 1f;
+        public float health = 1f, hunger = 1f, stamina = 1f;
         public int xp;
 
         public Canvas Canvas => canvas;
-        public ScreenPointer pointer;
 
         // Damage numbers: they pop up over what was hit, rise and fade.
         class Number { public Text text; public Vector3 at; public float age = 9f; }
@@ -105,11 +107,10 @@ namespace Spork.UI
             xpText.rectTransform.Place(new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 6f), new Vector2(-14f, 40f));
 
             healthFill = Meter(root, "Health", 16f, new Color(0.93f, 0.3f, 0.32f));
+            hungerFill = Meter(root, "Hunger", 108f, HungerColor);
+            hungerFillImage = hungerFill.GetComponent<Image>();
             staminaFill = StaminaBar(root, out staminaFillImage);
             staminaGroup.alpha = 0f;
-
-            // The way to the nearest nest not met yet.
-            pointer = new ScreenPointer(canvas);
 
             // What left click (or E) does right here: shake the tree, eat berries, ...
             hintBox = UiKit.Box(root, "Hint", UiKit.Panel, UiKit.Round);
@@ -169,6 +170,7 @@ namespace Spork.UI
             fade.rectTransform.Fill();
             fade.raycastTarget = false;
             SetHealth(1f);
+            SetHunger(1f, false);
             SetStamina(1f, false);
         }
 
@@ -202,6 +204,15 @@ namespace Spork.UI
             health = Mathf.Clamp01(frac);
             healthFill.gameObject.SetActive(health > 0.005f);
             healthFill.Place(Vector2.zero, new Vector2(1f, health), new Vector2(4f, 4f), new Vector2(-4f, -4f));
+        }
+
+        /// How full the belly is; hungry: low enough that the stomach growls (the bar turns red and throbs).
+        public void SetHunger(float frac, bool hungry)
+        {
+            hunger = Mathf.Clamp01(frac);
+            hungerFill.gameObject.SetActive(hunger > 0.005f);
+            hungerFill.Place(Vector2.zero, new Vector2(1f, hunger), new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            hungerFillImage.color = hungry ? Color.Lerp(HungryColor, HungerColor, 0.25f + 0.25f * Mathf.Sin(clock * 5f)) : HungerColor;
         }
 
         public void SetStamina(float frac, bool tired)

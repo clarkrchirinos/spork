@@ -471,6 +471,12 @@ namespace Spork.Creature
                 description = "Press Q to puff a stinky cloud. Creatures chasing you lose track of you for a few seconds." },
             new CreaturePartDef { id = "bulb_land", name = "Glow bulb", group = CreaturePartGroup.Decoration, cost = 15, color = C("#ffd34d"), fromFish = "bulb", mount = CreaturePartDef.Mount.Top,
                 description = "A softly glowing lure on a stalk. Just for looks." },
+            new CreaturePartDef { id = "nose_button", name = "Button nose", group = CreaturePartGroup.Decoration, cost = 5, color = C("#d8545c"), starter = true, mount = CreaturePartDef.Mount.Top,
+                description = "A shiny round nose. Just for looks." },
+            new CreaturePartDef { id = "nose_snuffle", name = "Snuffle nose", group = CreaturePartGroup.Decoration, cost = 5, color = C("#5a3f4a"), starter = true, mount = CreaturePartDef.Mount.Top,
+                description = "A broad, soft nose for sniffing about. Just for looks." },
+            new CreaturePartDef { id = "nostrils", name = "Nostrils", group = CreaturePartGroup.Decoration, cost = 5, color = C("#7a5a64"), starter = true, mount = CreaturePartDef.Mount.Top,
+                description = "Two little nose holes. Just for looks." },
         };
 
         public static CreaturePartDef Get(string id) => All.Find(p => p.id == id);

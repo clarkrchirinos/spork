@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Spork.CreatureStage
 {
     /// Piles of old bones around the island. Standing at one and holding E for 2 seconds digs through it: it gives a part
-    /// not found yet (or some DNA, once every part is found). Each pile can be dug once.
+    /// not found yet (or some DNA, once every part is found), and the pile is gone.
     public class BonePiles : MonoBehaviour
     {
         public class Pile
@@ -135,12 +135,11 @@ namespace Spork.CreatureStage
             return p;
         }
 
-        /// Dug through: the bones are scattered flat and old, and can't be dug again.
+        /// Dug through: the pile is gone.
         public void MarkDug(Pile p)
         {
             p.dug = true;
-            p.model.localScale = new Vector3(1.2f, 0.4f, 1.2f);
-            foreach (var r in p.model.GetComponentsInChildren<Renderer>()) CellAssets.Tint(r, OldBone);
+            p.model.gameObject.SetActive(false);
         }
 
         public int Dug => piles.FindAll(p => p.dug).Count;

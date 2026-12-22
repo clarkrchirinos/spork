@@ -332,7 +332,7 @@ namespace Spork.Menu
         /// The creature stage's background music: "Meadow breeze", the user's pick from the sound picker.
         public const string LandTuneName = "Meadow breeze";
         /// Its own loudness before the music volume.
-        public const float LandMusicBase = 0.4f;
+        public const float LandMusicBase = 0.2f;
 
         /// "Meadow breeze": D major, a walking bass, two high bells calling and three softer, lower ones answering.
         /// The sound picker page has the same list.

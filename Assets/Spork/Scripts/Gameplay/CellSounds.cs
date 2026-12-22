@@ -481,7 +481,7 @@ namespace Spork.Gameplay
         }
 
         /// A recorded clip's samples, mono, resampled to the game's rate. Null if they can't be read.
-        static float[] Samples(AudioClip c)
+        public static float[] Samples(AudioClip c)
         {
             if (c == null) return null;
             if (c.loadState != AudioDataLoadState.Loaded) c.LoadAudioData();

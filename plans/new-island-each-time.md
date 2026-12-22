@@ -10,6 +10,6 @@
    - Different: the coast, which side the hills are on, the lake, the land's shape, trees, rocks, nests, bones.
    - `Island.Whole` only lets through islands with every feature, all reachable on foot from the nest.
    - The save keeps the number, so Continue brings back the same island.
-7. Sound picker: six sounds each for eating fruit and eating meat. Waiting for the user's picks.
+7. Eating sounds: real recordings the user picked, both CC0. Fruit is "Apple crunch" (BigSoundBank #1114, 1.5 s, quiet); meat is "Juicy meat" (Freesound #234237, 1.257 s, no echo).
 
 Checks: `CheckNewIslands` (new, in `CheckCreatureA`), `CheckFishObjectives`, `CheckFishMating`, `CheckFishSwimming`, `CheckMainMenu`, `CheckAsteroidCutscene`, then the full set (`CheckCellAndFish`, `CheckCreatureA`, `CheckCreatureB`).

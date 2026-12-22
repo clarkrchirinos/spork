@@ -15,19 +15,21 @@ namespace Spork.CreatureStage
         /// Pitch changes by up to this many octaves either way (as on the picker page).
         public const float PitchRange = 0.12f;
         /// The picks, by their names on the page.
-        public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum", BiteName = "Jaw snap", DigName = "Scrape, longer and dampened", MateName = "Gentle howl", GrowlName = "Single growl";
+        public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum", BiteName = "Jaw snap", DigName = "Scrape, longer and dampened", MateName = "Gentle howl", GrowlName = "Single growl", FruitName = "Apple crunch", MeatName = "Juicy meat";
         /// Loudness before the effects volume. Steps are quiet: they play a lot.
-        public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f, BiteVolume = 0.45f, DigVolume = 0.5f, MateVolume = 0.5f, GrowlVolume = 0.45f;
+        public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f, BiteVolume = 0.45f, DigVolume = 0.5f, MateVolume = 0.5f, GrowlVolume = 0.45f, FruitVolume = 0.2f, MeatVolume = 0.25f;
         /// Steps closer together than this don't each make a sound (many legs, or sprinting).
         public const float StepGap = 0.14f;
 
         public readonly List<AudioClip> step = new List<AudioClip>(), jump = new List<AudioClip>(), friend = new List<AudioClip>(),
-            bite = new List<AudioClip>(), dig = new List<AudioClip>(), mate = new List<AudioClip>(), growl = new List<AudioClip>();
+            bite = new List<AudioClip>(), dig = new List<AudioClip>(), mate = new List<AudioClip>(), growl = new List<AudioClip>(), fruit = new List<AudioClip>(), meat = new List<AudioClip>();
         public AudioSource flat;
         /// The digging has its own, so it can stop when the digging does.
         public AudioSource digging;
+        /// So does the munching, so quick bites don't pile up on each other.
+        public AudioSource munching;
         /// How many times each sound has played (for checks).
-        public int steps, jumps, friends, bites, digs, mateCalls, growls;
+        public int steps, jumps, friends, bites, digs, mateCalls, growls, munches, meatMunches;
 
         public void Build()
         {
@@ -37,6 +39,9 @@ namespace Spork.CreatureStage
             digging = gameObject.AddComponent<AudioSource>();
             digging.playOnAwake = false;
             digging.spatialBlend = 0f;
+            munching = gameObject.AddComponent<AudioSource>();
+            munching.playOnAwake = false;
+            munching.spatialBlend = 0f;
             for (int i = 0; i < Versions; i++)
             {
                 bite.Add(CellSounds.Clip(BiteName + " " + i, Level(JawSnap(RandomPitch()))));
@@ -50,6 +55,12 @@ namespace Spork.CreatureStage
                 growl.Add(CellSounds.Clip(GrowlName + " " + i, Level(SingleGrowl(RandomPitch()))));
                 mate.Add(CellSounds.Clip(MateName + " " + i, Level(GentleHowl(RandomPitch()))));
             }
+            // A real recording of someone biting an apple (Joseph Sardin, BigSoundBank #1114, CC0), cut to 1.5 s.
+            var apple = CellSounds.Samples(Resources.Load<AudioClip>("Sounds/AppleCrunch"));
+            if (apple != null) fruit.Add(CellSounds.Clip(FruitName, Level(apple)));
+            // Another: someone messily eating a chicken leg (ProductionNow, Freesound #234237, CC0), cut to 1.257 s.
+            var juicy = CellSounds.Samples(Resources.Load<AudioClip>("Sounds/JuicyMeat"));
+            if (juicy != null) meat.Add(CellSounds.Clip(MeatName, Level(juicy)));
             // Always the same, like on the page.
             friend.Add(CellSounds.Clip(FriendName, Level(WarmHum())));
         }
@@ -84,6 +95,22 @@ namespace Spork.CreatureStage
 
         /// Its stomach growls: it is hungry.
         public void Growl() => Play(growl, GrowlVolume, ref growls);
+
+        /// Your creature eats fruit or a berry. One munch covers the quick bites that come while it plays.
+        public void EatFruit() => Munch(fruit, FruitVolume, Random.Range(0.95f, 1.05f), ref munches);
+        /// ... or meat (always at its own pitch, so it is as long as the user asked for).
+        public void EatMeat() => Munch(meat, MeatVolume, 1f, ref meatMunches);
+
+        void Munch(List<AudioClip> clips, float volume, float pitch, ref int count)
+        {
+            // Changing from fruit to meat starts the new sound at once.
+            if (clips.Count == 0 || (munching.isPlaying && clips.Contains(munching.clip))) return;
+            munching.clip = clips[Random.Range(0, clips.Count)];
+            munching.volume = volume * GameSettings.Effects;
+            munching.pitch = pitch;
+            munching.Play();
+            count++;
+        }
 
         /// "Single growl", the smooth one: soft, round, hollow thuds about 35 times a second that swell up, then slow and fade.
         /// Every thud eases in, and there is no noise in it, so it doesn't crackle. 1.3 s.

@@ -515,7 +515,7 @@ namespace Spork.CreatureStage
             if (!picked && k >= 0.5f)
             {
                 picked = true;
-                if (food.Pick(picking)) Ate(FruitDna);
+                if (food.Pick(picking)) AteFruit();
             }
             if (k >= 1f) picking = null;
         }
@@ -546,7 +546,7 @@ namespace Spork.CreatureStage
             if (f != null)
             {
                 food.Eat(f);
-                Ate(f.kind == LandFoodKind.Meat ? MeatDna : FruitDna);
+                if (f.kind == LandFoodKind.Meat) AteMeat(); else AteFruit();
                 return;
             }
             // A creature you have beaten: a mouth that eats meat takes bites out of it.
@@ -557,7 +557,7 @@ namespace Spork.CreatureStage
                 {
                     nextBite = clock + BerryGap;
                     wild.EatBody(body);
-                    Ate(MeatDna);
+                    AteMeat();
                     return;
                 }
             }
@@ -567,12 +567,24 @@ namespace Spork.CreatureStage
                 if (bush != null && food.EatBerry(bush))
                 {
                     nextBite = clock + BerryGap;
-                    Ate(FruitDna);
+                    AteFruit();
                 }
             }
         }
 
         public int eaten;
+
+        void AteFruit()
+        {
+            Ate(FruitDna);
+            sounds.EatFruit();
+        }
+
+        void AteMeat()
+        {
+            Ate(MeatDna);
+            sounds.EatMeat();
+        }
 
         void Ate(int gotDna)
         {

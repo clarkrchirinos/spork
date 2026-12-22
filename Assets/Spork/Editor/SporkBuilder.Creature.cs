@@ -2240,6 +2240,7 @@ namespace Spork.EditorTools
         [MenuItem("Spork/Check Creature Sounds")]
         public static void CheckCreatureSounds()
         {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
             int fails = 0;
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             var game = OpenCreatureStage();
@@ -2261,6 +2262,8 @@ namespace Spork.EditorTools
             Expect("digging is the picked Scrape, longer and dampened, and lasts about as long as a dig", Good(s.dig, "Scrape, longer and dampened", 3, BonePiles.DigTime - 0.2f, BonePiles.DigTime));
             Expect("the mating call is the picked Gentle howl", Good(s.mate, "Gentle howl", 3, 2f, 2.2f));
             Expect("the stomach growl is the picked Single growl", Good(s.growl, "Single growl", 3, 1.25f, 1.35f));
+            Expect("eating fruit is the picked apple crunch, 1.5 s, and quieter than a bite in a fight", Good(s.fruit, "Apple crunch", 1, 1.45f, 1.55f) && CreatureSounds.FruitVolume < CreatureSounds.BiteVolume * 0.5f);
+            Expect("eating meat is the picked Juicy meat, 1.257 s, quieter than a bite in a fight", Good(s.meat, "Juicy meat", 1, 1.25f, 1.265f) && CreatureSounds.MeatVolume < CreatureSounds.BiteVolume);
             // Static is lots of high, fast wiggling: how fast the sound wiggles on the whole, as a pitch.
             float Wiggle(AudioClip c)
             {
@@ -2328,6 +2331,19 @@ namespace Spork.EditorTools
             p.useHeld = false;
             Expect("starting over scrapes again, once for the whole dig", s.digs == 2);
             Expect("finding a part in a bone pile hums", pile.dug && s.friends == hums + 1);
+
+            int munched = s.munches, ate = game.eaten;
+            var eatFruit = typeof(CreatureStageGame).GetMethod("AteFruit", Any);
+            eatFruit.Invoke(game, null);
+            Expect("eating fruit crunches once, quietly", game.eaten == ate + 1 && s.munches == munched + 1 && s.munching.isPlaying && Mathf.Abs(s.munching.volume - CreatureSounds.FruitVolume * Spork.Menu.GameSettings.Effects) < 1e-3f);
+            eatFruit.Invoke(game, null);
+            Expect("and a second quick bite does not pile up on it", game.eaten == ate + 2 && s.munches == munched + 1);
+            var eatMeat = typeof(CreatureStageGame).GetMethod("AteMeat", Any);
+            eatMeat.Invoke(game, null);
+            Expect("eating meat sounds juicy right away, not like an apple", s.munches == munched + 1 && s.meatMunches == 1 && s.munching.clip == s.meat[0] && s.munching.pitch == 1f && s.munching.isPlaying);
+            eatMeat.Invoke(game, null);
+            Expect("and quick bites of meat do not pile up", s.meatMunches == 1);
+            s.munching.Stop();
 
             var foe = game.wild.all.First(w => w.Awake && !w.friend && !w.Giant);
             int snaps = s.bites;

@@ -139,7 +139,7 @@ namespace Spork.CreatureStage
             island = g.island;
             for (int c = transform.childCount - 1; c >= 0; c--) CellAssets.Kill(transform.GetChild(c).gameObject);
             nests.Clear(); all.Clear(); giants.Clear();
-            var rnd = new System.Random(seed);
+            var rnd = new System.Random(unchecked(seed + Island.Map));
             var species = SpeciesLibrary.All.FindAll(e => e.kind != CreatureKind.Giant);
             var big = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Giant);
             for (int i = 0; i < species.Count && i < MaxNests; i++)

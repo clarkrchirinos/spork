@@ -35,7 +35,7 @@ namespace Spork.CreatureStage
             piles.Clear();
             digging = null;
             progress = 0f;
-            var rnd = new System.Random(seed);
+            var rnd = new System.Random(unchecked(seed + Island.Map));
             for (int tries = 0; piles.Count < Count && tries < 4000; tries++)
             {
                 // A few in each area, round the whole island.

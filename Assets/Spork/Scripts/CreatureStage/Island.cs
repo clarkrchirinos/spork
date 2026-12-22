@@ -19,10 +19,133 @@ namespace Spork.CreatureStage
         /// The steepest slope a creature can walk up (rise over run). Cliffs are steeper.
         public const float MaxClimb = 1.15f;
         /// The lake in the forest: its middle, size and water level.
-        public static readonly Vector2 LakeSpot = new Vector2(70f, 20f);
+        public static Vector2 LakeSpot { get; private set; } = new Vector2(70f, 20f);
         public const float LakeRadius = 30f, LakeY = 3.2f;
         /// Where the player's nest is: on the purple beach, a little up from the water.
-        public static readonly Vector2 NestSpot = new Vector2(0f, -178f);
+        public static Vector2 NestSpot { get; private set; } = new Vector2(0f, -178f);
+
+        // ---------- A different island each time ----------
+
+        /// Which island this is. Each number is its own island; 0 is the first one ever made. All of them have the same key
+        /// features: the purple beach with your nest in the south, the blue forest with its lake, and the orange hills with
+        /// cliffs and a hilltop. What changes: the coast, where the forest, hills and lake lie, every hill and hollow, and
+        /// where all the trees, rocks, nests and bones are.
+        public static int Map { get; private set; }
+
+        /// The coast's three waves (how big, and where they start), where in the noise the land is taken from, and which way
+        /// the hills lie from the middle.
+        static Vector3 coastSize = new Vector3(16f, 9f, 6f), coastTurn = new Vector3(1f, 2.3f, 0.4f);
+        static Vector2 patch;
+        static Vector2 hillsWay = new Vector2(-0.65f, 0.75f);
+
+        /// Changes every place on the land to those of island number map (before building it).
+        public static void Use(int map)
+        {
+            Map = map;
+            coastSize = new Vector3(16f, 9f, 6f);
+            coastTurn = new Vector3(1f, 2.3f, 0.4f);
+            patch = Vector2.zero;
+            hillsWay = new Vector2(-0.65f, 0.75f);
+            LakeSpot = new Vector2(70f, 20f);
+            NestSpot = new Vector2(0f, -178f);
+            if (map == 0) return;
+            var rnd = new System.Random(map);
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            coastSize = new Vector3(R(10f, 20f), R(5f, 12f), R(3f, 8f));
+            coastTurn = new Vector3(R(0f, 6.28f), R(0f, 6.28f), R(0f, 6.28f));
+            patch = new Vector2(R(20f, 220f), R(20f, 220f));
+            // The hills are in the north-west or the north-east, and the lake across from them.
+            float side = rnd.NextDouble() < 0.5 ? 1f : -1f, turn = R(0.35f, 1.05f);
+            hillsWay = new Vector2(-side * Mathf.Sin(turn), Mathf.Cos(turn)) * 0.9925f;
+            LakeSpot = new Vector2(side * R(35f, 115f), R(-30f, 50f));
+            // The nest: somewhere along the south beach, as far up from the water as ever.
+            float a = (-90f + R(-16f, 16f)) * Mathf.Deg2Rad;
+            var way = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            NestSpot = way * CoastAt(way.x, way.y) * 0.735f;
+        }
+
+        /// Picks an island nobody has seen yet (one with everything in its place) and changes to it.
+        public static int UseNew()
+        {
+            var rnd = new System.Random(System.Guid.NewGuid().GetHashCode());
+            for (int tries = 0; tries < 200; tries++)
+            {
+                Use(rnd.Next(1, int.MaxValue));
+                if (Whole(out _)) return Map;
+            }
+            Use(0);
+            return Map;
+        }
+
+        /// Does the island in use have all its key features, and can you walk from the nest to every one of them?
+        public static bool Whole(out string missing)
+        {
+            missing = "";
+            // The nest: dry beach all round it.
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * Mathf.PI / 4f, r = i == 8 ? 0f : 9f;
+                float x = NestSpot.x + Mathf.Cos(a) * r, z = NestSpot.y + Mathf.Sin(a) * r;
+                if (AreaAt(x, z) != Area.Beach || Height(x, z) < 0.8f || Normal(x, z).y < 0.9f) { missing = "a dry nest spot"; return false; }
+            }
+            // The lake: in the forest, all the way round.
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI / 6f, r = LakeRadius * 1.35f;
+                float x = LakeSpot.x + Mathf.Cos(a) * r, z = LakeSpot.y + Mathf.Sin(a) * r;
+                if (Weights(x, z).y < 0.95f || Out(x, z) > 0.84f) { missing = "room for the lake"; return false; }
+            }
+            // The areas: each a good share, with a high hilltop and cliffs.
+            const float grid = 3f;
+            int n = Mathf.CeilToInt(Extent * 2f / grid);
+            var heights = new float[n * n];
+            var share = new int[3];
+            var top = -1;
+            int land = 0;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    float x = -Extent + i * grid, z = -Extent + j * grid, y = Height(x, z);
+                    int k = i * n + j;
+                    heights[k] = y;
+                    if (y < 0.5f) continue;
+                    if (i % 3 == 0 && j % 3 == 0) { land++; share[(int)AreaAt(x, z)]++; }
+                    if (top < 0 || y > heights[top]) top = k;
+                }
+            for (int k = 0; k < 3; k++) if (share[k] < land * 0.17f) { missing = "enough of " + (Area)k; return false; }
+            if (heights[top] < 26f) { missing = "a high hilltop"; return false; }
+            // On foot from the nest: every step no steeper than a creature can climb, and never through deep water.
+            var seen = new bool[n * n];
+            var queue = new Queue<int>();
+            int Cell(Vector2 p) => Mathf.RoundToInt((p.x + Extent) / grid) * n + Mathf.RoundToInt((p.y + Extent) / grid);
+            int home = Cell(NestSpot);
+            seen[home] = true;
+            queue.Enqueue(home);
+            var walked = new int[3];
+            while (queue.Count > 0)
+            {
+                int k = queue.Dequeue(), i = k / n, j = k % n;
+                float x = -Extent + i * grid, z = -Extent + j * grid;
+                if (i % 3 == 0 && j % 3 == 0 && heights[k] >= 0.5f) walked[(int)AreaAt(x, z)]++;
+                for (int d = 0; d < 4; d++)
+                {
+                    int a = i + (d == 0 ? 1 : d == 1 ? -1 : 0), b = j + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                    int m = a * n + b;
+                    if (seen[m]) continue;
+                    float mx = -Extent + a * grid, mz = -Extent + b * grid;
+                    if (WaterY(mx, mz) - heights[m] > WadeDepth) continue;
+                    // Halfway too: a cliff is thinner than a step of this grid.
+                    float mid = Height((x + mx) * 0.5f, (z + mz) * 0.5f), rise = Mathf.Max(mid - heights[k], heights[m] - mid);
+                    if (rise > MaxClimb * 0.9f * grid * 0.5f) continue;
+                    seen[m] = true;
+                    queue.Enqueue(m);
+                }
+            }
+            for (int k = 0; k < 3; k++) if (walked[k] < share[k] * 0.6f) { missing = "a way round " + (Area)k; return false; }
+            if (!seen[top]) { missing = "a way up to the hilltop"; return false; }
+            return true;
+        }
         /// The grid the ground mesh is built on.
         public const float Step = 2.5f;
         public const int ChunkCells = 24;
@@ -66,7 +189,7 @@ namespace Spork.CreatureStage
             float sum = 0f, amp = 1f, freq = 1f, norm = 0f;
             for (int i = 0; i < octaves; i++)
             {
-                sum += (Mathf.PerlinNoise(x * freq + seed + i * 17.3f, z * freq - seed + i * 9.1f) - 0.5f) * amp;
+                sum += (Mathf.PerlinNoise(x * freq + seed + i * 17.3f + patch.x, z * freq - seed + i * 9.1f + patch.y) - 0.5f) * amp;
                 norm += amp;
                 amp *= 0.5f;
                 freq *= 2.03f;
@@ -78,19 +201,19 @@ namespace Spork.CreatureStage
         public static float CoastAt(float x, float z)
         {
             float a = Mathf.Atan2(z, x);
-            return CoastRadius + 16f * Mathf.Sin(3f * a + 1f) + 9f * Mathf.Sin(5f * a + 2.3f) + 6f * Mathf.Sin(8f * a + 0.4f);
+            return CoastRadius + coastSize.x * Mathf.Sin(3f * a + coastTurn.x) + coastSize.y * Mathf.Sin(5f * a + coastTurn.y) + coastSize.z * Mathf.Sin(8f * a + coastTurn.z);
         }
 
         /// 0 at the middle, 1 at the coast.
         public static float Out(float x, float z) => new Vector2(x, z).magnitude / CoastAt(x, z);
 
-        /// How much each area there is at a point (they add up to 1). The beach is the south, the hills the north and west,
-        /// the forest the middle and east; the borders wander.
+        /// How much each area there is at a point (they add up to 1). The beach is the south, the hills the north and one
+        /// side (see hillsWay), the forest the middle and the other side; the borders wander.
         public static Vector3 Weights(float x, float z)
         {
             float wob = Fbm(x * 0.012f, z * 0.012f, 3, 3.3f) * 80f;
             float beach = Smooth(-70f, -110f, z + wob);
-            float hills = Smooth(10f, 70f, 0.75f * z - 0.65f * x + wob) * (1f - beach);
+            float hills = Smooth(10f, 70f, hillsWay.y * z + hillsWay.x * x + wob) * (1f - beach);
             float forest = Mathf.Max(0f, 1f - beach - hills);
             return new Vector3(beach, forest, hills);
         }
@@ -163,7 +286,7 @@ namespace Spork.CreatureStage
                     BuildChunk(cx, cz);
             sea = Sheet("Sea", water, Vector3.zero, Extent * 3f, SeaY);
             lake = Sheet("Lake", water, new Vector3(LakeSpot.x, 0f, LakeSpot.y), LakeRadius * 3.2f, LakeY, true);
-            var rnd = new System.Random(seed);
+            var rnd = new System.Random(unchecked(seed + Map));
             // Trees, rocks and grass are joined into a few big meshes: thousands of separate pieces are slow to draw.
             pieces.Clear();
             joining = groundMat != null;
@@ -471,7 +594,7 @@ namespace Spork.CreatureStage
                     float y = Height(x, z);
                     if (y < WaterY(x, z) + 1.2f || Normal(x, z).y < 0.8f) continue;
                     // Forest trees grow in clumps with clearings between.
-                    if (kind == 1 && Mathf.PerlinNoise(x * 0.03f + 40f, z * 0.03f) < 0.38f) continue;
+                    if (kind == 1 && Mathf.PerlinNoise(x * 0.03f + 40f + patch.x, z * 0.03f + patch.y) < 0.38f) continue;
                     var p = new Vector2(x, z);
                     // A mix of short, middling and tall trees.
                     double roll = rnd.NextDouble();
@@ -519,8 +642,10 @@ namespace Spork.CreatureStage
         void FindPlaces()
         {
             places.Add(("the purple beach", new Vector3(NestSpot.x, 0f, NestSpot.y), 40f));
-            places.Add(("the blue forest", new Vector3(40f, Height(40f, -10f), -10f), 40f));
-            places.Add(("the orange hills", new Vector3(-90f, Height(-90f, 90f), 90f), 45f));
+            var forest = Map == 0 ? new Vector2(40f, -10f) : Heart(Area.Forest);
+            var hills = Map == 0 ? new Vector2(-90f, 90f) : Heart(Area.Hills);
+            places.Add(("the blue forest", new Vector3(forest.x, Height(forest.x, forest.y), forest.y), 40f));
+            places.Add(("the orange hills", new Vector3(hills.x, Height(hills.x, hills.y), hills.y), 45f));
             places.Add(("the lake", new Vector3(LakeSpot.x, LakeY, LakeSpot.y), LakeRadius + 6f));
             // The highest point is the hilltop.
             var best = Vector3.zero;
@@ -532,6 +657,29 @@ namespace Spork.CreatureStage
                 }
             places.Add(("the hilltop", best, 14f));
             HighestPoint = best;
+        }
+
+        /// The middle of an area: the spot in it nearest to the average of all its ground (not in the lake).
+        static Vector2 Heart(Area area)
+        {
+            var spots = new List<Vector2>();
+            var sum = Vector2.zero;
+            for (float x = -CoastRadius; x <= CoastRadius; x += 10f)
+                for (float z = -CoastRadius; z <= CoastRadius; z += 10f)
+                {
+                    var p = new Vector2(x, z);
+                    if (Out(x, z) > 0.8f || AreaAt(x, z) != area || (p - LakeSpot).magnitude < LakeRadius * 1.6f) continue;
+                    spots.Add(p);
+                    sum += p;
+                }
+            var best = LakeSpot;
+            float gap = float.MaxValue;
+            foreach (var p in spots)
+            {
+                float d = (p - sum / spots.Count).magnitude;
+                if (d < gap) { gap = d; best = p; }
+            }
+            return best;
         }
 
         public static Vector3 HighestPoint { get; private set; }

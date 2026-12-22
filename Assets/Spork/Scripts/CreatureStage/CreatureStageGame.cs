@@ -76,8 +76,9 @@ namespace Spork.CreatureStage
 
         void Start()
         {
-            BuildWorld();
+            // A new island every time you come here; carrying on a saved game brings back the one it was saved on.
             var saved = Gameplay.SaveGame.TakePending(Gameplay.StageHandoff.CreatureScene);
+            BuildWorld(saved != null ? saved.map : Island.UseNew());
             if (saved != null) LoadSave(saved);
             else BeginFromHandoff();
         }
@@ -90,8 +91,10 @@ namespace Spork.CreatureStage
             Begin(fish, fishDna);
         }
 
-        public void BuildWorld()
+        /// Builds the stage on island number map (see Island.Map).
+        public void BuildWorld(int map = 0)
         {
+            Island.Use(map);
             Instance = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
@@ -219,7 +222,7 @@ namespace Spork.CreatureStage
         {
             var s = new Gameplay.SaveData
             {
-                stage = Gameplay.StageHandoff.CreatureScene, creature = design.Clone(), dna = dna, xp = xp, deaths = deaths,
+                stage = Gameplay.StageHandoff.CreatureScene, map = Island.Map, creature = design.Clone(), dna = dna, xp = xp, deaths = deaths,
                 position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health, hunger = player.hunger
             };
             s.unlocked.AddRange(unlocked);

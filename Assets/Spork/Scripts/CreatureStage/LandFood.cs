@@ -84,7 +84,7 @@ namespace Spork.CreatureStage
                     var t = new FruitTree { o = o, hanging = Hanging(o) };
                     trees.Add(t);
                 }
-                PlantBushes(new System.Random(seed));
+                PlantBushes(new System.Random(unchecked(seed + Island.Map)));
             }
             finally { CellAssets.shareTints = false; }
         }

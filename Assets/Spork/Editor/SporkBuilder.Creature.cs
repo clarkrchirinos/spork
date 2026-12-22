@@ -2114,6 +2114,93 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] creature save check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: each arrival in the creature stage is on another island, with all its key features and creatures; a saved
+        /// game goes back to its own. Pictures 85 (three islands from above).
+        [MenuItem("Spork/Check New Islands")]
+        public static void CheckNewIslands()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            Spork.Gameplay.SaveGame.pathOverride = TestSavePath(true);
+            CreatureStageGame Open()
+            {
+                ReleaseUiInput();
+                EditorSceneManager.OpenScene(CreatureScenePath, OpenSceneMode.Single);
+                return Object.FindAnyObjectByType<CreatureStageGame>();
+            }
+            void Begin(CreatureStageGame g) => typeof(CreatureStageGame).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(g, null);
+            Island.Use(0);
+            Debug.Log("[Spork] the first island: " + (Island.Whole(out var lacks) ? "whole" : "lacks " + lacks));
+
+            // How often a random island is whole, and how long finding one takes.
+            var why = new Dictionary<string, int>();
+            for (int i = 1; i <= 60; i++) { Island.Use(i * 7717); Island.Whole(out var m); why[m] = why.TryGetValue(m, out int c) ? c + 1 : 1; }
+            Debug.Log("[Spork] of 60 random islands: " + string.Join(", ", why.Select(k => (k.Key == "" ? "whole" : "lacks " + k.Key) + " " + k.Value)));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var picked = Enumerable.Range(0, 8).Select(_ => Island.UseNew()).ToList();
+            Debug.Log($"[Spork] finding a new island takes {watch.ElapsedMilliseconds / 8} ms on average");
+            Expect("a new island is found every time, always another one, without much of a wait", picked.All(x => x != 0) && picked.Distinct().Count() == 8 && watch.ElapsedMilliseconds / 8 < 1500);
+
+            // Arriving in the stage three times: another island each time, with everything on it.
+            var shapes = new List<string>();
+            int nests0 = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                var g = Open();
+                if (k == 0) g.BuildWorld(); else Begin(g);
+                if (k > 0) g.editor.Close();
+                if (k == 0) { nests0 = g.wild.nests.Count; continue; }
+                Expect($"island {k} ({Island.Map}) has its key features, all reachable on foot", Island.Map != 0 && Island.Whole(out _));
+                var trees = g.island.obstacles.Where(o => o.tree).ToList();
+                var hill = Island.HighestPoint;
+                Debug.Log($"[Spork] island {k}: nest {Island.NestSpot}, lake {Island.LakeSpot}, hilltop {hill}, {trees.Count} trees, {g.wild.nests.Count} nests, {g.wild.giants.Count} giants, {g.bones.piles.Count} bone piles, {g.food.bushes.Count} bushes");
+                Expect("it has its trees, fruit, bushes, rocks and bone piles", trees.Count(o => o.kind == 0) >= 45 && trees.Count(o => o.kind == 1) > 300 && trees.Count(o => o.kind == 2) >= 40 && g.food.trees.Count > 80
+                    && g.food.bushes.Count >= LandFood.BushCount * 0.9f && g.island.obstacles.Count(o => !o.tree) > 30 && g.bones.piles.Count == BonePiles.Count);
+                Expect("every kind of creature lives there, and both giants", g.wild.nests.Count == nests0 && g.wild.giants.Count == 2 && g.wild.nests.Select(n => Island.AreaAt(n.at.x, n.at.z)).Distinct().Count() == 3);
+                Expect("you start by your nest on the purple beach", (new Vector2(g.player.transform.position.x, g.player.transform.position.z) - Island.NestSpot).magnitude < 12f
+                    && Island.AreaAt(Island.NestSpot.x, Island.NestSpot.y) == Area.Beach && !g.island.InObstacle(g.player.transform.position, g.player.Radius, out _));
+                Expect("the places to find are where they should be", g.island.places.Count == 5 && Island.AreaAt(g.island.places[1].at.x, g.island.places[1].at.z) == Area.Forest
+                    && Island.AreaAt(g.island.places[2].at.x, g.island.places[2].at.z) == Area.Hills && Island.Depth(Island.LakeSpot.x, Island.LakeSpot.y) > 1.5f);
+                shapes.Add($"{Island.NestSpot} {Island.LakeSpot} {hill} {trees[0].at}");
+                // From high above, to see the whole island.
+                g.cam.follow = false;
+                bool fog = RenderSettings.fog;
+                RenderSettings.fog = false;
+                g.hud.Show(false);
+                var c = g.cam.Cam;
+                float far = c.farClipPlane;
+                c.farClipPlane = 1500f;
+                c.transform.SetPositionAndRotation(new Vector3(0f, 430f, -330f), Quaternion.Euler(54f, 0f, 0f));
+                Render(c, Path.GetFullPath($"Logs/previews/85-island-{k}.png"));
+                c.farClipPlane = far;
+                RenderSettings.fog = fog;
+                if (k < 3) continue;
+
+                // Saved and carried on: the same island, with the same things in the same places.
+                int map = Island.Map;
+                var nestAt = g.wild.nests.Select(n => n.at).ToList();
+                var pileAt = g.bones.piles.Select(b => b.at).ToList();
+                var bushAt = g.food.bushes.Select(b => b.at).ToList();
+                var treeAt = trees.Select(o => o.at).ToList();
+                g.Save();
+                Island.Use(0);
+                var saved = Spork.Gameplay.SaveGame.Read();
+                ReleaseUiInput();
+                EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single);
+                var menu = Object.FindAnyObjectByType<Spork.Menu.MainMenu>();
+                menu.Build();
+                menu.continueGame.onClick.Invoke();
+                var again = Open();
+                Begin(again);
+                Expect("Continue brings back the very same island", saved.map == map && Island.Map == map && again.wild.nests.Select(n => n.at).SequenceEqual(nestAt) && again.bones.piles.Select(b => b.at).SequenceEqual(pileAt)
+                    && again.food.bushes.Select(b => b.at).SequenceEqual(bushAt) && again.island.obstacles.Where(o => o.tree).Select(o => o.at).SequenceEqual(treeAt));
+            }
+            Expect("the three islands are all different", shapes.Distinct().Count() == 3);
+            Spork.Gameplay.SaveGame.pathOverride = null;
+            Island.Use(0);
+            Debug.Log("[Spork] new islands check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Check: filling the brain bar starts the hilltop ending: the creature on the hilltop with its pack round it, the
         /// camera rising, then the card with Main Menu. Picture 71.
         [MenuItem("Spork/Check Creature Ending")]
@@ -2401,7 +2488,7 @@ namespace Spork.EditorTools
         /// The two halves of CheckCreature. They share nothing, so they can run at the same time in two copies of the project.
         public static void CheckCreatureA()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial });
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckNewIslands, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial });
         }
 
         public static void CheckCreatureB()

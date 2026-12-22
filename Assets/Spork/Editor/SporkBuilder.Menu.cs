@@ -590,6 +590,9 @@ namespace Spork.EditorTools
                 Expect("only once", !MainMenu.TakeNewGameRequest());
                 var editorButtons = Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include).Select(b => b.name).ToList();
                 Expect("the cell editor has no Undo or Redo buttons", editorButtons.Contains("Mirror") && !editorButtons.Contains("Undo") && !editorButtons.Contains("Redo"));
+                var swim = game.cellMusic;
+                swim.Step(2f);
+                Expect("the cell stage music stays out of the cutscene", swim.level == 0f && swim.source.volume == 0f);
                 for (int i = 0; i < 30 && game.cutscene != null; i++) game.cutscene.Step(0.1f, true);
                 Expect("after the cutscene the new-game screen opens", game.cutscene == null && game.mode == CellStageGame.Mode.Editing && game.editor.NewGame);
                 // The creature creator's music: "Curious", fading in while the creator is open and out when it closes.
@@ -597,12 +600,24 @@ namespace Spork.EditorTools
                 Debug.Log($"[Spork] creator music: {cm.clip.name} {cm.clip.length:0.0}s loudness {Loudness(cm.clip):0.000}");
                 Expect("the creator music is Curious, a 16 s loop with real sound in it", cm.clip.name == "Tune Curious" && Loudness(cm.clip) > 0.02f && Mathf.Abs(cm.clip.length - MenuSounds.TuneLength) < 0.01f && cm.source.loop);
                 for (int i = 0; i < 12; i++) cm.Step(0.1f);
+                swim.Step(2f);
+                Expect("the cell stage music is quiet in the creator", swim.level == 0f);
                 Expect("it fades in while the creator is open, at the music volume", cm.level == 1f && Mathf.Abs(cm.source.volume - CreatorMusic.Base * GameSettings.Music) < 1e-4f);
 
                 // The pause panel.
                 game.FinishNewGame(CellDesign.Starter());
                 for (int i = 0; i < 12; i++) game.creatorMusic.Step(0.1f);
                 Expect("and fades out when you swim", game.creatorMusic.level == 0f && game.creatorMusic.source.volume == 0f);
+                // The background music: the user's pick, "Tiny explorer with bells".
+                swim.Step(2f);
+                Debug.Log($"[Spork] cell stage music: {swim.clip.name} {swim.clip.length:0.0}s loudness {Loudness(swim.clip):0.000}");
+                Expect("swimming plays Tiny explorer with bells, a 16 s loop with real sound in it, at the music volume", swim.clip.name == "Tune Tiny explorer with bells" && Loudness(swim.clip) > 0.02f
+                    && Mathf.Abs(swim.clip.length - MenuSounds.TuneLength) < 0.01f && swim.source.loop && swim.level == 1f && Mathf.Abs(swim.source.volume - MenuSounds.CellMusicBase * GameSettings.Music) < 1e-4f);
+                Expect("with a flute for the tune and bells between the beats", MenuSounds.CellNotes().Count(x => x.voice == MenuSounds.Flute) == 13 && MenuSounds.CellNotes().Count(x => x.voice == MenuSounds.Bell) == 16);
+                game.mode = CellStageGame.Mode.Transition;
+                swim.Step(2f);
+                Expect("it plays on while growing or being eaten", swim.level == 1f);
+                game.mode = CellStageGame.Mode.Swimming;
                 Expect("swimming", game.mode == CellStageGame.Mode.Swimming && !game.Paused);
                 game.PressEscape();
                 Expect("Esc opens the pause panel and stops the game", game.Paused && Time.timeScale == 0f && AudioListener.pause);

@@ -75,6 +75,8 @@ namespace Spork.Gameplay
         public CellSounds sounds;
         /// The creature creator's music: plays while the creator is open.
         public CreatorMusic creatorMusic;
+        /// The background music for swimming about: "Tiny explorer with bells".
+        public CreatorMusic cellMusic;
         public Courtship courtship;
         public PoisonTrail poison;
         public SparkShocks shocks;
@@ -255,6 +257,10 @@ namespace Spork.Gameplay
 
             sounds = new GameObject("Sounds").AddComponent<CellSounds>();
             sounds.Build();
+            // It plays on through growing and being eaten, and fades out for the creator and the opening cutscene.
+            cellMusic = new GameObject("Cell music").AddComponent<CreatorMusic>();
+            cellMusic.Build("Tune " + MenuSounds.CellTuneName, MenuSounds.Tune(MenuSounds.CellNotes()), MenuSounds.CellMusicBase);
+            cellMusic.isOpen = () => mode != Mode.Editing && cutscene == null;
             creatorMusic = new GameObject("Creator music").AddComponent<CreatorMusic>();
             creatorMusic.Build();
             creatorMusic.isOpen = () => mode == Mode.Editing && editor != null && editor.IsOpen;

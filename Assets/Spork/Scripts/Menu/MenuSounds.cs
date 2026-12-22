@@ -266,7 +266,7 @@ namespace Spork.Menu
             public Note(float at, float len, int midi, int voice, float vel) { this.at = at; this.len = len; this.midi = midi; this.voice = voice; this.vel = vel; }
         }
 
-        public const int Pad = 0, Bell = 1, Bass = 2;
+        public const int Pad = 0, Bell = 1, Bass = 2, Flute = 3;
 
         /// The tune's notes. The sound picker page has the same list.
         public static List<Note> TuneNotes()
@@ -352,11 +352,43 @@ namespace Spork.Menu
             return n;
         }
 
+        /// The cell stage's background music: "Tiny explorer with bells", the user's pick from the sound picker.
+        public const string CellTuneName = "Tiny explorer with bells";
+        /// Its own loudness before the music volume.
+        public const float CellMusicBase = 0.3f;
+
+        /// "Tiny explorer with bells": F major, a gently hopping bass, a soft flute tune, and a bell between the beats.
+        /// The sound picker page has the same list.
+        public static List<Note> CellNotes()
+        {
+            var n = new List<Note>();
+            int[][] chords = { new[] { 53, 57, 60 }, new[] { 55, 58, 62 }, new[] { 50, 53, 57 }, new[] { 48, 52, 58 } };
+            int[] root = { 41, 43, 38, 36 };
+            (float at, float len, int midi)[][] tune =
+            {
+                new[] { (0f, 1.2f, 72), (1.5f, 0.4f, 74), (2f, 1.6f, 77) },
+                new[] { (0f, 0.9f, 79), (1f, 0.9f, 77), (2f, 1.6f, 74) },
+                new[] { (0f, 1.2f, 77), (1.5f, 0.4f, 76), (2f, 0.8f, 74), (3f, 0.8f, 69) },
+                new[] { (0f, 1.4f, 70), (1.5f, 0.4f, 72), (2f, 1.7f, 67) },
+            };
+            for (int c = 0; c < 4; c++)
+            {
+                foreach (var m in chords[c]) n.Add(new Note(c * 4f, 3.7f, m, Pad, 0.35f));
+                for (int k = 0; k < 4; k++)
+                {
+                    n.Add(new Note(c * 4f + k, 0.35f, root[c] + (k % 2 == 1 ? 12 : 0), Bass, 0.6f));
+                    n.Add(new Note(c * 4f + k + 0.5f, 0.2f, chords[c][k % 3] + 12, Bell, 0.26f));
+                }
+                foreach (var (at, len, midi) in tune[c]) n.Add(new Note(c * 4f + at, len, midi, Flute, 0.6f));
+            }
+            return n;
+        }
+
         static double Hz(int midi) => 440.0 * System.Math.Pow(2.0, (midi - 69) / 12.0);
         const double Tau = System.Math.PI * 2.0;
 
         /// How long a note keeps sounding after it starts (its release or ring included).
-        public static float Ring(Note note) => note.voice == Bell ? 6f : note.len + (note.voice == Pad ? 1.5f : 1f);
+        public static float Ring(Note note) => note.voice == Bell ? 6f : note.voice == Flute ? note.len + 0.8f : note.len + (note.voice == Pad ? 1.5f : 1f);
 
         /// One sample of a note, t seconds after it starts.
         public static double Voice(Note note, double t)
@@ -377,6 +409,14 @@ namespace Spork.Menu
                     double s = System.Math.Sin(Tau * f * t) + 0.3 * System.Math.Sin(Tau * 2.76 * f * t) * System.Math.Exp(-t / 0.4)
                         + 0.12 * System.Math.Sin(Tau * 5.4 * f * t) * System.Math.Exp(-t / 0.2);
                     return s * env * note.vel * 0.3;
+                }
+                case Flute:
+                {
+                    // A soft start, a little vibrato that grows as the note is held, and a quick fade at the end.
+                    double env = (1.0 - System.Math.Exp(-t / 0.09)) * (t < L ? 1.0 : System.Math.Exp(-(t - L) / 0.18) * System.Math.Max(0.0, 1.0 - (t - L) / 0.8));
+                    double ph = Tau * f * t + 0.05 * System.Math.Min(1.0, t / 0.6) * f / 60.0 * System.Math.Sin(Tau * 4.6 * t);
+                    double s = System.Math.Sin(ph) + 0.22 * System.Math.Sin(2.0 * ph) + 0.06 * System.Math.Sin(3.0 * ph);
+                    return s * env * note.vel * 0.24;
                 }
                 default:
                 {

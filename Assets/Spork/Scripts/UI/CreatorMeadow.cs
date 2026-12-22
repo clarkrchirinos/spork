@@ -52,8 +52,9 @@ namespace Spork.UI
                 }
             });
 
-            var grass = Rgb(0.52f, 0.73f, 0.36f);
-            var far = Rgb(0.46f, 0.68f, 0.52f);
+            // Purple, like all the grass on this planet.
+            var grass = Rgb(0.64f, 0.38f, 0.74f);
+            var far = Rgb(0.55f, 0.38f, 0.74f);
             Add(root, "grass", painted, false, s =>
             {
                 const int rings = 34, sides = 56;
@@ -67,7 +68,7 @@ namespace Spork.UI
                     float r = Edge * u * u;
                     var c = Color.Lerp(grass, far, Mathf.InverseLerp(12f, 60f, r));
                     // A lighter, worn spot where the creature stands.
-                    c = Color.Lerp(Rgb(0.72f, 0.83f, 0.47f), c, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.6f, 3.4f, r)));
+                    c = Color.Lerp(Rgb(0.76f, 0.54f, 0.84f), c, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.6f, 3.4f, r)));
                     return Ink.Paint(c * (0.97f + 0.05f * Mathf.Sin(v * 40f + u * 30f)), 0f);
                 });
             });
@@ -105,7 +106,7 @@ namespace Spork.UI
                     for (int b = 0; b < 4; b++)
                     {
                         var lean = new Vector3(R(-0.09f, 0.09f), R(0.12f, 0.26f), R(-0.09f, 0.09f));
-                        s.Tube(new[] { p, p + lean * 0.6f, p + lean + new Vector3(lean.x, 0f, lean.z) * 0.6f }, new[] { 0.016f, 0.012f, 0.002f }, (k, o) => Ink.Paint(Color.Lerp(Rgb(0.4f, 0.6f, 0.28f), Rgb(0.7f, 0.84f, 0.42f), k), 0.05f), 5, 1);
+                        s.Tube(new[] { p, p + lean * 0.6f, p + lean + new Vector3(lean.x, 0f, lean.z) * 0.6f }, new[] { 0.016f, 0.012f, 0.002f }, (k, o) => Ink.Paint(Color.Lerp(Rgb(0.52f, 0.28f, 0.64f), Rgb(0.82f, 0.56f, 0.92f), k), 0.05f), 5, 1);
                     }
                 }
                 var petals = new[] { Rgb(1f, 0.98f, 0.92f), Rgb(1f, 0.78f, 0.3f), Rgb(0.96f, 0.5f, 0.45f), Rgb(0.68f, 0.56f, 0.92f) };

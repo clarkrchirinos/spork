@@ -192,8 +192,8 @@ namespace Spork.FishStage
 
         public Transform beachGrass;
         /// The beach above the water is purple grass: the ground's colour and the blades' three shades.
-        public static readonly Color GrassGround = new Color(0.42f, 0.24f, 0.58f);
-        public static readonly Color[] GrassBlades = { new Color(0.58f, 0.32f, 0.82f), new Color(0.72f, 0.42f, 0.92f), new Color(0.46f, 0.22f, 0.7f) };
+        public static readonly Color GrassGround = new Color(0.5f, 0.25f, 0.6f);
+        public static readonly Color[] GrassBlades = { new Color(0.68f, 0.35f, 0.82f), new Color(0.8f, 0.46f, 0.92f), new Color(0.55f, 0.26f, 0.7f) };
         /// How far above the water the grass starts, and how many tufts of blades grow on the beach.
         public const float GrassAbove = 1.3f;
         /// The dry beach: how steeply it rises from the water, and how far back it goes. Gentle, so there is a wide band of
@@ -438,6 +438,9 @@ namespace Spork.FishStage
 
         /// Gives a rock mesh texture coordinates, scaled to its size so the texture isn't stretched: each face takes the
         /// picture from the side it faces most (like a box wrapped round it), so flat faces show it cleanly with no seam.
+        /// A rock's shape ready for the rock material, for a rock of this size.
+        public static Mesh RockWithUv(int seed, Vector3 radii) => WithUv(RockMesh(seed), radii);
+
         static Mesh WithUv(Mesh src, Vector3 radii)
         {
             var m = Object.Instantiate(src);

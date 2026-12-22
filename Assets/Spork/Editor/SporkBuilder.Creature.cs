@@ -1016,6 +1016,13 @@ namespace Spork.EditorTools
                 }
             Expect($"ground colours fade smoothly, with no blocky edges ({close} of {pairs} neighbours close)", close > pairs * 0.9f
                 && chunk.colors.Length == cv.Length && island.ground.GetChild(0).GetComponent<MeshRenderer>().sharedMaterial.shader.name == "Spork/LandGround");
+            // Grass is purple wherever it grows; the trees keep their own colours.
+            {
+                bool Purple(Color c) => c.b > c.g * 1.5f && c.r > c.g * 1.4f && c.r > c.b * 0.65f;
+                var greens = Island.BeachGrass.Concat(Island.ForestFloor).Concat(Island.HillGrass).Concat(Island.Blades.SelectMany(b => b)).Concat(Spork.FishStage.Bay.GrassBlades).Append(Spork.FishStage.Bay.GrassGround).ToList();
+                Expect($"all {greens.Count} shades of grass are purple, on the island and the fish stage's beach", greens.All(Purple));
+                Expect("the forest's trees are still blue and the hills' still orange", Island.BlueLeaves.b > Island.BlueLeaves.r * 2f && Island.OrangeLeaves.r > Island.OrangeLeaves.b * 2f);
+            }
             Expect("there are places to find (the lake, the hilltop, each area)", island.places.Count >= 5);
 
             // Walking.

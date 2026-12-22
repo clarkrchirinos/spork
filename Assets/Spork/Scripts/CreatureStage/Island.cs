@@ -153,10 +153,11 @@ namespace Spork.CreatureStage
         public static readonly Color Sky = new Color(0.66f, 0.82f, 0.95f);
         public static readonly Color Haze = new Color(0.78f, 0.86f, 0.93f);
 
-        /// The ground's colours: a few shades of each, blended smoothly over the ground (see GroundColor).
-        public static readonly Color[] BeachGrass = { new Color(0.42f, 0.24f, 0.58f), new Color(0.48f, 0.28f, 0.64f), new Color(0.38f, 0.21f, 0.53f) };
-        public static readonly Color[] ForestFloor = { new Color(0.16f, 0.34f, 0.52f), new Color(0.2f, 0.4f, 0.6f), new Color(0.13f, 0.3f, 0.46f) };
-        public static readonly Color[] HillGrass = { new Color(0.86f, 0.5f, 0.2f), new Color(0.92f, 0.58f, 0.25f), new Color(0.78f, 0.44f, 0.17f) };
+        /// The ground's colours: a few shades of each, blended smoothly over the ground (see GroundColor). The grass is the
+        /// purple of the land seen from space everywhere: a little deeper under the forest, a little pinker in the hills.
+        public static readonly Color[] BeachGrass = { new Color(0.5f, 0.25f, 0.6f), new Color(0.56f, 0.29f, 0.66f), new Color(0.45f, 0.22f, 0.55f) };
+        public static readonly Color[] ForestFloor = { new Color(0.45f, 0.22f, 0.55f), new Color(0.51f, 0.26f, 0.61f), new Color(0.4f, 0.19f, 0.5f) };
+        public static readonly Color[] HillGrass = { new Color(0.57f, 0.28f, 0.6f), new Color(0.64f, 0.33f, 0.66f), new Color(0.51f, 0.25f, 0.55f) };
         public static readonly Color[] Sand = { new Color(0.9f, 0.82f, 0.62f), new Color(0.85f, 0.76f, 0.56f) };
         public static readonly Color[] Cliff = { new Color(0.48f, 0.42f, 0.4f), new Color(0.55f, 0.48f, 0.44f) };
         public static readonly Color WetSand = new Color(0.62f, 0.58f, 0.46f);
@@ -410,13 +411,12 @@ namespace Spork.CreatureStage
 
         // ---------- Grass ----------
 
-        /// The grass blades of each area, in three shades: purple on the beach (like the fish stage's beach), blue in the
-        /// forest, orange in the hills.
+        /// The grass blades of each area, in three shades of purple (like the fish stage's beach).
         public static readonly Color[][] Blades =
         {
-            new[] { new Color(0.58f, 0.32f, 0.82f), new Color(0.72f, 0.42f, 0.92f), new Color(0.46f, 0.22f, 0.7f) },
-            new[] { new Color(0.24f, 0.5f, 0.78f), new Color(0.32f, 0.6f, 0.88f), new Color(0.18f, 0.4f, 0.66f) },
-            new[] { new Color(0.98f, 0.62f, 0.25f), new Color(1f, 0.72f, 0.35f), new Color(0.86f, 0.5f, 0.18f) },
+            new[] { new Color(0.68f, 0.35f, 0.82f), new Color(0.8f, 0.46f, 0.92f), new Color(0.55f, 0.26f, 0.7f) },
+            new[] { new Color(0.56f, 0.29f, 0.76f), new Color(0.67f, 0.38f, 0.86f), new Color(0.45f, 0.21f, 0.64f) },
+            new[] { new Color(0.76f, 0.38f, 0.82f), new Color(0.87f, 0.5f, 0.91f), new Color(0.63f, 0.3f, 0.7f) },
         };
         public const int GrassTufts = 6000;
         /// The grass is built in squares this many metres across (so far-off squares can be skipped by the camera).

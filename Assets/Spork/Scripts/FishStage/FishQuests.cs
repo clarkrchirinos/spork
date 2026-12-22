@@ -59,7 +59,13 @@ namespace Spork.FishStage
             foreach (var y in young) if (!y.home) CellAssets.Kill(y.t.gameObject);
             young.RemoveAll(y => !y.home);
             if (goal != Goal.Pearls) ClearPearls();
-            if (goal != Goal.Star) { Goals.carrying = false; ClearStar(goal > Goal.Star); }
+            if (goal != Goal.Star)
+            {
+                Goals.carrying = false;
+                // The shard brought home still lights the cave after a save.
+                if (goal > Goal.Star && shard == null) shard = MakeShard();
+                ClearStar(goal > Goal.Star);
+            }
             // The young ones already home still live in the cave after a save.
             if (goal >= Goal.Young)
                 for (int i = young.Count; i < (goal == Goal.Young ? Goals.youngHome : Objectives.YoungNeeded); i++)

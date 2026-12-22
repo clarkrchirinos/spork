@@ -1985,6 +1985,8 @@ namespace Spork.EditorTools
                 Expect("pearls already found stay found", again.quests.pearls.Count == 8 && again.quests.pearls.Count(x => x.found) == 3 && again.hud.objectiveText.text.Contains("3 / 8") && again.hud.brainLevel == 4);
                 Load((int)Spork.FishStage.Goal.Star, 4, 0);
                 Expect("the fallen rock is there after a save", again.quests.star != null && again.quests.shard != null && again.quests.young.Count == 4);
+                Load((int)Spork.FishStage.Goal.Shore, 4, 0);
+                Expect("the shard brought home still lies in the cave after a save", again.quests.star == null && again.quests.shard != null && again.bay.InCave(again.quests.shard.position));
                 Load(3, 0, 0);
                 Expect("an older save, already on its way to the shore, carries on with the new objectives", again.objectives.current == Spork.FishStage.Goal.Young && again.quests.young.Count(y => !y.home) == 4 && again.hud.brainLevel == 3);
             }

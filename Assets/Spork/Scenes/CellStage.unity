@@ -470,8 +470,6 @@ MonoBehaviour:
   startingDna: 25
   plantDna: 4
   meatDna: 6
-  plantProgress: 0.012
-  meatProgress: 0.016
   growthPerZone: 0.18
   mode: 0
   design:

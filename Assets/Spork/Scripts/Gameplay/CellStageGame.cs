@@ -50,8 +50,6 @@ namespace Spork.Gameplay
         [Header("Balance")]
         public int startingDna = 25;
         public int plantDna = 4, meatDna = 6;
-        // Each zone is a quarter of the bar: about 21 seaweed or 16 meat to swim up, about 84 seaweed for the whole stage.
-        [Range(0f, 0.2f)] public float plantProgress = 0.012f, meatProgress = 0.016f;
         [Tooltip("How much bigger the cell gets in each new zone.")]
         public float growthPerZone = 0.18f;
 
@@ -317,7 +315,7 @@ namespace Spork.Gameplay
             bool plant = f.kind == FoodKind.Plant;
             player.HealBit(FoodHeal);
             sounds.Blub();
-            Gain(plant ? plantDna : meatDna, plant ? plantProgress : meatProgress);
+            Gain(plant ? plantDna : meatDna, OneFood(progress));
         }
 
         /// The player swallowed a small creature whole: it counts as eating one piece of meat, and leaves nothing behind.
@@ -328,7 +326,7 @@ namespace Spork.Gameplay
             creatures.Remove(c);
             player.HealBit(FoodHeal);
             sounds.Blub();
-            Gain(meatDna, meatProgress);
+            Gain(meatDna, OneFood(progress));
         }
 
         /// A creature ran out of health: it breaks into meat (more for bigger ones) and comes back later.
@@ -415,10 +413,23 @@ namespace Spork.Gameplay
         /// Each piece of food (or a swallowed cell) heals this share of the health bar: two bites of food undo one hit.
         public const float FoodHeal = 0.125f;
 
-        void Gain(int gain, float prog)
+        /// How much food fills each part of the bar (each zone is one part). Seaweed, meat and swallowed cells all count as one.
+        public static readonly int[] FoodToRise = { 10, 15, 15, 20 };
+
+        /// Where the bar gets to from here after eating one more food. It counts in whole foods, so each part takes exactly its number.
+        public static float OneFood(float progress)
+        {
+            if (progress >= 1f) return 1f;
+            int parts = Zones.All.Length, z = Zones.At(progress), need = FoodToRise[z];
+            int eaten = Mathf.RoundToInt((progress * parts - z) * need) + 1;
+            return eaten >= need ? (z + 1f) / parts : (z + eaten / (float)need) / parts;
+        }
+
+        /// Adds DNA and moves the bar up to a new place (never back down).
+        void Gain(int gain, float to)
         {
             dna += gain;
-            progress = Mathf.Min(1f, progress + prog);
+            progress = Mathf.Min(1f, Mathf.Max(progress, to));
             hud.Refresh();
             if (gain > 0) hud.Pop("+" + gain + " DNA");
 
@@ -663,7 +674,7 @@ namespace Spork.Gameplay
             if (mode != Mode.Swimming) return;
             int next = Mathf.Min(zone + 1, Zones.All.Length);
             float target = next >= Zones.All.Length ? 1f : next / (float)Zones.All.Length;
-            Gain(LevelUpDna, Mathf.Max(0f, target - progress) + 0.0001f);
+            Gain(LevelUpDna, target);
         }
 
         public void OpenMaker()

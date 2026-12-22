@@ -29,7 +29,7 @@ namespace Spork.Menu
         public SolarSystem system;
         /// The home planet (inside the solar system).
         public PlanetView planet;
-        public LogoFace face;
+        public Logo title;
         public CanvasGroup[] uiGroups;
         Camera cam;
         Vector3 camStart;
@@ -120,8 +120,8 @@ namespace Spork.Menu
             logoImg.gameObject.AddComponent<CanvasGroup>();
             if (logo != null)
             {
-                face = logoImg.gameObject.AddComponent<LogoFace>();
-                face.Build();
+                title = logoImg.gameObject.AddComponent<Logo>();
+                title.Build();
             }
 
             var column = UiKit.Rect("Buttons", root).Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(150f, -800f), new Vector2(490f, -410f));

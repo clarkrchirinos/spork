@@ -1,4 +1,4 @@
-// The sun: a boiling ball of light with slow streamers and flames round it.
+// The sun: a boiling ball of light in a soft, even glow, with little flames along its edge.
 Shader "Spork/SpaceSun"
 {
     Properties
@@ -34,13 +34,10 @@ Shader "Spork/SpaceSun"
                 float ball = saturate((1 - r) / max(fwidth(r), 1e-4) + 0.5);
                 float room = 1 / _Fill - 1, o = saturate((r - 1) / room);
                 float2 d = i.p / max(r, 1e-4);
-                // Streamers: uneven round the edge, and slowly changing.
-                float ray = SpaceCloud(float3(d * 2.6, t * 0.9), 4);
-                float fine = SpaceNoise(float3(d * 9, t * 2 - o * 3));
-                float reach = lerp(3.2, 9, saturate(1.35 - ray * 2));
-                half3 c = _Warm.rgb * exp(-o * reach) * (0.62 + 0.35 * fine) + _Edge.rgb * exp(-o * 3.2) * 0.24;
+                // The glow is the same all the way round and never changes (no rays).
+                half3 c = _Warm.rgb * exp(-o * 5.5) * 0.8 + _Edge.rgb * exp(-o * 3.2) * 0.24;
                 // Little flames licking off the edge.
-                float lick = SpaceCloud(float3(d * 7, t * 3) , 3) * 0.17 - 0.035;
+                float lick = SpaceCloud(float3(d * 7, t * 3) , 3) * 0.07 - 0.015;
                 c += _Warm.rgb * smoothstep(lick, 0, r - 1) * step(1, r) * 1.1;
                 c *= pow(1 - o, 1.4);
                 if (ball > 0)

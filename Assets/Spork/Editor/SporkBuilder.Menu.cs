@@ -474,13 +474,13 @@ namespace Spork.EditorTools
                 UiKit_Capture(menu.canvas, cam);
                 Render(cam, Path.Combine(outDir, "23-main-menu.png"));
 
-                // The title is alive: the O's eyes follow the mouse, and blink. Buttons swell under the mouse.
-                Vector2 Look(Vector2 at) { for (int i = 0; i < 40; i++) menu.face.Step(0.05f, at); return menu.face.pupils[0].anchoredPosition; }
-                Vector2 left = Look(new Vector2(0f, 300f)), right = Look(new Vector2(cam.pixelWidth, 300f));
-                Expect("the eyes in the title follow the mouse", left.x < -1f && right.x > 1f);
-                float shut = 0f, open = 1f;
-                for (int i = 0; i < 400; i++) { menu.face.Step(0.02f, Vector2.zero); shut = Mathf.Max(shut, menu.face.lids[0].fillAmount); open = Mathf.Min(open, menu.face.lids[0].fillAmount); }
-                Expect("and blink", shut > 0.8f && open == 0f);
+                // The title is just the letters (nothing in the O) and sways. Buttons swell under the mouse.
+                var logoPic = new Texture2D(2, 2);
+                logoPic.LoadImage(File.ReadAllBytes(MenuArtDir + "/Logo.png"));
+                Expect("the O in the title is empty", logoPic.GetPixel((int)Logo.Middle.x, (int)Logo.Middle.y).a < 0.3f && menu.title.transform.childCount == 0);
+                var swayFrom = menu.title.transform.localRotation;
+                for (int i = 0; i < 30; i++) menu.title.Step(0.05f);
+                Expect("the title sways", Quaternion.Angle(swayFrom, menu.title.transform.localRotation) > 0.2f);
                 var swell = menu.newGame.GetComponent<MenuButton>();
                 swell.OnPointerEnter(null);
                 for (int i = 0; i < 20; i++) swell.Step(0.05f);
@@ -936,7 +936,7 @@ namespace Spork.EditorTools
         {
             RunChecks(new System.Action[]
             {
-                CheckHitboxes, CheckEating, CheckShoveAndMouth, CheckCreatures, CheckObstacles, CheckSounds, CheckKinAndHearing, CheckMating,
+                CheckHitboxes, CheckEating, CheckShoveAndMouth, CheckCreatures, CheckObstacles, CheckCellLife, CheckSounds, CheckKinAndHearing, CheckMating,
                 CheckStonesAndShells, CheckSpikesPoisonDrops, CheckSeaweed, CheckSwimUp, CheckStalkAndWiggle, CheckMouths, CheckCurrentsAndSpeed,
                 CheckLocksAndMirror, CheckNewGame, CheckTurnAndDeath, CheckBodyShapes, RenderPreviews, CheckMainMenu, CheckAsteroidCutscene,
                 CheckFishDesign, RenderFishStudio, CheckFishSwimming, CheckFishObjectives, CheckFishCreatures, CheckFishEditor, CheckSkipToFish, CheckFishMating, RenderFishStagePreviews, CheckSaving, CheckBugHunt, CheckSeaLook,

@@ -193,17 +193,16 @@ namespace Spork.EditorTools
             }
         }
 
-        /// SPORK in fat, glossy letters. The K stands on a spork, and the O holds a living cell (its pupils and eyelids are
-        /// put on by LogoFace, so they can move).
+        /// SPORK in fat, glossy letters. The K stands on a spork.
         static void PaintLogo()
         {
-            const int W = LogoFace.Width, H = LogoFace.Height;
-            const float U = LogoFace.Letter, Fat = 0.118f;
+            const int W = Logo.Width, H = Logo.Height;
+            const float U = Logo.Letter, Fat = 0.118f;
             var letters = new List<(Vector2 at, float turn, float size, List<Stroke> strokes)>();
             List<Stroke> Letter(float x, float y, float turn, float size = 1f)
             {
                 var l = new List<Stroke>();
-                letters.Add((LogoFace.CellMiddle + new Vector2(x, y) * U, turn * Mathf.Deg2Rad, size, l));
+                letters.Add((Logo.Middle + new Vector2(x, y) * U, turn * Mathf.Deg2Rad, size, l));
                 return l;
             }
             Stroke Line(float r, params float[] xy) => Tapered(new[] { r }, xy);
@@ -287,10 +286,10 @@ namespace Spork.EditorTools
             float D(int x, int y) => d[Mathf.Clamp(y, 0, H - 1) * W + Mathf.Clamp(x, 0, W - 1)];
 
             Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
-            Color outline = Hex("#3a1247"), side = Hex("#a8321f"), cellRim = Hex("#0d4a63");
+            Color outline = Hex("#3a1247"), side = Hex("#a8321f");
             Color[] ramp = { Hex("#ff6a2b"), Hex("#ffa928"), Hex("#ffd94a"), Hex("#fff3a0") };
             Color Ramp(float k) { k = Mathf.Clamp01(k) * 3f; int i = Mathf.Min(2, (int)k); return Color.Lerp(ramp[i], ramp[i + 1], k - i); }
-            var mid = LogoFace.CellMiddle;
+            var mid = Logo.Middle;
             var light = new Vector3(-0.45f, 0.72f, 0.55f).normalized;
             var px = new Color[W * H];
             Color Over(Color under, Color over, float a)
@@ -310,33 +309,6 @@ namespace Spork.EditorTools
                     float at = D(x, y);
                     // A warm glow behind everything.
                     var c = new Color(1f, 0.5f, 0.2f, 0.42f * Mathf.Exp(-Mathf.Max(0f, at - 20f) / 34f) * Smooth(120f, 40f, at));
-                    // The cell inside the O.
-                    var v = (new Vector2(x + 0.5f, y + 0.5f) - mid) / U;
-                    float o = v.magnitude;
-                    if (o < 0.5f)
-                    {
-                        float k = o / 0.4f;
-                        var jelly = Color.Lerp(Hex("#4fe3cf"), Hex("#12808f"), Smooth(0.25f, 1f, k + (0.25f - v.y) * 0.45f));
-                        // Little organs drifting in it.
-                        foreach (var (ox, oy, or, oc) in new[] { (-0.23f, -0.17f, 0.035f, "#ff9ab8"), (0.25f, -0.13f, 0.04f, "#ffd36b"), (0.03f, -0.27f, 0.032f, "#b7f06b"), (-0.1f, 0.27f, 0.027f, "#ffd36b"), (0.13f, 0.27f, 0.034f, "#ff9ab8"), (-0.29f, 0.09f, 0.02f, "#b7f06b") })
-                        {
-                            float od = (v - new Vector2(ox, oy)).magnitude - or;
-                            jelly = Color.Lerp(jelly, Color.Lerp(Hex(oc), Color.white, Smooth(0f, -or, od) * 0.35f), Smooth(0.006f, -0.004f, od) * 0.85f);
-                        }
-                        // A smile.
-                        var m = v - new Vector2(0f, -0.085f);
-                        float smile = Mathf.Abs(m.magnitude - 0.09f) - 0.013f * Smooth(0.09f, 0.045f, Mathf.Abs(m.x) * 0.8f);
-                        if (m.y < -0.035f) jelly = Color.Lerp(jelly, cellRim, Smooth(0.005f, -0.003f, smile));
-                        // The whites of its eyes.
-                        for (int e = -1; e <= 1; e += 2)
-                        {
-                            float ed = (v - new Vector2(e * LogoFace.EyeSide, LogoFace.EyeUp)).magnitude;
-                            jelly = Color.Lerp(jelly, cellRim, Smooth(LogoFace.EyeRadius + 0.021f, LogoFace.EyeRadius + 0.013f, ed));
-                            var white = Color.Lerp(Color.white, Hex("#b9d9e6"), Smooth(0.05f, -0.13f, v.y - LogoFace.EyeUp));
-                            jelly = Color.Lerp(jelly, white, Smooth(LogoFace.EyeRadius + 0.004f, LogoFace.EyeRadius - 0.004f, ed));
-                        }
-                        c = Over(c, jelly, 1f);
-                    }
                     // The letters' thick side, seen from a little above, and the dark line round it all.
                     float deep = at;
                     for (int s = 4; s <= 30; s += 4) deep = Mathf.Min(deep, D(x, y + s));

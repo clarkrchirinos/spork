@@ -15,9 +15,7 @@ namespace Spork.CreatureStage
         /// Pitch changes by up to this many octaves either way (as on the picker page).
         public const float PitchRange = 0.12f;
         /// The picks, by their names on the page.
-        public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum", BiteName = "Jaw snap", DigName = "Scrape, longer and dampened", MateName = "Gentle howl";
-        /// The hungry stomach: "Tummy rumble" stands in until the user picks one on the sound picker page.
-        public const string GrowlName = "Tummy rumble";
+        public const string StepName = "Soft pad", JumpName = "Hup!", FriendName = "Warm hum", BiteName = "Jaw snap", DigName = "Scrape, longer and dampened", MateName = "Gentle howl", GrowlName = "Single growl";
         /// Loudness before the effects volume. Steps are quiet: they play a lot.
         public const float StepVolume = 0.07f, JumpVolume = 0.35f, FriendVolume = 0.5f, BiteVolume = 0.45f, DigVolume = 0.5f, MateVolume = 0.5f, GrowlVolume = 0.45f;
         /// Steps closer together than this don't each make a sound (many legs, or sprinting).
@@ -49,7 +47,7 @@ namespace Spork.CreatureStage
             for (int i = 0; i < 3; i++)
             {
                 dig.Add(CellSounds.Clip(DigName + " " + i, Level(LongSoftScrape(RandomPitch()))));
-                growl.Add(CellSounds.Clip(GrowlName + " " + i, Level(TummyRumble(RandomPitch()))));
+                growl.Add(CellSounds.Clip(GrowlName + " " + i, Level(SingleGrowl(RandomPitch()))));
                 mate.Add(CellSounds.Clip(MateName + " " + i, Level(GentleHowl(RandomPitch()))));
             }
             // Always the same, like on the page.
@@ -87,28 +85,38 @@ namespace Spork.CreatureStage
         /// Its stomach growls: it is hungry.
         public void Growl() => Play(growl, GrowlVolume, ref growls);
 
-        /// "Tummy rumble": a low, fluttering grumble that rises, rolls over and sinks away, 1.5 s.
-        public static float[] TummyRumble(float p)
+        /// "Single growl", the smooth one: soft, round, hollow thuds about 35 times a second that swell up, then slow and fade.
+        /// Every thud eases in, and there is no noise in it, so it doesn't crackle. 1.3 s.
+        public static float[] SingleGrowl(float p)
         {
-            const float len = 1.5f;
-            var o = new float[Mathf.CeilToInt(len * Rate)];
-            var hollow = new CellSounds.Biquad();
-            var soft = new CellSounds.Biquad();
-            soft.Lowpass(620f, 0.6f);
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
-            double phase = 0, flutter = 0;
-            for (int i = 0; i < o.Length; i++)
+            const float len = 1.1f;
+            // The hollows each thud rings in: pitch, how long it rings, how loud.
+            var hollows = new[] { (130f, 0.02f, 0.4f), (265f, 0.016f, 0.65f), (480f, 0.013f, 1f), (760f, 0.008f, 0.14f) };
+            var o = new float[Mathf.CeilToInt((len + 0.2f) * Rate)];
+            for (float at = 0f; at < len;)
             {
-                float t = i / (float)Rate;
-                phase += 2.0 * System.Math.PI * CellSounds.Lin(t, (0f, 62f), (0.35f, 98f), (0.75f, 78f), (1f, 92f), (1.5f, 50f)) * p / Rate;
-                flutter += 2.0 * System.Math.PI * CellSounds.Lin(t, (0f, 17f), (0.5f, 26f), (1.5f, 11f)) / Rate;
-                float s = 0f;
-                for (int k = 1; k <= 7; k++) s += (float)System.Math.Sin(phase * k + k) / k;
-                s += (float)(noise.NextDouble() * 2.0 - 1.0) * 0.5f;
-                float beat = 0.35f + 0.65f * Mathf.Pow(0.5f + 0.5f * (float)System.Math.Sin(flutter + 0.8 * System.Math.Sin(flutter * 0.37)), 1.5f);
-                hollow.Bandpass(CellSounds.Lin(t, (0f, 170f), (0.4f, 330f), (0.8f, 210f), (1.05f, 290f), (1.5f, 140f)) * p, 1.6f);
-                o[i] = soft.Run(hollow.Run(s) + s * 0.25f) * beat * CellSounds.Lin(t, (0f, 0f), (0.12f, 0.8f), (0.4f, 1f), (0.8f, 0.55f), (1.02f, 0.8f), (1.48f, 0f), (1.5f, 0f));
+                float k = at / len;
+                float loud = (k < 0.5f ? Mathf.Pow(k / 0.5f, 1.5f) : Mathf.Pow(1f - (k - 0.5f) / 0.5f, 1.4f)) * Random.Range(0.88f, 1.08f);
+                float tone = (0.9f + 0.12f * Mathf.Sin(Mathf.PI * k)) * p * Random.Range(0.98f, 1.02f);
+                int from = Mathf.FloorToInt(at * Rate);
+                foreach (var (hz, ring, amount) in hollows)
+                {
+                    float w = 2f * Mathf.PI * hz * tone;
+                    int n = Mathf.Min(o.Length - from, Mathf.CeilToInt(ring * 9f * Rate));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float x = i / (float)Rate, rise = x < 0.006f ? 0.5f - 0.5f * Mathf.Cos(Mathf.PI * x / 0.006f) : 1f;
+                        o[from + i] += loud * amount * Mathf.Sin(w * x) * Mathf.Exp(-x / ring) * rise;
+                    }
+                }
+                at += (0.027f + 0.03f * k * k) * Random.Range(0.93f, 1.07f);
             }
+            // (The page's filter counts its sharpness in decibels: 0.6 there is 1.07 here.)
+            var soft = new CellSounds.Biquad();
+            var softer = new CellSounds.Biquad();
+            soft.Lowpass(1000f, 1.07f);
+            softer.Lowpass(1000f, 1.07f);
+            for (int i = 0; i < o.Length; i++) o[i] = softer.Run(soft.Run(o[i]));
             return o;
         }
 

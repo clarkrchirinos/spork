@@ -2173,7 +2173,18 @@ namespace Spork.EditorTools
             Expect("the bite is the picked Jaw snap", Good(s.bite, "Jaw snap", CreatureSounds.Versions, 0.05f, 0.2f));
             Expect("digging is the picked Scrape, longer and dampened, and lasts about as long as a dig", Good(s.dig, "Scrape, longer and dampened", 3, BonePiles.DigTime - 0.2f, BonePiles.DigTime));
             Expect("the mating call is the picked Gentle howl", Good(s.mate, "Gentle howl", 3, 2f, 2.2f));
-            Expect("the stomach growl is a low rumble", Good(s.growl, CreatureSounds.GrowlName, 3, 1.4f, 1.6f));
+            Expect("the stomach growl is the picked Single growl", Good(s.growl, "Single growl", 3, 1.25f, 1.35f));
+            // Static is lots of high, fast wiggling: how fast the sound wiggles on the whole, as a pitch.
+            float Wiggle(AudioClip c)
+            {
+                var d = new float[c.samples];
+                c.GetData(d, 0);
+                double step = 0, all = 1e-9;
+                for (int i = 1; i < d.Length; i++) { step += (d[i] - d[i - 1]) * (d[i] - d[i - 1]); all += d[i] * d[i]; }
+                return (float)System.Math.Sqrt(step / all) * c.frequency / (2f * Mathf.PI);
+            }
+            float fastest = s.growl.Max(Wiggle);
+            Expect($"with no static in it ({fastest:0} Hz)", fastest < 700f);
             var tune = game.music;
             Expect("the music is the picked Meadow breeze, a 16 s loop with real sound in it", tune.clip.name.Contains("Meadow breeze") && Mathf.Abs(tune.clip.length - Spork.Menu.MenuSounds.TuneLength) < 0.05f && tune.source.loop && Loudness(tune.clip) > 0.02f);
             for (int i = 0; i < 40; i++) tune.Step(0.05f);

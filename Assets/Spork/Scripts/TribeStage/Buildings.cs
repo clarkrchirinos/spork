@@ -297,7 +297,7 @@ namespace Spork.TribeStage
 
         // ---------- Models ----------
 
-        static readonly Color Clay = new Color(0.78f, 0.6f, 0.46f), Leaves = new Color(0.86f, 0.66f, 0.34f), Dark = new Color(0.16f, 0.1f, 0.1f);
+        static readonly Color Leaves = new Color(0.86f, 0.66f, 0.34f);
 
         /// Something standing up: a post or a cone, from the ground upwards.
         static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
@@ -309,18 +309,7 @@ namespace Spork.TribeStage
             void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("tribe " + kind + " " + name, build), CellAssets.part, c);
             if (kind == BuildingKind.Hut)
             {
-                // A squat clay pot of a house, with three rings of leaves for a roof and a curled tip.
-                Piece("wall", Clay, b => { MeshKit.Cone(b, Up(0f, -0.4f, 0f), 14, 1.75f, 1.1f, 2.05f); MeshKit.Cone(b, Up(0f, 0.7f, 0f), 14, 2.05f, 0.85f, 1.7f); });
-                Piece("band", colour, b => MeshKit.Cone(b, Up(0f, 0.66f, 0f), 14, 2.09f, 0.22f, 2.07f));
-                Piece("roof", Leaves, b =>
-                {
-                    MeshKit.Cone(b, Up(0f, 1.35f, 0f), 12, 2.45f, 0.95f, 1.35f);
-                    MeshKit.Cone(b, Up(0f, 1.95f, 0f, 0f, 15f), 12, 1.75f, 0.9f, 0.75f);
-                    MeshKit.Cone(b, Up(0f, 2.55f, 0f), 10, 1.1f, 0.9f, 0.22f);
-                    MeshKit.Cone(b, Up(0f, 3.35f, 0f, 35f), 7, 0.24f, 0.6f, 0.05f);
-                });
-                Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.55f, 1.72f), Vector3.zero, new Vector3(0.62f, 0.85f, 0.32f)), 12, 8));
-                Piece("posts", Island.Bark, b => { foreach (float x in new[] { -0.8f, 0.8f }) MeshKit.Cone(b, Up(x, -0.3f, 2f), 6, 0.11f, 1.75f, 0.09f); });
+                StrangerHuts.HomeHut(root, colour);
             }
             else if (kind == BuildingKind.Thinking) ThinkingStone.Model(Piece, colour);
             else if (kind == BuildingKind.Garden)

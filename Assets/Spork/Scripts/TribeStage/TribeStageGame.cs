@@ -279,6 +279,15 @@ namespace Spork.TribeStage
             nextSort = 0f;
         }
 
+        /// The doors glow at night, and what hangs from the roofs blows in the wind.
+        void LiveHuts()
+        {
+            float night = day.Night;
+            void Live(Transform hut, float lit) { if (hut != null && hut.TryGetComponent<HutLife>(out var life)) life.Set(night * lit, clock); }
+            if (home != null) foreach (var b in home.buildings) if (b.kind == BuildingKind.Hut) Live(b.model, b.Done ? 1f : 0f);
+            foreach (var t in strangers.tribes) if (t.models != null) foreach (var m in t.models) Live(m, 1f);
+        }
+
         bool crowded;
 
         /// Some place on the island that can be walked to, not too near your village.
@@ -303,6 +312,7 @@ namespace Spork.TribeStage
             else { view.Step(dt); day.Step(dt, view.focus); }
             sites.Step(dt, view.Cam);
             if (mode == Mode.Playing) { home?.Step(dt); strangers.Step(dt); }
+            LiveHuts();
             foreach (var p in prey)
                 if (p.Gone && (p.goneFor -= dt) <= 0f) p.Return();
             FindWays();

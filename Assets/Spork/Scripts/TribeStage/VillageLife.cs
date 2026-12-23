@@ -31,8 +31,9 @@ namespace Spork.TribeStage
         float eaten, clock;
         bool warned;
 
-        /// The colour of its buildings: the tribe's own.
-        public Color Colour => members.Count > 0 ? members[0].body.design.bodyColor : Color.white;
+        /// Which of TribeColours is this tribe's own (its chief's looks decide, unless it was set before; -1: not known yet).
+        public int colour = -1;
+        public Color Colour => TribeColours.All[Mathf.Max(0, colour)];
         public int Count(Good g) => goods[(int)g];
         public int Limit => buildings.Exists(b => b.kind == BuildingKind.Store && b.Done) ? BigStore : SmallStore;
         public int Beds => FireBeds + HutBeds * buildings.Count(b => b.kind == BuildingKind.Hut && b.Done);

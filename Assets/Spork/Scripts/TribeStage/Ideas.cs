@@ -45,7 +45,7 @@ namespace Spork.TribeStage
             I(Idea.Gifts, Thing.Shell, Thing.Shell, "You can send a gift of shells to other tribes.", "Something pretty for somebody else."),
             I(Idea.Paths, Thing.Stone, Thing.Stone, "Walking near the village is faster.", "It is so bumpy round the village."),
             I(Idea.Bridge, Thing.Wood, Thing.Wood, "You can build a bridge over the lake.", "The long way round the lake takes ages."),
-            I(Idea.Rafts, Thing.Wood, Thing.Fire, "You will be able to sail to other beaches.", "What is out there on the sea?", true),
+            I(Idea.Rafts, Thing.Wood, Thing.Fire, "A raft in your tribe's colour lies at the beach. One day you will sail it.", "What is out there on the sea?", true),
         };
 
         static readonly (Thing a, Thing b, string words)[] Silly =

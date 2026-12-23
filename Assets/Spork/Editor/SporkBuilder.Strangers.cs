@@ -288,6 +288,106 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] strangers on ten islands check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: no two tribes ever share a colour, you included, whatever the creatures look like and also in older saves;
+        /// houses, rafts and headdresses wear it; doors glow at night only; dangles blow about; your own raft is the strangers'
+        /// in your colour.
+        public static void CheckTribeColours()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            SaveGame.pathOverride = TestSavePath(true);
+            var made = TribeLibrary.All.ToList();
+            static Color Tint(Transform root, string piece)
+            {
+                var block = new MaterialPropertyBlock();
+                root.GetComponentsInChildren<MeshRenderer>().First(r => r.name == piece).GetPropertyBlock(block);
+                return block.GetColor("_BaseColor");
+            }
+            static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+            string[] coloured = { "panels", "bands", "ridge", "trim" };
+            try
+            {
+                float least = 99f;
+                foreach (var a in TribeColours.All) foreach (var b in TribeColours.All) if (a != b) least = Mathf.Min(least, Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b));
+                Expect($"the {TribeColours.All.Length} colours are easy to tell apart (at least {least:0.00} between two)", least > 0.35f);
+                TribeLibrary.UseForNow(TribeLibrary.StandIns());
+                var game = OpenTribeStage();
+                bool AllDiffer() => game.home.colour >= 0 && game.strangers.tribes.Count == 4 && game.strangers.tribes.Select(t => t.colour).Append(game.home.colour).Distinct().Count() == 5 && game.strangers.tribes.All(t => t.colour >= 0);
+                bool good = true;
+                for (int seed = 0; seed < 40; seed++) { game.strangers.Begin(seed); good &= AllDiffer(); }
+                Expect("forty new games: never two tribes with one colour", good);
+                var alike = TribeLibrary.StandIns();
+                foreach (var t in alike) t.design.bodyColor = CreatureDesign.Starter().bodyColor;
+                TribeLibrary.UseForNow(alike);
+                game.strangers.Begin(3);
+                Expect("not even when every creature looks like yours", AllDiffer());
+                TribeLibrary.UseForNow(TribeLibrary.StandIns());
+                game.strangers.Begin(5);
+
+                // Everything they own wears it.
+                var all = game.strangers;
+                for (int i = 0; i < 4; i++)
+                {
+                    all.LevelUp();
+                    for (float t = 0f; t < 52f; t += 0.1f) all.Step(0.1f);
+                    all.LevelUp();
+                }
+                Expect("every house of the strangers wears its tribe's colour", all.tribes.All(t => t.Here && t.models.Count >= 2 && t.models.All(m => Same(Tint(m, coloured[t.entry.hut]), t.Colour))));
+                Expect("so do the rafts and the chiefs", all.tribes.All(t => Same(Tint(t.raft, "dot"), t.Colour) && Same(Tint(t.village.Chief.headdress, "fronds"), t.Colour)));
+                var at = RoomFor(game, BuildingKind.Hut).Value;
+                var hut = game.buildings.Put(BuildingKind.Hut, at, at, 1f);
+                game.home.Finished(hut, false);
+                Expect("yours too: the hut and the chief", Same(Tint(hut.model, "stripes"), game.home.Colour) && Same(Tint(game.home.Chief.headdress, "fronds"), game.home.Colour));
+
+                // Night and wind.
+                var stilts = all.tribes.Find(t => t.entry.hut == 3).models[0];
+                var life = stilts.GetComponent<HutLife>();
+                game.day.Noon();
+                game.Step(0.02f);
+                var doors = all.tribes.SelectMany(t => t.models).Append(hut.model).Select(m => m.GetComponent<HutLife>()).ToList();
+                Expect("by day the doors are dark", doors.All(d => d.DoorNow.r < 0.1f));
+                game.day.time = DayCycle.MidnightAt;
+                game.Step(0.02f);
+                Expect("at night every door glows orange", doors.All(d => d.DoorNow.r > 1.1f && d.DoorNow.r > d.DoorNow.g * 1.6f && Same(Tint(d.transform, "door"), d.DoorNow)));
+                var was = life.dangles.Select(d => d.rotation).ToList();
+                for (int i = 0; i < 20; i++) game.Step(0.03f);
+                Expect("what hangs from the stilt house blows in the wind", life.dangles.Count == 10 && life.dangles.Where((d, i) => Quaternion.Angle(d.rotation, was[i]) > 1f).Count() >= 8);
+
+                // Your raft.
+                Expect("you have no raft before it is thought of", all.homeRaft == null);
+                game.home.stone.found.Add(Idea.Rafts);
+                game.Step(0.05f);
+                Expect("then it lies at a beach of your own, made like theirs, with a dot in your colour", all.homeRaft != null && Same(Tint(all.homeRaft, "dot"), game.home.Colour)
+                    && all.homeRaft.GetComponentsInChildren<MeshFilter>().Select(m => m.sharedMesh).SequenceEqual(all.tribes[0].raft.GetComponentsInChildren<MeshFilter>().Select(m => m.sharedMesh))
+                    && Island.Depth(all.homeRaft.position.x, all.homeRaft.position.z) > 0.2f && all.tribes.All(t => FlatGap(t.raft.position, all.homeRaft.position) > 12f));
+
+                // Saved, and from before there were colours.
+                var had = all.tribes.Select(t => t.colour).ToList();
+                AutoSave.On = false;
+                Expect("saving works", game.Save());
+                var saved = SaveGame.Read();
+                PressContinue();
+                AutoSave.On = false;
+                game = StartStage<TribeStageGame>(TribeScenePath);
+                game.Step(0.05f);
+                Expect("the colours and your raft come back", game.strangers.tribes.Select(t => t.colour).SequenceEqual(had) && AllDiffer() && game.strangers.homeRaft != null);
+                foreach (var t in saved.tribe.strangers) t.colour = -1;
+                SaveGame.Write(saved);
+                PressContinue();
+                AutoSave.On = false;
+                game = StartStage<TribeStageGame>(TribeScenePath);
+                Expect("an older save gets different colours too", AllDiffer());
+            }
+            finally
+            {
+                TribeLibrary.UseForNow(made);
+                SaveGame.pathOverride = null;
+                AutoSave.On = false;
+                Island.Use(0);
+            }
+            Debug.Log("[Spork] tribe colours check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Pictures: a chief close by, the thinking stone, a raft coming in, the four villages, and a tribe's card.
         public static void RenderStrangersPreviews()
         {
@@ -347,10 +447,21 @@ namespace Spork.EditorTools
                     Close(t.village.Chief, $"86{(char)('a' + i)}-chief-{t.Name.ToLowerInvariant()}.png");
                     all.LevelUp();
                 }
+                var at = RoomFor(game, BuildingKind.Hut).Value;
+                game.home.Finished(game.buildings.Put(BuildingKind.Hut, at, at, 1f), false);
+                game.home.stone.found.Add(Idea.Rafts);
+                game.day.time = 0.05f;
+                Run(0.5f);
+                Look(at, 20f);
+                Shot("87-your-hut.png");
+                Look(all.homeRaft.position, 24f);
+                Shot("87b-your-raft.png");
                 game.day.time = DayCycle.MidnightAt;
                 Run(30f);
                 Look(all.tribes[2].at, 34f);
                 Shot("85f-strangers-night.png");
+                Look(at, 20f);
+                Shot("87c-your-hut-night.png");
             }
             finally
             {

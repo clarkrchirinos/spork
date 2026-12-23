@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.Cell;
 using Spork.Creature;
 using Spork.CreatureStage;
@@ -5,16 +6,57 @@ using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    /// The four shapes of the strangers' huts (see TribeLibrary.Huts) and the raft they come on. Simple, until there are
-    /// drawings. Doors look along z.
+    /// The moving bits of a hut: its door glows at night, and what hangs from its roof blows in the wind.
+    public class HutLife : MonoBehaviour
+    {
+        public Renderer door;
+        public readonly List<Transform> dangles = new List<Transform>();
+        public static readonly Color DoorDay = new Color(0.07f, 0.05f, 0.05f), DoorNight = new Color(1.6f, 0.78f, 0.2f);
+        static MaterialPropertyBlock block;
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        public Color DoorNow { get; private set; }
+
+        public void Set(float night, float clock)
+        {
+            // (Every hut flickers in its own time.)
+            float own = transform.position.x * 1.7f + transform.position.z * 2.3f;
+            var c = Color.Lerp(DoorDay, DoorNight * (1f + 0.12f * Mathf.Sin(clock * 5.3f + own) + 0.07f * Mathf.Sin(clock * 11.9f + own)), night);
+            if (door != null && c != DoorNow)
+            {
+                DoorNow = c;
+                block ??= new MaterialPropertyBlock();
+                block.SetColor(BaseColor, c);
+                door.SetPropertyBlock(block);
+            }
+            for (int i = 0; i < dangles.Count; i++)
+            {
+                // Gusts that come and go, all from the same side.
+                float gust = 0.55f + 0.45f * Mathf.Sin(clock * 0.7f + own);
+                dangles[i].rotation = Quaternion.Euler(gust * (14f + 16f * Mathf.Sin(clock * 3.1f + i * 0.9f)), 0f, gust * (9f + 12f * Mathf.Sin(clock * 2.3f + i * 1.3f))) * Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            }
+        }
+    }
+
+    /// The huts and the raft, after the designer's drawings (Art/Tribe/*Rough.png): your own, the four shapes of the strangers'
+    /// (see TribeLibrary.Huts), and the raft, which is the same for everybody. All have parts in their tribe's colour. Doors look
+    /// along z.
     public static class StrangerHuts
     {
         public const float Radius = 2.3f;
-        static readonly Color Straw = new Color(0.88f, 0.7f, 0.4f), Hide = new Color(0.9f, 0.8f, 0.66f), Plank = new Color(0.66f, 0.47f, 0.33f), Dark = new Color(0.16f, 0.1f, 0.1f), Reed = new Color(0.72f, 0.56f, 0.34f);
+        static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f), Cloth = new Color(0.97f, 0.95f, 0.9f),
+            Horn = new Color(0.5f, 0.52f, 0.58f), Plank = new Color(0.66f, 0.47f, 0.33f), Reed = new Color(0.72f, 0.56f, 0.34f);
 
         static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
-        /// A stick from one place to another.
+        /// A stick from one place to another, and a bent one through many places.
         static void Stick(MeshKit.Builder b, Vector3 from, Vector3 to, float r0, float r1) => MeshKit.Cone(b, Matrix4x4.TRS(from, Quaternion.LookRotation(to - from), Vector3.one), 6, r0, (to - from).magnitude, r1);
+        static void Bent(MeshKit.Builder b, int n, float r, System.Func<float, Vector3> at)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 p = at(i / (float)n), q = at((i + 1f) / n);
+                Stick(b, p, p + (q - p) * 1.06f, r, r);
+            }
+        }
 
         /// A wall that bends: a sheet through rows of points, seen from both sides.
         static void Sheet(MeshKit.Builder b, int n, int k, System.Func<float, float, Vector3> at)
@@ -27,36 +69,82 @@ namespace Spork.TribeStage
                 }
         }
 
+        static Vector3 Round(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+        const float Front = Mathf.PI * 0.5f, Whole = Mathf.PI * 2f;
+
+        /// The way in: black by day, and it glows at night.
+        static void Door(Transform root, string key, System.Action<MeshKit.Builder> build)
+        {
+            Village.Piece(root, "door", MeshKit.Cached(key + " door", build), CellAssets.glow, HutLife.DoorDay);
+            var life = root.gameObject.AddComponent<HutLife>();
+            life.door = root.GetChild(root.childCount - 1).GetComponent<Renderer>();
+            life.Set(0f, 0f);
+        }
+
+        /// Your own: a wall of logs with cloth behind, under a wide cloth roof with stripes in your colour.
+        public static void HomeHut(Transform root, Color colour)
+        {
+            const string key = "home hut";
+            void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached(key + " " + name, build), CellAssets.part, c);
+            float Wide(float t) => Mathf.Lerp(2.4f, 0.16f, t) - 0.32f * Mathf.Sin(Mathf.PI * t);
+            Vector3 Roof(float a, float t, float off) => Round(a, Wide(t) + off, 1.78f + 2.3f * t + off);
+            Piece("wall", Cloth, b => Sheet(b, 16, 1, (u, v) => Round(u * Whole, 1.78f, Mathf.Lerp(-0.4f, 2f, v))));
+            Piece("logs", Log, b =>
+            {
+                for (int i = 0; i < 14; i++)
+                {
+                    float a = Front + (i + 0.5f) * Whole / 14f;
+                    if (i == 0 || i == 13) a = Front + (i == 0 ? 0.4f : -0.4f);
+                    Stick(b, Round(a, 1.92f, -0.4f), Round(a, 1.86f, 1.95f), 0.13f, 0.11f);
+                }
+                Bent(b, 16, 0.12f, t => Round(t * Whole, 1.92f, 1.85f));
+                Stick(b, new Vector3(0f, 3.8f, 0f), new Vector3(0f, 5f, 0f), 0.12f, 0.1f);
+            });
+            Piece("roof", Cloth, b => Sheet(b, 16, 5, (u, v) => Roof(u * Whole, v, 0f)));
+            Piece("hem", Tan, b =>
+            {
+                Bent(b, 16, 0.13f, t => Roof(t * Whole, 0f, 0f));
+                Bent(b, 8, 0.1f, t => Roof(t * Whole, 1f, 0f));
+                for (int i = 0; i < 4; i++) { float a = i * Whole / 4f + Whole / 8f; Bent(b, 5, 0.07f, t => Roof(a, t, 0f)); }
+            });
+            Piece("stripes", colour, b =>
+            {
+                for (int i = 0; i < 12; i++) Stripe(b, i * Whole / 12f);
+            });
+            void Stripe(MeshKit.Builder b, float a) => Sheet(b, 1, 6, (u, v) => { float t = 0.03f + v * 0.95f; return Roof(a + (u - 0.5f) * Mathf.Lerp(0.42f, 0.1f, t) / Mathf.Max(0.16f, Wide(t)), t, 0.035f); });
+            Door(root, key, b => Sheet(b, 4, 4, (u, v) => Round(Front + (u * 2f - 1f) * Mathf.Lerp(0.31f, 0.14f, v * v), 1.84f, v * 1.68f)));
+        }
+
         public static Transform Hut(int shape, Transform parent, Color colour)
         {
             var root = new GameObject(TribeLibrary.Huts[shape].ToLowerInvariant()).transform;
             root.SetParent(parent, false);
-            void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("stranger hut " + shape + " " + name, build), CellAssets.part, c);
+            string key = "stranger hut " + shape;
+            void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached(key + " " + name, build), CellAssets.part, c);
             if (shape == 0)
             {
-                // A round basket upside down: ribs, painted rings and a porch.
-                Piece("basket", Straw, b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(2.15f, 2.5f, 2.15f)), 16, 10));
-                Piece("ribs", Island.Bark, b =>
+                // Bent logs with hides between them below, and panels in the tribe's colour above.
+                const float split = 0.62f, top = 1.32f;
+                Vector3 On(float a, float up, float off) => Round(a, (2.15f + off) * Mathf.Cos(up), (2.35f + off) * Mathf.Sin(up));
+                Piece("walls", Hide, b => Sheet(b, 16, 4, (u, v) => On(u * Whole, Mathf.Lerp(-0.18f, split, v), 0f)));
+                Piece("panels", colour, b => Sheet(b, 16, 5, (u, v) => On(u * Whole, Mathf.Lerp(split, top, v), 0f)));
+                Piece("logs", Log, b =>
                 {
                     for (int i = 0; i < 8; i++)
-                        for (int k = 0; k < 6; k++)
-                        {
-                            Vector3 P(int j) { float t = j * 15f * Mathf.Deg2Rad, a = (i + 0.5f) * Mathf.PI / 4f; return new Vector3(Mathf.Cos(a) * Mathf.Cos(t) * 2.2f, Mathf.Sin(t) * 2.56f, Mathf.Sin(a) * Mathf.Cos(t) * 2.2f); }
-                            Stick(b, P(k), P(k + 1), 0.075f, 0.075f);
-                        }
+                    {
+                        float a = Front + (i + 0.5f) * Whole / 8f;
+                        // (Their feet stand out a little.)
+                        Stick(b, Round(a, 2.42f, -0.3f), On(a, 0.3f, 0.04f), 0.12f, 0.11f);
+                        Bent(b, 7, 0.105f, t => On(a, Mathf.Lerp(0.3f, top, t), 0.04f));
+                    }
+                    Bent(b, 16, 0.1f, t => On(t * Whole, split, 0.03f));
+                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.3f, 0f), Vector3.zero, new Vector3(0.62f, 0.16f, 0.62f)), 10, 5);
                 });
-                Piece("rings", colour, b =>
-                {
-                    MeshKit.Cone(b, Up(0f, 0.85f, 0f), 16, 2.08f, 0.24f, 2.03f);
-                    MeshKit.Cone(b, Up(0f, 1.65f, 0f), 16, 1.68f, 0.2f, 1.56f);
-                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.72f, 0f), Vector3.zero, Vector3.one * 0.3f), 9, 6);
-                });
-                Piece("porch", Reed, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 1.85f), Vector3.zero, new Vector3(0.95f, 1.45f, 0.7f)), 12, 8));
-                Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.2f), Vector3.zero, new Vector3(0.65f, 1.12f, 0.42f)), 12, 8));
+                Door(root, key, b => Sheet(b, 4, 6, (u, v) => On(Front + (u * 2f - 1f) * Mathf.Lerp(0.36f, 0.03f, Mathf.Pow(v, 0.65f)), v * 0.57f, 0.05f)));
             }
             else if (shape == 1)
             {
-                // Hides over bent ribs, like a great horn that curls over to the front, with spines down its back.
+                // Hides over bent ribs, like a great horn that curls over to the front, with grey spines down its back.
                 Vector3 Mid(float t) => new Vector3(0f, Mathf.Sin(t * 1.9f) * 3.5f, -0.25f - Mathf.Sin(t * Mathf.PI) * 0.75f + t * t * 2.3f);
                 float Wide(float t) => 2.05f * Mathf.Pow(1f - t, 0.8f) + 0.03f;
                 void Ring(MeshKit.Builder b, float t0, float t1, float more)
@@ -66,8 +154,8 @@ namespace Spork.TribeStage
                     MeshKit.Cone(b, Matrix4x4.TRS(p, turn, Vector3.one), 12, Wide(t0) + more, (q - p).magnitude * 1.08f, Wide(t1) + more);
                 }
                 Piece("hides", Hide, b => { for (int i = -3; i < 11; i++) Ring(b, i / 11f, (i + 1) / 11f, 0f); });
-                Piece("bands", colour, b => { foreach (float t in new[] { 0.2f, 0.42f, 0.62f, 0.8f }) Ring(b, t, t + 0.055f, 0.06f); });
-                Piece("spines", Island.Bark, b =>
+                Piece("bands", colour, b => { foreach (float t in new[] { 0.22f, 0.42f, 0.62f, 0.8f }) Ring(b, t, t + 0.065f, 0.06f); });
+                Piece("spines", Horn, b =>
                 {
                     for (int i = 1; i < 9; i++)
                     {
@@ -76,47 +164,60 @@ namespace Spork.TribeStage
                         var back = Vector3.Cross(along, Vector3.right).normalized;
                         if (back.z > 0f) back = -back;
                         Vector3 p = Mid(t) + back * Wide(t) * 0.92f;
-                        Stick(b, p, p + (back + Vector3.up * 0.3f).normalized * (0.95f - t * 0.5f), 0.09f, 0.01f);
+                        Stick(b, p, p + (back + Vector3.up * 0.3f).normalized * (0.95f - t * 0.5f), 0.11f, 0.02f);
                     }
                 });
-                Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.3f, 1.62f), new Vector3(-24f, 0f, 0f), new Vector3(0.72f, 1.15f, 0.42f)), 12, 8));
+                Door(root, key, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.3f, 1.6f), new Vector3(-24f, 0f, 0f), new Vector3(0.72f, 1.2f, 0.44f)), 14, 9));
             }
             else if (shape == 2)
             {
-                // Long and heavy: a round roof of bark right down to the ground, with big ribs and a horned door.
-                Vector3 Arch(float t, float z, float r) => new Vector3(-Mathf.Cos(t * Mathf.PI) * 1.55f * r, Mathf.Sin(t * Mathf.PI) * 2.1f * r, z);
-                Piece("roof", Plank, b => Sheet(b, 12, 1, (t, k) => Arch(t, Mathf.Lerp(-2.1f, 2.1f, k), 1f)));
-                Piece("ends", Straw, b => { foreach (float z in new[] { -2f, 2f }) MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, z), Vector3.zero, new Vector3(1.5f, 2.04f, 1f)), 20, 1f, 0.06f, 1f); });
-                Piece("ribs", Island.Bark, b =>
+                // Long and low: cloth over five big ribs, a ridge in the tribe's colour, and grey horns over the door.
+                Vector3 Arch(float t, float z, float r) => new Vector3(-Mathf.Cos(t * Mathf.PI) * 1.6f * r, Mathf.Sin(t * Mathf.PI) * 2.2f * r - 0.1f, z);
+                Piece("cloth", Hide, b =>
                 {
-                    for (int i = 0; i < 5; i++)
-                        for (int k = 0; k < 10; k++) Stick(b, Arch(k / 10f, -2.1f + i * 1.05f, 1.03f), Arch((k + 1) / 10f, -2.1f + i * 1.05f, 1.03f), 0.11f, 0.11f);
+                    Sheet(b, 12, 1, (t, k) => Arch(t, Mathf.Lerp(-2.05f, 2.05f, k), 1f));
+                    foreach (float z in new[] { -2f, 2f }) Sheet(b, 12, 1, (t, k) => Vector3.Lerp(new Vector3(Arch(t, z, 1f).x, -0.1f, z), Arch(t, z, 1f), k));
+                });
+                Piece("ribs", Log, b => { for (int i = 0; i < 5; i++) { float z = -2.05f + i * 1.025f; Bent(b, 12, 0.13f, t => Arch(t, z, 1.03f) + Vector3.down * 0.05f); } });
+                Piece("horns", Horn, b =>
+                {
+                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.24f, 2.1f), Vector3.zero, new Vector3(0.34f, 0.2f, 0.2f)), 8, 5);
+                    foreach (float x in new[] { -1f, 1f }) { Stick(b, new Vector3(x * 0.1f, 2.22f, 2.1f), new Vector3(x * 0.92f, 2.85f, 2.15f), 0.17f, 0.15f); Stick(b, new Vector3(x * 0.92f, 2.8f, 2.15f), new Vector3(x * 0.88f, 3.4f, 2.15f), 0.16f, 0.12f); }
                 });
                 Piece("ridge", colour, b =>
                 {
-                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 2.2f, -2.2f), Vector3.zero, Vector3.one), 7, 0.17f, 4.4f, 0.17f);
-                    foreach (float x in new[] { -1f, 1f }) { Stick(b, new Vector3(x * 0.1f, 2.2f, 2.15f), new Vector3(x * 0.75f, 2.75f, 2.2f), 0.14f, 0.1f); Stick(b, new Vector3(x * 0.75f, 2.75f, 2.2f), new Vector3(x * 0.7f, 3.35f, 2.2f), 0.1f, 0.02f); }
+                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 2.27f, -2.3f), Vector3.zero, Vector3.one), 7, 0.2f, 4.3f, 0.2f);
+                    foreach (float x in new[] { -1f, 1f }) { Stick(b, new Vector3(x * 0.88f, 3.36f, 2.15f), new Vector3(x * 0.87f, 3.68f, 2.15f), 0.15f, 0.13f); MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x * 0.87f, 3.68f, 2.15f), Vector3.zero, Vector3.one * 0.14f), 7, 5); }
                 });
-                Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.05f), Vector3.zero, new Vector3(0.62f, 1.25f, 0.12f)), 12, 8));
+                Door(root, key, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.02f), Vector3.zero, new Vector3(0.72f, 1.45f, 0.1f)), 14, 8));
             }
             else
             {
-                // A little round house high up on legs, with a ladder, a tall reed roof and hanging shells.
-                Piece("legs", Island.Bark, b =>
+                // A little round house high up on legs, with a ladder and a tall reed roof; things hang from its painted rim.
+                Piece("legs", Log, b =>
                 {
-                    for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; Stick(b, new Vector3(Mathf.Cos(a) * 1.85f, -0.4f, Mathf.Sin(a) * 1.85f), new Vector3(Mathf.Cos(a) * 1.35f, 1.6f, Mathf.Sin(a) * 1.35f), 0.12f, 0.1f); }
+                    for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; Stick(b, Round(a, 1.85f, -0.4f), Round(a, 1.35f, 1.6f), 0.12f, 0.1f); }
                     foreach (float x in new[] { -0.32f, 0.32f }) Stick(b, new Vector3(x, -0.1f, 2.3f), new Vector3(x, 1.75f, 1.55f), 0.06f, 0.06f);
                     for (int i = 0; i < 5; i++) { float t = (i + 0.5f) / 5f; Stick(b, new Vector3(-0.32f, Mathf.Lerp(-0.1f, 1.75f, t), Mathf.Lerp(2.3f, 1.55f, t)), new Vector3(0.32f, Mathf.Lerp(-0.1f, 1.75f, t), Mathf.Lerp(2.3f, 1.55f, t)), 0.05f, 0.05f); }
                 });
                 Piece("floor", Plank, b => MeshKit.Cone(b, Up(0f, 1.55f, 0f), 12, 1.8f, 0.18f, 1.8f));
                 Piece("wall", Hide, b => MeshKit.Cone(b, Up(0f, 1.7f, 0f), 12, 1.3f, 1.2f, 1.4f));
                 Piece("roof", Reed, b => { MeshKit.Cone(b, Up(0f, 2.75f, 0f), 12, 2f, 1.1f, 0.85f); MeshKit.Cone(b, Up(0f, 3.5f, 0f), 12, 1.1f, 1.7f, 0.04f); });
-                Piece("trim", colour, b =>
+                Piece("trim", colour, b => MeshKit.Cone(b, Up(0f, 2.62f, 0f), 12, 2.07f, 0.24f, 2.03f));
+                Door(root, key, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.15f, 1.32f), Vector3.zero, new Vector3(0.45f, 0.55f, 0.14f)), 12, 8));
+                var life = root.GetComponent<HutLife>();
+                for (int i = 0; i < 10; i++)
                 {
-                    MeshKit.Cone(b, Up(0f, 2.66f, 0f), 12, 2.04f, 0.16f, 2.02f);
-                    for (int i = 0; i < 12; i++) { float a = (i + 0.5f) * Mathf.PI / 6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.96f, 2.42f, Mathf.Sin(a) * 1.96f), Vector3.zero, new Vector3(0.1f, 0.16f, 0.1f)), 6, 4); }
-                });
-                Piece("door", Dark, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.15f, 1.3f), Vector3.zero, new Vector3(0.42f, 0.52f, 0.14f)), 10, 7));
+                    var hang = new GameObject("dangle").transform;
+                    hang.SetParent(root, false);
+                    hang.localPosition = Round((i + 0.5f) * Whole / 10f, 1.97f, 2.64f);
+                    Village.Piece(hang, "dangling", MeshKit.Cached(key + " dangling", b =>
+                    {
+                        Stick(b, Vector3.zero, Vector3.down * 0.3f, 0.025f, 0.025f);
+                        MeshKit.Sphere(b, MeshKit.TRS(Vector3.down * 0.46f, Vector3.zero, new Vector3(0.12f, 0.22f, 0.12f)), 7, 5);
+                    }), CellAssets.part, colour);
+                    life.dangles.Add(hang);
+                }
             }
             return root;
         }
@@ -129,43 +230,28 @@ namespace Spork.TribeStage
             new Vector3(-1.3f, Deck, -2.3f), new Vector3(1.3f, Deck, -2.3f),
         };
 
-        /// Tied logs with a leaf-shaped sail in the tribe's colour. It sails along z.
+        /// Dark logs and a square sail with a dot in the tribe's colour. It sails along z.
         public static Transform Raft(Transform parent, Color colour)
         {
             var root = new GameObject("raft").transform;
             root.SetParent(parent, false);
             void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("raft " + name, build), CellAssets.part, c);
             Piece("foam", new Color(0.86f, 0.96f, 0.98f), b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, -0.08f, -0.1f), Vector3.zero, new Vector3(3.5f, 0.05f, 4.3f)), 22, 4, 0.05f, 4));
-            Piece("logs", Plank, b =>
+            Piece("logs", Log, b =>
             {
                 for (int i = -4; i <= 4; i++)
                 {
-                    float l = 7.4f - Mathf.Abs(i) * 0.42f;
-                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(i * 0.62f, 0.02f, -l * 0.48f), Vector3.zero, Vector3.one), 8, 0.33f, l, 0.3f);
+                    float l = 7.2f - Mathf.Abs(i) * 0.3f + (i * i * 7 % 5 - 2) * 0.22f;
+                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(i * 0.62f, 0.02f, -l * 0.5f + (i * 5 % 3) * 0.15f), Vector3.zero, Vector3.one), 8, 0.34f, l, 0.31f);
                 }
             });
-            Piece("ties", Straw, b => { foreach (float z in new[] { -2.4f, 0f, 2.2f }) MeshKit.Cone(b, MeshKit.TRS(new Vector3(-2.75f, 0.3f, z), new Vector3(0f, 90f, 0f), Vector3.one), 6, 0.11f, 5.5f, 0.11f); });
-            Piece("mast", Island.Bark, b =>
+            Piece("mast", Pole, b => Stick(b, new Vector3(0f, 0f, -1.2f), new Vector3(0f, 6f, -1.2f), 0.16f, 0.12f));
+            // A square of cloth, full of wind, its corners pulled out a little.
+            Vector3 Sail(float x, float y, float off) => new Vector3(x * (2.05f + 0.16f * y * y), 3.75f + y * (1.35f + 0.18f * x * x) + 0.12f * x, -1f + (1f - x * x) * (1f - 0.6f * y * y) * 0.75f + off);
+            Piece("sail", Hide, b => Sheet(b, 8, 6, (u, v) => Sail(u * 2f - 1f, v * 2f - 1f, 0f)));
+            Piece("dot", colour, b =>
             {
-                Stick(b, new Vector3(0f, 0f, -1.2f), new Vector3(0f, 6.4f, -1.2f), 0.14f, 0.07f);
-                Stick(b, new Vector3(0.9f, 0.7f, -2.6f), new Vector3(1.6f, -0.5f, -4.5f), 0.07f, 0.07f);
-                Stick(b, new Vector3(0f, 1.35f, -1.05f), new Vector3(-1.7f, 3.1f, -0.75f), 0.06f, 0.04f);
-                Stick(b, new Vector3(0f, 1.35f, -1.05f), new Vector3(1.7f, 3.1f, -0.75f), 0.06f, 0.04f);
-            });
-            // A big leaf, full of wind.
-            Vector3 Leaf(float u, float v, float off) { float w = 2.05f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(v, 0.8f)), 0.75f), x = u * 2f - 1f; return new Vector3(x * w, 1.35f + v * 4.8f, -1f + (1f - x * x) * 0.85f * Mathf.Sin(Mathf.PI * v) + off); }
-            Piece("sail", Hide, b => Sheet(b, 8, 8, (u, v) => Leaf(u, v, 0f)));
-            Piece("paint", colour, b =>
-            {
-                foreach (float off in new[] { 0.03f, -0.03f })
-                {
-                    Sheet(b, 8, 2, (u, v) => Leaf(u, 0.16f + v * 0.1f, off));
-                    Sheet(b, 8, 2, (u, v) => Leaf(u, 0.72f + v * 0.12f, off));
-                    // A big round eye that looks where they are going.
-                    Sheet(b, 14, 1, (t, k) => { float a = t * Mathf.PI * 2f, r = 0.55f + k * 0.35f; return Leaf(0.5f + Mathf.Cos(a) * r / 3.9f, 0.48f + Mathf.Sin(a) * r / 4.8f, off); });
-                    Sheet(b, 10, 1, (t, k) => { float a = t * Mathf.PI * 2f; return Leaf(0.5f + Mathf.Cos(a) * k * 0.28f / 3.9f, 0.48f + Mathf.Sin(a) * k * 0.28f / 4.8f, off); });
-                }
-                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 6.25f, -1.2f), new Vector3(10f, 180f, 0f), new Vector3(0.25f, 1f, 1f)), 4, 0.25f, 1.3f);
+                foreach (float off in new[] { 0.035f, -0.035f }) Sheet(b, 18, 2, (t, k) => Sail(Mathf.Cos(t * Whole) * k * 0.4f, Mathf.Sin(t * Whole) * k * 0.6f, off));
             });
             return root;
         }

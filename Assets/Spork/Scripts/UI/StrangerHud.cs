@@ -16,7 +16,7 @@ namespace Spork.UI
         readonly TribeStageGame game;
         readonly Sign[] signs = new Sign[TribeLibrary.PerGame];
         readonly RectTransform card;
-        readonly Image cardFace;
+        readonly Image cardFace, cardRim;
         readonly Image[] cardHearts;
         public readonly Text title, about, ask, answer, likes;
         public readonly Button askButton, giftButton, closeButton;
@@ -107,7 +107,7 @@ namespace Spork.UI
 
             var box = UiKit.Box(root, "Tribe card", UiKit.Panel, UiKit.Round);
             card = box.rectTransform.Place(Vector2.one, Vector2.one, new Vector2(-396f, -632f), new Vector2(-16f, -184f));
-            var rim = UiKit.Box(card, "rim", UiKit.Accent, UiKit.Circle);
+            var rim = cardRim = UiKit.Box(card, "rim", UiKit.Accent, UiKit.Circle);
             rim.type = Image.Type.Simple;
             Put(rim, 14f, 14f, 92f, 92f);
             cardFace = Round(rim.transform, 4f);
@@ -190,6 +190,8 @@ namespace Spork.UI
             var all = game.strangers;
             cardFace.sprite = t.face;
             title.text = "The " + t.Name;
+            title.color = Color.Lerp(t.Colour, Color.white, 0.5f);
+            cardRim.color = t.Colour;
             title.fontSize = t.Name.Length > 12 ? 19 : 25;
             var diet = t.village.Chief.stats.diet;
             about.text = t.entry.Mood + ". " + t.village.members.Count + " live here. " + (diet == Spork.Cell.Diet.Herbivore ? "Plant eaters." : diet == Spork.Cell.Diet.Carnivore ? "Meat eaters." : "They eat anything.");
@@ -230,7 +232,7 @@ namespace Spork.UI
                 bool wants = known && t.Here && t.favour.Ask != Ask.None;
                 s.badge.gameObject.SetActive(wants);
                 // While they are on their way the sign glows.
-                s.ring.color = !known ? new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.6f) : t.Here ? UiKit.ButtonBg : Color.Lerp(UiKit.ButtonBg, UiKit.Accent, 0.5f + 0.5f * Mathf.Sin(clock * 5f));
+                s.ring.color = !known ? new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.6f) : t.Here ? t.Colour : Color.Lerp(UiKit.ButtonBg, t.Colour, 0.5f + 0.5f * Mathf.Sin(clock * 5f));
                 for (int k = 0; k < s.hearts.Length; k++)
                 {
                     s.hearts[k].gameObject.SetActive(known && t.Here);

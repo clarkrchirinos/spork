@@ -11,13 +11,13 @@ namespace Spork.TribeStage
         const float Along = 0.79f;
         static readonly Color Gold = new Color(1f, 0.74f, 0.24f), Cream = new Color(1f, 0.95f, 0.84f), Glow = new Color(1.7f, 0.75f, 0.2f);
 
-        public static Transform Put(CreatureBody b)
+        public static Transform Put(CreatureBody b, Color tribe)
         {
             var root = new GameObject("headdress").transform;
             root.SetParent(b.Torso, false);
             float s = b.PartSize;
             string key = "headdress " + JsonUtility.ToJson(b.design) + " ";
-            var tribe = JobWear.PaintColor(b.design.bodyColor);
+
             var ahead = (b.Surface(Along + 0.05f, 0f, out _) - b.Surface(Along - 0.05f, 0f, out _)).normalized;
             void Piece(string name, Color c, System.Action<MeshKit.Builder> build, Material mat = null) => Village.Piece(root, name, MeshKit.Cached(key + name, build), mat != null ? mat : CellAssets.part, c);
             Vector3 On(float along, float around, float off) { var p = b.Surface(along, around, out var n); return p + n * off * s; }

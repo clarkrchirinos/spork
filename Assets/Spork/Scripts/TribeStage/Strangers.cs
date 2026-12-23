@@ -32,6 +32,9 @@ namespace Spork.TribeStage
     {
         public TribeEntry entry;
         public int standing, hearts, people;
+        /// Which of TribeColours is its own (-1: none yet, as in a game saved before they had colours).
+        public int colour = -1;
+        public Color Colour => TribeColours.All[Mathf.Max(0, colour)];
         /// Where its raft lands, and where its fire is.
         public Vector3 landing, at;
         public List<Vector3> huts = new List<Vector3>();
@@ -94,6 +97,44 @@ namespace Spork.TribeStage
             var spots = game.finder.Landings(TribeLibrary.PerGame).OrderBy(p => Flat(p, game.home.at)).ToList();
             var picked = TribeLibrary.Pick(spots.Count, rnd);
             for (int i = 0; i < spots.Count; i++) tribes.Add(new StrangerTribe { entry = picked[i], landing = spots[i], at = Site(spots[i]), people = FirstPeople + i });
+            Colours();
+        }
+
+        /// Gives everyone who has none yet a colour that nobody else has, you included.
+        void Colours()
+        {
+            foreach (var t in tribes)
+            {
+                var taken = new HashSet<int>(tribes.Where(o => o != t).Select(o => o.colour)) { game.home.colour };
+                if (t.colour < 0 || taken.Contains(t.colour)) t.colour = TribeColours.For(t.entry.design, taken);
+            }
+        }
+
+        // ---------- Your own raft ----------
+
+        /// The same as theirs, in your colour. It lies at the nearest free beach once somebody has thought of rafts. (Sailing on
+        /// it is still to come.)
+        public Transform homeRaft;
+        Vector3 homeBeach;
+
+        void StepHomeRaft()
+        {
+            if (!game.home.Knows(Idea.Rafts)) return;
+            if (homeRaft == null)
+            {
+                float least = float.MaxValue;
+                for (int a = 0; a < 360; a += 3)
+                {
+                    var way = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
+                    var p = Ground(way.x * Island.CoastAt(way.x, way.y) * 0.94f, way.y * Island.CoastAt(way.x, way.y) * 0.94f);
+                    float far = Flat(p, game.home.at);
+                    if (far > least || tribes.Any(t => Flat(t.landing, p) < 25f) || !game.finder.Snap(p, 3f, out _)) continue;
+                    (least, homeBeach) = (far, p);
+                }
+                if (least == float.MaxValue) return;
+                homeRaft = StrangerHuts.Raft(transform, game.home.Colour);
+            }
+            Afloat(homeRaft, homeBeach, 1f);
         }
 
         // ---------- Where they settle ----------
@@ -147,7 +188,7 @@ namespace Spork.TribeStage
 
         Transform PutHut(StrangerTribe t, Vector3 at)
         {
-            var hut = StrangerHuts.Hut(t.entry.hut, t.village.transform, t.entry.design.bodyColor);
+            var hut = StrangerHuts.Hut(t.entry.hut, t.village.transform, t.Colour);
             var d = t.at - at;
             d.y = 0f;
             hut.SetPositionAndRotation(at, Quaternion.LookRotation(d));
@@ -163,10 +204,10 @@ namespace Spork.TribeStage
 
         // ---------- Coming over the sea ----------
 
-        void Dock(StrangerTribe t, out Vector3 at, out Vector3 away)
+        static void Dock(Vector3 landing, out Vector3 at, out Vector3 away)
         {
-            away = new Vector3(t.landing.x, 0f, t.landing.z).normalized;
-            at = t.landing;
+            away = new Vector3(landing.x, 0f, landing.z).normalized;
+            at = landing;
             for (int i = 0; i < 120 && Island.Depth(at.x, at.z) < 0.35f; i++) at += away * 0.4f;
             at += away * 3f;
             at.y = Island.SeaY;
@@ -176,18 +217,25 @@ namespace Spork.TribeStage
         {
             t.village = game.NewVillage(t.Name, t.at, false);
             t.village.guests = game;
+            t.village.colour = t.colour;
             t.models = new List<Transform>();
             t.carries = new List<Worksite>();
             for (int i = 0; i < t.people; i++) game.Join(t.village, t.entry.design, i == 0 ? Job.None : (Job)(1 + (i - 1) % 4), i == 0).seed += 131 * (tribes.IndexOf(t) + 1);
-            t.face = Face(t.village.Chief.body);
+            t.face = Face(t.village.Chief.body, t.Colour);
         }
 
         void PutRaft(StrangerTribe t, float k)
         {
-            if (t.raft == null) t.raft = StrangerHuts.Raft(transform, t.entry.design.bodyColor);
-            Dock(t, out var dock, out var away);
+            if (t.raft == null) t.raft = StrangerHuts.Raft(transform, t.Colour);
+            Afloat(t.raft, t.landing, k);
+        }
+
+        /// k: 0 far out at sea, 1 at the beach.
+        void Afloat(Transform raft, Vector3 landing, float k)
+        {
+            Dock(landing, out var dock, out var away);
             float back = (1f - k) * (1f - k) * SailFrom, sway = Mathf.Lerp(1f, 0.25f, k);
-            t.raft.SetPositionAndRotation(dock + away * back + Vector3.up * (0.1f + 0.09f * sway * Mathf.Sin(clock * 1.7f)), Quaternion.LookRotation(-away) * Quaternion.Euler(2.2f * sway * Mathf.Sin(clock * 1.3f), 0f, 3f * sway * Mathf.Sin(clock * 1.1f + 1f)));
+            raft.SetPositionAndRotation(dock + away * back + Vector3.up * (0.1f + 0.09f * sway * Mathf.Sin(clock * 1.7f)), Quaternion.LookRotation(-away) * Quaternion.Euler(2.2f * sway * Mathf.Sin(clock * 1.3f), 0f, 3f * sway * Mathf.Sin(clock * 1.1f + 1f)));
         }
 
         void SetSail(StrangerTribe t)
@@ -252,6 +300,7 @@ namespace Spork.TribeStage
             if (Next != null && Due()) SetSail(Next);
             bool look = clock >= nextLook;
             if (look) nextLook = clock + 1f;
+            StepHomeRaft();
             foreach (var t in tribes)
             {
                 if (t.Standing == Standing.AtSea) continue;
@@ -562,13 +611,13 @@ namespace Spork.TribeStage
         // ---------- The chief's face ----------
 
         /// A little picture of a chief, taken by daylight out of everybody's sight.
-        Sprite Face(CreatureBody like)
+        Sprite Face(CreatureBody like, Color colour)
         {
             var stand = new GameObject("portrait");
             stand.transform.position = new Vector3(0f, -400f, 0f);
             var body = stand.AddComponent<CreatureBody>();
             body.Build(like.design);
-            Headdress.Put(body);
+            Headdress.Put(body, colour);
             body.Animate(1.5f);
             var cam = new GameObject("portrait camera").AddComponent<Camera>();
             cam.enabled = false;
@@ -621,6 +670,7 @@ namespace Spork.TribeStage
             rnd = new System.Random(unchecked(Island.Map + (int)s.sinceStart));
             clock = s.sinceStart;
             tribes = s.strangers;
+            Colours();
             foreach (var t in tribes)
             {
                 // (One that was still on the water sets sail again.)

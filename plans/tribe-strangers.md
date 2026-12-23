@@ -23,3 +23,9 @@ Favours about fierce creatures and the giant (piece 8), Attack, raids (6), the f
 
 ## Checks
 `CheckStrangers`, `CheckStrangersIslands`, `CheckMouse`; `CheckFirstFire`, `CheckIdeas`, `CheckTribeSave`, `CheckTribeOrders` follow the changes. Pictures 84 to 86.
+
+## Afterwards: drawings and colours
+- The huts and the raft follow the drawings in `Assets/Spork/Art/Tribe/*Rough.png` and their notes: doors glow at night, the stilt house's dangles blow in the wind, the sail has a dot in the tribe's colour.
+- Every tribe has a colour of its own (TribeColours): on houses, raft, headdress, sign and card. Yours is the one nearest to your creature; the strangers get the nearest that is free.
+- Your raft is the same model in your colour. It lies at the beach once Rafts is found; sailing comes later.
+- Check: `CheckTribeColours`.

@@ -46,6 +46,7 @@ namespace Spork.TribeStage
         public Strangers strangers;
         public Fights fights;
         public FireParty party;
+        public TribeSounds sounds;
         /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
         public readonly List<Member> prey = new List<Member>();
         public const int Herds = 4, HerdSize = 3;
@@ -128,6 +129,8 @@ namespace Spork.TribeStage
             sites.Init(island, finder, at);
             buildings = new GameObject("Buildings").AddComponent<Buildings>();
             buildings.Init(this);
+            sounds = new GameObject("Tribe sounds").AddComponent<TribeSounds>();
+            sounds.Build();
             strangers = new GameObject("Strangers").AddComponent<Strangers>();
             strangers.Init(this);
             fights = new GameObject("Fights").AddComponent<Fights>();

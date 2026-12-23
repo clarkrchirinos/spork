@@ -278,6 +278,7 @@ namespace Spork.EditorTools
                 v.Chief.health = 1f;
                 for (int i = 0; i < 4; i++) game.Join(v, v.Chief.body.design, Job.Guard);
                 Until(60f, () => all.Trap);
+                Expect("the dark turn plays, once", game.sounds.betray != null && game.sounds.betrayals == 1);
                 Expect("the dancing stops: a trap! All their hearts are gone", all.Trap && a.Angry && a.hearts == 0 && game.hud.toastText.text.Contains("trap") && all.DancingTime == false);
                 Run(3f);
                 Expect("they fight, and so do yours", all.Guests.Count(m => m.state == Member.State.Fighting) >= 2 && v.members.Count(m => m.state == Member.State.Fighting) >= 3);

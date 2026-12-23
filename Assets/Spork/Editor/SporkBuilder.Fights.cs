@@ -380,7 +380,12 @@ namespace Spork.EditorTools
                 v.stone.found.Add(Idea.Spears);
                 Food(40);
                 game.day.time = 0.05f;
+                int horns = game.sounds.horns;
                 Expect("they come again", all.StartRaid(a));
+                Expect("the giant horn sounds, once", game.sounds.horn != null && game.sounds.horns == horns + 1);
+                a.begging = true;
+                Expect("no horn when they can't raid", !all.StartRaid(a) && game.sounds.horns == horns + 1);
+                a.begging = false;
                 n = a.raid;
                 int people = a.village.members.Count;
                 Until(150f, () => v.members.Any(m => m.state == Member.State.Fighting));

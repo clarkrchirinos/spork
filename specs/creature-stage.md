@@ -10,7 +10,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 |---|---|
 | View and movement | Camera behind the creature, like the fish. W/A/S/D walks and the mouse turns. **Also** click-to-walk: press Tab to show the pointer, then click the ground to walk there (or click a creature to walk up to it). |
 | Extra moves | **Space** jump. **Shift** sprint (stamina bar, like the fish). **Wings:** hold Space in the air to glide. |
-| Goal | A **brain bar of 8 segments** that fills with **XP**. There are no set objectives: XP comes from the things you do (below). |
+| Goal | A **brain bar of 5 segments** that fills with **XP**. There are no set objectives: XP comes from the things you do (below). |
 | XP from | Befriending a whole species, beating a whole species, each single creature befriended or beaten, eating, and finding new places. |
 | Food | **Fruit trees and hunting.** Plant-eaters shake fruit off trees and eat it. Meat-eaters must hunt: no meat lies around, only what drops from creatures you beat. Omnivores do both. The mouth decides, as in the fish stage. |
 | Making friends | **Social moves:** Sing, Dance and Pose. The other creature does a move and you **copy it** in time. Fill its friendship bar to make it a friend. |
@@ -66,8 +66,8 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - Each area has its own fruit: purple beach plums, blue forest pods, orange hill gourds.
 
 ### The brain bar and XP
-- At the top of the screen, a bar of **8 brain-shaped segments**. Each needs 100 XP (shown as a thin fill inside the segment).
-- When a segment fills: it glows, a chime and *"Your brain grew!"*, and the creature grows a little (about 8% each time).
+- At the top of the screen, a bar of **5 brain-shaped segments**. Each needs 100 XP (shown as a thin fill inside the segment).
+- When a segment fills: it glows, a chime and *"Your brain grew!"*, and the creature grows a little (about 13% each time).
 - XP (suggested numbers, easy to change):
 
 | Doing | XP |
@@ -145,7 +145,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - A day lasts 13 minutes: a long day, golden evening, moonlit night with fireflies, dawn. The editor always has daylight, and the ending is at sunset.
 
 ### The ending
-- When the 8th segment fills: the creature walks up onto the nearest hilltop, its pack gathers round, and the camera rises and turns slowly (about 6 seconds).
+- When the 5th segment fills: the creature walks up onto the nearest hilltop, its pack gathers round, and the camera rises and turns slowly (about 6 seconds).
 - As built: a quick fade, then the creature stands on the island's hilltop (it doesn't walk there, so it can't get stuck on the way), looking out, with the pack in a half ring behind it.
 - Then the fade, and a card: *"Your creature is getting clever.\nThe tribe stage comes next."* with a Main Menu button.
 
@@ -283,7 +283,7 @@ Parts are low-poly meshes made in code, in the same look as the fish parts, snap
 - `LandSounds.cs`: effects and music made in code.
 
 ### New scripts in `Scripts/UI/`
-- `LandHud.cs`: the 8-segment brain bar with XP fill, health, stamina, DNA, context hint (E …), hunger, toasts, the friendship bar and move icons.
+- `LandHud.cs`: the 5-segment brain bar with XP fill, health, stamina, DNA, context hint (E …), hunger, toasts, the friendship bar and move icons.
 - `CreatureEditor.cs`: the body, parts and bendy-legs editor.
 - `SpeciesMaker.cs`: the secret maker.
 
@@ -309,7 +309,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckCreatureSpeed`:** at four spots on the island, a step of the game stays under 4 ms and fewer than 1,200 separate things are drawn (trees, rocks and grass are joined into big meshes to keep it so).
 - **`CheckCreatureFighting`:** shy creatures run only from a sprint at them or an attack; giants are slower than walking; beaten creatures can be eaten; biting lowers health; a beaten creature drops meat; beating a whole nest beats the species; fighting a species blocks befriending it; a fierce species attacks near its nest; a giant takes many hits and gives 155 XP.
 - **`CheckCreaturePack`:** inviting works only with friends and stops at 3; the pack follows and attacks your target; a beaten pack friend goes home.
-- **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 800 XP starts the ending, which ends on the card.
+- **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 500 XP starts the ending, which ends on the card.
 - **`CheckCreatureNest`:** E at the nest calls a mate → egg → editor → hatch; dying wakes you at the nest with a tenth less DNA; bone piles give a new part once each.
 - **`CheckCreatureEditor`:** folders (each part in one, a full folder fits), a dragged part follows the cursor and snaps onto the skin, parts and eyes anywhere, mirroring, body height with feet on the floor, lifting a foot, spine dots (show near the cursor, scroll thicker, drag bends), arms, locked parts, DNA costs.
 - **`CheckSpineDrag`:** holding the body and dragging pulls that part along with the cursor in every direction; the rest follows whole, parts and legs stay on, the floor stops it; pulled about at random it never breaks; strange shapes save and walk.
@@ -322,7 +322,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 ## Build order (small pieces, checked one at a time)
 1. Creature design, body with legs, and the fish → creature conversion (check + preview pictures).
 2. The island (height map, three areas, sea edge) and walking, jumping, gliding and the camera. The user can try walking.
-3. Fruit trees, food, health, DNA and the HUD with the 8-segment brain bar and XP.
+3. Fruit trees, food, health, DNA and the HUD with the 5-segment brain bar and XP.
 4. The creature editor with bendy legs. The user tries it.
 5. Species, nests and fighting. The species maker and the 20 placeholder species.
 6. Social moves and making friends. The user tries them.

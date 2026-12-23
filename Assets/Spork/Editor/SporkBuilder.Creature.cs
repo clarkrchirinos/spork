@@ -1228,7 +1228,7 @@ namespace Spork.EditorTools
         }
 
         /// Check: shaking a tree drops its fruit (once, until it regrows); plant-eaters eat fruit and berries, meat-eaters
-        /// meat, omnivores both; eating heals and gives DNA and XP; XP fills the brain bar's 8 segments, each growing the
+        /// meat, omnivores both; eating heals and gives DNA and XP; XP fills the brain bar's 5 segments, each growing the
         /// creature; new places give XP once; the grass and bushes are there.
         [MenuItem("Spork/Check Creature Food")]
         public static void CheckCreatureFood()
@@ -1378,7 +1378,7 @@ namespace Spork.EditorTools
             Expect("100 XP fills a segment, grows the creature and says so", ups == 1 && game.hud.brainFill[0].fillAmount == 1f && Mathf.Approximately(p.size, 1f + Brain.GrowthPerSegment)
                 && game.hud.LastToast.Contains("brain grew"));
             game.AddXp(Brain.Total);
-            Expect("800 XP fills the whole bar (8 segments), and no more", game.xp == Brain.Total && ups == 2 && full == 1 && game.hud.brainFill.All(f => f.fillAmount == 1f)
+            Expect("500 XP fills the whole bar (5 segments), and no more", Brain.Total == 500 && game.hud.brainFill.Length == 5 && game.xp == Brain.Total && ups == 2 && full == 1 && game.hud.brainFill.All(f => f.fillAmount == 1f)
                 && Mathf.Approximately(p.size, 1f + Brain.GrowthPerSegment * Brain.Segments));
             game.AddXp(50);
             Expect("XP past the top is ignored", game.xp == Brain.Total && full == 1);
@@ -2248,10 +2248,10 @@ namespace Spork.EditorTools
             var home = wild.nests.First(n => n.entry.kind == CreatureKind.Calm && n.members.Count >= 3);
             for (int i = 0; i < 3; i++) { home.members[i].friend = true; wild.Invite(home.members[i]); }
             game.AddXp(Brain.Total - Brain.PerSegment);
-            Expect("7 segments full: still walking", game.mode == CreatureStageGame.Mode.Walking && !game.ending.Active);
+            Expect("4 segments full: still walking", game.mode == CreatureStageGame.Mode.Walking && !game.ending.Active);
             game.dna = 77;
             game.AddXp(Brain.PerSegment);
-            Expect("the 8th segment starts the ending", game.mode == CreatureStageGame.Mode.Ending && game.ending.Active);
+            Expect("the 5th segment starts the ending", game.mode == CreatureStageGame.Mode.Ending && game.ending.Active);
             p.usePressed = true;
             for (float t = 0f; t < HilltopEnding.FirstFade + HilltopEnding.SceneTime * 0.6f; t += dt) game.Step(dt);
             var top = game.ending.Hilltop();

@@ -81,12 +81,16 @@ namespace Spork.TribeStage
         /// Something new for the huts: their things are laid out again, and the fish can be seen if there is a hut to fish from.
         void FillHuts()
         {
-            game.sites.fishing = Uses(Idea.Fishing);
+            game.sites.fishing = Stands(BuildingKind.Fishing);
             foreach (var b in buildings) if (WorkHuts.Is(b.kind) && b.Done) game.buildings.LayTools(b);
         }
 
         /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
         public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (s.work == Work.Hunt && Uses(Idea.Cooking) ? 2 : 1) * (Uses(Idea.Baskets) ? 2 : 1);
+
+        /// How much longer some work takes: without rods they scoop up fish with a net.
+        public const float NetSlow = 4f;
+        public float Slow(Worksite s) => s.work == Work.Fish && !Uses(Idea.Fishing) ? NetSlow : 1f;
 
         /// The hides that come along with a hunter's meat.
         public int Hides(Worksite s) => s.work == Work.Hunt ? Uses(Idea.Baskets) ? 4 : 2 : 0;
@@ -98,6 +102,7 @@ namespace Spork.TribeStage
         /// Something was just thought of.
         public void Learned(Idea idea)
         {
+            if (idea == Idea.Fishing) foreach (var m in members) if (m.wear.Shown == Job.Fisher) m.wear.Refresh();
             if (Ideas.HutOf(idea).HasValue) FillHuts();
             else if (idea == Idea.FacePaint) foreach (var m in members) m.wear.Paint();
             else if (idea == Idea.Paths) LayPaths();
@@ -473,7 +478,8 @@ namespace Spork.TribeStage
                 BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds, and eggs hatch faster with a free one." + (b == Home ? " Your goods lie under its shed." : ""),
                 BuildingKind.Gathering => "The gathering hut is ready! " + Kept(b.kind),
                 BuildingKind.Hunting => "The hunting hut is ready! " + Kept(b.kind),
-                BuildingKind.Fishing => "The fishing hut is ready! Press + next to Fishers on the left, and they go to the sea.",
+                BuildingKind.Fishing => "The fishing hut is ready! " + Kept(b.kind),
+                BuildingKind.Feast => "The feast ground is ready! A tribe that gave you all its hearts can be invited now.",
                 BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
                 BuildingKind.Thinking => "The thinking stone is ready. Click it, and try two things together!",
                 BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
@@ -482,8 +488,12 @@ namespace Spork.TribeStage
             }, 5f);
         }
 
-        /// What is kept in a hut, and helps from now on.
-        string Kept(BuildingKind hut) => "In it now: " + string.Join(", ", Ideas.In(hut).Where(Knows).Select(i => Ideas.Name(i).ToLowerInvariant())) + ".";
+        /// What a hut is good for, and what is kept in it and helps from now on.
+        string Kept(BuildingKind hut)
+        {
+            string has = string.Join(", ", Ideas.In(hut).Where(Knows).Select(i => Ideas.Name(i).ToLowerInvariant()));
+            return "Pick members and click it: they become " + WorkHuts.JobOf(hut).ToString().ToLowerInvariant() + "s." + (has != "" ? " In it now: " + has + "." : "");
+        }
 
         public void Step(float dt)
         {

@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     /// (Saved by number: only ever add new ones at the end.)
-    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking, Wall, Gathering, Hunting, Fishing }
+    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking, Wall, Gathering, Hunting, Fishing, Feast }
 
     /// A building of a village: paid for when it is placed, then built up by the builders.
     public class Building
@@ -18,6 +18,8 @@ namespace Spork.TribeStage
         public float progress;
         public Transform model;
         public Worksite site;
+        /// Which way it was turned (0..360; null: it looks at the fire by itself).
+        public float? yaw;
         /// A garden: how much there is to pick, and the plants that show it.
         public float crop;
         public Transform plants;
@@ -60,10 +62,10 @@ namespace Spork.TribeStage
             new Info { name = "Thinking stone", does = "to find ideas", stone = 5, most = 1, radius = ThinkingStone.Radius, time = 15f },
             // (A ring round everything: how wide it is depends on the village.)
             new Info { name = "Wall", does = "round the village", stone = 20, most = 1, radius = 0f, time = 50f, idea = Idea.Wall },
-            // (Each can be built once an idea is found that belongs in it.)
-            new Info { name = "Gathering hut", does = "puts gatherers' ideas to use", wood = 10, most = 1, radius = 2.5f, time = 26f },
-            new Info { name = "Hunting hut", does = "puts hunters' ideas to use", wood = 8, stone = 4, most = 1, radius = 2.5f, time = 26f },
-            new Info { name = "Fishing hut", does = "fishers bring fish from the sea", wood = 12, most = 1, radius = 2.6f, time = 26f },
+            new Info { name = "Gathering hut", does = "for gatherers, with their baskets and gardens", wood = 10, most = 1, radius = 2.5f, time = 26f },
+            new Info { name = "Hunting hut", does = "for hunters, with their spears, slings and cooking", wood = 8, stone = 4, most = 1, radius = 2.5f, time = 26f },
+            new Info { name = "Fishing hut", does = "for fishers, who bring fish from the sea", wood = 12, most = 1, radius = 2.6f, time = 26f },
+            new Info { name = "Feast ground", does = "where strangers become friends", wood = 10, stone = 10, most = 1, radius = FeastGround.Radius, time = 34f },
         };
 
         /// The ring a wall is, or is going to be.
@@ -85,6 +87,7 @@ namespace Spork.TribeStage
         public bool fits;
         public Vector3 shadowAt;
         Transform shadow;
+        public Transform ShadowModel => shadow;
         readonly List<Renderer> shadowParts = new List<Renderer>();
 
         public static readonly Color GoodColor = new Color(0.3f, 1f, 0.45f), BadColor = new Color(1f, 0.22f, 0.18f);
@@ -128,7 +131,7 @@ namespace Spork.TribeStage
         public string Locked(BuildingKind kind)
         {
             var v = game.home;
-            if (WorkHuts.Is(kind)) return Ideas.In(kind).Any(v.Knows) ? null : "Nobody has thought of anything to keep in it yet.";
+
             var idea = Of(kind).idea;
             if (idea == Idea.None || v.Uses(idea)) return null;
             return v.Knows(idea) && Ideas.HutOf(idea) is BuildingKind hut ? "Build a " + Of(hut).name.ToLowerInvariant() + " first." : "Nobody has thought of that yet.";
@@ -161,7 +164,8 @@ namespace Spork.TribeStage
             }
             float r = info.radius, d = new Vector2(at.x - v.at.x, at.z - v.at.z).magnitude;
             why = null;
-            if (d < Nearest) why = "Too close to the fire.";
+            // (Nobody's mat may lie on the feast ground.)
+            if (d < (kind == BuildingKind.Feast ? FeastGround.FromFire : Nearest)) why = "Too close to the fire.";
             else if (d > Farthest) why = "Too far from the fire.";
             else if (v.buildings.Find(b => b.kind == BuildingKind.Wall) is Building wall && Mathf.Abs(WallOf(wall).radius - d) < r + 1.8f) why = "Too close to the wall.";
             else if (v.buildings.Exists(b => new Vector2(b.at.x - at.x, b.at.z - at.z).magnitude < r + Of(b.kind).radius + Alley)) why = "Leave some room between buildings.";
@@ -196,7 +200,7 @@ namespace Spork.TribeStage
         public static string Enough(BuildingKind kind) => (Of(kind).most == 1 ? "One " : "Two ") + Of(kind).name.ToLowerInvariant() + (Of(kind).most == 1 ? " is enough." : "s are enough.");
 
         /// Pays for it and puts its first posts down. Null if it doesn't fit or costs too much.
-        public Building Place(BuildingKind kind, Vector3 at)
+        public Building Place(BuildingKind kind, Vector3 at, float? turned = null)
         {
             if (!Fits(kind, at, out _) || !game.home.Pay(Of(kind).Price)) return null;
             if (kind == BuildingKind.Wall)
@@ -208,19 +212,19 @@ namespace Spork.TribeStage
             at.y = Island.Height(at.x, at.z);
             var far = at;
             if (kind == BuildingKind.Bridge) Across(at, out at, out far);
-            return Put(kind, at, far, 0f);
+            return Put(kind, at, far, 0f, null, turned);
         }
 
         /// It stands there, built this far (a new one, or one from a saved game).
-        public Building Put(BuildingKind kind, Vector3 at, Vector3 far, float progress, List<float> gates = null)
+        public Building Put(BuildingKind kind, Vector3 at, Vector3 far, float progress, List<float> gates = null, float? turned = null)
         {
             var v = game.home;
             var info = Of(kind);
             bool bridge = kind == BuildingKind.Bridge;
-            var b = new Building { kind = kind, at = at, far = far, progress = progress, gates = gates };
+            var b = new Building { kind = kind, at = at, far = far, progress = progress, gates = gates, yaw = Turns(kind) ? turned : null };
             bool wall = kind == BuildingKind.Wall;
             b.model = wall ? WallModel(WallOf(b), v.transform, v.Colour) : Model(kind, v.transform, v.Colour);
-            b.model.SetPositionAndRotation(at, wall ? Quaternion.identity : bridge ? Quaternion.LookRotation(far - at) : Facing(kind, at));
+            b.model.SetPositionAndRotation(at, wall ? Quaternion.identity : bridge ? Quaternion.LookRotation(far - at) : b.yaw is float y ? Quaternion.Euler(0f, y, 0f) : Facing(kind, at));
             b.site = new Worksite { work = Work.Build, building = b, at = at, radius = info.radius, middle = at + Vector3.up * 1.2f, size = info.radius };
             if (wall)
             {
@@ -236,14 +240,16 @@ namespace Spork.TribeStage
             game.sites.all.Insert(0, b.site);
             Show(b);
             if (bridge || wall) return b;
-            game.island.obstacles.Add(new Island.Obstacle { at = new Vector2(at.x, at.z), radius = info.radius, top = at.y + 4f, foot = at.y, model = b.model });
+            // (Only the middle of the feast ground is in the way.)
+            float solid = kind == BuildingKind.Feast ? FeastGround.Solid : info.radius;
+            game.island.obstacles.Add(new Island.Obstacle { at = new Vector2(at.x, at.z), radius = solid, top = at.y + 4f, foot = at.y, model = b.model });
             game.finder.Changed(at, info.radius + 2f);
             // Whoever stood there steps aside.
             foreach (var m in game.everyone)
             {
                 var d = new Vector2(m.Position.x - at.x, m.Position.z - at.z);
-                if (d.magnitude > info.radius + m.Radius) continue;
-                var side = (d.sqrMagnitude < 0.01f ? Vector2.right : d.normalized) * (info.radius + m.Radius + 0.3f);
+                if (d.magnitude > solid + m.Radius) continue;
+                var side = (d.sqrMagnitude < 0.01f ? Vector2.right : d.normalized) * (solid + m.Radius + 0.3f);
                 if (game.finder.Snap(at + new Vector3(side.x, 0f, side.y), 5f, out var p)) m.transform.position = p;
             }
             return b;
@@ -338,10 +344,24 @@ namespace Spork.TribeStage
 
         // ---------- Placing ----------
 
+        /// Which way the one being placed was turned (null: not turned, so it looks at the fire).
+        public float? turned;
+        static bool Turns(BuildingKind kind) => kind != BuildingKind.Wall && kind != BuildingKind.Bridge;
+        /// Can the one being placed be turned with R?
+        public bool CanTurn => placing.HasValue && Turns(placing.Value);
+
+        public void Turn(float by)
+        {
+            if (!CanTurn) return;
+            turned = Mathf.Repeat((turned ?? Facing(placing.Value, shadowAt).eulerAngles.y) + by, 360f);
+            if (shadow != null) shadow.rotation = Quaternion.Euler(0f, turned.Value, 0f);
+        }
+
         public void Begin(BuildingKind kind)
         {
             Cancel();
             placing = kind;
+            turned = null;
             planned = null;
             if (kind == BuildingKind.Wall) planned = VillageWall.Plan(game.home);
             shadow = kind == BuildingKind.Wall ? WallModel(planned ?? new VillageWall { at = game.home.at, radius = VillageWall.Nearest }, transform, Color.white) : Model(kind, transform, Color.white);
@@ -377,7 +397,7 @@ namespace Spork.TribeStage
                 }
             }
             else if (placing == BuildingKind.Wall) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Quaternion.identity);
-            else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(placing.Value, shadowAt));
+            else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, turned is float y ? Quaternion.Euler(0f, y, 0f) : Facing(placing.Value, shadowAt));
             shadow.gameObject.SetActive(on);
             if (!on) return;
             foreach (var r in shadowParts) CellAssets.Tint(r, fits ? GoodColor : BadColor);
@@ -389,7 +409,7 @@ namespace Spork.TribeStage
             if (!placing.HasValue) return false;
             var kind = placing.Value;
             if (!Fits(kind, shadowAt, out string why)) { game.hud.Toast(why, 2.5f); return false; }
-            if (Place(kind, shadowAt) == null) { game.hud.Toast("Not enough for a " + Of(kind).name.ToLowerInvariant() + ".", 2.5f); return false; }
+            if (Place(kind, shadowAt, turned) == null) { game.hud.Toast("Not enough for a " + Of(kind).name.ToLowerInvariant() + ".", 2.5f); return false; }
             game.hud.Toast(game.home.CountOf(Job.Builder) > 0 ? "Your builders are on their way." : "Nobody is a builder. Give somebody that job, or send someone to help.", 4f);
             Cancel();
             return true;
@@ -421,6 +441,7 @@ namespace Spork.TribeStage
             }
             else if (kind == BuildingKind.Thinking) StrangerHuts.StoneHut(root, colour);
             else if (WorkHuts.Is(kind)) WorkHuts.Model(kind, root, colour);
+            else if (kind == BuildingKind.Feast) FeastGround.Model(root, colour);
             else if (kind == BuildingKind.Garden)
             {
                 // Three beds of dark earth with a ring of stones and a few painted sticks round them.

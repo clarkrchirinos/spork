@@ -45,6 +45,7 @@ namespace Spork.Creature
         {
             Idea.FacePaint => "Face paint",
             Idea.FireDance => "Fire dance",
+            Idea.Fishing => "Fishing rods",
             _ => ((Idea)idea).ToString(),
         };
 

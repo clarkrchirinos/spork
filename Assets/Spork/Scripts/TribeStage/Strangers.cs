@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    /// How things stand with a tribe from over the sea. (Friend comes with the feast.)
+    /// How things stand with a tribe from over the sea.
     public enum Standing { AtSea, Sailing, Settling, Stranger, Friend, PaysYou, Left, JoinedYou }
     /// What a tribe can ask of you.
     public enum Ask { None, Bring, Lost, Help }
@@ -49,6 +49,12 @@ namespace Spork.TribeStage
 
         /// Until they have calmed down after an attack; until they raid you; until they pay; until a young one hatches.
         public float angry, raidIn = -1f, payIn, eggIn = Strangers.YoungEvery;
+        /// The feast they are asked to: how far it is, how long that has been going on, whether they mean to betray you, and
+        /// what gives them away.
+        public int feast;
+        public float feastClock;
+        public bool betrays;
+        public List<int> signs = new List<int>();
         /// What they took from you (in the order of Good), how each member was when the game was saved, and the chief's rest.
         public int[] stores = new int[Village.Kinds];
         public List<float> healths = new List<float>(), growns = new List<float>();
@@ -320,6 +326,7 @@ namespace Spork.TribeStage
             bool look = clock >= nextLook;
             if (look) nextLook = clock + 1f;
             StepHomeRaft();
+            StepSpread();
             foreach (var t in tribes)
             {
                 if (t.Standing == Standing.AtSea) continue;
@@ -339,8 +346,8 @@ namespace Spork.TribeStage
                 { t.village.Flicker(dt); t.village.LayMats(); }
                 if (t.Standing == Standing.Settling) { StepSettling(t, dt); continue; }
                 StepYoung(t, dt);
-                if (t.Standing == Standing.PaysYou) { StepPaying(t, dt); continue; }
-                if (t.Standing == Standing.Stranger) StepRaid(t, dt);
+                if (t.Standing == Standing.PaysYou || t.Standing == Standing.Friend) { StepPaying(t, dt); continue; }
+                if (t.Standing == Standing.Stranger) { StepRaid(t, dt); StepFeast(t, dt); }
                 // (Nobody asks a favour of somebody who has just hit them.)
                 if (t.Angry) { t.angry -= dt; continue; }
                 if (look) LookAtIdeas(t);
@@ -617,8 +624,9 @@ namespace Spork.TribeStage
         {
             var foe = tribes.Find(o => o.Raiding);
             if (foe != null) return "The " + foe.Name + " are raiding you! Pick your fighters, then click a raider.";
+            if (Feasting != null) return FeastGoal();
             var t = tribes.Find(o => o.Here && o.favour.Ask != Ask.None);
-            if (t == null) return null;
+            if (t == null) return FeastGoal();
             return t.favour.Ask switch
             {
                 Ask.Bring => "The " + t.Name + " would like " + t.favour.much + " " + Name(t.favour.Good) + ". Click their sign at the top.",
@@ -708,7 +716,8 @@ namespace Spork.TribeStage
                 {
                     if (!m.Fit && !m.Beaten) continue;
                     // (A raid under way starts again a little later, from home. What was taken is still in your store.)
-                    bool away = m.trip != Member.Trip.None && t.village.Seat(m, out _);
+                    // (Guests go on from where they were.)
+                    bool away = m.trip != Member.Trip.None && !m.Guest && t.village.Seat(m, out _);
                     t.spots.Add(away && t.village.Seat(m, out var seat) ? seat : m.Position);
                     t.healths.Add(m.health);
                     t.growns.Add(m.grown);
@@ -749,6 +758,7 @@ namespace Spork.TribeStage
                 if (t.resting > 0f) t.village.Chief.Rest(t.resting);
                 if (t.Standing == Standing.Settling) { t.standing = (int)Standing.Stranger; t.wait = 20f; }
                 if (t.favour.Ask != Ask.None) StartFavour(t);
+                if (t.feast != 0) SetOff(t);
             }
         }
     }

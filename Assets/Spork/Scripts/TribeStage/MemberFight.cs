@@ -9,7 +9,7 @@ namespace Spork.TribeStage
     public partial class Member
     {
         /// Why a stranger is on its way to your village.
-        public enum Trip { None, Raid, Pay }
+        public enum Trip { None, Raid, Pay, Feast }
 
         /// How much one can take (times its size; a chief more), and how hard it hits without any parts to fight with.
         public const float BaseHealth = 16f, ChiefHealth = 1.6f, BaseHit = 1f, HitPerAttack = 0.5f;
@@ -179,7 +179,8 @@ namespace Spork.TribeStage
                 else Die();
                 return;
             }
-            if (by == null || !CanFight || state == State.Fighting) return;
+            // (Honest guests don't fight in your village.)
+            if (by == null || !CanFight || state == State.Fighting || Guest && !Game.strangers.Trap) return;
             if (state == State.Working || state == State.Ordered && task == Task.None && !Walking || state == State.Away && !returning) Fight(by);
         }
 
@@ -283,11 +284,12 @@ namespace Spork.TribeStage
             returning = back;
             tries = 0;
             workClock = crowd = 0f;
-            GoTo(back ? village.Seat(this, out var seat) ? seat : village.at : Game.home.StoreSpot(this));
+            GoTo(back ? village.Seat(this, out var seat) ? seat : village.at : trip == Trip.Feast ? Position : Game.home.StoreSpot(this));
         }
 
         void StepTrip(float dt)
         {
+            if (Guest) { StepGuest(dt); return; }
             var home = Game.home;
             if (Walking)
             {
@@ -299,6 +301,7 @@ namespace Spork.TribeStage
                 if (Flat(Position, village.at) > 16f && ++tries < 6) { GoTo(village.Seat(this, out var seat) ? seat : village.at); return; }
                 Game.strangers.Back(this);
                 wear.Carry(null);
+                if (trip == Trip.Feast) wear.Show(job);
                 load = 0;
                 trip = Trip.None;
                 returning = false;

@@ -30,6 +30,8 @@ namespace Spork.TribeStage
             public int kind;
             public Vector3 at, far;
             public float progress, crop;
+            /// Which way you turned it (degrees; below 0: it looks at the fire by itself).
+            public float yaw = -1f;
             public List<float> gates = new List<float>();
         }
 
@@ -76,10 +78,10 @@ namespace Spork.TribeStage
             foreach (var m in members.Where(m => m.state != Member.State.Dead))
                 s.members.Add(new TribeSave.SavedMember
                 {
-                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f,
+                    chief = m.chief, job = (int)(m.becoming ?? m.job), carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f,
                     health = m.health, resting = m.Beaten ? Mathf.Max(1f, m.resting) : 0f, looks = m.strong ? JsonUtility.ToJson(m.body.design) : ""
                 });
-            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop, gates = b.gates ?? new List<float>() });
+            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop, yaw = b.yaw ?? -1f, gates = b.gates ?? new List<float>() });
             foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
             s.ideas.AddRange(stone.found.Select(i => (int)i));
             foreach (var (a, b) in stone.tried) { s.tried.Add((int)a); s.tried.Add((int)b); }
@@ -109,7 +111,7 @@ namespace Spork.TribeStage
             }
             foreach (var k in s.buildings)
             {
-                var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress, k.gates);
+                var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress, k.gates, k.yaw < 0f ? (float?)null : k.yaw);
                 if (b.Done) Finished(b, false);
                 b.crop = k.crop;
             }

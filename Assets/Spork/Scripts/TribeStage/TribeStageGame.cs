@@ -61,6 +61,8 @@ namespace Spork.TribeStage
         public const string LevelCode = "lvlup";
         /// Typing this has the strangers nearest to you raid you at once (for testing).
         public const string RaidCode = "grunt";
+        /// Typing these brings the newest strangers to a feast at once: honest ones, or ones that betray you (for testing).
+        public const string FeastCode = "feast", TrapCode = "trick";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -422,6 +424,7 @@ namespace Spork.TribeStage
                 }
                 Vector4 Lamp(Vector3 at, float reach) => new Vector4(at.x, at.y, at.z, reach * (1f + 0.05f * Mathf.Sin(clock * 9f + at.x)));
                 if (home != null) foreach (var b in home.buildings) if (b.Done) Hut(b.model);
+                if (strangers.FeastFire is Vector3 feast) lamps.Add(Lamp(feast, 14f));
                 var lit = strangers.NearestFire(view.focus, home != null ? home.at : view.focus);
                 foreach (var t in strangers.tribes)
                 {
@@ -585,9 +588,9 @@ namespace Spork.TribeStage
             int huts = v.buildings.FindAll(b => b.kind == BuildingKind.Hut).Count, jobless = v.CountOf(Job.None), food = v.Count(Good.Food);
             var hut = Buildings.Of(BuildingKind.Hut);
             var store = Buildings.Of(BuildingKind.Store);
-            if (strangers.tribes.Exists(t => t.Raiding)) return strangers.Goal();
+            if (strangers.tribes.Exists(t => t.Raiding) || strangers.Feasting != null) return strangers.Goal();
             if (v.Hungry || food < 5) return "Food is running out! Send someone to a fruit tree, or make more gatherers.";
-            if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. Press + next to one on the left.";
+            if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. " + (v.buildings.Exists(b => b.Done && WorkHuts.Is(b.kind)) ? "Pick them and click a hut for work, or press + on the left." : "Press + next to one on the left.");
             var site = v.buildings.Find(b => !b.Done);
             if (site != null) return "Your " + Buildings.Of(site.kind).name.ToLowerInvariant() + " is being built: " + Mathf.FloorToInt(site.progress * 100f) + "%.";
             var stone = v.stone;
@@ -603,18 +606,18 @@ namespace Spork.TribeStage
             bool full = v.members.Count + v.eggs.Count >= Village.MaxMembers;
             foreach (var kind in new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing })
             {
-                if (buildings.Locked(kind) != null || v.buildings.Exists(b => b.kind == kind)) continue;
+                if (!System.Linq.Enumerable.Any(Ideas.In(kind), v.Knows) || v.buildings.Exists(b => b.kind == kind)) continue;
                 var work = Buildings.Of(kind);
                 return v.Has(work.Price) ? "Build a " + work.name.ToLowerInvariant() + ": " + work.does + "." : "Get " + work.Costs + " for a " + work.name.ToLowerInvariant() + ": " + work.does + ".";
             }
-            if (v.Stands(BuildingKind.Fishing) && v.CountOf(Job.Fisher) == 0 && Mathf.Repeat(clock, 60f) < 30f) return "Make somebody a fisher: there is plenty of fish in the sea.";
+            if (v.Stands(BuildingKind.Fishing) && v.CountOf(Job.Fisher) == 0 && Mathf.Repeat(clock, 60f) < 30f) return "Pick somebody and click the fishing hut: there is plenty of fish in the sea.";
             // (A little is left to eat.)
             if (!full && v.eggs.Count == 0 && food >= Village.EggFood + 5 && v.members.Count < 9) return "Lay an egg: it costs " + Village.EggFood + " food.";
             if (!full && !v.FreeBed && huts < 4)
                 return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: with a free bed, eggs hatch twice as fast.";
             if (!v.buildings.Exists(b => b.kind == BuildingKind.Store))
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
-            foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
+            foreach (var kind in new[] { BuildingKind.Fishing, BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
                 if (buildings.Locked(kind) == null && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
             if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";
             if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
@@ -680,7 +683,19 @@ namespace Spork.TribeStage
 
         public void PressJob(Job job, int by)
         {
-            if (by > 0 && job == Job.Fisher && !home.Uses(Idea.Fishing)) { hud.Toast("Fishers need a fishing hut.", 3f); return; }
+            if (by > 0 && job == Job.Fisher && !home.Stands(BuildingKind.Fishing)) { hud.Toast("Fishers need a fishing hut.", 3f); return; }
+            // With members picked, + is for them.
+            var who = by > 0 ? orders.picked.FindAll(m => m.Fit && !m.chief && m.grown >= 1f) : null;
+            if (who != null && who.Count > 0)
+            {
+                foreach (var m in who)
+                {
+                    m.becoming = null;
+                    home.GiveJob(m, job);
+                }
+                hud.Toast((who.Count == 1 ? "The one you picked is a " : "The " + who.Count + " you picked are ") + job.ToString().ToLowerInvariant() + (who.Count == 1 ? " now." : "s now."), 3f);
+                return;
+            }
             if (home.Change(job, by)) return;
             hud.Toast(by > 0 ? "Everyone has a job already. Press - next to another job first." : "Nobody has that job.", 3f);
         }
@@ -721,6 +736,18 @@ namespace Spork.TribeStage
             return new Vector2(pointer.x < edge ? -1f : pointer.x > screen.x - edge ? 1f : 0f, pointer.y < edge ? -1f : pointer.y > screen.y - edge ? 1f : 0f);
         }
 
+        float turnHeld = -1f;
+        /// How far one press of R turns a building that is being placed, and how fast it goes on while R is held.
+        public const float TurnStep = 15f, TurnHeldRate = 120f;
+
+        public void TurnKey(bool held, bool back, float dt)
+        {
+            if (!held || !buildings.CanTurn) { turnHeld = -1f; return; }
+            float way = back ? -1f : 1f;
+            if (turnHeld < 0f) { turnHeld = 0f; buildings.Turn(TurnStep * way); return; }
+            if ((turnHeld += dt) > 0.3f) buildings.Turn(TurnHeldRate * dt * way);
+        }
+
         void ReadInput(float dt)
         {
             var kb = Keyboard.current;
@@ -737,6 +764,7 @@ namespace Spork.TribeStage
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
                 if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
                 if (kb.bKey.wasPressedThisFrame) hud.menu.Toggle();
+                TurnKey(kb.rKey.isPressed, kb.shiftKey.isPressed, dt);
                 if (kb.digit1Key.wasPressedThisFrame) PressTrick(Trick.WarCry);
                 if (kb.digit2Key.wasPressedThisFrame) PressTrick(Trick.ShieldsUp);
                 if (kb.digit3Key.wasPressedThisFrame) PressTrick(Trick.Charge);
@@ -770,6 +798,12 @@ namespace Spork.TribeStage
             {
                 typed = "";
                 if (!strangers.tribes.Exists(strangers.StartRaid)) hud.Toast("Nobody can raid you now. (Type " + LevelCode + " to bring strangers.)", 4f);
+                return;
+            }
+            if (typed.EndsWith(FeastCode) || typed.EndsWith(TrapCode))
+            {
+                strangers.TestFeast(typed.EndsWith(TrapCode));
+                typed = "";
                 return;
             }
             if (!typed.EndsWith(CrowdCode)) return;

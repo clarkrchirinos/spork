@@ -247,10 +247,10 @@ namespace Spork.EditorTools
             // Fishing.
             Run(1f);
             int Swimming() => game.sites.all.Count(s => s.work == Work.Fish && s.fish.gameObject.activeSelf);
-            Expect("before fishing there are no fish to see or catch", Swimming() == 0 && First(Work.Fish) == null);
+            Expect($"with a fishing hut fish swim off the shore ({Swimming()} places), and catching one takes four times as long without rods", Swimming() >= 6 && First(Work.Fish) != null && v.Slow(First(Work.Fish)) == Village.NetSlow);
             Learn(Idea.Fishing);
             Run(0.5f);
-            Expect($"fishing: now fish swim off the shore ({Swimming()} places)", Swimming() >= 6 && First(Work.Fish) != null);
+            Expect("fishing rods: no longer", v.Slow(First(Work.Fish)) == 1f && v.Slow(First(Work.Hunt)) == 1f);
             Noon();
             AllGet(Job.Fisher);
             Set(Good.Food, 10);

@@ -17,6 +17,9 @@ namespace Spork.TribeStage
 
         public static bool Is(BuildingKind k) => k == BuildingKind.Gathering || k == BuildingKind.Hunting || k == BuildingKind.Fishing;
 
+        /// The job members get at it.
+        public static Job JobOf(BuildingKind k) => k == BuildingKind.Gathering ? Job.Gatherer : k == BuildingKind.Hunting ? Job.Hunter : Job.Fisher;
+
         public static void Model(BuildingKind kind, Transform root, Color colour)
         {
             if (kind == BuildingKind.Gathering) GatheringHut(root, colour);

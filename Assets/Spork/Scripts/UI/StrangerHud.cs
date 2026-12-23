@@ -30,7 +30,34 @@ namespace Spork.UI
 
         public Button SignOf(int i) => signs[i].button;
         public bool WishShowing(int i) => signs[i].wish.gameObject.activeSelf;
-        public bool FistShowing(int i) => signs[i].fist.gameObject.activeSelf;
+        public bool FistShowing(int i) => signs[i].fist.gameObject.activeSelf && signs[i].fist.sprite == Pictures.Fist;
+        public bool FriendShowing(int i) => signs[i].fist.gameObject.activeSelf && signs[i].fist.sprite == Pictures.Heart;
+        /// Two guests with their heads together, and hearts over those who are friends now.
+        readonly RectTransform psst;
+        public bool PsstShowing => psst.gameObject.activeSelf;
+        readonly List<(Image heart, Member who, float until)> love = new List<(Image, Member, float)>();
+        public int LoveShowing => love.Count;
+        readonly Transform over;
+
+        public void Love(Member who)
+        {
+            var h = Picture(over, Pictures.Heart, Full);
+            h.transform.SetAsFirstSibling();
+            love.Add((h, who, clock + 5f + who.seed % 10 * 0.12f));
+        }
+
+        void StepFeast(Camera cam)
+        {
+            var two = game.strangers.Whispering;
+            Over(psst, two.HasValue ? (two.Value.a.Position + two.Value.b.Position) * 0.5f + Vector3.up * (two.Value.a.Height + 0.5f) : (Vector3?)null, cam, 34f);
+            for (int i = love.Count - 1; i >= 0; i--)
+            {
+                var (heart, who, until) = love[i];
+                if (clock > until || who == null) { Object.Destroy(heart.gameObject); love.RemoveAt(i); continue; }
+                float up = 1f + 0.25f * Mathf.Sin(clock * 5f + who.seed);
+                Over(heart.transform, who.Position + Vector3.up * (who.Height + 0.3f + 0.35f * up), cam, 13f + 3f * up);
+            }
+        }
         public bool LostShowing(int i) => signs[i].lost.gameObject.activeSelf;
         public int HeartsShowing(int i) => signs[i].hearts.Count(h => h.gameObject.activeSelf && h.color == Full);
 
@@ -79,6 +106,13 @@ namespace Spork.UI
         public StrangerHud(TribeStageGame g, Transform root)
         {
             game = g;
+            over = root;
+            var bubble = UiKit.Box(root, "Psst", new Color(1f, 1f, 1f, 0.94f), UiKit.Circle);
+            bubble.type = Image.Type.Simple;
+            bubble.raycastTarget = false;
+            psst = bubble.rectTransform;
+            UiKit.Label(psst, "psst!", 20, new Color(0.2f, 0.13f, 0.1f), TextAnchor.MiddleCenter, FontStyle.Bold).rectTransform.Fill();
+            psst.gameObject.SetActive(false);
             var top = new Vector2(0.5f, 1f);
             for (int i = 0; i < signs.Length; i++)
             {
@@ -193,7 +227,18 @@ namespace Spork.UI
         {
             var t = Open;
             if (t == null) return;
-            if (t.favour.Ask == Ask.Bring) answer.text = game.strangers.Send(t, false, out string why) ? "" : why;
+            if (t.Full)
+            {
+                string no = game.strangers.NoFeast(t);
+                if (no == null && game.strangers.Invite(t))
+                {
+                    game.view.LookAt(t.at, TribeCamera.VillageDistance);
+                    Close();
+                    return;
+                }
+                answer.text = no ?? "";
+            }
+            else if (t.favour.Ask == Ask.Bring) answer.text = game.strangers.Send(t, false, out string why) ? "" : why;
             else if (t.favour.Ask == Ask.Help) answer.text = game.strangers.SendHelp(t) ? "They are on their way." : "Nobody is free to go, or can get there.";
             Refresh();
         }
@@ -220,14 +265,17 @@ namespace Spork.UI
             cardRim.color = t.Colour;
             title.fontSize = t.Name.Length > 12 ? 19 : 25;
             var diet = t.village.Chief.stats.diet;
-            bool pays = t.Standing == Standing.PaysYou, war = t.Angry || t.Raiding;
+            bool pays = t.Standing == Standing.PaysYou, friend = t.Standing == Standing.Friend, feast = t.feast != 0, war = t.Angry || t.Raiding;
             about.text = t.entry.Mood + ". " + t.village.members.Count + " live here. " + (diet == Spork.Cell.Diet.Herbivore ? "Plant eaters." : diet == Spork.Cell.Diet.Carnivore ? "Meat eaters." : "They eat anything.");
             for (int i = 0; i < cardHearts.Length; i++) cardHearts[i].color = i < t.hearts ? Full : Empty;
             bool going = all.Carrying(t, false), leading = all.Leader(t) != null;
             ask.text = pays ? "You beat them, and they stayed. They bring you " + Strangers.Pays + " of something every " + Strangers.PayEvery / 60f + " minutes, and never raid you."
+                : friend ? "You are friends for good! They never raid you, and bring you " + Strangers.FriendGives + " of something every " + Strangers.PayEvery / 60f + " minutes."
+                : t.feast == (int)FeastPart.Trap ? "They came to your feast to betray you!"
+                : feast ? t.feast == (int)FeastPart.Coming ? "They are on their way to your feast." : "They are at your feast."
                 : t.Raiding ? "Some of them are on their way to rob your store!"
                 : t.Angry ? "They are angry, and fight anybody of yours who comes near. Leave them alone for " + Mathf.CeilToInt(t.angry / 60f) + (t.angry > 60f ? " minutes" : " minute") + " and they will calm down."
-                : t.Full ? "They love your tribe! One day soon they would like to be asked to a feast. (That part of the game is still to come.)"
+                : t.Full ? "They love your tribe! Ask them to a feast, and you are friends for good. But look at them closely on their way: not every guest means well."
                 : f.Ask switch
                 {
                     Ask.Bring => going ? "Somebody is bringing them " + f.much + " " + Strangers.Name(f.Good) + "." : Hello(t.entry.Mood) + "Could you spare " + f.much + " " + Strangers.Name(f.Good) + "?",
@@ -235,8 +283,10 @@ namespace Spork.UI
                     Ask.Help => Hello(t.entry.Mood) + "Could you help us build a hut? It is " + Mathf.FloorToInt(f.progress * 100f) + "% done.",
                     _ => "They don't need anything just now.",
                 };
-            askButton.gameObject.SetActive(!t.Full && !going && !war && !pays && (f.Ask == Ask.Bring || f.Ask == Ask.Help));
-            if (f.Ask != Ask.None) askButton.GetComponentInChildren<Text>().text = f.Ask == Ask.Bring ? "Bring " + f.much + " " + Strangers.Name(f.Good) + " (have " + game.home.Count(f.Good) + ")" : "Send " + Strangers.Helpers + " to help";
+            bool invite = t.Full && !war && !feast && t.Standing == Standing.Stranger;
+            askButton.gameObject.SetActive(invite || !t.Full && !going && !war && !pays && (f.Ask == Ask.Bring || f.Ask == Ask.Help));
+            if (invite) askButton.GetComponentInChildren<Text>().text = "Invite them to a feast: " + Strangers.FeastFood + " food";
+            else if (f.Ask != Ask.None) askButton.GetComponentInChildren<Text>().text = f.Ask == Ask.Bring ? "Bring " + f.much + " " + Strangers.Name(f.Good) + " (have " + game.home.Count(f.Good) + ")" : "Send " + Strangers.Helpers + " to help";
             likes.text = "<b>What they like</b>\n" + string.Join("\n", t.entry.likes.Select(i => t.liked.Contains(i) ? Ideas.Name((Idea)i) + ": you have it!" : "An idea: <i>" + Ideas.Of((Idea)i).hint + "</i>"));
             bool gifts = game.home.Knows(Idea.Gifts);
             giftButton.gameObject.SetActive(!t.gifted && !t.Full && !war && !pays);
@@ -251,6 +301,7 @@ namespace Spork.UI
         public void Step(float dt, Camera cam)
         {
             clock += dt;
+            StepFeast(cam);
             if (Open != null && clock >= nextLook) { nextLook = clock + 0.2f; Refresh(); }
             for (int i = 0; i < signs.Length; i++)
             {
@@ -264,10 +315,12 @@ namespace Spork.UI
                 bool wants = known && t.Here && !t.Angry && !t.Raiding && t.favour.Ask != Ask.None;
                 // A fist: you beat them. (Those who left are only a shadow.)
                 bool beaten = known && t.Settled && t.Standing != Standing.Friend, gone = known && t.Standing == Standing.Left;
-                s.badge.gameObject.SetActive(wants || beaten);
-                s.badge.color = beaten ? Red : UiKit.Accent;
-                s.fist.gameObject.SetActive(beaten);
-                s.mark.enabled = !beaten;
+                bool friend = known && t.Standing == Standing.Friend, ready = known && t.Full && t.Standing == Standing.Stranger;
+                s.badge.gameObject.SetActive(wants || beaten || friend || ready);
+                s.badge.color = beaten ? Red : friend ? Full : UiKit.Accent;
+                s.fist.gameObject.SetActive(beaten || friend);
+                s.fist.sprite = friend ? Pictures.Heart : Pictures.Fist;
+                s.mark.enabled = !beaten && !friend;
                 s.face.color = gone ? new Color(0.35f, 0.4f, 0.42f) : Color.white;
                 // While they are on their way the sign glows.
                 s.ring.color = known && (t.Angry || t.Raiding) ? Color.Lerp(Red, new Color(1f, 0.4f, 0.3f), 0.5f + 0.5f * Mathf.Sin(clock * 6f)) : beaten ? (gone ? UiKit.ButtonBg : t.Colour) : !known ? new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.6f) : t.Here ? t.Colour : Color.Lerp(UiKit.ButtonBg, t.Colour, 0.5f + 0.5f * Mathf.Sin(clock * 5f));

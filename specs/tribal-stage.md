@@ -88,7 +88,7 @@ A save made in the creature stage with a full brain bar goes to step 1 when it's
 
 ### Jobs
 
-Set with − and + in the panel on the left. Members without a job sit by the fire.
+**Pick members and click a hut for work**: they walk to its door and come away with its job. Or use − and + in the panel on the left (that is how builders and guards are made, who have no hut); with members picked, + is for them. Members without a job sit by the fire.
 
 | Job | Does | Wears |
 |---|---|---|
@@ -96,7 +96,7 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 | Hunter | Hunts wild creatures for meat; keeps away from giants | A stripe of paint and a pointed stick |
 | Builder | Builds; with nothing to build, brings wood or stone, whichever is lower | A stone hammer |
 | Guard | Walks round the village; goes for raiders and fierce creatures by itself | A shield or a strap |
-| Fisher | Catches fish in the sea; needs the fishing hut | A fishing rod |
+| Fisher | Catches fish in the sea; needs the fishing hut | A net on a stick, or a fishing rod once that is thought of |
 
 - What they wear is put onto the body's surface, so it fits every creature, with or without arms or legs.
 - At night everyone but the guards sits by the fire or sleeps in the huts.
@@ -111,16 +111,16 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 |---|---|---|
 | Hut | 12 wood | 4 beds. The goods lie under the shed of the first one; the others have jars in theirs |
 | Store | 10 wood, 5 stone | Room for 100 of each instead of 50; what is too much for the shed lies in it |
-| Gathering hut (baskets or garden) | 10 wood | Baskets and gardens work once it stands |
-| Hunting hut (spears, slings or cooking) | 8 wood, 4 stone | Spears, slings and cooking work once it stands |
-| Fishing hut (fishing) | 12 wood | You can have fishers |
+| Gathering hut | 10 wood | Makes gatherers. Baskets and gardens work once it stands |
+| Hunting hut | 8 wood, 4 stone | Makes hunters. Spears, slings and cooking work once it stands |
+| Fishing hut | 12 wood | Makes fishers. Fishing rods work once it stands |
 | Feast ground | 10 wood, 10 stone | Needed for feasts |
 | Garden (idea) | 5 wood, 10 food | Food by itself, slowly |
 | Wall (idea) | 20 stone | A ring round the village with two gates; raiders have to go round to a gate |
 | Bridge (idea) | 25 wood | A short way over the lake |
 | Raft landing (idea) | 20 wood | Groups can sail to any other beach landing |
 
-Press **Build** (or B), choose a card, then click the ground. Its shadow is green where it fits and red where it doesn't.
+Press **Build** (or B), choose a card, then click the ground. Its shadow is green where it fits and red where it doesn't. **R** turns it (15 degrees a press, or hold it; Shift turns it back). Only what is marked "idea" has to be thought of first.
 
 ### Ideas: the thinking stone
 - Click the thinking stone and drag **two things** onto it: fruit, meat, wood, stone, shell, hide or fire (hunters bring hides with the meat; fire is free; the others cost 2 each). The nearest free member tinkers for 20 seconds.
@@ -132,7 +132,7 @@ Press **Build** (or B), choose a card, then click the ground. Its shadow is gree
 |---|---|---|
 | Cooking | meat + fire | Meat feeds twice as much |
 | Baskets | fruit + wood | Everyone carries twice as much |
-| Fishing | wood + shell | Unlocks the fishing hut and its fishers |
+| Fishing rods | wood + shell | A catch takes 5 seconds instead of 20 |
 | Garden | fruit + fruit | Unlocks the garden |
 | Spears | wood + stone | Hits are half as strong again |
 | Slings | hide + stone | Guards and hunters also hit from 8 m |
@@ -177,7 +177,7 @@ Clicking a tribe's village shows its card: mood, hearts, what it wants now, and 
    - one keeps looking at your store.
    Once in a while (1 in 5) an honest tribe shows one of them too, so a single sign isn't proof.
 2. Everyone eats and dances round the fire for about 40 seconds. You can move your guards and send your young to the huts, but attacking honest guests loses all their hearts.
-3. **3 times out of 4:** cheers, hearts everywhere, and the two tribes are friends for good.
+3. **3 times out of 4:** cheers, hearts everywhere, and the two tribes are friends for good. Friends never raid, can't be attacked, and bring 10 of something every 3 minutes.
 4. **1 time out of 4:** the music stops and a big fight starts in your village.
    - **Win** (every guest is dead and their chief beaten) and the chief begs for mercy: you choose what happens, even if some of them stayed at home.
    - **Lose** (everyone of yours at the feast is dead or healing) and they rob half your stores and go home as enemies, with no hearts. If anyone of yours who was away at work is still alive, you go on and can try again later, by favours or by force. If nobody is, your tribe has fallen.
@@ -261,7 +261,7 @@ The user draws roughs in `Assets/Spork/Art/Tribe/`. Claude makes a clean copy be
 | `HutRough.png` | Your huts |
 | `HutShedRough.png` | Your huts, with the shed for the goods |
 | `StrangerHutsRough.png` | The four strangers' huts, side by side |
-| `RaftRough.png` | The strangers' raft and yours |
+| `RaftRough.png` | The strangers' raft and yours. (The whole sail is in the tribe's colour: a dot on it looked like a real flag.) |
 | `ThinkingStoneRough.png` | The thinking stone |
 | `HeaddressRough.png` | The chief's headdress |
 | `JobThingsRough.png` | Basket, pointed stick, hammer and shield |
@@ -284,7 +284,7 @@ Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3
 - One save file, as now: Save, Continue and `AutoSave` (5 seconds in, every 2 minutes, after a tribe is settled, and on leaving).
 - `SaveData.stage = "TribeStage"`. The existing `creature`, `dna` and `map` fields are used, plus one new field, `tribe` (a `TribeSave`).
 - Older saves have no `tribe` data and must still open as before.
-- A save in the middle of a feast, raid or fight loads just before it, with everybody at home. Whether a feast is a betrayal is kept.
+- A save in the middle of a raid or fight loads just before it, with everybody at home. A feast goes on from where it was, and whether it is a betrayal is kept.
 
 ## Files (`Assets/Spork`)
 
@@ -301,7 +301,7 @@ Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3
 | `Buildings.cs` | The kinds of buildings, placing them and their models |
 | `Ideas.cs` | The 15 ideas, the pairs, tinkering |
 | `Strangers.cs` | The four tribes: rafts, moods, hearts, favours, raids, the choice after a fight |
-| `Feast.cs` | Invitation, warning signs, betrayal |
+| `StrangerFeast.cs`, `MemberFeast.cs`, `FeastGround.cs` | Invitation, warning signs, betrayal; what guests and hosts do; the ground |
 | `SharedIsland.cs` | Paths, visitors, goods and mixed colours |
 | `TribeWild.cs` | Wild creatures, the giant and the pack in this stage |
 | `JobWear.cs` | What members wear, put on the body's surface |
@@ -384,10 +384,10 @@ public class StrangerTribe { public Village village; public Standing standing; p
 public void Settle(StrangerTribe t, Spoils choice);
 public bool AllSettled { get; }
 
-// TribeStage/Feast.cs
-public const float BetrayChance = 0.25f;
+// TribeStage/StrangerFeast.cs
+public const float TrapChance = 0.25f;
 public bool Invite(StrangerTribe t);                                   // needs 4 hearts, a feast ground and 30 food
-public bool betrayal;                                                  // drawn by Invite, saved
+public bool betrays;                                                   // of the StrangerTribe: drawn by Invite, saved
 
 // Gameplay/SaveGame.cs
 [Serializable] public class TribeSave { /* time, goods, members (job, health, place), buildings, ideas, tried pairs,

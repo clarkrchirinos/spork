@@ -14,7 +14,7 @@ namespace Spork.EditorTools
     /// The checks and pictures of the huts for work (gathering, hunting, fishing), the fishers, and the build menu.
     public static partial class SporkBuilder
     {
-        /// Check: which idea belongs in which hut; a hut opens up with its first idea; an idea helps once its hut stands and its
+        /// Check: which idea belongs in which hut; the huts can be built from the start; an idea helps once its hut stands and its
         /// thing can be seen there; fishers and fish; the build menu; saving, and what an older save gets; room on ten islands.
         [MenuItem("Spork/Check Work Huts")]
         public static void CheckWorkHuts()
@@ -46,10 +46,11 @@ namespace Spork.EditorTools
                 hud.menuButton.onClick.Invoke();
                 Expect("the Build button opens it, with a card for every kind", menu.IsOpen && System.Enum.GetValues(typeof(BuildingKind)).Cast<BuildingKind>().All(k => menu.Of(k).gameObject.activeInHierarchy));
                 Expect("the game goes on meanwhile", !game.Paused);
-                Expect("what nobody has thought of is locked; hut and store aren't", huts.Concat(new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall }).All(menu.ShowsLock) && !menu.ShowsLock(BuildingKind.Hut) && !menu.ShowsLock(BuildingKind.Store) && menu.ShowsPrice(BuildingKind.Hut) && !menu.ShowsPrice(BuildingKind.Wall));
-                Expect("a big idea stays a riddle, a hut says what to think about", menu.Words(BuildingKind.Bridge).StartsWith("?") && menu.Words(huts[1]).Contains("for hunters"));
-                menu.Of(huts[1]).onClick.Invoke();
-                Expect("a locked one can't be placed", !game.buildings.placing.HasValue && menu.IsOpen && huts.All(k => !game.buildings.Fits(k, OnGround(v.at + Vector3.right * 15f), out _)));
+                var big = new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall };
+                Expect("what nobody has thought of is locked; huts, store and feast ground aren't, and neither are the huts for work", big.All(menu.ShowsLock) && huts.Concat(new[] { BuildingKind.Hut, BuildingKind.Store, BuildingKind.Feast }).All(k => !menu.ShowsLock(k) && menu.ShowsPrice(k)) && !menu.ShowsPrice(BuildingKind.Wall));
+                Expect("a big idea stays a riddle", menu.Words(BuildingKind.Bridge).StartsWith("?"));
+                menu.Of(BuildingKind.Garden).onClick.Invoke();
+                Expect("a locked one can't be placed", !game.buildings.placing.HasValue && menu.IsOpen && !game.buildings.Fits(BuildingKind.Garden, OnGround(v.at + Vector3.right * 15f), out _));
                 game.Escape();
                 Expect("Esc closes it", !menu.IsOpen && !game.Paused);
 
@@ -57,11 +58,11 @@ namespace Spork.EditorTools
                 foreach (var (kind, idea, other) in new[] { (huts[0], Idea.Baskets, Idea.Garden), (huts[1], Idea.Spears, Idea.Cooking), (huts[2], Idea.Fishing, Idea.None) })
                 {
                     string name = Buildings.Of(kind).name;
-                    Expect($"{name}: nobody can build it yet", game.buildings.Locked(kind) != null);
+                    Expect($"{name}: it can be built from the start", game.buildings.Locked(kind) == null && v.stone.found.All(i => Ideas.HutOf(i) != kind));
                     Learn(idea);
                     Run(0.3f);
                     menu.Open();
-                    Expect($"{idea} opens it up, and the Build button says so", !menu.ShowsLock(kind) && huts.Where(k => k > kind).All(menu.ShowsLock) && hud.menuButton.GetComponentInChildren<UnityEngine.UI.Text>().text.Contains(name.ToLowerInvariant()) && menu.ThingsLit(kind) == 1);
+                    Expect($"{idea} makes it worth more, and the Build button says so", hud.menuButton.GetComponentInChildren<UnityEngine.UI.Text>().text.Contains(name.ToLowerInvariant()) && menu.ThingsLit(kind) == 1);
                     Expect("but doesn't help yet", v.Knows(idea) && !v.Uses(idea));
                     Set(Good.Wood, 50); Set(Good.Stone, 50);
                     menu.Of(kind).onClick.Invoke();

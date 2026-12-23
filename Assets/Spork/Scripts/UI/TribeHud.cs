@@ -23,7 +23,7 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the right button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Build</b>  B\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Build</b>  B, and R turns it\n<b>Give a job</b>  pick, then click a hut\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -43,7 +43,7 @@ namespace Spork.UI
             keysChosen |= chosen;
             KeysOpen = open;
             keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
-            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 298f) : new Vector2(120f, 62f));
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 320f) : new Vector2(120f, 62f));
         }
         public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
@@ -240,9 +240,11 @@ namespace Spork.UI
                 Set(jobless, (free > 0 ? free + " without a job" : "") + (free > 0 && young > 0 ? ", " : "") + (young > 0 ? young + " growing up" : ""));
                 jobless.color = free > 0 ? UiKit.Accent : UiKit.Muted;
                 Set(goalText, game.Goal());
-                foreach (var j in Jobs) { Dim(jobButton[(j, 1)], free > 0); Dim(jobButton[(j, -1)], v.CountOf(j) > 0); }
+                int chosen = orders.picked.Count(m => !m.chief && m.grown >= 1f);
+                if (chosen > 0) { Set(jobless, "+ is for the " + chosen + " you picked"); jobless.color = UiKit.Accent; }
+                foreach (var j in Jobs) { Dim(jobButton[(j, 1)], free > 0 || chosen > 0); Dim(jobButton[(j, -1)], v.CountOf(j) > 0); }
                 Dim(eggButton, v.NoEgg == null);
-                if (FishersShowing != v.Uses(Idea.Fishing)) ShowFishers(!FishersShowing);
+                if (FishersShowing != v.Stands(BuildingKind.Fishing)) ShowFishers(!FishersShowing);
                 Set(menuText, "<size=22><b>Build</b></size>\n" + (menu.New is BuildingKind fresh ? "<color=#ffb52e>New: " + Buildings.Of(fresh).name.ToLowerInvariant() + "</color>" : "huts and more (B)"));
                 Set(ideasText, "<b>Ideas  " + v.stone.found.Count + " of " + Ideas.Count + "</b>\n<size=15>" + (v.stone.lying.HasValue ? "Tinkering... " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : !v.stone.Built ? "Build a thinking stone first" : v.stone.found.Count == Ideas.Count ? "You found them all!" : "Try two things together") + "</size>");
             }
@@ -252,7 +254,7 @@ namespace Spork.UI
             if (game.buildings.placing.HasValue)
             {
                 at = game.buildings.shadowAt + Vector3.up * 4.2f;
-                words = game.buildings.fits ? "Click: build it here" : game.buildings.Fits(game.buildings.placing.Value, game.buildings.shadowAt, out string why) ? null : why;
+                words = game.buildings.fits ? "Click: build it here" + (game.buildings.CanTurn ? "    R: turn it" : "") : game.buildings.Fits(game.buildings.placing.Value, game.buildings.shadowAt, out string why) ? null : why;
             }
             else if (orders.hoverFoe != null)
             {
@@ -264,6 +266,12 @@ namespace Spork.UI
                 at = v.stone.site.middle;
                 words = v.stone.lying.HasValue ? "Somebody is tinkering: " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : "Click: try two things together";
             }
+            else if (orders.overHut != null)
+            {
+                string job = WorkHuts.JobOf(orders.overHut.kind).ToString().ToLowerInvariant();
+                at = orders.overHut.at + Vector3.up * 3.4f;
+                words = orders.picked.Count > 0 ? "Click: become " + job + (orders.picked.Count > 1 ? "s" : "") : v.CountOf(WorkHuts.JobOf(orders.overHut.kind)) + " " + job + "s. Pick members to add more";
+            }
             else if (orders.hover != null)
             {
                 at = orders.hover.prey != null ? orders.hover.prey.Middle : orders.hover.middle;
@@ -273,7 +281,7 @@ namespace Spork.UI
             tip.gameObject.SetActive(p.z > 0f);
             if (p.z <= 0f) return;
             Set(tipText, words);
-            tip.Place(p, p, new Vector2(-150f, 26f), new Vector2(150f, 58f));
+            tip.Place(p, p, new Vector2(-170f, 26f), new Vector2(170f, 58f));
         }
 
         public void Build(TribeStageGame g)

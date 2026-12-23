@@ -85,11 +85,11 @@ namespace Spork.EditorTools
             Expect("and other wild ones come in its place", game.prey.All(p => !p.Gone));
 
             // What they wear, on some very different bodies.
-            var names = new Dictionary<Job, string> { [Job.Gatherer] = "basket", [Job.Hunter] = "stick", [Job.Builder] = "hammer", [Job.Guard] = "shield", [Job.Fisher] = "rod" };
+            var names = new Dictionary<Job, string> { [Job.Gatherer] = "basket", [Job.Hunter] = "stick", [Job.Builder] = "hammer", [Job.Guard] = "shield", [Job.Fisher] = "hand net" };
             foreach (var design in new[] { CreatureDesign.Starter(), SpeciesLibrary.All[0].design, SpeciesLibrary.All[SpeciesLibrary.All.Count - 1].design })
             {
                 var m = game.Join(v, design, Job.None);
-                List<Transform> Worn() => m.body.Torso.Cast<Transform>().Where(t => names.ContainsValue(t.name)).ToList();
+                List<Transform> Worn() => m.body.Torso.Cast<Transform>().Where(t => names.ContainsValue(t.name) || t.name == "rod").ToList();
                 float OffSkin(CreatureBody b, Vector3 p)
                 {
                     float best = 99f;
@@ -97,12 +97,22 @@ namespace Spork.EditorTools
                     return best;
                 }
                 bool on = true;
+                void Wears(string name)
+                {
+                    var things = Worn();
+                    on &= things.Count == 1 && things[0].name == name && OffSkin(m.body, things[0].localPosition) < 0.08f * m.body.PartSize;
+                }
                 foreach (var job in names.Keys)
                 {
                     v.GiveJob(m, job);
-                    var things = Worn();
-                    on &= things.Count == 1 && things[0].name == names[job] && OffSkin(m.body, things[0].localPosition) < 0.08f * m.body.PartSize;
+                    Wears(names[job]);
                 }
+                // (Fishers have a rod once that has been thought of.)
+                v.stone.found.Add(Idea.Fishing);
+                v.GiveJob(m, Job.None);
+                v.GiveJob(m, Job.Fisher);
+                Wears("rod");
+                v.stone.found.Remove(Idea.Fishing);
                 v.GiveJob(m, Job.None);
                 Expect($"the {design.name} wears the thing of its job on its skin, only that one, and none without a job", on && Worn().Count == 0);
                 v.members.Remove(m);

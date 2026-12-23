@@ -77,6 +77,50 @@ namespace Spork.TribeStage
             return At(screen) == null && (!LandCamera.GroundUnder(ray, out var ground) || (ground - ray.origin).magnitude > along - site.size);
         }
 
+        /// The finished hut for work at this spot on the screen (with none of yours before it), or null.
+        public Building HutAt(Vector2 screen)
+        {
+            var ray = game.view.Cam.ScreenPointToRay(screen);
+            float ground = LandCamera.GroundUnder(ray, out var hit) ? (hit - ray.origin).magnitude : 600f, best = float.MaxValue;
+            Building found = null;
+            foreach (var b in game.home.buildings)
+            {
+                if (!b.Done || !WorkHuts.Is(b.kind)) continue;
+                var middle = b.at + Vector3.up * 1.5f;
+                float along = Vector3.Dot(middle - ray.origin, ray.direction), r = Mathf.Max(Buildings.Of(b.kind).radius, along * 0.02f);
+                if (along <= 0f || along >= best || along > ground + r || (ray.GetPoint(along) - middle).magnitude > r) continue;
+                best = along;
+                found = b;
+            }
+            return found != null && At(screen) == null ? found : null;
+        }
+
+        /// Everyone picked goes to this hut and gets its job there. How many went.
+        public int SendForJob(Building hut)
+        {
+            var job = WorkHuts.JobOf(hut.kind);
+            string name = job.ToString().ToLowerInvariant();
+            var who = picked.FindAll(m => !m.chief && m.grown >= 1f && m.Fit);
+            if (picked.Count == 0) { game.hud.Toast("Pick some members first, then click the hut: they become " + name + "s.", 5f); return 0; }
+            if (who.Count == 0) { game.hud.Toast(picked.Exists(m => m.chief) ? "A chief has no job. Pick some of the others." : "They are too young for a job.", 4f); return 0; }
+            who.RemoveAll(m => m.job == job && !m.becoming.HasValue);
+            if (who.Count == 0) { game.hud.Toast(picked.Count == 1 ? "It is a " + name + " already." : "They are " + name + "s already.", 3f); return 0; }
+            Vector3 front = hut.model.rotation * Vector3.forward, side = hut.model.rotation * Vector3.right;
+            for (int i = 0; i < who.Count; i++)
+            {
+                // (Side by side in front of the door, and more rows behind them.)
+                var door = hut.at + front * (Buildings.Of(hut.kind).radius + 0.9f + i / 4 * 1.5f) + side * ((i % 4 + 1) / 2 * (i % 2 == 0 ? 1.3f : -1.3f));
+                who[i].FetchJob(game.finder.Snap(door, 4f, out var spot) ? spot : hut.at, job);
+            }
+            Mark(OnGround(hut.at + front * (Buildings.Of(hut.kind).radius + 0.9f)));
+            game.hud.Toast(who.Count == 1 ? "One goes to the hut and becomes a " + name + "." : who.Count + " go to the hut and become " + name + "s.", 4f);
+            return who.Count;
+        }
+
+        static Vector3 OnGround(Vector3 p) => new Vector3(p.x, Island.Height(p.x, p.z), p.z);
+
+        /// The hut for work the pointer is on (null: none).
+        public Building overHut;
         /// Is the pointer on the thinking stone?
         public bool overStone;
 
@@ -110,6 +154,7 @@ namespace Spork.TribeStage
                     }
                 }
                 if (OnStone(screen)) { game.OpenIdeas(); return; }
+                if (HutAt(screen) is Building hut) { SendForJob(hut); return; }
                 var site = picked.Count > 0 ? WorkAt(screen) : null;
                 var tribe = site?.tribe == null ? game.strangers.Under(game.view.Cam.ScreenPointToRay(screen)) : null;
                 if (tribe != null) game.hud.strangers.Show(tribe);
@@ -211,6 +256,7 @@ namespace Spork.TribeStage
             hoverFoe = null;
             ReadRight(mouse.rightButton.wasPressedThisFrame && !overUi, mouse.rightButton.isPressed, at);
             overStone = !overUi && !pressed && !game.buildings.placing.HasValue && OnStone(at);
+            overHut = overUi || pressed || overStone || game.buildings.placing.HasValue ? null : HutAt(at);
             if (game.buildings.placing.HasValue)
             {
                 // Placing a building: a click puts it down.

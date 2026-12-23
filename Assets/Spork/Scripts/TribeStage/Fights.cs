@@ -65,6 +65,7 @@ namespace Spork.TribeStage
             if (!m.Mine)
             {
                 // Raiders only hit back. The others keep you away from their village.
+                if (m.Guest && game.strangers.Trap) return Nearest(game.home.members, m.Position, VillageSight);
                 if (m.trip != Member.Trip.None) return null;
                 return Nearest(game.home.members, m.Position, Flat(m.Position, m.village.at) < NearVillage ? Sight * 1.5f : Sight);
             }

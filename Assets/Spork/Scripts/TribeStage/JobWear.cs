@@ -38,6 +38,14 @@ namespace Spork.TribeStage
         static void Part(Transform t, string key, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(t, key, MeshKit.Cached("wear " + key, build), CellAssets.part, c);
         static Matrix4x4 Up(float x, float y, float z) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f, 0f, 0f), Vector3.one);
 
+        /// The same job, but its thing looks different now.
+        public void Refresh()
+        {
+            var job = Shown;
+            Show(Job.None);
+            Show(job);
+        }
+
         public void Show(Job job)
         {
             if (job == Shown && (thing != null || job == Job.None)) return;
@@ -61,6 +69,13 @@ namespace Spork.TribeStage
                     thing = Hang("hammer", 0.5f, 35f, 0.05f);
                     Part(thing, "hammer handle", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.32f), Vector3.zero, Vector3.one), 6, 0.035f, 0.62f, 0.035f));
                     Part(thing, "hammer head", Color.Lerp(Island.RockColor, Color.black, 0.15f), b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, -0.17f, 0.3f), new Vector3(-90f, 0f, 0f), Vector3.one), 7, 0.12f, 0.34f, 0.12f));
+                    break;
+                case Job.Fisher when !member.village.Knows(Idea.Fishing):
+                    // Nobody has thought of rods yet: a net on a stick, to scoop with.
+                    thing = Hang("hand net", 0.5f, 32f, 0.05f);
+                    Part(thing, "stick", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.55f), Vector3.zero, Vector3.one), 6, 0.035f, 1.05f, 0.03f));
+                    Part(thing, "net", new Color(0.88f, 0.84f, 0.7f), b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.12f, 0.72f), new Vector3(90f, 0f, 0f), Vector3.one), 10, 0.24f, 0.34f, 0.08f));
+                    Part(thing, "trim", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.09f, 0.72f), new Vector3(-90f, 0f, 0f), Vector3.one), 10, 0.27f, 0.06f, 0.27f));
                     break;
                 case Job.Fisher:
                     // Long and thin, over the head, with its line and hook hanging down in front.

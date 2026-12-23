@@ -37,6 +37,7 @@ namespace Spork.TribeStage
         public void War(StrangerTribe t)
         {
             if (!t.CanBeAttacked) return;
+            SpoilFeast(t);
             if (!t.Angry)
             {
                 End(t);
@@ -68,6 +69,8 @@ namespace Spork.TribeStage
                 t.raid = 0;
                 return;
             }
+            // (Nobody raids during a feast.)
+            if (Feasting != null) { t.raidIn = Mathf.Max(t.raidIn, 60f); return; }
             if (t.raidIn < 0f) t.raidIn = Mathf.Max(60f, RaidAfter - t.landed) + R() * 150f;
             if (peaceful || t.Full || t.begging) { t.raidIn = Mathf.Max(t.raidIn, 60f); return; }
             // (Never below 0: that would mean it hasn't been chosen yet.)
@@ -79,7 +82,7 @@ namespace Spork.TribeStage
         /// Some of them set off for your stores (never the chief). False if too few are free.
         public bool StartRaid(StrangerTribe t)
         {
-            if (!t.CanBeAttacked || t.begging) return false;
+            if (!t.CanBeAttacked || t.begging || Feasting != null) return false;
             var able = t.village.members.Where(m => !m.chief && m.CanFight && m.state == Member.State.Working).ToList();
             if (able.Count < FewestRaiders) return false;
             int n = Mathf.Min(FewestRaiders + rnd.Next(able.Count - FewestRaiders + 1), MostRaiders);
@@ -116,7 +119,7 @@ namespace Spork.TribeStage
         void StepYoung(StrangerTribe t, float dt)
         {
             foreach (var m in t.village.members) if (m.grown < 1f) m.Grow(m.grown + dt / Member.GrowTime);
-            if (t.village.members.Count >= t.people || t.Angry || t.begging || t.raid > 0) { t.eggIn = YoungEvery; return; }
+            if (t.village.members.Count >= t.people || t.Angry || t.begging || t.raid > 0 || t.feast != 0) { t.eggIn = YoungEvery; return; }
             if ((t.eggIn -= dt) > 0f) return;
             t.eggIn = YoungEvery;
             var young = game.Join(t.village, t.entry.design, (Job)(1 + t.village.members.Count % 4));
@@ -133,13 +136,13 @@ namespace Spork.TribeStage
             var who = t.village.members.FindLast(m => m.CanFight && m.state == Member.State.Working);
             if (who == null) { t.payIn = 5f; return; }
             t.payIn = PayEvery;
-            who.Bring(Payment[rnd.Next(Payment.Length)], Pays);
+            who.Bring(Payment[rnd.Next(Payment.Length)], t.Standing == Standing.Friend ? FriendGives : Pays);
         }
 
         public void Paid(Member m)
         {
             game.home.Put(m.carrying, m.load);
-            game.hud.Toast("The " + m.village.title + " bring you " + m.load + " " + Name(m.carrying) + ".", 5f);
+            game.hud.Toast((m.village.tribe.Standing == Standing.Friend ? "Your friends, the " : "The ") + m.village.title + (m.village.tribe.Standing == Standing.Friend ? "," : "") + " bring you " + m.load + " " + Name(m.carrying) + ".", 5f);
         }
 
         // ---------- Mercy ----------
@@ -149,7 +152,11 @@ namespace Spork.TribeStage
         {
             foreach (var t in tribes)
             {
-                if (!t.CanBeAttacked || t.begging || t.village.Chief is not Member chief || !chief.Beaten || t.village.members.Exists(m => !m.chief && m.grown >= 1f && m.Fit)) continue;
+                if (!t.CanBeAttacked || t.begging || t.village.Chief is not Member chief || !chief.Beaten
+                    // (At a feast it is about the guests; those at home don't count.)
+                    || t.village.members.Exists(m => !m.chief && m.grown >= 1f && m.Fit && (t.feast == 0 || m.Guest))) continue;
+                t.feast = 0;
+                foreach (var m in t.village.members) if (!m.chief) m.LeaveFeast();
                 t.begging = true;
                 foreach (var m in game.home.members) if (m.assault == t || m.foe != null && m.foe.village == t.village) m.EndFight();
                 chief.Rest(Member.RestTime);

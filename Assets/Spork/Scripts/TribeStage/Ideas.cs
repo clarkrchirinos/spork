@@ -33,7 +33,7 @@ namespace Spork.TribeStage
         {
             I(Idea.Cooking, Thing.Meat, Thing.Fire, "Meat, roasted over the fire.", "Hunters bring twice as much meat.", "Dinner could be so much better."),
             I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Thin twigs woven into something to put fruit in.", "Everyone carries twice as much.", "Something to carry more fruit with."),
-            I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "You can have fishers, who catch fish in the sea.", "There is food in the water too. If only we had a hook!"),
+            I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "Fishers catch a fish four times as fast.", "Scooping up fish takes so long. If only we had a hook!"),
             I(Idea.Garden, Thing.Fruit, Thing.Fruit, "Put fruit in the ground and more fruit comes up.", "You can build gardens, where food grows.", "What if fruit grew next to the huts?"),
             I(Idea.Spears, Thing.Wood, Thing.Stone, "A sharp stone on a long stick.", "Everyone hits half as hard again.", "Something long with a sharp end."),
             I(Idea.Slings, Thing.Hide, Thing.Stone, "A strap of hide flings a stone a long way.", "Hunters and guards hit from far away.", "Swing it round and let go!"),

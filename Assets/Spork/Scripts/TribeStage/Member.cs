@@ -135,6 +135,16 @@ namespace Spork.TribeStage
             restUntil = clock + 1f;
         }
 
+        /// The job it gets at the hut it was sent to (null: none).
+        public Job? becoming;
+
+        /// Off to a hut for work, to get its job there.
+        public void FetchJob(Vector3 door, Job to)
+        {
+            Order(door);
+            becoming = to;
+        }
+
         /// The player sends it somewhere.
         public void Order(Vector3 to)
         {
@@ -187,6 +197,7 @@ namespace Spork.TribeStage
         /// Stops what it was working at. (What it carries it keeps, and brings home later.)
         public void Leave()
         {
+            becoming = null;
             var was = site;
             if (site != null && site.taken == this) site.taken = null;
             site = null;
@@ -298,7 +309,7 @@ namespace Spork.TribeStage
                 return;
             }
             workClock += dt * Pace;
-            if (workClock >= site.Time) Got(village.game.sites.Take(site, village.Carries(site) - (load > 0 && carrying == site.Gives ? load : 0)));
+            if (workClock >= site.Time * village.Slow(site)) Got(village.game.sites.Take(site, village.Carries(site) - (load > 0 && carrying == site.Gives ? load : 0)));
         }
 
         /// To somebody who is lost, and then home with it; it waits if that one can't keep up.
@@ -475,7 +486,7 @@ namespace Spork.TribeStage
             else if (!Walking) StepIdle(dt);
             if (state == State.Dead) return;
             StepWalk(dt);
-            if (village.game != null) Dance(dt);
+            Dance();
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             body.walk = Mathf.Clamp01(speed / Mathf.Max(0.1f, Speed));
             if (body.walk < 0.03f) body.walk = 0f;
@@ -488,9 +499,11 @@ namespace Spork.TribeStage
         /// Is it dancing by the fire? (At night, once that has been thought of.)
         public bool Dancing => body.move == 2;
 
-        void Dance(float dt)
+        void Dance()
         {
-            bool on = village.Night && village.Knows(Idea.FireDance) && job != Job.Guard && task == Task.None && state == State.Working && !Walking && velocity == Vector3.zero && Flat(Position, village.at) < 11f;
+            bool still = task == Task.None && !Walking && velocity == Vector3.zero;
+            bool on = still && (Mine && village.Night && village.Knows(Idea.FireDance) && job != Job.Guard && state == State.Working && Flat(Position, village.at) < 11f
+                || (state == State.Working || state == State.Away || chief && state == State.Ordered) && Game != null && Game.strangers.Dances(this));
             if (on == Dancing) return;
             body.move = on ? 2 : 0;
             body.moveTime = seed % 10 * 0.07f;
@@ -499,8 +512,23 @@ namespace Spork.TribeStage
         void StepIdle(float dt)
         {
             if (lost) return;
+            // While there is a feast everybody but the guards is there. (Whoever you sent somewhere comes when it is done.)
+            if (Mine && Game.strangers.Hosting && !Game.strangers.Trap && job != Job.Guard && !becoming.HasValue && (state == State.Working || chief && Flat(Position, Game.strangers.FeastAt) < Strangers.CallWithin))
+            {
+                StepHost(dt);
+                return;
+            }
             if (state == State.Ordered)
             {
+                if (becoming is Job now)
+                {
+                    becoming = null;
+                    village.GiveJob(this, now);
+                    state = State.Working;
+                    restUntil = clock + 0.4f;
+                    village.game.look.puffs.Burst(Middle, 0.4f, 9, 1.6f, 0.6f, 0.25f, new Color(1f, 0.9f, 0.6f, 0.9f));
+                    return;
+                }
                 // (Your chief stays where you sent it; theirs strolls about like the others.)
                 if (chief && village.game != null) return;
                 if (restUntil == float.MaxValue) { restUntil = clock + StayTime; return; }

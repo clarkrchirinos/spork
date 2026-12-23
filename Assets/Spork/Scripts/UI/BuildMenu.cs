@@ -25,7 +25,7 @@ namespace Spork.UI
 
         static readonly (string title, BuildingKind[] kinds)[] Columns =
         {
-            ("Village", new[] { BuildingKind.Thinking, BuildingKind.Hut, BuildingKind.Store }),
+            ("Village", new[] { BuildingKind.Thinking, BuildingKind.Hut, BuildingKind.Store, BuildingKind.Feast }),
             ("Huts for work", new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing }),
             ("Big ideas", new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall }),
         };
@@ -60,7 +60,7 @@ namespace Spork.UI
         public BuildMenu(TribeStageGame g, Transform canvas)
         {
             game = g;
-            float wide = 3 * Wide + 4 * Gap + 12f, high = Top + 3 * (High + Gap) + 8f;
+            float wide = 3 * Wide + 4 * Gap + 12f, high = Top + 4 * (High + Gap) + 8f;
             var panel = UiKit.Box(canvas, "Build menu", UiKit.Panel, UiKit.Round);
             panel.color = new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 1f);
             root = panel.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-wide * 0.5f, 100f), new Vector2(wide * 0.5f, 100f + high));
@@ -72,8 +72,12 @@ namespace Spork.UI
             {
                 float x = 16f + c * (Wide + Gap);
                 Put(UiKit.Label(root, Columns[c].title, 17, UiKit.Accent, TextAnchor.MiddleLeft, FontStyle.Bold), x + 4f, 58f, Wide, 28f);
-                for (int r = 0; r < 3; r++) Make(Columns[c].kinds[r], x, Top + r * (High + Gap));
+                for (int r = 0; r < Columns[c].kinds.Length; r++) Make(Columns[c].kinds[r], x, Top + r * (High + Gap));
             }
+            var tips = UiKit.Label(root, "<b>Give a job:</b> pick some members, then click a hut for work. They go there and get its job.\n<b>Turn a building:</b> press R while you place it (Shift and R: the other way).", 17, UiKit.Muted, TextAnchor.MiddleLeft);
+            tips.supportRichText = true;
+            tips.lineSpacing = 1.25f;
+            Put(tips, 34f + Wide + Gap, Top + 3 * (High + Gap), 2 * Wide - 30f, High);
             root.gameObject.SetActive(false);
         }
 
@@ -163,7 +167,7 @@ namespace Spork.UI
                 // (What it is stays a riddle until somebody thinks of it; a hut for work says what to think about.)
                 bool riddle = locked != null && !WorkHuts.Is(c.kind) && !v.Knows(info.idea);
                 Set(c.title, riddle ? "?" : info.name);
-                Set(c.about, locked == null ? Upper(info.does) + "." : WorkHuts.Is(c.kind) ? "Think of something for " + Who(c.kind) + " first." : locked);
+                Set(c.about, locked == null ? Upper(info.does) + "." : locked);
                 Set(c.state, going != null ? "Being built: " + Mathf.FloorToInt(going.progress * 100f) + "%" : full && locked == null ? "Built" : "");
                 c.price.SetActive(locked == null && !full && going == null);
                 bool enough = v.Has(info.Price);
@@ -177,16 +181,16 @@ namespace Spork.UI
         }
 
         static string Upper(string s) => char.ToUpperInvariant(s[0]) + s.Substring(1);
-        static string Who(BuildingKind hut) => hut == BuildingKind.Gathering ? "gatherers" : hut == BuildingKind.Hunting ? "hunters" : "fishing";
 
-        /// What could be built now and never was: the newest of the huts for work and the big ideas.
+        /// What has just become useful and isn't built: a hut that an idea was found for, a big idea, the feast ground.
         public BuildingKind? New
         {
             get
             {
+                if (game.strangers.tribes.Exists(t => t.Full && t.Standing == Standing.Stranger) && !game.home.buildings.Exists(b => b.kind == BuildingKind.Feast)) return BuildingKind.Feast;
                 foreach (var column in Columns.Skip(1))
                     foreach (var kind in column.kinds)
-                        if (game.buildings.Locked(kind) == null && !game.home.buildings.Exists(b => b.kind == kind)) return kind;
+                        if (game.buildings.Locked(kind) == null && !game.home.buildings.Exists(b => b.kind == kind) && (!WorkHuts.Is(kind) || Ideas.In(kind).Any(game.home.Knows))) return kind;
                 return null;
             }
         }
@@ -202,7 +206,7 @@ namespace Spork.UI
             model.localPosition = Vector3.zero;
             if (WorkHuts.Is(kind)) WorkHuts.Tools(kind, model, _ => true);
             if (kind == BuildingKind.Garden) game.buildings.Grow(new Building { kind = kind, model = model, crop = 9f }, 0f);
-            float high = kind == BuildingKind.Garden ? 0.4f : kind == BuildingKind.Thinking ? 2f : 1.6f, from = kind == BuildingKind.Garden ? 9.5f : 13f;
+            float high = kind == BuildingKind.Garden ? 0.4f : kind == BuildingKind.Thinking ? 2f : 1.6f, from = kind == BuildingKind.Garden ? 9.5f : kind == BuildingKind.Feast ? 21f : 13f;
             var at = stand.transform.position + Vector3.up * high;
             return game.strangers.Photo(stand, at + new Vector3(0.62f, 0.55f, 1f).normalized * from, at);
         }

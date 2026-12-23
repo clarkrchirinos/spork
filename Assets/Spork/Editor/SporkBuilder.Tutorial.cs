@@ -1,0 +1,220 @@
+using System.IO;
+using System.Linq;
+using Spork.Creature;
+using Spork.CreatureStage;
+using Spork.Gameplay;
+using Spork.TribeStage;
+using Spork.UI;
+using UnityEditor;
+using UnityEngine;
+
+namespace Spork.EditorTools
+{
+    /// The checks and pictures of the tribe stage's tutorial and of the dance round the fire.
+    public static partial class SporkBuilder
+    {
+        static void TribeShot(TribeStageGame game, string file)
+        {
+            string dir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(dir);
+            UiKit.CaptureWith(game.hud.Canvas, game.view.Cam);
+            Render(game.view.Cam, Path.Combine(dir, file));
+            Render(game.view.Cam, Path.Combine(dir, file));
+            game.hud.Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        }
+
+        /// Check: every lesson is done for real, with the clicks a player would make; it goes on only then; the arrow is on the
+        /// screen; no strangers come meanwhile; skipping, the save, and starting it again. Pictures 96.
+        [MenuItem("Spork/Check Tutorial")]
+        public static void CheckTutorial()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                var game = OpenTribeStage();
+                var t = game.hud.tutorial;
+                var cam = game.view.Cam;
+                void Run(float secs) { for (float s = 0f; s < secs; s += 0.05f) game.Step(0.05f); }
+                Vector2 On(Vector3 p) => cam.WorldToScreenPoint(p);
+                bool At(Tutorial.Lesson l) => t.On && t.At == l && !t.Cheering;
+                // The lesson stays until it is done, then cheers, then goes on.
+                void Done(Tutorial.Lesson was, Tutorial.Lesson now)
+                {
+                    Run(0.1f);
+                    bool well = t.Cheering && t.Title == "Well done!" && !t.Pointing;
+                    Run(Tutorial.Cheer + 0.1f);
+                    Expect($"{was} is done: well done, and on to {now}", well && At(now));
+                }
+                bool ArrowSeen()
+                {
+                    var half = ((RectTransform)game.hud.Canvas.transform).rect.size * 0.5f;
+                    return t.Pointing && Mathf.Abs(t.ArrowAt.x) < half.x && Mathf.Abs(t.ArrowAt.y) < half.y;
+                }
+                Run(0.2f);
+                Expect("a game that is only looked at has no tutorial", !t.On && !t.Pointing);
+                foreach (var m in game.home.members) if (!m.chief) game.home.GiveJob(m, Job.None);
+                t.Begin();
+                Run(0.5f);
+                Expect("it begins with looking round, and the other box is away", At(Tutorial.Lesson.Look) && !t.Pointing && !game.hud.goalText.gameObject.activeInHierarchy);
+                TribeShot(game, "96a-tutorial-look.png");
+                Run(3f);
+                Expect("it waits for you", At(Tutorial.Lesson.Look));
+                for (int i = 0; i < 10; i++) game.view.Pan(Vector2.up, 0.05f);
+                Done(Tutorial.Lesson.Look, Tutorial.Lesson.Pick);
+                Expect("an arrow shows somebody to click", ArrowSeen());
+                TribeShot(game, "96b-tutorial-pick.png");
+                game.view.LookAt(game.home.at, 32f);
+                Run(1.5f);
+                var one = game.home.members.First(m => !m.chief && game.orders.At(On(m.Middle)) == m && !game.orders.OnFire(On(m.Middle)));
+                game.orders.Click(On(one.Middle));
+                Done(Tutorial.Lesson.Pick, Tutorial.Lesson.Send);
+                Expect("the one you clicked is still picked", game.orders.picked.Contains(one) && t.Words.Contains("ground"));
+                game.orders.Click(On(OnGround(game.home.at + new Vector3(6f, 0f, -7f))));
+                Done(Tutorial.Lesson.Send, Tutorial.Lesson.Jobs);
+                Expect("first the Tribe button", ArrowSeen() && t.Words.Contains("Tribe") && game.orders.picked.Count == 0);
+                game.hud.tribeButton.onClick.Invoke();
+                Run(0.1f);
+                Expect("then the + buttons", ArrowSeen() && t.Words.Contains("Gatherers") && t.Words.Contains("4 still"));
+                TribeShot(game, "96c-tutorial-jobs.png");
+                foreach (var j in new[] { Job.Gatherer, Job.Builder, Job.Hunter, Job.Guard })
+                {
+                    Run(0.1f);
+                    Expect($"it asks for {j}s", t.Words.Contains(j + "s"));
+                    game.hud.jobButton[(j, 1)].onClick.Invoke();
+                }
+                Done(Tutorial.Lesson.Jobs, Tutorial.Lesson.Hut);
+                Expect("the list of jobs is put away, and the arrow is at Build", !game.hud.JobsOpen && ArrowSeen() && t.Words.Contains("Build"));
+                game.hud.menuButton.onClick.Invoke();
+                Run(0.3f);
+                Expect("then at the hut in the menu", ArrowSeen() && t.Words.Contains("Hut"));
+                TribeShot(game, "96d-tutorial-hut.png");
+                game.hud.menu.Of(BuildingKind.Hut).onClick.Invoke();
+                Run(0.1f);
+                Expect("then at a free spot", game.buildings.placing == BuildingKind.Hut && ArrowSeen() && t.Words.Contains("spot"));
+                game.buildings.Point(On(game.buildings.Room(BuildingKind.Hut).Value));
+                TribeShot(game, "96e-tutorial-spot.png");
+                game.buildings.Drop();
+                Done(Tutorial.Lesson.Hut, Tutorial.Lesson.Egg);
+                Expect("the arrow is at Egg", ArrowSeen());
+                game.hud.eggButton.onClick.Invoke();
+                Done(Tutorial.Lesson.Egg, Tutorial.Lesson.Fire);
+                Run(1f);
+                Expect("the arrow is over the fire", ArrowSeen());
+                TribeShot(game, "96f-tutorial-fire.png");
+                Expect("in the save it is at the same lesson", game.Save() && SaveGame.Read().tribe.lesson == (int)Tutorial.Lesson.Fire);
+                game.orders.Click(On(game.home.at + Vector3.up * 0.8f));
+                Expect("a click on the fire makes them dance", game.party.On);
+                Done(Tutorial.Lesson.Fire, Tutorial.Lesson.Map);
+                Expect("the arrow is at your house on the map", ArrowSeen());
+                TribeShot(game, "96g-tutorial-map.png");
+                game.hud.map.Go(game.hud.map.HomeSpot);
+                Done(Tutorial.Lesson.Map, Tutorial.Lesson.Ready);
+                TribeShot(game, "96h-tutorial-ready.png");
+                for (float s = 0f; s < Strangers.FirstRaft + 60f; s += 0.5f) game.Step(0.5f);
+                Expect("no strangers set sail while it is on", t.HoldsStrangers && game.strangers.tribes.All(o => o.Standing == Standing.AtSea));
+                t.Skip.onClick.Invoke();
+                Run(0.1f);
+                Expect("then it is over, and the box with what to do next is back", !t.On && !t.Pointing && game.hud.goalText.gameObject.activeInHierarchy && t.Saved == -1 && !t.HoldsStrangers);
+                game.hud.ShowKeys(true);
+                Expect("the list of keys has a button for it", game.hud.teachButton.gameObject.activeInHierarchy);
+                TribeShot(game, "96i-keys.png");
+                game.hud.teachButton.onClick.Invoke();
+                Run(0.1f);
+                Expect("which starts it again", At(Tutorial.Lesson.Look) && !game.hud.KeysOpen);
+                // (The baby that hatched meanwhile has none yet.)
+                foreach (var m in game.home.members) if (!m.chief && m.job == Job.None) game.home.GiveJob(m, Job.Gatherer);
+                t.Begin((int)Tutorial.Lesson.Jobs);
+                Expect("what was done long ago isn't asked for again", t.At > Tutorial.Lesson.Hut);
+                t.Skip.onClick.Invoke();
+                Run(0.1f);
+                Expect("Skip ends it at any time", !t.On);
+                var old = JsonUtility.FromJson<TribeSave>("{\"version\":2}");
+                Expect("a game saved before there was a tutorial has none", old.lesson == -1);
+            }
+            finally { SaveGame.pathOverride = null; }
+            Debug.Log("[Spork] tutorial check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: a click on the fire brings everybody who can into a ring, they dance in step and go round; it ends by itself, by
+        /// a second click and when there is trouble; whoever is sent away leaves; afterwards they work again. Pictures 97.
+        [MenuItem("Spork/Check Fire Party")]
+        public static void CheckFireParty()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            foreach (int island in new[] { 0, 7717 })
+            {
+                var game = OpenTribeStage(island);
+                game.strangers.peaceful = true;
+                var v = game.home;
+                var party = game.party;
+                void Run(float secs) { for (float s = 0f; s < secs; s += 0.05f) game.Step(0.05f); }
+                while (v.members.Count < 12) game.Join(v, v.Chief.body.design, Job.Gatherer);
+                // Out and about first, some of them carrying things.
+                Run(20f);
+                game.view.LookAt(v.at, 24f);
+                game.view.Snap();
+                game.Step(0.05f);
+                var fire = (Vector2)game.view.Cam.WorldToScreenPoint(v.at + Vector3.up * 0.8f);
+                Expect($"island {island}: the fire can be clicked, the grass beside it can't", game.orders.OnFire(fire) && !game.orders.OnFire(fire + new Vector2(game.view.Cam.pixelHeight * 0.2f, 0f)));
+                game.orders.PickBox(new Rect(0f, 0f, 9999f, 9999f));
+                game.orders.Click(fire);
+                Expect("a click starts the dance, for all of them, and nobody is picked any more", party.On && party.Dancers == v.members.Count && game.orders.picked.Count == 0);
+                Run(FireParty.WaitFor + 0.3f);
+                Expect("they don't wait for ever", party.Danced > 0f);
+                Run(8f);
+                foreach (var m in v.members.Where(m => !m.InRing)) Debug.Log($"[Spork] late: {m.job} {FlatGap(m.Position, v.at):0.0} from the fire, {FlatGap(m.Position, party.Place(m)):0.0} from its place, {m.state}, walking {m.Walking}");
+                int there = v.members.Count(m => m.InRing);
+                Expect($"then all are in the ring ({there} of {v.members.Count})", there == v.members.Count);
+                Expect("and all dance on the same beat", v.members.All(m => m.Dancing && Mathf.Abs(m.body.moveTime - party.Beat) < 0.2f));
+                float gap = v.members.Min(a => v.members.Where(b => b != a).Min(b => FlatGap(a.Position, b.Position)));
+                Expect($"nobody stands in the fire or in somebody else ({gap:0.0} m apart)", gap > 0.9f && v.members.All(m => FlatGap(m.Position, v.at) > 3.4f && FlatGap(m.Position, v.at) < 7.5f));
+                while (party.Circling != 0 && party.On) game.Step(0.05f);
+                Run(1f);
+                Expect("on the spot they look at the fire", v.members.Count(m => Vector3.Angle(m.transform.forward, new Vector3(v.at.x - m.Position.x, 0f, v.at.z - m.Position.z)) < 25f) >= v.members.Count - 1);
+                if (island == 0) TribeShot(game, "97a-dance.png");
+                while (party.Circling == 0 && party.On) game.Step(0.05f);
+                var before = v.members.Select(m => m.Position).ToList();
+                Run(3f);
+                Expect("then the ring goes round", party.On && v.members.Select((m, i) => FlatGap(m.Position, before[i])).Min() > 1.5f);
+                if (island == 0) TribeShot(game, "97b-dance-round.png");
+
+                var away = v.members.First(m => !m.chief);
+                game.orders.picked.Add(away);
+                game.orders.SendTo(v.at + new Vector3(0f, 0f, -14f));
+                Run(2f);
+                Expect("whoever is sent away leaves the ring", party.On && !party.Has(away) && !away.Dancing && party.Dancers == v.members.Count - 1);
+                game.orders.Click(fire);
+                Run(0.2f);
+                Expect("another click stops it", !party.On && !v.members.Any(m => m.Dancing || m.InRing));
+                Run(8f);
+                Expect("they go back to work, and the chief stays", v.members.Count(m => m.task != Member.Task.None || m.Walking) >= 4 && v.Chief.state == Member.State.Ordered);
+
+                party.Click();
+                Run(FireParty.WaitFor + FireParty.Lasts + 1f);
+                Expect("it ends by itself", !party.On);
+                party.Click();
+                Run(1f);
+                game.strangers.peaceful = false;
+                game.strangers.LevelUp();
+                for (float s = 0f; s < 120f && !game.strangers.tribes.Exists(t => t.Here); s += 0.1f) game.strangers.Step(0.1f);
+                // (Until they are off their raft and have settled in.)
+                bool Able(StrangerTribe t) => t.CanBeAttacked && t.village.members.Count(m => !m.chief && m.CanFight && m.state == Member.State.Working) >= 2;
+                for (float s = 0f; s < 90f && !game.strangers.tribes.Exists(Able); s += 0.1f) game.Step(0.1f);
+                party.Stop();
+                party.Click();
+                Expect("they can dance again", party.On);
+                bool raid = game.strangers.tribes.Exists(game.strangers.StartRaid);
+                if (!raid) Debug.Log("[Spork] late: " + string.Join(", ", game.strangers.tribes.Select(t => t.Name + " " + t.Standing + " " + (t.village != null ? string.Join(" ", t.village.members.Select(m => m.state + (m.CanFight ? "" : "-"))) : ""))));
+                Run(0.1f);
+                Expect("a raid ends it, and there is none until it is over", raid && !party.On);
+                party.Click();
+                Expect("(it says why)", !party.On && game.hud.toastText.text.Contains("no time"));
+            }
+            Island.Use(0);
+            Debug.Log("[Spork] fire party check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+    }
+}

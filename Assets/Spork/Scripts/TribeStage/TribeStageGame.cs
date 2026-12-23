@@ -45,6 +45,7 @@ namespace Spork.TribeStage
         public LandLook look;
         public Strangers strangers;
         public Fights fights;
+        public FireParty party;
         /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
         public readonly List<Member> prey = new List<Member>();
         public const int Herds = 4, HerdSize = 3;
@@ -131,6 +132,8 @@ namespace Spork.TribeStage
             strangers.Init(this);
             fights = new GameObject("Fights").AddComponent<Fights>();
             fights.Init(this);
+            party = new GameObject("Fire party").AddComponent<FireParty>();
+            party.Init(this);
             hud = new GameObject("HUD").AddComponent<TribeHud>();
             hud.Build(this);
             orders = new GameObject("Orders").AddComponent<Orders>();
@@ -214,7 +217,7 @@ namespace Spork.TribeStage
             // (Until the first morning, the save from the hilltop is the one to go back to; and a tribe that fell isn't kept.)
             if (mode != Mode.Playing) return false;
             var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
-            var t = s.tribe = new TribeSave { time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
+            var t = s.tribe = new TribeSave { lesson = hud.tutorial.Saved, time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
             home.SaveTo(t);
             strangers.SaveTo(t);
             t.graves.AddRange(fights.graves);
@@ -230,6 +233,7 @@ namespace Spork.TribeStage
             var creature = s.creature ?? CreatureDesign.Starter();
             dna = s.dna;
             var t = s.tribe;
+            if (t.lesson >= 0) hud.tutorial.Begin(t.lesson);
             NewHome(t.goods);
             home.Restore(t, creature);
             BringPack(t.pack);
@@ -386,7 +390,12 @@ namespace Spork.TribeStage
             if (night) firstFire.Step(dt);
             else { view.Step(dt); day.Step(dt, view.focus); }
             sites.Step(dt, view.Cam);
-            if (mode == Mode.Playing) { home?.Step(dt); strangers.Step(dt); }
+            if (mode == Mode.Playing)
+            {
+                home?.Step(dt);
+                if (!hud.tutorial.HoldsStrangers) strangers.Step(dt);
+                party.Step(dt);
+            }
             LiveHuts();
             buildings.Step(dt);
             foreach (var p in prey)
@@ -561,7 +570,7 @@ namespace Spork.TribeStage
                 for (int j = i + 1; j < everyone.Count; j++)
                 {
                     var b = everyone[j];
-                    if (b.Gone || b.aboard) continue;
+                    if (b.Gone || b.aboard || a.InDance && b.InDance) continue;
                     var d = b.Position - p;
                     d.y = 0f;
                     // (In a fight they stand further apart, so they go all round the one they are after.)

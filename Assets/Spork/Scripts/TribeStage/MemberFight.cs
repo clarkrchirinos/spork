@@ -54,7 +54,7 @@ namespace Spork.TribeStage
             * (village.Uses(Idea.Spears) ? SpearHit : 1f) * (cry > 0f ? CryHit : 1f) * (village.Hungry ? HungryHit : 1f);
 
         /// How fast it goes, as a share of its speed.
-        float Haste => (state switch
+        float Haste => (InParty ? 2.2f : 1f) * (state switch
         {
             State.Ordered => 1f,
             State.Fighting => 1f,

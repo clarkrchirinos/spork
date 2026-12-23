@@ -40,7 +40,8 @@ namespace Spork.UI
         {
             KeysOpen = open;
             keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
-            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 366f) : new Vector2(98f, 50f));
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 418f) : new Vector2(98f, 50f));
+            if (teachButton != null) teachButton.gameObject.SetActive(open);
             keysText.rectTransform.Fill(open ? 14f : 6f);
             keysText.alignment = open ? TextAnchor.UpperLeft : TextAnchor.MiddleCenter;
         }
@@ -101,6 +102,9 @@ namespace Spork.UI
         public Button eggButton, menuButton;
         public BuildMenu menu;
         public TribeMap map;
+        public Tutorial tutorial;
+        /// In the list of keys: the tutorial once more.
+        public Button teachButton;
         Text menuText;
         public Button ideasButton;
         public StrangerHud strangers;
@@ -321,6 +325,11 @@ namespace Spork.UI
                 at = v.stone.site.middle;
                 words = v.stone.lying.HasValue ? "Somebody is tinkering: " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : "Click: try two things together";
             }
+            else if (orders.overFire)
+            {
+                at = v.at + Vector3.up * 2f;
+                words = game.party.On ? "Click: stop dancing" : "Click: dance round the fire";
+            }
             else if (orders.overHut != null)
             {
                 string job = WorkHuts.JobOf(orders.overHut.kind).ToString().ToLowerInvariant();
@@ -354,6 +363,8 @@ namespace Spork.UI
             keysText.lineSpacing = 1.2f;
             keysText.rectTransform.Fill(14f);
             keysBox = keys.rectTransform;
+            teachButton = Press(keys.transform, "Teach", "Show me how to play", 17, () => { ShowKeys(false); tutorial.Begin(); });
+            ((RectTransform)teachButton.transform).Place(Vector2.zero, Vector2.zero, new Vector2(14f, 12f), new Vector2(356f, 52f));
             ShowKeys(false);
 
             pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 84f, 200f, 38f, 18, out pickedText);
@@ -366,6 +377,7 @@ namespace Spork.UI
             strangers = new StrangerHud(game, root);
             fight = new FightHud(game, root);
             menu = new BuildMenu(game, root);
+            tutorial = new Tutorial(game, root);
 
             var b = UiKit.Box(root, "Box", new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.2f));
             b.raycastTarget = false;
@@ -439,6 +451,9 @@ namespace Spork.UI
             fight.Step(dt, cam);
             if (menu.IsOpen && fight.TricksShowing) menu.Close();
             menu.Step(dt);
+            tutorial.Step(dt, cam);
+            // (One thing to do next is enough.)
+            if (goalBox.gameObject.activeSelf == tutorial.On) goalBox.gameObject.SetActive(!tutorial.On);
             // (In a fight the tricks lie where the buildings are.)
             if (bar.gameObject.activeSelf == fight.TricksShowing) bar.gameObject.SetActive(!fight.TricksShowing);
             box.gameObject.SetActive(orders.box.HasValue);

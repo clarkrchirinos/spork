@@ -337,6 +337,8 @@ namespace Spork.Creature
             }
         }
 
+        /// Dancing in step with others: moveTime is the beat then.
+        public const int Together = 4;
         /// A social move being acted out (0 none, 1 Sing, 2 Dance, 3 Pose), and how long since it started.
         public int move;
         public float moveTime;
@@ -344,7 +346,7 @@ namespace Spork.Creature
 
         public void Tick(float dt, float speed)
         {
-            if (move != 0) moveTime += dt;
+            if (move != 0 && move != Together) moveTime += dt;
             if (legs.Count == 0)
             {
                 // Slithering: the fish's swimming wave runs down the body.
@@ -375,6 +377,12 @@ namespace Spork.Creature
                 case 2:
                     Torso.localPosition += Vector3.up * Mathf.Abs(Mathf.Sin(moveTime * 9f)) * 0.12f * Mathf.Max(0.5f, Skin.MaxHeight * 2f) * k;
                     Torso.localRotation = Quaternion.Euler(0f, Mathf.Sin(moveTime * 6f) * 22f * k, Mathf.Sin(moveTime * 6f) * 12f * k);
+                    break;
+                case Together:
+                    // A hop on every beat, leaning left and right in turn, with a nod.
+                    float beat = moveTime * Mathf.PI;
+                    Torso.localPosition += Vector3.up * Mathf.Abs(Mathf.Sin(beat)) * 0.15f * Mathf.Max(0.5f, Skin.MaxHeight * 2f);
+                    Torso.localRotation = Quaternion.Euler(Mathf.Sin(beat * 2f) * 7f, Mathf.Sin(beat * 0.5f) * 14f, Mathf.Sin(beat) * 15f);
                     break;
                 default:
                     Torso.localRotation = Quaternion.Euler(-26f * k, 0f, 0f);

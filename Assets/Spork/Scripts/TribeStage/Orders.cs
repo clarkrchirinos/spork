@@ -95,6 +95,21 @@ namespace Spork.TribeStage
             return found != null && At(screen) == null ? found : null;
         }
 
+        /// Is the fire of your village at this spot on the screen (with none of yours before it)?
+        public bool OnFire(Vector2 screen)
+        {
+            if (!game.home.HasFire) return false;
+            var ray = game.view.Cam.ScreenPointToRay(screen);
+            var middle = game.home.at + Vector3.up * 0.8f;
+            float along = Vector3.Dot(middle - ray.origin, ray.direction);
+            if (along <= 0f || (ray.GetPoint(along) - middle).magnitude > Mathf.Max(1.35f, along * 0.02f)) return false;
+            // (Somebody behind the fire doesn't count.)
+            return !(At(screen) is Member m) || Vector3.Dot(m.Middle - ray.origin, ray.direction) > along;
+        }
+
+        /// How often somebody was sent somewhere (the tutorial looks at it).
+        public int sent;
+
         /// Everyone picked goes to this hut and gets its job there. How many went.
         public int SendForJob(Building hut)
         {
@@ -121,14 +136,15 @@ namespace Spork.TribeStage
 
         /// The hut for work the pointer is on (null: none).
         public Building overHut;
-        /// Is the pointer on the thinking stone?
-        public bool overStone;
+        /// Is the pointer on the thinking stone, or on the fire?
+        public bool overStone, overFire;
 
         /// A left click. On a member of yours: picks it (add: with Shift, so the others stay picked, or this one is let go); the
         /// second on the same one in a short time picks everyone in view with its job. On the thinking stone or a village of
         /// strangers: opens its page or card. Anywhere else: whoever is picked goes there, or does the work there.
         public void Click(Vector2 screen, bool add = false)
         {
+            if (!add && OnFire(screen)) { lastClicked = null; game.party.Click(); return; }
             var m = At(screen);
             bool twice = m != null && m == lastClicked && clock - lastClick <= DoubleTime;
             lastClicked = m;
@@ -226,7 +242,7 @@ namespace Spork.TribeStage
                 m.OrderWork(s, spot);
                 sent++;
             }
-            if (sent > 0) Mark(new Vector3(at.x, Island.Height(at.x, at.z), at.z));
+            if (sent > 0) { this.sent++; Mark(new Vector3(at.x, Island.Height(at.x, at.z), at.z)); }
             return sent > 0;
         }
 
@@ -244,6 +260,7 @@ namespace Spork.TribeStage
                 picked[i].Order(game.finder.Snap(spot, 4f, out spot) ? spot : at);
             }
             Mark(at);
+            sent++;
             return true;
         }
 
@@ -256,7 +273,8 @@ namespace Spork.TribeStage
             hoverFoe = null;
             ReadRight(mouse.rightButton.wasPressedThisFrame && !overUi, mouse.rightButton.isPressed, at);
             overStone = !overUi && !pressed && !game.buildings.placing.HasValue && OnStone(at);
-            overHut = overUi || pressed || overStone || game.buildings.placing.HasValue ? null : HutAt(at);
+            overFire = !overUi && !pressed && !overStone && !game.buildings.placing.HasValue && OnFire(at);
+            overHut = overUi || pressed || overStone || overFire || game.buildings.placing.HasValue ? null : HutAt(at);
             if (game.buildings.placing.HasValue)
             {
                 // Placing a building: a click puts it down.

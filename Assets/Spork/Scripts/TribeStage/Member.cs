@@ -482,12 +482,14 @@ namespace Spork.TribeStage
             if (state == State.Fighting) StepFight(dt);
             else if (Beaten) StepBeaten(dt);
             else if (state == State.Away) StepTrip(dt);
+            else if (InParty) StepParty(dt);
             else if (task != Task.None) StepTask(dt);
             else if (!Walking) StepIdle(dt);
             if (state == State.Dead) return;
             StepWalk(dt);
             Dance();
-            float speed = new Vector2(velocity.x, velocity.z).magnitude;
+            float speed = Mathf.Max(slide, new Vector2(velocity.x, velocity.z).magnitude);
+            slide = 0f;
             body.walk = Mathf.Clamp01(speed / Mathf.Max(0.1f, Speed));
             if (body.walk < 0.03f) body.walk = 0f;
             if (!seen) return;
@@ -496,11 +498,21 @@ namespace Spork.TribeStage
             else far.Pose();
         }
 
-        /// Is it dancing by the fire? (At night, once that has been thought of.)
-        public bool Dancing => body.move == 2;
+        /// Is it dancing by the fire? (At night, once that has been thought of, and when you click the fire.)
+        public bool Dancing => body.move == 2 || body.move == CreatureBody.Together;
+        bool InParty => Mine && Game.party.Has(this);
 
         void Dance()
         {
+            if (InParty)
+            {
+                // All in step.
+                bool now = InRing && Game.party.Danced > 0f;
+                body.move = now ? CreatureBody.Together : 0;
+                if (now) body.moveTime = Game.party.Beat;
+                return;
+            }
+            if (body.move == CreatureBody.Together) body.move = 0;
             bool still = task == Task.None && !Walking && velocity == Vector3.zero;
             bool on = still && (Mine && village.Night && village.Knows(Idea.FireDance) && job != Job.Guard && state == State.Working && Flat(Position, village.at) < 11f
                 || (state == State.Working || state == State.Away || chief && state == State.Ordered) && Game != null && Game.strangers.Dances(this));

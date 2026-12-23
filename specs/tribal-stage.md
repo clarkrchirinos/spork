@@ -63,7 +63,7 @@ A tribe seen from above with others to befriend or fight is a common kind of gam
 2. Instead of the fade to a card, night falls. **Lightning** hits a tree beside the creature and it catches fire. The creature steps up and takes a burning branch in its mouth. Fade.
 3. The **creature creator** opens one last time, with the leftover DNA and the parts found so far. A line says *"One last change. Your whole tribe will look like this."* Its big button says **Light the fire!**
 4. The new stage opens at night by the home nest. The creature lays the branch down and a **campfire** flares up. Four others like it come out of the dark and sit round it, and the pack friends lie down beside them.
-5. Dawn. The camera rises to the view from above. Hint: *"This is your tribe. Give everyone a job."*
+5. Dawn. The camera rises to the view from above, and the tutorial begins (see `plans/tribe-tutorial-and-dance.md`): one small thing to do at a time, with an arrow at what to click.
 
 A save made in the creature stage with a full brain bar goes to step 1 when it's continued.
 
@@ -249,7 +249,8 @@ The camera rises until the whole island is in view. Then the fade and a card: *"
 - Only what is needed now is shown; the rest folds away.
 - **Top left:** one slim row of goods, each from when there first is some; pointing at it shows their names. Under it the **Tribe** button (J): how many there are and who has no job. It opens the jobs panel, with beds and room. **Top middle:** a round sign with the chief's face for each tribe that has come: hearts, a heart badge (friends) or a fist (beaten). **Top right:** what to do next, in a small box.
 - **Bottom middle:** Egg, Build and (with a thinking stone) Ideas, or the tricks when a group is picked for a fight. **Bottom left:** H opens the list of keys, which is closed at first.
-- **Bottom right:** a small round map of the island, north always up: your village, and each tribe's face from when its raft can be seen (it blinks red when they are angry). A light wedge shows where you look; a click goes there; M hides it.
+- **Bottom right:** a small round map of the island, north always up: your village, and each tribe's face from when its raft can be seen (it blinks red when they are angry). A light wedge shows where you look; a click goes there; M hides it. A click on a village's sign goes there and comes close; under the pointer it says its name.
+- **The fire:** click it and the whole tribe dances round it in a ring, in step (`FireParty.cs`). Its song is picked by the user on the sound picker page.
 - Pictures with few words. Colours and buttons from `UiKit`.
 - The game stands still while the ideas page, a choice card or the pause panel is open. A favour or a tribe's card doesn't stop it.
 
@@ -271,7 +272,7 @@ The user draws roughs in `Assets/Spork/Art/Tribe/`. Claude makes a clean copy be
 Purple grass stays as it is.
 
 - **What things are made of** (built, see `plans/tribe-look.md`): `Craft.cs` draws every piece as wood, reeds, cloth, stone or amber, going by its name. A new piece needs its name in that list, or it is plain.
-- **Villages**: worn earth round fires, huts and paths, two torches at every hut that burn at night, and a woven mat by the fire for each member. The screen is carved wood in this stage only.
+- **Villages**: worn earth round fires, huts and paths, and two torches at every hut that burn at night. The screen is carved wood in this stage only.
 
 ## Sound
 

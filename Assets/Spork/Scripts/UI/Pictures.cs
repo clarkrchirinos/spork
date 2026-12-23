@@ -74,6 +74,19 @@ namespace Spork.UI
 
         /// Where the view looks: a wedge that opens upwards.
         public static Sprite Wedge => Make("wedge", p => { for (float x = 16f; x <= 84f; x += 2f) p.Line(Color.white, 50f, 3f, 1.5f, x, 94f, 1.5f); });
+        /// The tutorial's arrow (pointing up), a pointer that clicks, and the tick for something done.
+        public static Sprite Pointer => Make("pointer", p =>
+        {
+            for (float x = 0f; x <= 36f; x += 2f) p.Line(Color.white, 50f, 90f, 5f, 14f + x * 2f, 50f, 5f);
+            p.Line(Color.white, 41f, 48f, 7f, 41f, 14f, 7f).Line(Color.white, 59f, 48f, 7f, 59f, 14f, 7f).Line(Color.white, 50f, 48f, 9f, 50f, 14f, 9f);
+        });
+        public static Sprite Click => Make("click", p =>
+        {
+            for (float k = 0f; k <= 1f; k += 0.04f) p.Line(Color.white, 34f, 76f, 4f, 34f + 42f * k, 18f + 17f * k, 4f);
+            p.Line(Color.white, 52f, 36f, 6f, 63f, 10f, 6f);
+            p.Line(Yellow, 22f, 86f, 3f, 14f, 94f, 3f).Line(Yellow, 34f, 88f, 3f, 34f, 97f, 3f).Line(Yellow, 20f, 74f, 3f, 9f, 74f, 3f);
+        });
+        public static Sprite Tick => Make("tick", p => p.Line(Color.white, 16f, 48f, 9f, 40f, 22f, 9f).Line(Color.white, 40f, 22f, 9f, 84f, 78f, 9f));
         public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
         public static Sprite Egg => Make("egg", p => p.Line(Bone, 50f, 40f, 32f, 50f, 64f, 22f).Dot(Color.white, 38f, 58f, 7f).Dot(Tan, 58f, 66f, 6f).Dot(Tan, 66f, 40f, 7f).Dot(Tan, 42f, 28f, 6f).Dot(Tan, 32f, 42f, 4f).Dot(Tan, 52f, 48f, 4f));
         /// A hut going up, and somebody nobody can find.

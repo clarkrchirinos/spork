@@ -83,12 +83,8 @@ namespace Spork.EditorTools
             }));
             Expect("and grass farther off", look.WornAt(v.at + Vector3.forward * 25f) == 0f && look.WornAt(v.at + Vector3.left * 25f) == 0f);
 
-            // Mats.
-            int Mats() => v.transform.Find("mats").GetComponentsInChildren<MeshFilter>().First(f => f.sharedMesh.name == "dyed mats").sharedMesh.vertexCount;
-            int five = Mats(), had = v.members.Count;
-            v.Add(v.Chief.body.design, Job.None);
-            Run(0.1f);
-            Expect($"everybody has a mat by the fire ({had}, then {v.members.Count})", Mats() * had == five * v.members.Count && v.transform.Cast<Transform>().Count(t => t.name == "mats") == 1);
+            // (There were mats by the fire once.)
+            Expect("nothing lies on the ground where they sit by the fire", !v.transform.Find("mats") && v.members.All(m => v.Seat(m, out _)));
 
             // Lights.
             var life = v.buildings[0].model.GetComponent<HutLife>();

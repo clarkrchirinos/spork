@@ -13,7 +13,7 @@ namespace Spork.TribeStage
     {
         /// The whole ground; what is in the way in the middle; where the guests sit, and yours behind them.
         public const float Radius = 4.8f, Solid = 2.1f, GuestRing = 3.3f, HostRing = 5.4f;
-        /// How far from the village's fire it has to be: past everybody's mats.
+        /// How far from the village's fire it has to be: past everybody's places.
         public const float FromFire = Village.FireRing * 0.75f + 3f + Radius + 0.7f;
         const int Poles = 7, Tables = 5;
         static readonly Color Slab = new Color(0.78f, 0.58f, 0.38f), Bowl = new Color(0.62f, 0.42f, 0.26f);

@@ -20,7 +20,7 @@ namespace Spork.TribeStage
             void Are(Kind kind, string names) { foreach (var n in names.Split(',')) kinds[n.Trim()] = kind; }
             Are(Kind.Wood, "logs, log, shed logs, shed planks, shed boards, planks, posts, post, poles, pole, torch poles, legs, shed legs, ribs, shed ribs, mast, floor, boards, dark boards, under roof, gables, "
                 + "painted edge, carved fish, stalk, stick, sticks, wood, rake, spears, sling post, spit, rods, rod, drying line, shed edge, hammer handle, cut ends, burnt ends, rope, hem, cord, trim, shed trim, frame");
-            Are(Kind.Reeds, "roof, dark reeds, dyed, torch reeds, light bands, dark bands, rim, baskets, basket, low leaves, high leaves, shed roof, shed reeds, mats, band, weave, stick band, spear bands, net");
+            Are(Kind.Reeds, "roof, dark reeds, dyed, torch reeds, light bands, dark bands, rim, baskets, basket, low leaves, high leaves, shed roof, shed reeds, band, weave, stick band, spear bands, net");
             Are(Kind.Cloth, "wall, walls, panels, hides, hide, cloth, bands, patches, painted band, sail, dot, ridge, shed hide, shed hides, shed panel, shed bands, shed cloth, slings, tray, seedling tray, shed ridge, shield");
             Are(Kind.Amber, "seeds, glowing stone");
             Are(Kind.Stone, "stones, stone, more stones, top stones, rock, hollows, spear points, stick point, hammer head, sling stones, jars, ashes, earth, spines, horns, shed horns, shed tusks");

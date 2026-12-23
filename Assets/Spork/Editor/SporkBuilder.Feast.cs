@@ -211,7 +211,7 @@ namespace Spork.EditorTools
                 game.hud.strangers.askButton.onClick.Invoke();
                 Expect("asking costs 30 food, and they all set off", v.Count(Good.Food) == 20 && a.feast == (int)FeastPart.Coming && !a.betrays && all.Guests.Count() == a.village.members.Count && all.Guests.All(m => m.wear.Shown == Job.None));
                 Expect("the sign says to watch them, whatever else there is to do", game.Goal().Contains("on their way to your feast"));
-                Expect("nobody's mat lies on the feast ground", v.members.All(m => v.Seat(m, out var mat) && FlatGap(mat, all.FeastAt) > FeastGround.Radius));
+                Expect("nobody's place by the fire is on the feast ground", v.members.All(m => v.Seat(m, out var mat) && FlatGap(mat, all.FeastAt) > FeastGround.Radius));
                 a.signs.Clear();
                 var one = v.members.Find(m => m.job == Job.Guard) ?? v.members[1];
                 v.GiveJob(one, Job.Guard);

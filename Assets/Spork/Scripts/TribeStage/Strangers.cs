@@ -343,7 +343,7 @@ namespace Spork.TribeStage
                 if (t.Standing == Standing.Left) { StepLeaving(t); continue; }
                 if (t.village == null) continue;
                 PutRaft(t, 1f);
-                { t.village.Flicker(dt); t.village.LayMats(); }
+                t.village.Flicker(dt);
                 if (t.Standing == Standing.Settling) { StepSettling(t, dt); continue; }
                 StepYoung(t, dt);
                 if (t.Standing == Standing.PaysYou || t.Standing == Standing.Friend) { StepPaying(t, dt); continue; }

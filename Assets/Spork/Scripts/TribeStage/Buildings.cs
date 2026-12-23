@@ -164,7 +164,7 @@ namespace Spork.TribeStage
             }
             float r = info.radius, d = new Vector2(at.x - v.at.x, at.z - v.at.z).magnitude;
             why = null;
-            // (Nobody's mat may lie on the feast ground.)
+            // (Nobody's place by the fire may be on the feast ground.)
             if (d < (kind == BuildingKind.Feast ? FeastGround.FromFire : Nearest)) why = "Too close to the fire.";
             else if (d > Farthest) why = "Too far from the fire.";
             else if (v.buildings.Find(b => b.kind == BuildingKind.Wall) is Building wall && Mathf.Abs(WallOf(wall).radius - d) < r + 1.8f) why = "Too close to the wall.";

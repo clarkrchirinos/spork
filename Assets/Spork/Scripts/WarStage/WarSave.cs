@@ -40,6 +40,18 @@ namespace Spork.WarStage
         public List<Squad.Mate> squad = new List<Squad.Mate>();
         public List<string> lost = new List<string>();
 
+        /// The island you are on (0: yours), and the three others.
+        public int at;
+        public List<Isle> isles = new List<Isle>();
+        /// On the way over the sea; and what you are told on the other side.
+        public bool sailing;
+        public List<string> tell = new List<string>();
+
+        public int MapOf(int island, int home) => island == 0 ? home : isles[island - 1].map;
+        public List<int> CampsOf(int island) => island == 0 ? camps : isles[island - 1].camps;
+        /// Whose camps there are on an island: on the one with the thick walls those of the big guns bother them.
+        public (TribeEntry who, int colour) RaidersOf(int island) => island == 0 ? (raiders, raiderColour) : (isles[Mathf.Max(island, 2) - 1].tribe, isles[Mathf.Max(island, 2) - 1].colour);
+
         public GunDesign GunOf(GunType t)
         {
             while (guns.Count < 4) guns.Add(new GunDesign { type = (GunType)guns.Count, b = TribeColours.All[Mathf.Clamp(colour, 0, TribeColours.All.Length - 1)] });

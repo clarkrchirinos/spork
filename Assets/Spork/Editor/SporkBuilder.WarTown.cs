@@ -131,7 +131,7 @@ namespace Spork.EditorTools
                 p.gunAway = true;
                 Expect("third: stand by them, when you are ready", Listen(war).Contains("stand by us") && town.save.step == 3 && town.raid == null && town.drumHere.gameObject.activeSelf);
                 Listen(war);
-                Expect("four raiders come from afar", town.raid != null && town.raid.soldiers.Count == 4 && town.raid.soldiers.All(s => Flat(s.at - town.at).magnitude > 30f && war.finder.Stands(s.at)) && war.hud.marks.Last().name == "raid");
+                Expect("four raiders come from afar", town.raid != null && town.raid.soldiers.Count == 4 && town.raid.soldiers.All(s => Flat(s.at - town.at).magnitude > 30f && war.finder.Stands(s.at)) && war.hud.marks.Exists(m => m.name == "raid"));
                 p.gunAway = false;
                 float start = town.raid.soldiers.Average(s => Flat(s.at - town.at).magnitude);
                 Run(9f, () => p.health = 100f);

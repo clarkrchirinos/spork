@@ -53,7 +53,20 @@ namespace Spork.WarStage
         public const float DarkFor = 1.6f;
         /// They carry you home now.
         public bool Carried => fallen > DarkFor;
-        public Color RaiderColour => TribeColours.All[Mathf.Clamp(data.war.raiderColour, 0, TribeColours.All.Length - 1)];
+        /// Those who have the camps on this island.
+        public Color RaiderColour => TribeColours.All[Mathf.Clamp(data.war.RaidersOf(data.war.at).colour, 0, TribeColours.All.Length - 1)];
+        public Color TownColour => TribeColours.All[Mathf.Clamp(data.war.town.colour, 0, TribeColours.All.Length - 1)];
+        /// You are on one of the other islands.
+        public bool Overseas { get; private set; }
+        /// Another island is being loaded: here nothing goes on any more.
+        bool gone;
+        public Boat boat;
+        public WarMap map;
+        /// On the way over the sea.
+        public bool Sailing => boat != null && boat.trip != Boat.Trip.None;
+        static readonly List<Discovery.Folk> nobody = new List<Discovery.Folk>();
+        /// Those of your village who stand about (nobody on another island).
+        public List<Discovery.Folk> Folk => discovery != null ? discovery.folk : nobody;
         public bool Making => maker != null && maker.IsOpen;
         /// The workbench outside, where you can change your gun.
         public Transform bench;
@@ -100,7 +113,16 @@ namespace Spork.WarStage
             if (data.war == null || data.war.version == 0 || data.war.chief.sections.Count == 0) data.war = WarSave.Of(data.creature, TribeColours.For(data.creature));
             PickRaiders();
             PickTown();
+            Isles.Pick(data);
+            Overseas = data.war.at > 0;
             BuildWorld();
+            if (Overseas)
+            {
+                GoOut();
+                Save();
+                if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
+                return;
+            }
             discovery = new GameObject("Discovery").AddComponent<Discovery>();
             discovery.Init(this);
             discovery.Begin(data.war.discovered);
@@ -136,7 +158,9 @@ namespace Spork.WarStage
 
         void BuildWorld()
         {
-            Island.Use(data.map);
+            // (The sea map draws every island first.)
+            for (int i = 0; i < Isles.Many; i++) WarMap.Draw(data.war.MapOf(i, data.map));
+            Island.Use(data.war.MapOf(data.war.at, data.map));
             UiKit.tribe = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
@@ -151,6 +175,7 @@ namespace Spork.WarStage
             day.time = Evening;
             look = LandLook.Make(cam);
             look.PlantFlowers();
+            if (Overseas) { finder = new WayFinder(island, fireAt); return; }
             home = new GameObject("Your village").AddComponent<Village>();
             home.Init("Your village", fireAt, island, finder = new WayFinder(island, fireAt), true);
             home.colour = data.war.colour;
@@ -238,7 +263,8 @@ namespace Spork.WarStage
         void WearEarth()
         {
             look.WearNone();
-            look.Wear(fireAt, 7.4f);
+            if (Overseas) look.WearPath(boat.beach, startAt, 1.2f, 0.8f);
+            else look.Wear(fireAt, 7.4f);
             foreach (var b in built)
             {
                 look.Wear(b, 4f);
@@ -261,9 +287,14 @@ namespace Spork.WarStage
 
         public void Step(float dt)
         {
+            if (gone) return;
             if (Making) { maker.Step(dt); return; }
-            home.Flicker(dt);
-            look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
+            if (map != null && map.IsOpen) return;
+            if (!Overseas)
+            {
+                home.Flicker(dt);
+                look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
+            }
             if (Walking) Walk(dt);
             else discovery.Step(dt);
             Tidy(dt);
@@ -305,7 +336,7 @@ namespace Spork.WarStage
         public void GoOut()
         {
             if (Walking) return;
-            discovery.Leave();
+            if (!Overseas) discovery.Leave();
             Firelight.Dark();
             day.time = Morning;
             day.Apply();
@@ -313,12 +344,27 @@ namespace Spork.WarStage
             sounds.Build();
             shooting = new Shooting(this);
             player = new GameObject("Player").AddComponent<FirstPerson>();
-            player.Init(this, data.war.chief, discovery.ChiefHeight);
-            // Before the door, a little further on if something stands there.
-            startAt = Ground(hutAt + hutTurn * Vector3.forward * 4.2f);
-            for (int i = 0; i < 60 && !Clear(startAt); i++)
-                startAt = Ground(hutAt + hutTurn * Quaternion.Euler(0f, (i % 12 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (4.2f + i / 12 * 0.8f));
-            Targets = RangeTarget.Place(this, startAt, out startFacing);
+            player.Init(this, data.war.chief, ChiefHeight());
+            if (Overseas)
+            {
+                // On the beach, a little way up from the boat.
+                var beach = Boat.Landing(this);
+                var inland = -Vector3.ProjectOnPlane(beach, Vector3.up).normalized;
+                startFacing = Quaternion.LookRotation(inland).eulerAngles.y;
+                startAt = finder.Snap(Ground(beach + inland * 7f), 5f, out var up) ? up : beach;
+                fireAt = startAt;
+                boat = new Boat(this, beach);
+                data.war.isles[data.war.at - 1].landed = true;
+            }
+            else
+            {
+                // Before the door, a little further on if something stands there.
+                startAt = Ground(hutAt + hutTurn * Vector3.forward * 4.2f);
+                for (int i = 0; i < 60 && !Clear(startAt); i++)
+                    startAt = Ground(hutAt + hutTurn * Quaternion.Euler(0f, (i % 12 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (4.2f + i / 12 * 0.8f));
+                Targets = RangeTarget.Place(this, startAt, out startFacing);
+                boat = new Boat(this, Boat.NearBeach(this, startAt));
+            }
             PlaceBench();
             camps = new Camps(this);
             WearEarth();
@@ -326,15 +372,87 @@ namespace Spork.WarStage
             hands.Init(this);
             hud = new GameObject("War HUD").AddComponent<WarHud>();
             hud.Build(this);
+            map = new GameObject("Sea map").AddComponent<WarMap>();
+            map.Build(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
             pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
+            if (data.war.sailing) { data.war.sailing = false; boat.Arrive(); }
+            foreach (var words in data.war.tell) hud.events.Add(words, 12f);
+            bool told = data.war.tell.Count > 0;
+            data.war.tell.Clear();
+            if (Overseas)
+            {
+                var isle = data.war.isles[data.war.at - 1];
+                hud.events.Add($"The island of the {isle.tribe.name}. {(data.war.at == 1 ? "Gun lovers" : "They")} have {camps.all.Count - camps.Taken} camps here.", 12f);
+                return;
+            }
+            if (told || Sailing) return;
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
+            hud.events.Add("There are other islands over the sea. Your boat lies on the beach: M shows the map.", 14f);
             if (camps.Taken < camps.all.Count) hud.events.Add("Gun lovers have camps on your island. The marks at the top show where.", 14f);
             if (camps.town != null && data.war.town.state == 0 && data.war.town.step == 0) hud.events.Add($"The {camps.town.Name} have a town here too. They hate guns: press H to put yours away, and talk to their chief.", 18f);
+        }
+
+        float ChiefHeight()
+        {
+            if (discovery != null) return discovery.ChiefHeight;
+            var b = new GameObject("measure").AddComponent<CreatureBody>();
+            b.Build(data.war.chief);
+            float high = b.Height;
+            CellAssets.Kill(b.gameObject);
+            return high;
+        }
+
+        // ---------- Over the sea ----------
+
+        public void OpenMap()
+        {
+            player.LetGo();
+            hud.Used("map");
+            map.Open(boat.Beside && !camps.Fighting);
+        }
+
+        /// Chosen on the map, beside the boat.
+        public void SailTo(int island)
+        {
+            if (island == data.war.at || !boat.Beside || camps.Fighting) return;
+            map.Close();
+            player.LetGo();
+            boat.Leave(island);
+        }
+
+        /// The other island is this same stage, begun again.
+        public void Travel(int island, bool bySea = true)
+        {
+            gone = true;
+            data.war.at = island;
+            data.war.sailing = bySea;
+            Save();
+            StageHandoff.StoreWar(data, trial);
+            MainMenu.Load(SceneName);
+        }
+
+        /// Off the boat, on your own feet.
+        public void Landed()
+        {
+            player.gunAway = false;
+            player.Stand(startAt, startFacing);
+            Save();
+        }
+
+        void Sail(float dt)
+        {
+            player.LetGo();
+            day.Step(dt, player.transform.position);
+            camps.Step(dt);
+            boat.Step(dt);
+            if (gone) return;
+            hands.gameObject.SetActive(!Sailing);
+            hud.Step(dt);
         }
 
         /// The workbench stands near the start, behind you or at your side.
@@ -345,7 +463,7 @@ namespace Spork.WarStage
             {
                 float turn = 180f + (i % 15 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), far = 2.6f + i % 90 / 15 * 0.7f;
                 var p = Ground(startAt + Quaternion.Euler(0f, startFacing + turn, 0f) * Vector3.forward * far);
-                if (!Free(p, 1.1f) || finder.InWall(p.x, p.z) || (p - fireAt).magnitude < 2.8f || Island.Normal(p.x, p.z).y < 0.93f || discovery.folk.Exists(f => (f.at - p).magnitude < (i < 90 ? 3.2f : 1.7f)) || Targets.Exists(t => (t.at - p).magnitude < 2.2f)) continue;
+                if (!Free(p, 1.1f) || finder.InWall(p.x, p.z) || (p - fireAt).magnitude < 2.8f || Island.Normal(p.x, p.z).y < 0.93f || Folk.Exists(f => (f.at - p).magnitude < (i < 90 ? 3.2f : 1.7f)) || Targets.Exists(t => (t.at - p).magnitude < 2.2f)) continue;
                 at = p;
                 break;
             }
@@ -383,7 +501,18 @@ namespace Spork.WarStage
             bool carried = camps.squad.carriers.Count > 0;
             fallen = 0f;
             camps.Again();
-            var gone = camps.squad.Arrive(new System.Random(Random.Range(0, int.MaxValue)));
+            var missing = camps.squad.Arrive(new System.Random(Random.Range(0, int.MaxValue)));
+            string how = (carried ? "Your squad carried you" : "You were beaten") + ", and you wake up at home. Try another way, or another gun.";
+            string lost = missing.Count == 0 ? "" : (missing.Count == 1 ? missing[0] : string.Join(", ", missing.Take(missing.Count - 1)) + " and " + missing.Last()) + " didn't make it home. Take a camp, and somebody new will join you.";
+            if (Overseas)
+            {
+                // All the way over the sea.
+                if (lost != "") data.war.tell.Add(lost);
+                data.war.tell.Add(how);
+                hud.Dark();
+                Travel(0, false);
+                return;
+            }
             player.gunAway = false;
             player.health = FirstPerson.Most;
             player.sinceHurt = 99f;
@@ -394,21 +523,25 @@ namespace Spork.WarStage
             day.time = Morning;
             day.Apply();
             hud.Dark();
-            hud.events.Add((carried ? "Your squad carried you" : "You were beaten") + ", and you wake up at home. Try another way, or another gun.", 10f);
-            if (gone.Count > 0) hud.events.Add((gone.Count == 1 ? gone[0] : string.Join(", ", gone.Take(gone.Count - 1)) + " and " + gone.Last()) + " didn't make it home. Take a camp, and somebody new will join you.", 14f, true);
+            hud.events.Add(how, 10f);
+            if (lost != "") hud.events.Add(lost, 14f, true);
             Save();
         }
 
-        bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !discovery.folk.Exists(f => (f.at - p).magnitude < 1.8f);
+        bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !Folk.Exists(f => (f.at - p).magnitude < 1.8f);
 
         void Walk(float dt)
         {
             if (Paused) return;
+            if (Sailing) { Sail(dt); return; }
+            if (player.mapPressed && fallen <= 0f && !hud.Talking) { OpenMap(); return; }
+            player.mapPressed = false;
             if (fallen > 0f)
             {
                 fallen += dt;
                 player.LetGo();
                 if (fallen >= DarkFor + (camps.squad.carriers.Count > 0 ? Squad.CarryFor : 0f)) WakeUp();
+                if (gone) return;
             }
             // (While somebody talks to you, you stand still.)
             if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = false; }
@@ -421,9 +554,10 @@ namespace Spork.WarStage
             shooting.Step(dt);
             foreach (var t in Targets) t.Step(dt);
             camps.Step(dt);
+            boat.Step(dt);
             if (Carried) camps.squad.Carry(fallen - DarkFor, dt);
             hands.Step(dt);
-            discovery.Village(dt, player.transform.position);
+            if (discovery != null) discovery.Village(dt, player.transform.position);
             int hit = 0;
             foreach (var t in Targets) if (t.hits > 0) hit++;
             if (hit != TargetsHit && hit == Targets.Count) hud.events.Add("You hit every target!");
@@ -440,6 +574,7 @@ namespace Spork.WarStage
             else if (camps.town != null && camps.town.CanTalk) { var (lines, then) = camps.town.Talk(); hud.Talk("Chief of the " + camps.town.Name, lines, then); }
             else if (camps.town != null && camps.town.AtDrum) camps.town.TakeDrum();
             else if (AtBench) { OpenMaker(); return true; }
+            else if (boat.Beside && !camps.Fighting) { OpenMap(); return true; }
             else if (camps.squad.AtHand is Squad.Member m) camps.squad.Change(m);
             return false;
         }
@@ -457,7 +592,7 @@ namespace Spork.WarStage
                 d = (d.sqrMagnitude < 1e-6f ? Vector2.right : d.normalized) * radius;
                 p = new Vector3(at.x + d.x, p.y, at.z + d.y);
             }
-            foreach (var f in discovery.folk) From(f.at, room + 0.45f);
+            foreach (var f in Folk) From(f.at, room + 0.45f);
             foreach (var c in camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             if (camps.town != null)
             {
@@ -466,7 +601,7 @@ namespace Spork.WarStage
                 foreach (var f in camps.town.folk) if (!f.hidden) From(f.at, room + 0.4f);
             }
             foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);
-            From(fireAt, room + 0.75f);
+            if (!Overseas) From(fireAt, room + 0.75f);
             return p;
         }
 
@@ -474,7 +609,7 @@ namespace Spork.WarStage
         public void Bang(Vector3 from, Vector3 to, float loud = 1f)
         {
             camps.Heard(from, to, loud);
-            foreach (var f in discovery.folk)
+            foreach (var f in Folk)
             {
                 var m = f.at + Vector3.up * 0.8f;
                 var on = from + Vector3.ClampMagnitude(Mathf.Max(0f, Vector3.Dot(m - from, (to - from).normalized)) * (to - from).normalized, (to - from).magnitude);
@@ -486,7 +621,7 @@ namespace Spork.WarStage
         public void Tidy(float dt)
         {
             foreach (var b in built.Take(12)) look.Keep(b, 3.6f);
-            foreach (var f in discovery.folk) look.Tread(f.at, 0.8f);
+            foreach (var f in Folk) look.Tread(f.at, 0.8f);
             if (Walking)
             {
                 foreach (var t in Targets) look.Keep(t.at, t.kind == RangeTarget.Kind.Slider ? 2.6f : 0.7f);
@@ -494,7 +629,7 @@ namespace Spork.WarStage
                 camps.Tidy();
                 look.Tread(player.transform.position, 0.45f);
             }
-            look.Step(dt, Ground(cam.transform.position + Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized * (Walking ? 16f : 9f)), Walking || discovery.phase == Discovery.Phase.Blast ? 1f : 0f);
+            look.Step(dt, Ground(cam.transform.position + Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized * (Walking ? 16f : 9f)), Walking || discovery != null && discovery.phase == Discovery.Phase.Blast ? 1f : 0f);
         }
 
         // ---------- Saving, and where it goes from here ----------
@@ -531,7 +666,7 @@ namespace Spork.WarStage
         {
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
-            if (!typed.EndsWith(AgainCode) || !discovery.CardShowing && !Walking && !Making || Paused) return;
+            if (!typed.EndsWith(AgainCode) || !Walking && !Making && !discovery.CardShowing || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);
             MainMenu.Load(SceneName);
@@ -544,6 +679,11 @@ namespace Spork.WarStage
             {
                 MainMenu.FreeMouse();
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) maker.Finish();
+            }
+            else if (map != null && map.IsOpen)
+            {
+                MainMenu.FreeMouse();
+                if (Keyboard.current != null && (Keyboard.current.escapeKey.wasPressedThisFrame || Keyboard.current.mKey.wasPressedThisFrame)) map.Close();
             }
             else if (Walking)
             {

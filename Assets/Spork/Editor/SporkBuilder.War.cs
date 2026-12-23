@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -466,7 +466,7 @@ namespace Spork.EditorTools
                 Run(0.5f);
                 Expect("it leads outside, near the hut, in the morning", war.Walking && !show.canvas.gameObject.activeSelf && Vector3.Distance(p.transform.position, war.hutAt) < 9f && war.day.time < 0.1f);
                 Expect("the view is at the chief's eyes", Vector3.Distance(war.cam.transform.position, p.Eye) < 0.1f && p.tall > 1f && p.tall < 2.3f && Mathf.Abs(p.Eye.y - p.transform.position.y - p.tall) < 0.01f);
-                Expect("the screen lists the keys", war.hud.tips.Count == 9 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
+                Expect("the screen lists the keys", war.hud.tips.Count == 10 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
 
                 // ---------- Moving ----------
                 // (A long free stretch, so that nothing is in the way.)
@@ -639,6 +639,10 @@ namespace Spork.EditorTools
                 Run(0.1f);
                 p.squadPressed = true;
                 Run(0.1f);
+                p.mapPressed = true;
+                war.Step(dt);
+                Expect("M shows the sea map; away from the boat only to look", war.map.IsOpen && war.map.sail.All(b => !b.gameObject.activeSelf));
+                war.map.Close();
                 Expect("the keys that were used are no longer listed", war.hud.tips.Count == 0);
 
                 // ---------- What stops a shot ----------

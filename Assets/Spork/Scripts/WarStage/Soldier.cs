@@ -43,6 +43,8 @@ namespace Spork.WarStage
         public Vector3? post;
         /// Hurt so badly that it limps home (your squad).
         public bool limping;
+        /// It stands on the boat, this high.
+        public float? deck;
         /// Its gun is put away.
         public bool gunAway;
         CreatureDesign looks;
@@ -107,7 +109,7 @@ namespace Spork.WarStage
             transform.localScale = Vector3.one * size;
             tall = body.Height * size;
             wide = Mathf.Clamp(body.Radius * size * 0.8f, 0.38f, 0.8f);
-            body.groundAt = q => Island.Height(q.x, q.z);
+            body.groundAt = q => deck ?? Island.Height(q.x, q.z);
 
             // The gun is strapped to its shoulder, whatever its shape.
             var on = body.Surface(0.62f, 62f, out var up);

@@ -119,11 +119,33 @@ namespace Spork.WarStage
         public const int Many = 3, MostAtOnce = 3;
         public const float PoleHigh = 5.4f, Size = 9f;
         public static readonly string[][] Gifts = { new[] { "wide", "bell" }, new[] { "wrapped", "crown" }, new[] { "crystal", "drum" } };
-        static readonly GunType[][] Guns =
+        /// For each island its three camps: who carries what (the first one has the crown).
+        static readonly GunType[][][] Guns =
         {
-            new[] { GunType.Pistol, GunType.Pistol, GunType.Pistol },
-            new[] { GunType.Shotgun, GunType.Pistol, GunType.Pistol, GunType.Fast },
-            new[] { GunType.Fast, GunType.Pistol, GunType.Shotgun, GunType.Pistol, GunType.Sniper },
+            new[]
+            {
+                new[] { GunType.Pistol, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Shotgun, GunType.Pistol, GunType.Pistol, GunType.Fast },
+                new[] { GunType.Fast, GunType.Pistol, GunType.Shotgun, GunType.Pistol, GunType.Sniper },
+            },
+            new[]
+            {
+                new[] { GunType.Shotgun, GunType.Pistol, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Shotgun, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Fast, GunType.Shotgun, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+            },
+            new[]
+            {
+                new[] { GunType.Shotgun, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Sniper, GunType.Shotgun, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Shotgun, GunType.Sniper, GunType.Shotgun, GunType.Sniper, GunType.Pistol },
+            },
+            new[]
+            {
+                new[] { GunType.Fast, GunType.Pistol, GunType.Pistol, GunType.Shotgun },
+                new[] { GunType.Fast, GunType.Sniper, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+                new[] { GunType.Fast, GunType.Fast, GunType.Sniper, GunType.Shotgun, GunType.Pistol, GunType.Pistol },
+            },
         };
 
         public readonly WarStageGame game;
@@ -140,7 +162,7 @@ namespace Spork.WarStage
         /// Whom this one fights now.
         public IEnumerable<IFoe> FoesOf(Soldier s)
         {
-            if (game.fallen > 0f) yield break;
+            if (game.fallen > 0f || game.Sailing) yield break;
             switch (s.Side)
             {
                 case Side.Raiders:
@@ -183,7 +205,7 @@ namespace Spork.WarStage
             game = g;
             var spots = Places(g, out var where);
             for (int i = 0; i < spots.Count; i++) all.Add(Make(i, spots[i]));
-            if (where is Vector3 w) town = new Town(this, w);
+            if (!g.Overseas && where is Vector3 w) town = new Town(this, w);
             squad = new Squad(this);
         }
 
@@ -260,8 +282,8 @@ namespace Spork.WarStage
         Camp Make(int i, Vector3 at)
         {
             var g = game;
-            var raiders = g.data.war.raiders;
-            var c = new Camp { camps = this, looks = raiders.design, style = Mathf.Clamp(raiders.hut, 0, 3), colour = g.RaiderColour, index = i, at = at, gifts = Gifts[i], taken = g.data.war.camps.Contains(i) };
+            var raiders = g.data.war.RaidersOf(g.data.war.at).who;
+            var c = new Camp { camps = this, looks = raiders.design, style = Mathf.Clamp(raiders.hut, 0, 3), colour = g.RaiderColour, index = i, at = at, gifts = g.Overseas ? new string[0] : Gifts[i], taken = g.data.war.CampsOf(g.data.war.at).Contains(i) };
             c.raised = c.taken ? 1f : 0f;
             c.root = new GameObject("camp " + i).transform;
             c.root.SetParent(g.transform, false);
@@ -284,7 +306,7 @@ namespace Spork.WarStage
 
             // Those who live here.
             if (!c.taken)
-                for (int k = 0; k < Guns[i].Length; k++) Settle(c, Guns[i][k], plot.Room(k * 137f, 3.4f + k % 3 * 1.3f, 0.6f) ?? at, k == 0);
+                for (int k = 0; k < Guns[g.data.war.at][i].Length; k++) Settle(c, Guns[g.data.war.at][i][k], plot.Room(k * 137f, 3.4f + k % 3 * 1.3f, 0.6f) ?? at, k == 0);
             Tidy(plot);
             c.Step(0f, at + Vector3.right * 200f);
             return c;
@@ -415,12 +437,12 @@ namespace Spork.WarStage
             if (c.side == Side.Town) { town.Beaten(); return; }
             c.taken = true;
             var war = game.data.war;
-            war.camps.Add(c.index);
+            war.CampsOf(war.at).Add(c.index);
             News("The camp is yours!");
             Give(c.gifts);
             squad.New();
             town?.Thin();
-            if (Taken == all.Count) News("All the camps on your island are yours!");
+            if (Taken == all.Count) News("All the camps on this island are yours!");
             game.Save();
         }
 

@@ -76,7 +76,7 @@ namespace Spork.WarStage
         Member Make(Mate mate)
         {
             var was = (group.looks, group.style, group.colour);
-            if (mate.town && camps.town != null) (group.looks, group.style, group.colour) = (camps.town.post.looks, camps.town.post.style, camps.town.post.colour);
+            if (mate.town) (group.looks, group.style, group.colour) = (game.data.war.town.tribe.design, Mathf.Clamp(game.data.war.town.tribe.hut, 0, 3), game.TownColour);
             var s = new GameObject(mate.name).AddComponent<Soldier>();
             s.transform.SetParent(group.root, false);
             s.Init(game, group, GunFor((GunType)Mathf.Clamp(mate.gun, 0, 3)), game.startAt, false);
@@ -153,7 +153,7 @@ namespace Spork.WarStage
         {
             loose -= dt;
             var p = game.player;
-            if (game.Carried) return;
+            if (game.Carried || game.Sailing) return;
             var gone = Flat(You - lastAt);
             if (gone.magnitude > 0.6f) { heading = Vector3.Slerp(heading, gone.normalized, 0.5f).normalized; lastAt = You; }
             again -= dt;
@@ -229,7 +229,7 @@ namespace Spork.WarStage
         {
             s.Limp();
             s.post = game.startAt;
-            camps.News(s.called + " is hurt and limps home.", true);
+            camps.News(s.called + (game.Overseas ? " is hurt and limps to the boat." : " is hurt and limps home."), true);
             return false;
         }
 
@@ -250,6 +250,38 @@ namespace Spork.WarStage
             m.soldier.Again();
             m.soldier.PutAt(game.startAt - heading * 2f, game.startFacing);
             Posts();
+        }
+
+        // ---------- On the boat ----------
+
+        /// All of them get on (those at home too), or off again.
+        public void Aboard(bool on)
+        {
+            order = Order.Follow;
+            target = null;
+            foreach (var m in members)
+            {
+                m.home = false;
+                m.soldier.Again();
+                m.soldier.deck = null;
+            }
+            if (on) return;
+            lastAt = basis = game.startAt;
+            heading = Quaternion.Euler(0f, game.startFacing, 0f) * Vector3.forward;
+            Posts(game.startAt);
+            foreach (var m in members) m.soldier.PutAt(m.soldier.post ?? game.startAt, game.startFacing);
+        }
+
+        /// Everyone on a place of their own round the mast.
+        public void OnBoard(Transform raft, float dt)
+        {
+            for (int i = 0; i < members.Count; i++)
+            {
+                var p = raft.TransformPoint(StrangerHuts.Places[1 + i % (StrangerHuts.Places.Length - 1)]);
+                members[i].soldier.deck = p.y;
+                members[i].soldier.gunAway = true;
+                members[i].soldier.CarryAt(p, raft.eulerAngles.y, 0f, dt);
+            }
         }
 
         // ---------- Guns ----------

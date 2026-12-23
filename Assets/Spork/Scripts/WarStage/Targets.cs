@@ -134,7 +134,7 @@ namespace Spork.WarStage
             bool Fits(Kind kind, Vector3 p, float room, List<RangeTarget> others)
             {
                 if (Island.Depth(p.x, p.z) > -0.1f || !game.Free(p, room) || Island.Normal(p.x, p.z).y < 0.86f || (p - game.fireAt).magnitude < 2.6f || game.finder.InWall(p.x, p.z)) return false;
-                if (game.discovery.folk.Exists(f => (f.at - p).magnitude < 1.6f)) return false;
+                if (game.Folk.Exists(f => (f.at - p).magnitude < 1.6f)) return false;
                 if (others.Exists(o => (o.at - p).magnitude < (o.kind == Kind.Slider ? 4.2f : 1.5f) + room)) return false;
                 // Not before or behind another one, as seen from the start.
                 float Half(Kind k) => k == Kind.Slider ? 2.95f : k == Kind.Disc ? 0.7f : 0.3f;
@@ -149,7 +149,7 @@ namespace Spork.WarStage
                 {
                     var q = Vector3.Lerp(eye, to, t / far);
                     if (Shooting.Solid(game, q + Vector3.down * 0.45f) || game.island.InObstacle(q, 0.35f, out _)) return false;
-                    if (game.discovery.folk.Exists(f => Vector3.ProjectOnPlane(f.at - q, Vector3.up).magnitude < 1f)) return false;
+                    if (game.Folk.Exists(f => Vector3.ProjectOnPlane(f.at - q, Vector3.up).magnitude < 1f)) return false;
                 }
                 return true;
             }

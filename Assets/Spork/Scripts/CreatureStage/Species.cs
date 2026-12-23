@@ -693,7 +693,6 @@ namespace Spork.CreatureStage
         /// How long a body stays after a bite, at least.
         public const float BodyStays = 6f;
 
-        public int BeatenNests => nests.FindAll(n => n.beaten).Count;
-        public Nest NestOf(string speciesName) => nests.Find(n => n.Name == speciesName);
+
     }
 }

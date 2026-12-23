@@ -30,7 +30,7 @@ namespace Spork.Gameplay
             return d.sqrMagnitude < Distance * Distance;
         }
 
-        public bool IsHidden(Component c) => hidden.Contains(c);
+
         public int HiddenCount => hidden.Count;
 
         void LateUpdate()

@@ -43,7 +43,7 @@ namespace Spork.FishStage
         public FishKind Kind => entry.kind;
         public float Radius => body.Radius * scale * 0.8f;
         public bool CanEnterCave => Kind != FishKind.Predator;
-        public bool Dead => health <= 0f;
+
 
         public void Setup(FishEntry e, Role r, float size)
         {
@@ -158,15 +158,6 @@ namespace Spork.FishStage
 
         public int FriendCount => all.FindAll(c => c.role == FishCreature.Role.Friend).Count;
 
-        /// A friend of the player's own kind joins (one for each brain segment).
-        public FishCreature AddFriend()
-        {
-            var p = game.player.transform;
-            var c = Spawn(new FishEntry { design = game.player.design.Clone(), kind = FishKind.Peer }, FishCreature.Role.Friend, 0.85f,
-                game.bay.Constrain(p.position - p.forward * 6f + Random.insideUnitSphere * 2f, 1f));
-            c.slot = FriendCount - 1;
-            return c;
-        }
 
         /// The friends take on the player's new look after the editor.
         public void UpdateFriends()

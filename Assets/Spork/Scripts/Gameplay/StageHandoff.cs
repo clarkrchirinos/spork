@@ -16,7 +16,7 @@ namespace Spork.Gameplay
 
         public static CellDesign cell;
         public static int dna;
-        public static bool Waiting => cell != null;
+
 
         public static void Store(CellDesign c, int d)
         {

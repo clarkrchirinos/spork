@@ -721,7 +721,7 @@ namespace Spork.Menu
 
         /// Where things are, in the cutscene's own space (for checks).
         public Vector3 AsteroidAt => asteroid.localPosition;
-        public Vector3 CameraAt => cam.transform.localPosition;
+
 
         /// How far apart the three pieces are, on average.
         public float PieceSpread()

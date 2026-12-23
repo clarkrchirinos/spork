@@ -256,12 +256,7 @@ namespace Spork.CreatureStage
             return true;
         }
 
-        /// Where a tree's fruit hangs (for the arms to reach to).
-        public Vector3 FruitSpot(FruitTree t, Vector3 from)
-        {
-            var dir = new Vector2(from.x - t.o.at.x, from.z - t.o.at.y).normalized;
-            return new Vector3(t.o.at.x + dir.x * t.o.spread * 0.8f, t.o.crown - 0.2f, t.o.at.y + dir.y * t.o.spread * 0.8f);
-        }
+
 
         LandFoodItem Add(LandFoodKind kind, int area, Vector3 land, Vector3 from)
         {

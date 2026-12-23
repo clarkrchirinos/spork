@@ -25,7 +25,6 @@ namespace Spork.CreatureStage
         readonly Dictionary<Object, Vector3> steps = new Dictionary<Object, Vector3>();
         Camera cam;
         Volume grade;
-        float smoke;
 
         static Texture2D heights, colours;
         static float[] heightAt;

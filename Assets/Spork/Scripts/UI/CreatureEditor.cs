@@ -154,7 +154,7 @@ namespace Spork.UI
         SpeciesEntry entry;
         System.Action<SpeciesEntry> makerDone;
         public bool MakerMode => makerDone != null;
-        public CreatureKind MakerKind => entry != null ? entry.kind : CreatureKind.Calm;
+
         public bool NewCreature { get; private set; }
         /// The last visit, before the first fire: the button lights it.
         public bool LastTime { get; private set; }

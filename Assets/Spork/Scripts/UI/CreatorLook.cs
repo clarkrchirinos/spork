@@ -7,8 +7,7 @@ namespace Spork.UI
     {
         public static readonly Color Panel = new Color(0.66f, 0.67f, 0.69f, 0.96f);
         public static readonly Color Tile = new Color(0.78f, 0.79f, 0.8f, 1f);
-        public static readonly Color TileHover = new Color(0.88f, 0.8f, 0.56f, 1f);
-        public static readonly Color TileLocked = new Color(0.58f, 0.59f, 0.61f, 1f);
+
         public static readonly Color Ink = new Color(0.17f, 0.2f, 0.27f);
         public static readonly Color Muted = new Color(0.19f, 0.21f, 0.27f);
         public static readonly Color Coral = new Color(0.8f, 0.3f, 0.23f);

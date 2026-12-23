@@ -678,10 +678,6 @@ namespace Spork.Gameplay
             CellAssets.Kill(c.gameObject);
         }
 
-        public void ResizeAll()
-        {
-            foreach (var c in creatures) c.Resize(PlayerScale);
-        }
 
         void Update()
         {

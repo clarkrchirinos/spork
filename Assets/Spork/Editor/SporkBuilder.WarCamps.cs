@@ -59,6 +59,8 @@ namespace Spork.EditorTools
                 }
                 // (What you can do alone; the squad has its own check.)
                 war.camps.squad.StayHome();
+                // (Those with spears have a check of their own.)
+                war.camps.Disband();
                 var p = war.player;
                 var camps = war.camps;
                 var camp = camps.all[0];
@@ -214,6 +216,8 @@ namespace Spork.EditorTools
                 // Shotgun pellets that hit two.
                 war = OpenOutside(null, 0, null, GunType.Shotgun);
                 war.camps.squad.StayHome();
+                // (Those with spears have a check of their own.)
+                war.camps.Disband();
                 p = war.player; camps = war.camps; camp = camps.all[0];
                 Soldier s0 = camp.soldiers[1], s1 = camp.soldiers[2];
                 for (float y = 0f; y < 360f; y += 15f) { s0.yaw = y; if (StandBy(war, s0, 5f, 180f)) break; }
@@ -236,6 +240,8 @@ namespace Spork.EditorTools
                 StageHandoff.StoreWar(data, false);
                 war = StartStage<WarStageGame>(WarScenePath);
                 war.camps.squad.StayHome();
+                // (Those with spears have a check of their own.)
+                war.camps.Disband();
                 p = war.player; camps = war.camps; camp = camps.all[0];
                 p.Stand(war.Ground(camp.flagAt + Vector3.forward * 1.2f), 0f);
                 Expect("while they are there the flag can't be raised", camps.AtFlag == null);
@@ -280,6 +286,8 @@ namespace Spork.EditorTools
                 Random.InitState(5);
                 var war = OpenOutside();
                 war.camps.squad.StayHome();
+                // (Those with spears have a check of their own.)
+                war.camps.Disband();
                 int n = 0;
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 void Shoot(string what, bool hud = true)

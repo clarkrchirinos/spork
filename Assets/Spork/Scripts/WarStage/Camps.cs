@@ -50,6 +50,8 @@ namespace Spork.WarStage
         /// How far from here they go after somebody. Is it an attack on the town?
         public float leash = 42f;
         public bool raid;
+        /// They have no guns but spears, and roam about: no camp, only a place.
+        public bool spears;
         /// You shot one of them.
         public System.Action<Soldier> onShot;
         /// What happens when one is beaten: false if it doesn't fall over.
@@ -80,9 +82,9 @@ namespace Spork.WarStage
         {
             var g = camps.game;
             float away = Vector3.ProjectOnPlane(you - at, Vector3.up).magnitude;
-            if (!taken && away < 130f)
+            if (!taken && (away < (spears ? 75f : 130f) || Fighting))
                 foreach (var s in soldiers) s.Step(dt);
-            if (side == Side.Raiders && !raid && !taken && Empty && !told) { told = true; camps.News("The camp is empty. Raise your flag!"); }
+            if (side == Side.Raiders && !raid && !spears && !taken && Empty && !told) { told = true; camps.News("The camp is empty. Raise your flag!"); }
             Wave(dt);
             if (flames != null && away < 90f) Firelight.Flicker(flames, camps.clock + index, 0.62f);
             if (away < 40f) foreach (var s in soldiers) if (s.Standing) g.look.Tread(s.at, 0.6f);
@@ -151,11 +153,17 @@ namespace Spork.WarStage
         public readonly WarStageGame game;
         public readonly List<Camp> all = new List<Camp>();
         public float clock;
+        /// Where the lanterns hang.
+        public readonly List<Vector3> lamps = new List<Vector3>();
         public int Taken => all.Count(c => c.taken);
-        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || town != null && (town.raid != null || town.hostile);
+        /// Those with spears, alone or in pairs all over your island.
+        public readonly List<Camp> roam = new List<Camp>();
+        /// They leave you alone when there is peace with their town.
+        public bool Hunting => town != null && town.save.state == 0;
+        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || roam.Exists(c => c.Fighting) || town != null && (town.raid != null || town.hostile);
         public Town town;
         public Squad squad;
-        public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).SelectMany(c => c.soldiers);
+        public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).Concat(Hunting ? roam : Enumerable.Empty<Camp>()).SelectMany(c => c.soldiers);
         /// Everybody your shots can hit: not your own squad, nor people without guns.
         public IEnumerable<Soldier> Hittable => town == null ? Soldiers : Soldiers.Concat(town.Armed);
 
@@ -166,6 +174,7 @@ namespace Spork.WarStage
             switch (s.Side)
             {
                 case Side.Raiders:
+                    if (s.camp.spears && !Hunting) break;
                     if (game.player.Able) yield return game.player;
                     foreach (var m in squad.members) if (m.soldier.Able) yield return m.soldier;
                     if (s.camp.raid) foreach (var o in town.post.soldiers) if (o.Able && !o.leader) yield return o;
@@ -178,7 +187,7 @@ namespace Spork.WarStage
                     break;
                 default:
                     // They hold their fire until somebody fights, you shoot, or you say so.
-                    foreach (var c in all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
+                    foreach (var c in Hunting ? all.Concat(roam) : all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
                     if (town == null) break;
                     if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
                     if (town.hostile) foreach (var o in town.post.soldiers) if (o.Able) yield return o;
@@ -206,6 +215,7 @@ namespace Spork.WarStage
             var spots = Places(g, out var where);
             for (int i = 0; i < spots.Count; i++) all.Add(Make(i, spots[i]));
             if (!g.Overseas && where is Vector3 w) town = new Town(this, w);
+            if (town != null && town.save.state != 2) Roam();
             squad = new Squad(this);
         }
 
@@ -239,21 +249,7 @@ namespace Spork.WarStage
                 }
             var way = new List<Vector3>();
             var found = new List<Vector3>();
-            // The first one is the nearest; the bigger ones are further off. If need be closer together.
-            foreach (float like in new[] { 85f, 135f, 190f })
-                foreach (float apart in new[] { 85f, 65f, 45f, 30f })
-                {
-                    bool got = false;
-                    foreach (var c in can.Where(c => found.All(f => Flat(f - c.at).magnitude > apart)).OrderBy(c => c.bad + Mathf.Abs(c.far - like) * 0.18f).Take(12))
-                    {
-                        if (!g.finder.Find(g.startAt, c.at, way) || !g.finder.Find(c.at, g.startAt, way)) continue;
-                        found.Add(c.at);
-                        got = true;
-                        break;
-                    }
-                    if (got) break;
-                }
-            // The town needs more room.
+            // The town first: on the far side, with your village across the island. It needs more room.
             town = null;
             float Wide(Vector3 p)
             {
@@ -266,18 +262,82 @@ namespace Spork.WarStage
                 foreach (var o in trees) { float d = new Vector2(o.at.x - p.x, o.at.y - p.z).magnitude; if (d < 14f) bad += 1.5f; }
                 return bad;
             }
-            foreach (float apart in new[] { 80f, 60f, 45f })
+            foreach (float across in new[] { 145f, 125f, 105f, 0f })
             {
-                foreach (var c in can.Where(c => found.All(f => Flat(f - c.at).magnitude > apart)).OrderBy(c => c.bad + Mathf.Abs(c.far - 125f) * 0.1f).Take(60).OrderBy(c => c.bad + Wide(c.at)).Take(6))
+                foreach (var c in can.Where(c => Vector3.Angle(Flat(c.at), Flat(g.startAt)) > across && (across == 0f || Flat(c.at).magnitude > 60f)).OrderBy(c => c.bad).Take(60).OrderBy(c => c.bad + Wide(c.at)).Take(8))
                     if (g.finder.Find(g.startAt, c.at, way) && g.finder.Find(c.at, g.startAt, way)) { town = c.at; break; }
                 if (town != null) break;
             }
+            var there = town;
+            // The first one is the nearest; the bigger ones are further off. If need be closer together.
+            foreach (float like in new[] { 85f, 135f, 190f })
+                foreach (float apart in new[] { 85f, 65f, 45f, 30f })
+                {
+                    bool got = false;
+                    foreach (var c in can.Where(c => found.All(f => Flat(f - c.at).magnitude > apart) && (there == null || Flat(there.Value - c.at).magnitude > Mathf.Max(55f, apart * 0.8f))).OrderBy(c => c.bad + Mathf.Abs(c.far - like) * 0.18f).Take(12))
+                    {
+                        if (!g.finder.Find(g.startAt, c.at, way) || !g.finder.Find(c.at, g.startAt, way)) continue;
+                        found.Add(c.at);
+                        got = true;
+                        break;
+                    }
+                    if (got) break;
+                }
             return found;
         }
 
+        // ---------- Spears ----------
+
+        public const int Spots = 9;
+
+        /// Alone or in pairs, over the whole island: not near your village, your boat, a camp or the town. Always the same
+        /// places on the same island.
+        void Roam()
+        {
+            var dice = new System.Random(Island.Map * 13 + 5);
+            var way = new List<Vector3>();
+            for (int i = 0; i < 6000 && roam.Count < Spots; i++)
+            {
+                var p = game.Ground(new Vector3((float)dice.NextDouble() * 2f - 1f, 0f, (float)dice.NextDouble() * 2f - 1f) * Island.CoastRadius);
+                bool Near(Vector3 q, float room) => Flat(p - q).magnitude < room;
+                if (p.y < 0.9f || Island.Depth(p.x, p.z) > -0.5f || Near(game.startAt, 50f) || Near(game.fireAt, 50f) || Near(game.boat.beach, 38f) || Near(town.at, 42f)) continue;
+                // (Out in the open, not down in a hole or on a ledge.)
+                bool level = true;
+                for (int k = 0; k < 16 && level; k++) level = Mathf.Abs(game.Ground(p + Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * (k < 8 ? 5f : 11f)).y - p.y) < (k < 8 ? 1.3f : 3.2f);
+                if (!level && i < 4500) continue;
+                if (all.Exists(c => Near(c.at, 38f)) || roam.Exists(c => Near(c.at, i < 3000 ? 48f : 34f)) || !game.Free(p, 1.4f) || !game.finder.Stands(p) || !game.finder.Find(game.startAt, p, way)) continue;
+                var post = town.post;
+                var c = new Camp { camps = this, spears = true, index = 20 + roam.Count, at = p, looks = post.looks, style = post.style, colour = post.colour, leash = 38f, gifts = new string[0] };
+                c.root = new GameObject("spears").transform;
+                c.root.SetParent(game.transform, false);
+                c.root.position = p;
+                for (int k = 0; k < 1 + roam.Count % 3 % 2; k++) Settle(c, GunType.Pistol, game.Ground(p + new Vector3(k * 1.8f, 0f, 0f)), false);
+                roam.Add(c);
+            }
+        }
+
+        /// They are gone for good: the town is beaten. (Also for the checks of other things.)
+        public void Disband()
+        {
+            foreach (var c in roam)
+            {
+                foreach (var s in c.soldiers) s.Forget();
+                CellAssets.Kill(c.root.gameObject);
+            }
+            roam.Clear();
+        }
+
+        /// Peace: they lower their spears.
+        public void LayDown() { foreach (var c in roam) foreach (var s in c.soldiers) if (s.Standing) s.Rest(); }
+
         // ---------- Building one ----------
 
-        public static void Part(Transform parent, string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(parent, name, MeshKit.Cached("camp " + name, build), CellAssets.part, c);
+        /// (Each piece is drawn as what it is by a word in its name: "drum hide" is hide, "logs wall" is logs.)
+        public static void Part(Transform parent, string name, Color c, System.Action<MeshKit.Builder> build)
+        {
+            string of = name.EndsWith("painted band") ? "painted band" : name.EndsWith("cut ends") ? "cut ends" : name.Split(' ').FirstOrDefault(Craft.Knows) ?? name;
+            Village.Piece(parent, of, MeshKit.Cached("camp " + name, build), CellAssets.part, c);
+        }
 
         Camp Make(int i, Vector3 at)
         {
@@ -302,6 +362,7 @@ namespace Spork.WarStage
             Bench(c, plot.Room(-70f, 4.2f, 1f) ?? at + Vector3.left * 4f);
             for (int k = 0; k < 7; k++)
                 if (plot.Room(k * 51f + dice.Next(-10, 10), k % 2 == 0 ? 8.6f : 15f, 1.25f, 3f) is Vector3 p) LowWall(c, p);
+            Trimmings.Dress(this, c, plot, 9f, 3, true);
             g.finder.Changed(at, 20f);
 
             // Those who live here.
@@ -408,6 +469,7 @@ namespace Spork.WarStage
         {
             clock += dt;
             foreach (var c in all) c.Step(dt, game.player.transform.position);
+            foreach (var c in roam) c.Step(dt, game.player.transform.position);
             town?.Step(dt);
             squad.Step(dt);
         }
@@ -456,6 +518,6 @@ namespace Spork.WarStage
         }
 
         /// You were beaten: the camps you haven't taken are as they were.
-        public void Again() { foreach (var c in all) c.Again(); town?.Again(); }
+        public void Again() { foreach (var c in all) c.Again(); foreach (var c in roam) c.Again(); town?.Again(); }
     }
 }

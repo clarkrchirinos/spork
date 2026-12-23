@@ -119,7 +119,7 @@ namespace Spork.WarStage
             gun = new GameObject("gun").AddComponent<GunBody>();
             gun.transform.SetParent(strap, false);
             gun.transform.localScale = Vector3.one * (GunSize / size);
-            Give(with);
+            if (c.spears) Spear(); else Give(with);
             Village.Piece(strap, "hide", MeshKit.Cached("soldier cushion", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(0.11f, 0.09f, 0.17f)), 16, 8)), CellAssets.part, new Color(0.72f, 0.52f, 0.36f));
             mark = new GameObject("mark").transform;
             mark.SetParent(transform.parent, false);
@@ -134,11 +134,23 @@ namespace Spork.WarStage
                 StrangerHuts.Stick(b, new Vector3(0f, 0.12f, 0f), new Vector3(0f, 0.46f, 0f), 0.03f, 0.055f);
                 MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.02f, 0f), Vector3.zero, Vector3.one * 0.05f), 12, 8);
             });
-            most = health = crown ? 150f : 100f;
+            most = health = crown ? 150f : c.spears ? 80f : 100f;
             clock = Random.value * 20f;
             look = Random.value * 0.2f;
             yaw = Random.value * 360f;
             Show(0f);
+        }
+
+        /// A long stick with a stone tip.
+        void Spear()
+        {
+            var t = gun.transform;
+            Camps.Part(t, "spear stick", StrangerHuts.Pole, b => StrangerHuts.Stick(b, new Vector3(0f, 0f, -0.5f), new Vector3(0f, 0f, 0.84f), 0.03f, 0.023f));
+            Camps.Part(t, "spear stones", new Color(0.86f, 0.88f, 0.95f), b => { MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.8f), Vector3.zero, new Vector3(1f, 0.4f, 1f)), 4, 0.03f, 0.09f, 0.1f); MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.89f), Vector3.zero, new Vector3(1f, 0.4f, 1f)), 4, 0.1f, 0.27f, 0.002f); });
+            // A tassel of cloth strips below the tip.
+            Camps.Part(t, "spear cloth", colour, b => { for (int i = 0; i < 4; i++) { var q = Quaternion.Euler(0f, 0f, i * 90f + 45f); StrangerHuts.Sheet(b, 2, 6, (u, v) => new Vector3(0f, 0f, 0.7f - 0.24f * v) + q * new Vector3((u - 0.5f) * 0.05f, 0.03f + 0.055f * Mathf.Sin(v * 2.6f), 0f)); } });
+            Camps.Part(t, "spear cord", StrangerHuts.Thatch, b => StrangerHuts.Stick(b, new Vector3(0f, 0f, 0.7f), new Vector3(0f, 0f, 0.82f), 0.04f, 0.04f));
+            Camps.Part(t, "spear painted band", colour, b => StrangerHuts.Stick(b, new Vector3(0f, 0f, 0.3f), new Vector3(0f, 0f, 0.42f), 0.033f, 0.033f));
         }
 
         /// Another gun, loaded.
@@ -212,7 +224,7 @@ namespace Spork.WarStage
         }
 
         /// Badly hurt, or hurt and nearly alone.
-        bool Afraid => !leader && Side != Side.Yours && (health < most * 0.35f || health < most * 0.7f && camp.Up <= 1);
+        bool Afraid => !leader && !camp.spears && Side != Side.Yours && (health < most * 0.35f || health < most * 0.7f && camp.Up <= 1);
 
         void Fall()
         {
@@ -262,6 +274,9 @@ namespace Spork.WarStage
             unseen = 0f;
             if (Side == Side.Yours) { shout = 0.2f; return; }
             if (told) { shout += 0.5f; return; }
+            // (Whoever saw you first shoots from where it stands; the others look for a good place.)
+            spotIn = 2.4f;
+            wait = 0.5f;
             game.sounds?.Growl();
             foreach (var s in camp.soldiers) if (s != this && Flat(s.at - at).magnitude < 26f) s.Alarm(from, true);
         }
@@ -289,17 +304,20 @@ namespace Spork.WarStage
             }
         }
 
+        /// Those with spears mind only who comes close; how fast they run, how far a spear gets, and what it does.
+        public const float SpearSees = 18f, SpearPace = 4.4f, SpearGets = 2.1f, SpearHurts = 11f, JabFor = 0.85f;
+
         public bool CanSee() => CanSee(game.player);
 
         /// (A soldier that ducks is harder to see too.)
         /// (Raiders that attack the town come close first.)
-        float Sight(IFoe f) => camp.raid ? 26f : ReferenceEquals(f, game.player) ? SightRange : mood == Mood.Fight || Side == Side.Yours ? SeeFight : SeeFar * Mathf.Lerp(1f, 0.45f, f.Low) * Mathf.Lerp(1f, 0.6f, game.day.Night);
+        float Sight(IFoe f) => camp.raid ? 26f : camp.spears && mood < Mood.Fight ? Mathf.Min(SpearSees, ReferenceEquals(f, game.player) ? SightRange : SpearSees) : ReferenceEquals(f, game.player) ? SightRange : mood == Mood.Fight || Side == Side.Yours ? SeeFight : SeeFar * Mathf.Lerp(1f, 0.45f, f.Low) * Mathf.Lerp(1f, 0.6f, game.day.Night);
 
         public bool CanSee(IFoe p)
         {
             float away = Flat(p.Feet - at).magnitude;
             if (away > Sight(p)) return false;
-            float half = mood == Mood.Fight ? 180f : mood == Mood.Look ? 75f : 60f;
+            float half = mood == Mood.Fight ? 180f : camp.spears ? 110f : mood == Mood.Look ? 75f : 60f;
             if (away > 2.2f && Side != Side.Yours && Vector3.Angle(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, Flat(p.Feet - at)) > half) return false;
             return Clear(game, Eye, p.Eye) || Clear(game, Eye, p.Middle);
         }
@@ -392,13 +410,15 @@ namespace Spork.WarStage
             {
                 // A little walk, or a look round.
                 spotIn = Random.Range(4f, 11f);
-                var p = game.Ground(home + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)) * 4f);
+                var p = game.Ground(home + new Vector3(Random.Range(-1f, 1f), 0f, Random.Range(-1f, 1f)) * (camp.spears ? 11f : 4f));
                 if (Random.value < 0.6f && Flat(p - camp.at).magnitude > 2f && game.finder.Stands(p)) Head(p); else if (!going) turnTo = Random.value * 360f;
             }
             if (going) Go(dt, CalmPace); else yaw = Mathf.MoveTowardsAngle(yaw, turnTo, 60f * dt);
         }
 
         float turnTo;
+        /// How it gets on, for the checks.
+        public string Doing => $"{(going ? "goes" : "stands")}, {way.Count} corners, next {(way.Count > 0 ? Flat(way[0] - at).magnitude : 0f):0.0} m, goal {Flat(goal - at).magnitude:0} m, stuck {stuck:0.0}, ducked {ducked:0.0}, shout {shout:0.0}, at {at}";
 
         void Search(float dt)
         {
@@ -429,12 +449,13 @@ namespace Spork.WarStage
                 // Back to you when there is nobody left, or when you are far off.
                 if (unseen > (foe == null ? 1f : 4f) || camp.camps.CalledOff(this)) { Set(Mood.Calm); notice = 0f; going = false; return; }
             }
-            else if (Flat(at - camp.at).magnitude > camp.leash + 8f || unseen > (camp.raid ? 60f : 14f))
+            else if (Flat(at - camp.at).magnitude > camp.leash + 8f || unseen > (camp.raid ? 60f : camp.spears ? 7f : 14f))
             {
                 if (camp.Quiet && Side == Side.Raiders) camp.camps.News("They have lost you.");
                 Rest();
                 return;
             }
+            if (camp.spears) { Charge(dt, away); return; }
             spotIn -= dt;
             if (spotIn <= 0f) { spotIn = Random.Range(3.5f, 6f); Spot(); }
             bool far_ = going && Flat(goal - at).magnitude > 0.6f;
@@ -448,6 +469,40 @@ namespace Spork.WarStage
             Shoot();
         }
 
+        float jab;
+
+        /// With a spear: right up to you, draw back, and stab. (You see it coming, and can step back.)
+        void Charge(float dt, float away)
+        {
+            ducked = Mathf.MoveTowards(ducked, 0f, dt * 4f);
+            wait -= dt;
+            float gets = SpearGets + wide + (foe != null ? foe.Wide : 0f);
+            bool Reach(float more) => foe != null && foe.Able && away < gets + more && Mathf.Abs(foe.Feet.y - at.y) < 1.8f;
+            if (jab > 0f)
+            {
+                float was = jab;
+                jab -= dt;
+                Face(where, 120f, dt);
+                if (was <= JabFor * 0.4f || jab > JabFor * 0.4f) return;
+                fired++;
+                if (!Reach(0.3f) || Vector3.Angle(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, Flat(foe.Feet - at)) > 45f) return;
+                struck++;
+                foe.Hurt(SpearHurts, at);
+                return;
+            }
+            if (sees && Reach(-0.2f))
+            {
+                going = false;
+                Face(where, 300f, dt);
+                if (wait <= 0f) { jab = JabFor; wait = JabFor + Random.Range(0.5f, 0.9f); }
+                return;
+            }
+            spotIn -= dt;
+            if (spotIn <= 0f) { spotIn = 0.25f; Head(where); }
+            // (You are always a little faster when you run.)
+            if (going) Go(dt, Mathf.Min(SpearPace, game.player.TopSpeed * FirstPerson.RunBoost * 0.9f)); else Face(where, 220f, dt);
+        }
+
         bool covered;
 
         /// Somewhere to shoot from: behind a low wall, or at the right distance for its gun.
@@ -456,7 +511,7 @@ namespace Spork.WarStage
             covered = false;
             float best = float.MaxValue, like = gun.design.type switch { GunType.Shotgun => 8f, GunType.Fast => 13f, GunType.Sniper => 28f, _ => 16f };
             var you = where + Vector3.up * 1f;
-            if (unseen > 3f && Side != Side.Yours) { Head(where); return; }
+            if (unseen > 3f && Side != Side.Yours) { if (!camp.raid) Head(where); return; }
             void Try(Vector3 p, bool wall)
             {
                 float off = Flat(p - at).magnitude, to = Flat(p - where).magnitude;
@@ -568,7 +623,7 @@ namespace Spork.WarStage
             at = home;
             health = most;
             left = n.shots;
-            notice = reload = wait = shout = firing = ducked = kick = 0f;
+            notice = reload = wait = shout = firing = ducked = kick = jab = 0f;
             unseen = hurt = 99f;
             sees = going = covered = limping = false;
             foe = null;
@@ -601,7 +656,10 @@ namespace Spork.WarStage
         {
             if (mood < Mood.Fight) { Alarm(to, true); return; }
             where = to;
-            if (!going) Head(game.Ground(to + Flat(at - to).normalized * 3f));
+            if (going) return;
+            // (Something may stand just there.)
+            var by = game.Ground(to + Flat(at - to).normalized * 4.5f);
+            Head(game.finder.Snap(by, 5f, out var free) ? free : by);
         }
 
         public void Mark(bool on) => mark.gameObject.SetActive(on);
@@ -661,7 +719,8 @@ namespace Spork.WarStage
         void Go(float dt, float pace)
         {
             if (!going || dt <= 0f) return;
-            while (way.Count > 0 && Flat(way[0] - at).magnitude < 0.35f) way.RemoveAt(0);
+            // (Two who want to go round the same corner needn't both touch it.)
+            while (way.Count > 0 && (Flat(way[0] - at).magnitude < 0.35f || stuck > 0.2f && way.Count > 1 && Flat(way[0] - at).magnitude < 2f && game.finder.Straight(at, way[1]))) way.RemoveAt(0);
             if (way.Count == 0) { going = false; return; }
             Face(way[0], 320f, dt);
             var to = Flat(way[0] - at);
@@ -672,7 +731,13 @@ namespace Spork.WarStage
                 var d = Flat(at + step - p);
                 if (d.sqrMagnitude < room * room && d.sqrMagnitude > 1e-6f) step += (d.normalized * room - d) * Mathf.Min(1f, dt * 8f);
             }
-            foreach (var s in camp.soldiers) if (s != this && s.Standing) From(s.at, wide + s.wide);
+            // (Whoever comes first in the group goes on when they are in each other's way.)
+            bool before = true;
+            foreach (var s in camp.soldiers)
+            {
+                if (s == this) { before = false; continue; }
+                if (s.Standing && (before || stuck < 0.3f || !s.going)) From(s.at, wide + s.wide);
+            }
             From(game.player.transform.position, wide + FirstPerson.Radius + 0.1f);
             var p = game.Ground(at + step);
             if (!game.finder.Stands(p)) p = game.Ground(at + to.normalized * Mathf.Min(pace * dt, to.magnitude));
@@ -711,8 +776,18 @@ namespace Spork.WarStage
             var fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             if (gun.gameObject.activeSelf == gunAway) gun.gameObject.SetActive(!gunAway);
             var aim = mood == Mood.Fight && shout < 0.5f && foe != null ? (foe.Middle - gun.transform.position).normalized : mood == Mood.Down ? transform.forward : (fwd + Vector3.down * 0.3f).normalized;
-            if (Vector3.Angle(fwd, Flat(aim)) > 75f) aim = fwd;
+            // (A spear stands up while it isn't needed.)
+            if (camp.spears && mood < Mood.Fight) aim = (fwd * 0.35f + Vector3.up).normalized;
+            else if (Vector3.Angle(fwd, Flat(aim)) > 75f) aim = fwd;
             gun.transform.rotation = Quaternion.Slerp(gun.transform.rotation, Quaternion.LookRotation(aim, mood == Mood.Down ? transform.up : Vector3.up) * Quaternion.Euler(-9f * kick, 0f, 0f), dt > 0f ? 1f - Mathf.Exp(-14f * dt) : 1f);
+
+            if (camp.spears)
+            {
+                float k = 1f - jab / JabFor;
+                float push = jab <= 0f ? 0f : k < 0.5f ? -0.4f * Mathf.SmoothStep(0f, 1f, k / 0.5f) : k < 0.62f ? Mathf.Lerp(-0.4f, 0.75f, (k - 0.5f) / 0.12f) : 0.75f * (1f - Mathf.SmoothStep(0f, 1f, (k - 0.62f) / 0.38f));
+                gun.transform.localPosition = Vector3.zero;
+                gun.transform.position += gun.transform.forward * push;
+            }
 
             bool q = mood == Mood.Look, c = mood == Mood.Fight && since < 2.2f && Side != Side.Yours;
             if (ask.gameObject.activeSelf != q) ask.gameObject.SetActive(q);

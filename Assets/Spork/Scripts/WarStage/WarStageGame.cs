@@ -133,7 +133,7 @@ namespace Spork.WarStage
             if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
         }
 
-        /// The camps belong to the tribe you got on with worst; without any, to one of the library.
+        /// The hardest island belongs to the tribe you got on with worst; without any, to one of the library.
         void PickRaiders()
         {
             var war = data.war;
@@ -144,7 +144,7 @@ namespace Spork.WarStage
             war.raiderColour = worst != null && worst.colour >= 0 && worst.colour != war.colour ? worst.colour : TribeColours.For(war.raiders.design, new[] { war.colour });
         }
 
-        /// The weak town belongs to the tribe you got on with best; without any, to another one of the library.
+        /// The weak town, and the camps on your island, belong to the tribe you got on with best; without any, to another one of the library.
         void PickTown()
         {
             var war = data.war;
@@ -340,6 +340,7 @@ namespace Spork.WarStage
             Firelight.Dark();
             day.time = Morning;
             day.Apply();
+            Trimmings.Grade(look.gameObject);
             sounds = new GameObject("Sounds").AddComponent<CreatureSounds>();
             sounds.Build();
             shooting = new Shooting(this);
@@ -392,9 +393,35 @@ namespace Spork.WarStage
             }
             if (told || Sailing) return;
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
-            hud.events.Add("There are other islands over the sea. Your boat lies on the beach: M shows the map.", 14f);
-            if (camps.Taken < camps.all.Count) hud.events.Add("Gun lovers have camps on your island. The marks at the top show where.", 14f);
-            if (camps.town != null && data.war.town.state == 0 && data.war.town.step == 0) hud.events.Add($"The {camps.town.Name} have a town here too. They hate guns: press H to put yours away, and talk to their chief.", 18f);
+            string them = data.war.town.tribe.name;
+            if (camps.Hunting) hud.events.Add($"The {them} have camps here (the flags at the top). Some roam about with spears: keep away from them!", 14f);
+        }
+
+        bool toldBoat;
+        float lampIn;
+
+        /// The light of the fires and lanterns near you (and of your own shots) on the land.
+        void Lights(float dt)
+        {
+            if (!toldBoat && !Overseas && Vector3.ProjectOnPlane(boat.beach - player.transform.position, Vector3.up).magnitude < 30f)
+            {
+                toldBoat = true;
+                hud.events.Add("Your boat! From here you can sail to other islands.", 8f);
+            }
+            var you = player.transform.position;
+            float Off(Vector3 p) => Vector3.ProjectOnPlane(p - you, Vector3.up).magnitude;
+            Vector3 fire = fireAt;
+            float near = Overseas ? 999f : Off(fireAt);
+            bool other = false;
+            foreach (var c in camps.all) if (Off(c.at) < near) (near, fire, other) = (Off(c.at), c.at, true);
+            if (camps.town != null && Off(camps.town.at) < near) (near, fire, other) = (Off(camps.town.at), camps.town.at, true);
+            if (shooting.since < 0.09f && !player.gunAway) Firelight.Shine(hands.muzzle.position, 11f, new Color(1.5f, 0.95f, 0.4f) * (1f - shooting.since / 0.09f));
+            else if (other) Firelight.Shine(fire + Vector3.up * 0.9f, 20f, Firelight.Colour.linear * (Mathf.Lerp(0.25f, 2.2f, day.Night) * (1f + 0.09f * Mathf.Sin(camps.clock * 9.1f) + 0.07f * Mathf.Sin(camps.clock * 14.7f))));
+            else if (Overseas) Firelight.Shine(you, 1f, Color.clear);
+            lampIn -= dt;
+            if (lampIn > 0f) return;
+            lampIn = 0.4f;
+            Firelight.Lamps(camps.lamps.OrderBy(Off).Take(Firelight.MostLamps).Select(p => new Vector4(p.x, p.y, p.z, 8f)).ToList(), Mathf.Max(0.12f, day.Night));
         }
 
         float ChiefHeight()
@@ -557,6 +584,7 @@ namespace Spork.WarStage
             boat.Step(dt);
             if (Carried) camps.squad.Carry(fallen - DarkFor, dt);
             hands.Step(dt);
+            Lights(dt);
             if (discovery != null) discovery.Village(dt, player.transform.position);
             int hit = 0;
             foreach (var t in Targets) if (t.hits > 0) hit++;
@@ -593,6 +621,7 @@ namespace Spork.WarStage
                 p = new Vector3(at.x + d.x, p.y, at.z + d.y);
             }
             foreach (var f in Folk) From(f.at, room + 0.45f);
+            foreach (var c in camps.roam) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             foreach (var c in camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             if (camps.town != null)
             {

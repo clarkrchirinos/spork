@@ -11,6 +11,7 @@ namespace Spork.WarStage
 {
     /// The weak town on your island: it hates guns. Come without yours and talk, do three things for it, and there is peace. Or
     /// beat its few guards and its chief.
+    /// (The camps are of the same tribe: those who took up guns, and do not listen to the chief any more.)
     public class Town
     {
         /// What is saved of it.
@@ -64,7 +65,7 @@ namespace Spork.WarStage
         public Transform drumThere, drumHere;
         public Vector3 drumAt;
         Transform second;
-        bool warned, wronged, told;
+        bool warned, wronged, told, met;
         float calm, wonFor;
 
         public string Name => save.tribe.name;
@@ -113,6 +114,7 @@ namespace Spork.WarStage
             camps.Bench(post, plot.Room(-60f, 5.2f, 1f) ?? at + Vector3.left * 5f);
             foreach (float turn in new[] { -28f, 28f, 0f, 150f, 210f })
                 if (plot.Room(turn, turn == 0f ? 16f : Mathf.Abs(turn) < 90f ? 11.5f : 15f, 1.25f, 3f) is Vector3 p) camps.LowWall(post, p);
+            Trimmings.Dress(camps, post, plot, 11.5f, 5, false);
             game.finder.Changed(at, 24f);
 
             var stand = plot.Room(170f, 3.4f, 0.7f) ?? game.Ground(at + Vector3.forward * 3f);
@@ -239,6 +241,7 @@ namespace Spork.WarStage
             camps.News($"The {Name} give up. The town is yours!");
             camps.Give(post.gifts);
             camps.squad.New();
+            camps.Disband();
             ShowThings();
             game.Save();
         }
@@ -274,8 +277,7 @@ namespace Spork.WarStage
         public void StartRaid()
         {
             if (raid != null) return;
-            var war = game.data.war;
-            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 8, at = at, looks = war.raiders.design, style = Mathf.Clamp(war.raiders.hut, 0, 3), colour = game.RaiderColour, leash = 95f, gifts = new string[0] };
+            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 8, at = at, looks = post.looks, style = post.style, colour = Color.Lerp(post.colour, Color.black, 0.45f), leash = 95f, gifts = new string[0] };
             raid.root = new GameObject("raid").transform;
             raid.root.SetParent(game.transform, false);
             // From a side where one can walk, not out of the village, and not right behind you.
@@ -352,6 +354,11 @@ namespace Spork.WarStage
         public void Step(float dt)
         {
             var p = game.player;
+            if (!met && Away < 95f)
+            {
+                met = true;
+                if (save.state == 0 && save.step == 0) camps.News($"This is the town of the {Name}. They hate guns: press H to put yours away, and talk to their chief.");
+            }
             if (raid != null) StepRaid(dt);
             if (save.state == 0) StepPeople(dt);
             else if (Away < 130f) foreach (var s in post.soldiers) s.Step(dt);
@@ -472,12 +479,12 @@ namespace Spork.WarStage
             {
                 if (nearest == null || nearest.taken)
                 {
-                    say.Add(save.step == 0 ? "You drove the raiders out of the camp near us! Now we can sleep." : "The camp is gone! Now we can sleep. Thank you.");
+                    say.Add(save.step == 0 ? "You drove the gun lovers out of the camp near us! Now we can sleep." : "The camp is gone! Now we can sleep. Thank you.");
                     if (save.drum) { Drum(say); return (say, () => Next(3)); }
                     AskDrum(say);
                     return (say, () => Next(2));
                 }
-                say.Add(save.step == 0 ? "There is a camp near us. They shoot all night long. Take it, and we will believe that you mean well." : "They are still in the camp near us. Raise your flag there, and come back.");
+                say.Add(save.step == 0 ? "Some of ours have taken up guns, and don't listen to me any more. All the camps are theirs, and the camp near us shoots all night long. Take it, and we will believe that you mean well." : "They are still in the camp near us. Raise your flag there, and come back.");
                 return (say, () => Next(1));
             }
             if (save.step == 2)
@@ -492,7 +499,7 @@ namespace Spork.WarStage
                 return (say, StartRaid);
             }
             say.Add("You stood by us, and you didn't have to.");
-            say.Add("Let there be peace between us. Two of ours want to go with you, and we have something for your guns.");
+            say.Add("Let there be peace between us. Our people with spears will leave you alone. Two of ours want to go with you, and we have something for your guns.");
             return (say, MakePeace);
         }
 
@@ -502,7 +509,7 @@ namespace Spork.WarStage
             say.Add("They will come for it again, and soon. Will you stand by us? Tell me when you are ready.");
         }
 
-        static void AskDrum(List<string> say) => say.Add("One more thing. They took our big drum when they came. It is in another of their camps. Will you bring it back?");
+        static void AskDrum(List<string> say) => say.Add("One more thing. They took our big drum when they left us. It is in another of their camps. Will you bring it back?");
 
         void MakePeace()
         {
@@ -511,6 +518,7 @@ namespace Spork.WarStage
             camps.News($"Peace with the {Name}!");
             camps.Give(PeaceGifts);
             camps.squad.Joined();
+            camps.LayDown();
             ShowThings();
             game.Save();
         }

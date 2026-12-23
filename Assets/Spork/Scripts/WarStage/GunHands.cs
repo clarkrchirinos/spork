@@ -25,6 +25,7 @@ namespace Spork.WarStage
         CreatureLeg[] feet;
         Vector3 middle;
         float size, clock, near;
+        Light flash;
         Vector3 swing;
         Quaternion was = Quaternion.identity;
 
@@ -45,6 +46,14 @@ namespace Spork.WarStage
             gun = model.transform;
             gun.SetParent(transform, false);
             MakeLimbs(g.data.war.chief);
+            // The light of a shot on everything near it.
+            flash = new GameObject("flash").AddComponent<Light>();
+            flash.type = LightType.Point;
+            flash.transform.SetParent(transform, false);
+            flash.color = new Color(1f, 0.72f, 0.36f);
+            flash.range = 14f;
+            flash.shadows = LightShadows.None;
+            flash.enabled = false;
             SetGun(g.data.war.Gun);
         }
 
@@ -82,7 +91,7 @@ namespace Spork.WarStage
             {
                 grip = Grip.FrontFeet;
                 feet = new[] { pairs[0], d.FindLeg(pairs[0].pairUid) };
-                foreach (var l in feet) keep.AddRange(body.LegModels(l.uid));
+                foreach (var l in feet) { var parts = body.LegModels(l.uid).ToList(); Trimmings.Wrap(parts[2], game.Colour); keep.AddRange(parts); }
                 middle = t.InverseTransformPoint((body.LegJoints(feet[0].uid).hip + body.LegJoints(feet[1].uid).hip) * 0.5f);
                 size = 0.72f / Mathf.Max(0.05f, feet[0].Reach);
                 body.holds = l =>
@@ -170,6 +179,9 @@ namespace Spork.WarStage
             if (!p.grounded) at.y -= Mathf.Clamp(p.vy, -5f, 5f) * 0.006f;
             gun.localPosition = at;
             gun.localRotation = Quaternion.Euler(-swing.x - 11f * kick + 16f * runs - 16f * away - 55f * near, -swing.y - 22f * runs + 10f * away, -swing.y * 1.5f + 6f * runs + 14f * away);
+            float lit = Mathf.Clamp01(1f - s.since / 0.09f);
+            flash.enabled = lit > 0f && shows;
+            if (flash.enabled) { flash.transform.position = muzzle.position + cam.forward * 0.3f; flash.intensity = 34f * lit; }
             model.hammer.localRotation = Quaternion.Euler(s.since < 0.12f ? 38f : Mathf.Lerp(38f, 0f, (s.since - 0.12f) / 0.15f), 0f, 0f);
             PowderHut.Paint(model.glow, new Color(2.2f, 0.8f, 0.16f) * (0.75f + 0.12f * Mathf.Sin(clock * 3f) + 1.2f * kick));
 

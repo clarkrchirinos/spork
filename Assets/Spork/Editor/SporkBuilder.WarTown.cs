@@ -74,6 +74,7 @@ namespace Spork.EditorTools
                     float home = Flat(t.at - war.startAt).magnitude, near = war.camps.all.Min(c => Flat(c.at - t.at).magnitude);
                     int huts = war.island.obstacles.Count(o => o.radius == StrangerHuts.Radius && (o.at - new Vector2(t.at.x, t.at.z)).magnitude < 16f);
                     Expect($"island {map}: {home:0} m from home, {near:0} m from the nearest camp, {huts} huts, {t.post.covers.Count} low walls, {t.folk.Count} people, and one can walk there and back", home > 55f && near > 40f && huts >= 4 && t.folk.Count >= 4 && war.finder.Find(war.startAt, t.chief.at, way) && war.finder.Find(t.post.benchAt + Flat(t.at - t.post.benchAt).normalized * 1.6f, war.startAt, way));
+                    Expect($"island {map}: it stands across the island from your village", Vector3.Angle(Flat(t.at), Flat(war.startAt)) > 100f);
                     Expect($"island {map}: a chief and five guards on their feet", t.post.soldiers.Count == 6 && t.chief.leader && t.post.soldiers.All(s => war.finder.Stands(s.at)));
                 }
                 var town = war.camps.town;
@@ -139,9 +140,23 @@ namespace Spork.EditorTools
                 Expect($"they come nearer ({start:0} m, then {then:0} m), your gun frightens nobody now, and people hide", then < start - 8f && town.fear == 0f && !town.hostile && town.folk.Count(f => f.hidden) >= town.folk.Count - 1);
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int frames = 0;
-                Run(12f, () => { p.health = 100f; frames++; });
+                float until = 0f;
+                for (; until < 20f && (town.raid == null || town.post.soldiers.Sum(s => s.fired) <= 3 || town.raid.soldiers.Sum(s => s.fired) <= 3); until += dt) { p.health = 100f; frames++; war.Step(dt); }
+                // Everyone who is still up has come into the town (those who ran away don't count).
+                float into = until;
+                var nearest = town.raid == null ? new float[0] : town.raid.soldiers.Select(s => 99f).ToArray();
+                for (; into < 32f && town.raid != null; into += dt)
+                {
+                    p.health = 100f;
+                    war.Step(dt);
+                    if (town.raid == null) break;
+                    for (int i = 0; i < nearest.Length; i++) { var s = town.raid.soldiers[i]; nearest[i] = !s.Able ? 0f : Mathf.Min(nearest[i], Flat(s.at - town.at).magnitude); }
+                    if (nearest.All(d => d < 24f)) break;
+                }
+                Expect($"none of the raiders gets stuck on the way ({string.Join(", ", nearest.Select(d => d.ToString("0")))} m, after {into:0} s)", nearest.All(d => d < 24f));
+                Debug.Log("[Spork] the raiders: " + (town.raid == null ? "none" : string.Join("; ", town.raid.soldiers.Select(s => $"{s.mood} {Flat(s.at - town.at).magnitude:0} m, sees {s.sees}, unseen {s.unseen:0.0}, {s.fired} shots, {s.Doing}"))) + "; the guards: " + string.Join("; ", town.post.soldiers.Select(s => $"{s.mood} {Flat(s.at - town.at).magnitude:0} m, {s.fired} shots")));
                 int guards = town.post.soldiers.Sum(s => s.fired), raiders = town.raid != null ? town.raid.soldiers.Sum(s => s.fired) : 99;
-                Expect($"guards and raiders shoot at each other ({guards} and {raiders} shots); a step costs {watch.Elapsed.TotalMilliseconds / frames:0.0} ms", guards > 3 && raiders > 3 && watch.Elapsed.TotalMilliseconds / frames < 10f);
+                Expect($"guards and raiders shoot at each other ({guards} and {raiders} shots) {until:0} s later; a step costs {watch.Elapsed.TotalMilliseconds / frames:0.0} ms", guards > 3 && raiders > 3 && watch.Elapsed.TotalMilliseconds / frames < 10f);
                 if (town.raid != null) foreach (var s in town.raid.soldiers) s.Hit(9999f, p.transform.position, s.Middle);
                 Run(3f, () => p.health = 100f);
                 Expect("the raiders beaten, all of the town are well again", town.raid == null && town.save.step == 4 && town.post.soldiers.All(s => s.health == s.most && s.Standing));
@@ -250,7 +265,7 @@ namespace Spork.EditorTools
                 var picks = Spork.Creature.TribeLibrary.Pick(4, new System.Random(3));
                 for (int i = 0; i < 4; i++) friendly.tribe.strangers.Add(new StrangerTribe { entry = picks[i], friends = new[] { 20f, 90f, 5f, 50f }[i], colour = i + 1 });
                 war = OpenOutside(null, 0, friendly);
-                Expect("it belongs to your best friends, the camps to those who liked you least", war.camps.town.Name == picks[1].name && war.data.war.raiders.name == picks[2].name);
+                Expect("it belongs to your best friends, and so do the camps; the hardest island to those who liked you least", war.camps.town.Name == picks[1].name && war.camps.all.All(c => c.looks == war.data.war.town.tribe.design) && war.data.war.raiders.name == picks[2].name);
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] town check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
@@ -285,6 +300,8 @@ namespace Spork.EditorTools
                 var war = OpenOutside();
                 var p = war.player;
                 var squad = war.camps.squad;
+                // (Those with spears have a check of their own.)
+                war.camps.Disband();
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 void Close() { p.LetGo(); p.gunAway = false; p.health = 100f; p.sinceHurt = 99f; war.camps.Again(); squad.order = Squad.Order.Follow; squad.target = null; squad.loose = 0f; foreach (var m in squad.members) { m.home = false; m.soldier.Again(); } }
                 void Bring() { for (int i = 0; i < squad.members.Count; i++) { war.finder.Snap(war.Ground(p.transform.position + Quaternion.Euler(0f, p.yaw + 180f + (i - 1.5f) * 25f, 0f) * Vector3.forward * 3f), 6f, out var at); squad.members[i].soldier.PutAt(at, p.yaw); } }
@@ -402,6 +419,8 @@ namespace Spork.EditorTools
                 Run(Squad.CarryFor);
                 var left = squad.members.Select(m => m.mate.name).ToList();
                 Expect($"at home: {left.Count} of 4 got there ({string.Join(", ", names.Except(left))} didn't)", war.fallen == 0f && left.Count >= 1 && war.data.war.squad.Count == left.Count && war.data.war.lost.Count == 4 - left.Count && squad.members.All(m => m.soldier.Able && m.soldier.Away < 9f) && Flat(p.transform.position - war.startAt).magnitude < 0.5f);
+                // (How many got home is up to the dice.)
+                while (squad.members.Count < 2) squad.New();
                 while (squad.members.Count > 2) { war.data.war.squad.RemoveAt(2); squad.members.RemoveAt(2); }
                 Win(war, war.camps.all[1]);
                 Expect("a camp taken brings somebody new", squad.members.Count == 3 && war.data.war.squad.Count == 3 && squad.members.Select(m => m.mate.name).Distinct().Count() == 3);

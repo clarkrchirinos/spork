@@ -49,8 +49,8 @@ namespace Spork.WarStage
 
         public int MapOf(int island, int home) => island == 0 ? home : isles[island - 1].map;
         public List<int> CampsOf(int island) => island == 0 ? camps : isles[island - 1].camps;
-        /// Whose camps there are on an island: on the one with the thick walls those of the big guns bother them.
-        public (TribeEntry who, int colour) RaidersOf(int island) => island == 0 ? (raiders, raiderColour) : (isles[Mathf.Max(island, 2) - 1].tribe, isles[Mathf.Max(island, 2) - 1].colour);
+        /// Whose camps there are on an island: at home the weak town's own tribe; on the one with the thick walls those of the big guns bother them.
+        public (TribeEntry who, int colour) RaidersOf(int island) => island == 0 ? (town.tribe, town.colour) : (isles[Mathf.Max(island, 2) - 1].tribe, isles[Mathf.Max(island, 2) - 1].colour);
 
         public GunDesign GunOf(GunType t)
         {

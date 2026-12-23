@@ -361,7 +361,7 @@ namespace Spork.UI
 
         public float TipsBottom => tips.Count == 0 ? -20f : -20f - Tall;
         /// (Never more than seven at once; the next one comes when one has been used.)
-        const int MostTips = 7;
+        const int MostTips = 3;
         float Tall => Mathf.Min(MostTips, tips.Count) * 27f + 16f;
 
         void LayTips()

@@ -27,6 +27,9 @@ namespace Spork.TribeStage
             Are(Kind.Stone, "stones, stone, more stones, top stones, rock, hollows, spear points, stick point, hammer head, sling stones, jars, ashes, earth, spines, horns, teeth, studs, slabs, shed horns, shed tusks");
         }
 
+        /// Is there something it is made of, by its name?
+        public static bool Knows(string name) => kinds.ContainsKey(name);
+
         /// What a piece with this name and colour is made of.
         public static Kind Of(string name, Color c)
         {

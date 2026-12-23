@@ -271,6 +271,10 @@ namespace Spork.Menu
         /// Its own loudness before the music volume.
         public const float CellMusicBase = 0.3f;
 
+        /// The song the tribe dances to round the fire: "Dancing embers", the user's pick from the sound picker.
+        public const string DanceTuneName = "Dancing embers";
+        public const float DanceMusicBase = 0.5f;
+
         /// One of the tunes. They are made once in the editor (Spork > Make Tunes, see TuneMaker) and kept as sound files: working
         /// them out takes seconds, which every start of a stage used to wait for.
         public static AudioClip Tune(string name) => Resources.Load<AudioClip>("Sounds/Tunes/Tune " + name);

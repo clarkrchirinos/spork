@@ -509,7 +509,7 @@ namespace Spork.TribeStage
                 // All in step.
                 bool now = InRing && Game.party.Danced > 0f;
                 body.move = now ? CreatureBody.Together : 0;
-                if (now) body.moveTime = Game.party.Beat;
+                if (now) { body.moveTime = Game.party.Beat; body.dance = Game.party.DanceOf(this); }
                 return;
             }
             if (body.move == CreatureBody.Together) body.move = 0;

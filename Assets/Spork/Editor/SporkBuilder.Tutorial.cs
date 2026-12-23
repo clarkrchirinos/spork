@@ -137,6 +137,69 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] tutorial check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: there is a dance for everybody a tribe can have, no two alike; each starts over smoothly, stays at its place and
+        /// neither sinks into the ground nor (but for the jumps) flies. Pictures 98: every dance at four moments.
+        [MenuItem("Spork/Check Dances")]
+        public static void CheckDances()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenTribeStage();
+            Expect($"there are enough dances ({Dances.Count})", Dances.Count >= Village.MaxMembers && Dances.Names.Distinct().Count() == Dances.Count);
+            string Trace(int d) => string.Join(" ", Enumerable.Range(0, 32).Select(i => { var p = Dances.At(d, i * 0.25f + 0.1f); return p.shift.ToString("0.0") + p.turn.ToString("0"); }));
+            Expect("no two are alike", Enumerable.Range(0, Dances.Count).Select(Trace).Distinct().Count() == Dances.Count);
+            var b = game.home.members[1].body;
+            b.groundAt = null;
+            b.walk = 0f;
+            b.move = CreatureBody.Together;
+            var ground = b.transform.position.y;
+            for (int d = 0; d < Dances.Count; d++)
+            {
+                b.dance = d;
+                float lowest = 9f, far = 0f, leap = 0f;
+                var was = b.transform.position;
+                for (float beat = 0f; beat <= 16f; beat += 0.05f)
+                {
+                    b.moveTime = beat;
+                    b.Animate(0f);
+                    float low = b.Skin.GetComponentsInChildren<MeshFilter>().Take(1).SelectMany(f => { var to = f.transform.localToWorldMatrix; return f.sharedMesh.vertices.Where((_, i) => i % 9 == 0).Select(v => to.MultiplyPoint3x4(v).y); }).Min() - ground;
+                    lowest = Mathf.Min(lowest, low);
+                    var at = b.Torso.position;
+                    far = Mathf.Max(far, new Vector2(at.x - b.transform.position.x, at.z - b.transform.position.z).magnitude);
+                    if (beat > 0f) leap = Mathf.Max(leap, (at - was).magnitude);
+                    was = at;
+                }
+                Expect($"{Dances.Names[d]}: lowest {lowest:0.00} m, {far:0.0} m from its place, {leap:0.00} m at most in one moment", lowest > -0.12f && far < 0.7f && leap < 0.35f);
+            }
+            // Every dance at four moments, in rows.
+            var cam = game.view.Cam;
+            var shots = new[] { 0.5f, 2.9f, 4.7f, 6.6f };
+            while (game.home.members.Count < 20) game.Join(game.home, game.home.Chief.body.design, Job.None);
+            game.hud.Canvas.enabled = false;
+            for (int k = 0; k < shots.Length; k++)
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    var m = game.home.members[i];
+                    var p = game.home.at + new Vector3((i % 5 - 2) * 3.4f, 0f, -11f - i / 5 * 3.4f);
+                    m.transform.SetPositionAndRotation(OnGround(p), Quaternion.Euler(0f, 215f, 0f));
+                    m.body.groundAt = null;
+                    m.body.move = CreatureBody.Together;
+                    m.body.dance = i;
+                    m.body.moveTime = shots[k];
+                    m.body.walk = 0f;
+                    m.far.Show(true);
+                    m.body.Animate(0f);
+                }
+                var c = game.home.at + new Vector3(0f, 0.3f, -16f);
+                cam.transform.position = c + new Vector3(0f, 9f, -14f);
+                cam.transform.LookAt(c);
+                if (k == 0) Render(cam, Path.Combine(Path.GetFullPath("Logs/previews"), "98a-dances.png"));
+                Render(cam, Path.Combine(Path.GetFullPath("Logs/previews"), $"98{(char)('a' + k)}-dances.png"));
+            }
+            Debug.Log("[Spork] dances check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Check: a click on the fire brings everybody who can into a ring, they dance in step and go round; it ends by itself, by
         /// a second click and when there is trouble; whoever is sent away leaves; afterwards they work again. Pictures 97.
         [MenuItem("Spork/Check Fire Party")]
@@ -169,6 +232,10 @@ namespace Spork.EditorTools
                 int there = v.members.Count(m => m.InRing);
                 Expect($"then all are in the ring ({there} of {v.members.Count})", there == v.members.Count);
                 Expect("and all dance on the same beat", v.members.All(m => m.Dancing && Mathf.Abs(m.body.moveTime - party.Beat) < 0.2f));
+                Expect("each a dance of its own", v.members.Select(m => m.body.dance).Distinct().Count() == v.members.Count);
+                Expect("the song is Dancing embers, a loop of 16 s with real sound in it", party.music.clip != null && party.music.clip.name == "Tune Dancing embers" && Mathf.Abs(party.music.clip.length - 16f) < 0.01f && party.music.source.loop && Loudness(party.music.clip) > 0.02f);
+                party.music.Step(0.1f);
+                Expect("it plays while they dance", party.music.wanted && party.music.source.volume > 0f);
                 float gap = v.members.Min(a => v.members.Where(b => b != a).Min(b => FlatGap(a.Position, b.Position)));
                 Expect($"nobody stands in the fire or in somebody else ({gap:0.0} m apart)", gap > 0.9f && v.members.All(m => FlatGap(m.Position, v.at) > 3.4f && FlatGap(m.Position, v.at) < 7.5f));
                 while (party.Circling != 0 && party.On) game.Step(0.05f);
@@ -188,6 +255,9 @@ namespace Spork.EditorTools
                 Expect("whoever is sent away leaves the ring", party.On && !party.Has(away) && !away.Dancing && party.Dancers == v.members.Count - 1);
                 game.orders.Click(fire);
                 Run(0.2f);
+                party.music.Step(2f);
+                Expect("and the song goes with them", !party.music.wanted && party.music.source.volume == 0f);
+                Expect("nobody is left tipped over or squashed", v.members.All(m => m.body.Torso.localScale == Vector3.one && Quaternion.Angle(m.body.Torso.localRotation, Quaternion.identity) < 1f));
                 Expect("another click stops it", !party.On && !v.members.Any(m => m.Dancing || m.InRing));
                 Run(8f);
                 Expect("they go back to work, and the chief stays", v.members.Count(m => m.task != Member.Task.None || m.Walking) >= 4 && v.Chief.state == Member.State.Ordered);

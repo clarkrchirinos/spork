@@ -1,15 +1,18 @@
 using System.Collections.Generic;
+using Spork.Creature;
 using Spork.CreatureStage;
+using Spork.Menu;
 using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    /// A dance round the fire: click the fire, and everybody who can comes, makes a ring round it and dances in step.
+    /// A dance round the fire: click the fire, and everybody who can comes, makes a ring round it and dances to the song, each
+    /// with a dance of its own (see Dances).
     public class FireParty : MonoBehaviour
     {
         /// Beats a second, how long they dance once they are there, how long they wait for the slow ones, and how wide the ring is.
         public const float Tempo = 2f, Lasts = 32f, WaitFor = 8f, MinRing = 4.7f, MaxRing = 5.7f;
-        /// The dance goes round in parts of this many beats: groove, circle to the left, groove and spin, circle to the right.
+        /// The dance goes round in parts of this many beats: on the spot, circle to the left, on the spot, circle to the right.
         const int PartBeats = 8;
         const float CirclePace = 1.5f;
 
@@ -24,12 +27,21 @@ namespace Spork.TribeStage
         int Part => Mathf.FloorToInt(Beat / PartBeats) % 4;
         /// Which way the ring goes round now (0: they dance on the spot).
         public int Circling => Danced <= 0f ? 0 : Part == 1 ? 1 : Part == 3 ? -1 : 0;
-        /// In the last beats of the second groove everybody spins once.
-        public float Spin => Part == 2 ? Mathf.SmoothStep(0f, 360f, (Mathf.Repeat(Beat, PartBeats) - 6f) / 2f) : 0f;
+        /// Which of the Dances this one does: everybody has another one, and other ones the next time.
+        public int DanceOf(Member m) => (first + dancers.IndexOf(m) * 7) % Dances.Count;
+        int first;
+        /// The song: "Dancing embers", the user's pick from the sound picker.
+        public CreatorMusic music;
         public int Dancers => dancers.FindAll(Has).Count;
         public float Ring => Mathf.Clamp(dancers.Count * 0.3f, MinRing, MaxRing);
 
-        public void Init(TribeStageGame g) => game = g;
+        public void Init(TribeStageGame g)
+        {
+            game = g;
+            music = gameObject.AddComponent<CreatorMusic>();
+            music.Build(MenuSounds.DanceTuneName, MenuSounds.DanceMusicBase);
+            music.isOpen = () => On && Danced > 0f && !game.Paused;
+        }
 
         /// Is this one dancing? (Whoever is sent away or has to fight leaves the ring.)
         public bool Has(Member m) => On && m.state == Member.State.Working && dancers.Contains(m);
@@ -63,6 +75,7 @@ namespace Spork.TribeStage
             turned = Mathf.Atan2(sum.y, sum.x);
             On = true;
             clock = Danced = 0f;
+            first = Random.Range(0, Dances.Count);
             game.hud.Toast("Everybody dance!", 3f);
         }
 
@@ -93,7 +106,11 @@ namespace Spork.TribeStage
             // They begin when all are there, or when the slow ones have had long enough.
             if (Danced <= 0f && clock < WaitFor && dancers.Exists(m => Has(m) && !m.InRing)) return;
             int bar = Mathf.FloorToInt(Beat / 4f);
+            // (The song starts at full loudness: its first beat counts.)
+            if (Danced <= 0f) music.level = 1f;
             Danced += dt;
+            // They keep to the beat that is heard.
+            if (music.source.isPlaying) Danced += (Mathf.Repeat(music.source.time - Danced + 0.5f / Tempo, 1f / Tempo) - 0.5f / Tempo) * Mathf.Min(1f, dt * 4f);
             turned += Circling * CirclePace / Ring * dt;
             if (Mathf.FloorToInt(Beat / 4f) != bar) game.look.puffs.Burst(game.home.at + Vector3.up * 1.2f, 0.4f, 14, 2.6f, 0.9f, 0.16f, new Color(1f, 0.72f, 0.25f, 0.9f));
             if (Danced >= Lasts) Stop();
@@ -173,9 +190,7 @@ namespace Spork.TribeStage
                 slide = Flat(was, Position) / Mathf.Max(dt, 1e-4f);
                 look *= Quaternion.Euler(0f, party.Circling > 0 ? 80f : -80f, 0f);
             }
-            transform.rotation = party.Spin > 0f ? look * Quaternion.Euler(0f, party.Spin, 0f) : Quaternion.RotateTowards(transform.rotation, look, 420f * dt);
-            // Arms up on every other beat.
-            body.armReach = party.Danced > 0f ? 0.5f + 0.5f * Mathf.Sin(party.Beat * Mathf.PI) : 0f;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, look, 420f * dt);
         }
     }
 }

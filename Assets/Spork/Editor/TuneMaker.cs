@@ -17,7 +17,7 @@ namespace Spork.EditorTools
         public static (string name, List<Note> notes)[] All => new[]
         {
             (MenuSounds.TuneName, TuneNotes()), (MenuSounds.CreatorTuneName, CreatorNotes()), (MenuSounds.CellTuneName, CellNotes()),
-            (MenuSounds.FishTuneName, FishNotes()), (MenuSounds.LandTuneName, LandNotes()),
+            (MenuSounds.FishTuneName, FishNotes()), (MenuSounds.LandTuneName, LandNotes()), (MenuSounds.DanceTuneName, EmbersNotes()),
         };
 
         [MenuItem("Spork/Make Tunes")]
@@ -63,7 +63,7 @@ namespace Spork.EditorTools
             public Note(float at, float len, int midi, int voice, float vel) { this.at = at; this.len = len; this.midi = midi; this.voice = voice; this.vel = vel; }
         }
 
-        public const int Pad = 0, Bell = 1, Bass = 2, Flute = 3;
+        public const int Pad = 0, Bell = 1, Bass = 2, Flute = 3, Tom = 4, Shake = 5, Pluck = 6, Drop = 7;
 
         /// The tune's notes. The sound picker page has the same list.
         public static List<Note> TuneNotes()
@@ -163,11 +163,49 @@ namespace Spork.EditorTools
             return n;
         }
 
+        /// "Dancing embers": A minor, 120 beats a minute, 8 bars of 2 seconds: a strutting bass, quick hand drums, and a flute that
+        /// skips off the beat. The sound picker page has the same list.
+        public static List<Note> EmbersNotes()
+        {
+            var n = new List<Note>();
+            int[] root = { 33, 33, 29, 31, 33, 33, 29, 28 };
+            (float at, float len, int midi)[][] tune =
+            {
+                new[] { (0f, 0.2f, 76), (0.375f, 0.2f, 76), (0.75f, 0.35f, 79), (1.25f, 0.2f, 76), (1.5f, 0.4f, 74) },
+                new[] { (0.25f, 0.2f, 72), (0.5f, 0.2f, 74), (0.75f, 0.7f, 69) },
+                new[] { (0f, 0.2f, 77), (0.375f, 0.2f, 77), (0.75f, 0.35f, 81), (1.25f, 0.2f, 77), (1.5f, 0.4f, 76) },
+                new[] { (0.25f, 0.2f, 74), (0.5f, 0.2f, 71), (0.75f, 0.7f, 74) },
+                new[] { (0f, 0.2f, 81), (0.375f, 0.2f, 81), (0.75f, 0.35f, 84), (1.25f, 0.2f, 81), (1.5f, 0.4f, 79) },
+                new[] { (0.25f, 0.2f, 76), (0.5f, 0.2f, 79), (0.75f, 0.7f, 76) },
+                new[] { (0f, 0.35f, 77), (0.5f, 0.35f, 76), (1f, 0.35f, 74), (1.5f, 0.35f, 72) },
+                new[] { (0f, 0.35f, 71), (0.5f, 0.2f, 68), (0.75f, 0.2f, 71), (1f, 0.8f, 76) },
+            };
+            for (int bar = 0; bar < 8; bar++)
+            {
+                // (A bar is 16 small steps.)
+                void Hit(int midi, int voice, float vel, float len, params int[] steps) { foreach (int s in steps) n.Add(new Note(bar * 2f + s * 0.125f, len, midi, voice, vel)); }
+                Hit(38, Tom, 0.9f, 0.2f, 0, 8, 11);
+                Hit(52, Tom, 0.42f, 0.2f, 3, 6, 10, 14);
+                Hit(57, Tom, 0.35f, 0.2f, 7, 15);
+                Hit(0, Shake, 0.5f, 0.07f, 4, 12);
+                Hit(0, Shake, 0.2f, 0.02f, 0, 2, 6, 8, 10, 14);
+                int r = root[bar];
+                Hit(r + 12, Pluck, 0.85f, 0.25f, 0, 3, 8);
+                Hit(r + 24, Pluck, 0.5f, 0.15f, 6, 14);
+                Hit(r + 19, Pluck, 0.6f, 0.2f, 11);
+                foreach (var (at, len, midi) in tune[bar]) n.Add(new Note(bar * 2f + at, len, midi, Flute, 0.95f));
+                Hit(r + 36, Drop, 0.3f, 0.2f, 2);
+                Hit(r + 36 + (r == 33 ? 3 : 4), Drop, 0.3f, 0.2f, 6);
+                Hit(r + 43, Drop, 0.3f, 0.2f, 10);
+            }
+            return n;
+        }
+
         static double Hz(int midi) => 440.0 * System.Math.Pow(2.0, (midi - 69) / 12.0);
         const double Tau = System.Math.PI * 2.0;
 
         /// How long a note keeps sounding after it starts (its release or ring included).
-        public static float Ring(Note note) => note.voice == Bell ? 6f : note.voice == Flute ? note.len + 0.8f : note.len + (note.voice == Pad ? 1.5f : 1f);
+        public static float Ring(Note note) => note.voice == Tom ? 1f : note.voice == Shake ? 0.5f : note.voice == Pluck ? 1.2f : note.voice == Drop ? 2f : note.voice == Bell ? 6f : note.voice == Flute ? note.len + 0.8f : note.len + (note.voice == Pad ? 1.5f : 1f);
 
         /// One sample of a note, t seconds after it starts.
         public static double Voice(Note note, double t)
@@ -197,6 +235,28 @@ namespace Spork.EditorTools
                     double s = System.Math.Sin(ph) + 0.22 * System.Math.Sin(2.0 * ph) + 0.06 * System.Math.Sin(3.0 * ph);
                     return s * env * note.vel * 0.24;
                 }
+                case Tom:
+                {
+                    // A drum: its pitch drops as it is hit.
+                    double ph = Tau * (f * t + f * 0.045 * (1.0 - System.Math.Exp(-t / 0.03)));
+                    return System.Math.Sin(ph) * (1.0 - System.Math.Exp(-t / 0.002)) * System.Math.Exp(-t / 0.16) * note.vel * 0.6;
+                }
+                case Shake:
+                {
+                    // A clap or a shaker: noise that is the same every time.
+                    double x = System.Math.Sin(System.Math.Round(t * Rate) * 12.9898) * 43758.5453;
+                    return ((x - System.Math.Floor(x)) * 2.0 - 1.0) * (1.0 - System.Math.Exp(-t / 0.002)) * System.Math.Exp(-t / L) * note.vel * 0.3;
+                }
+                case Pluck:
+                {
+                    double env = (1.0 - System.Math.Exp(-t / 0.004)) * System.Math.Exp(-t / L);
+                    return (System.Math.Sin(Tau * f * t) + 0.45 * System.Math.Sin(Tau * 2.0 * f * t) + 0.2 * System.Math.Sin(Tau * 3.0 * f * t) * System.Math.Exp(-t / 0.08)) * env * note.vel * 0.4;
+                }
+                case Drop:
+                {
+                    double env = (1.0 - System.Math.Exp(-t / 0.003)) * System.Math.Exp(-t / 0.28), b = t - 0.012 * System.Math.Exp(-t / 0.03);
+                    return (System.Math.Sin(Tau * f * b) + 0.22 * System.Math.Sin(Tau * 4.0 * f * b) * System.Math.Exp(-t / 0.06) + 0.3 * System.Math.Sin(Tau * f * 0.5 * b) * System.Math.Exp(-t / 0.12)) * env * note.vel * 0.42;
+                }
                 default:
                 {
                     double env = System.Math.Min(1.0, t / 0.4) * (t < L ? 1.0 : System.Math.Max(0.0, 1.0 - (t - L) / 1.0));
@@ -218,12 +278,14 @@ namespace Spork.EditorTools
                 for (int i = start; i < end; i++) raw[i] += (float)Voice(note, (i - start) / (double)Rate);
             }
             var lp = new CellSounds.Biquad();
-            lp.Lowpass(3200f, 0.6f);
+            // (A song with drums is brighter, and has less echo.)
+            bool drums = notes.Exists(x => x.voice == Tom);
+            lp.Lowpass(drums ? 7500f : 3200f, 0.6f);
             var echo = new CellSounds.Echo();
             for (int i = 0; i < raw.Length; i++)
             {
                 float x = lp.Run(raw[i]);
-                raw[i] = x * 0.8f + echo.Run(x) * 0.45f;
+                raw[i] = x * 0.8f + echo.Run(x) * (drums ? 0.14f : 0.45f);
             }
             var o = new float[n];
             for (int i = 0; i < raw.Length; i++) o[i % n] += raw[i];

@@ -337,8 +337,10 @@ namespace Spork.Creature
             }
         }
 
-        /// Dancing in step with others: moveTime is the beat then.
+        /// Dancing to a song with others: moveTime is the beat then, and dance the one of the Dances it does.
         public const int Together = 4;
+        public int dance;
+        Dances.Pose step;
         /// A social move being acted out (0 none, 1 Sing, 2 Dance, 3 Pose), and how long since it started.
         public int move;
         public float moveTime;
@@ -366,6 +368,7 @@ namespace Spork.Creature
         /// Sing: head up and the mouth opening again and again. Dance: hopping and swaying. Pose: rearing up and holding it.
         void ActMove(float t)
         {
+            if (move != Together && Torso.localScale != Vector3.one) Torso.localScale = Vector3.one;
             if (move == 0) { Torso.localRotation = Quaternion.identity; return; }
             float k = Mathf.Clamp01(moveTime * 4f);
             switch (move)
@@ -379,15 +382,32 @@ namespace Spork.Creature
                     Torso.localRotation = Quaternion.Euler(0f, Mathf.Sin(moveTime * 6f) * 22f * k, Mathf.Sin(moveTime * 6f) * 12f * k);
                     break;
                 case Together:
-                    // A hop on every beat, leaning left and right in turn, with a nod.
-                    float beat = moveTime * Mathf.PI;
-                    Torso.localPosition += Vector3.up * Mathf.Abs(Mathf.Sin(beat)) * 0.15f * Mathf.Max(0.5f, Skin.MaxHeight * 2f);
-                    Torso.localRotation = Quaternion.Euler(Mathf.Sin(beat * 2f) * 7f, Mathf.Sin(beat * 0.5f) * 14f, Mathf.Sin(beat) * 15f);
+                    var (at, turn, scale) = DancePose();
+                    Torso.localPosition = at;
+                    Torso.localRotation = turn;
+                    Torso.localScale = scale;
                     break;
                 default:
                     Torso.localRotation = Quaternion.Euler(-26f * k, 0f, 0f);
                     break;
             }
+        }
+
+        /// Where its torso is in its dance now. However it turns and tips, its lowest part stays on the ground (unless it jumps).
+        public (Vector3 at, Quaternion turn, Vector3 scale) DancePose()
+        {
+            step = Dances.At(dance, moveTime);
+            float high = Mathf.Max(0.5f, Lift + Skin.MaxHeight);
+            var turn = Quaternion.Euler(0f, step.turn.y, 0f) * Quaternion.Euler(step.turn.x, 0f, step.turn.z);
+            float low = 0f, wide = Skin.MaxWidth * 0.8f, foot = legs.Count > 0 ? -Lift : -Skin.MaxHeight * 0.5f;
+            void Reach(float x, float y, float z) => low = Mathf.Min(low, (turn * Vector3.Scale(new Vector3(x, y, z), step.size)).y);
+            foreach (float x in new[] { -wide, wide })
+                foreach (float z in new[] { Skin.TailZ * 0.6f, Skin.HeadZ * 0.6f }) { Reach(x, foot, z); Reach(x * 0.5f, Skin.Extent.max.y, z * 0.7f); }
+            Reach(0f, 0f, Skin.TailZ);
+            Reach(0f, 0f, Skin.HeadZ);
+            var shift = step.shift;
+            shift.y = shift.y * high - low + (foot + Lift);
+            return (shift, turn, step.size);
         }
 
         /// The way from the middle of its eyes to lookAt: one gaze for all of them.
@@ -429,7 +449,8 @@ namespace Spork.Creature
                     bool left = Mathf.DeltaAngle(0f, e.p.around) < -1f;
                     // Swinging forward with the walk, or reaching up.
                     float sway = Mathf.Sin(stride + (left ? Mathf.PI : 0f)) * 20f * walk * (1f - armReach);
-                    if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, (left ? 1f : -1f) * (ArmSwing * armReach + sway));
+                    float reach = move == Together ? (left ? step.leftArm : step.rightArm) : armReach;
+                    if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, (left ? 1f : -1f) * (ArmSwing * reach + sway));
                 }
             }
             foreach (var l in legs) PoseLeg(l);
@@ -459,8 +480,14 @@ namespace Spork.Creature
                     target.y += Mathf.Sin(k * Mathf.PI) * StepHeight * Mathf.Clamp01(walk * 1.5f);
                 }
             }
-            // Follow the ground under the foot.
-            if (groundAt != null && !airborne)
+            if (move == Together)
+            {
+                float high = Mathf.Max(0.5f, Lift + Skin.MaxHeight);
+                target.y += (l.d.Left ? step.leftLift : step.rightLift) * high;
+                target.z += (l.d.Left ? step.leftOut : step.rightOut) * high * 0.6f;
+            }
+            // Follow the ground under the foot. (Not in a dance: the feet may be anywhere then.)
+            if (groundAt != null && !airborne && move != Together)
             {
                 var w = Torso.TransformPoint(target);
                 float g = groundAt(w);

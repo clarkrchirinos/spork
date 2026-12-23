@@ -22,6 +22,7 @@ namespace Spork.TribeStage
         Poses poses;
         MeshFilter filter;
         MeshRenderer view;
+        bool danced;
         readonly List<Renderer> parts = new List<Renderer>();
 
         /// Is the whole creature with all its parts being drawn (or the one piece)?
@@ -57,6 +58,13 @@ namespace Spork.TribeStage
             float phase = body.Slithers ? body.Skin.beat : body.stride;
             int k = body.walk < 0.05f ? 0 : 1 + Mathf.FloorToInt(Mathf.Repeat(phase, 2f * Mathf.PI) / (2f * Mathf.PI) * WalkPoses) % WalkPoses;
             if (filter.sharedMesh != poses.mesh[k]) filter.sharedMesh = poses.mesh[k];
+            // (It dances from afar too, only without its arms and legs.)
+            bool dances = body.move == CreatureBody.Together;
+            if (!dances && !danced) return;
+            danced = dances;
+            var (at, turn, scale) = dances ? body.DancePose() : (Vector3.up * body.Lift, Quaternion.identity, Vector3.one);
+            filter.transform.localScale = scale;
+            filter.transform.SetLocalPositionAndRotation(at - turn * (Vector3.up * body.Lift * scale.y), turn);
         }
 
         Poses Make(CreatureBody b)

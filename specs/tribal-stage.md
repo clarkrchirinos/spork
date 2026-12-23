@@ -250,7 +250,7 @@ The camera rises until the whole island is in view. Then the fade and a card: *"
 - **Top left:** one slim row of goods, each from when there first is some; pointing at it shows their names. Under it the **Tribe** button (J): how many there are and who has no job. It opens the jobs panel, with beds and room. **Top middle:** a round sign with the chief's face for each tribe that has come: hearts, a heart badge (friends) or a fist (beaten). **Top right:** what to do next, in a small box.
 - **Bottom middle:** Egg, Build and (with a thinking stone) Ideas, or the tricks when a group is picked for a fight. **Bottom left:** H opens the list of keys, which is closed at first.
 - **Bottom right:** a small round map of the island, north always up: your village, and each tribe's face from when its raft can be seen (it blinks red when they are angry). A light wedge shows where you look; a click goes there; M hides it. A click on a village's sign goes there and comes close; under the pointer it says its name.
-- **The fire:** click it and the whole tribe dances round it in a ring, in step (`FireParty.cs`). Its song is picked by the user on the sound picker page.
+- **The fire:** click it and the whole tribe dances round it in a ring to "Dancing embers" (`FireParty.cs`, `TuneMaker.EmbersNotes`), each member with a dance of its own: 20 of them, real dance moves and silly ones made up for Spork (`Dances.cs`).
 - Pictures with few words. Colours and buttons from `UiKit`.
 - The game stands still while the ideas page, a choice card or the pause panel is open. A favour or a tribe's card doesn't stop it.
 

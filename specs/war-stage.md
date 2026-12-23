@@ -4,7 +4,7 @@ The fifth of Spork's stages: cell → fish → creature → tribe → **war** �
 
 Your chief discovers black powder by accident and invents the gun. You build your guns yourself, sail to other islands with a small squad, and see the war through the chief's own eyes. Four towns stand on four islands. Two of them love guns, two of them hate violence. When all four are settled, the stage is done.
 
-Status: **waiting for the user's yes** (written 2026-12-23). Nothing is built yet.
+Status: started 2026-12-23. Piece 1 (the discovery) is built, as the opening of the war stage (`plans/war-discovery.md`). Next: piece 2.
 
 ## Decisions (from the user, 2026-12-23)
 
@@ -12,7 +12,7 @@ Status: **waiting for the user's yes** (written 2026-12-23). Nothing is built ye
 |---|---|
 | View | **First person shooter.** |
 | Who you are | **The chief.** |
-| How it starts | A cutscene at the end of the tribe stage: the chief smashes rocks against grey powder; from outside, an explosion bursts through the windows and the entrance; back inside, the house and the chief are coated in black, and a **light bulb** appears above the chief's head. Then the gun maker. |
+| How it starts | A cutscene that **opens the war stage** (the user, 2026-12-23): the chief smashes rocks against grey powder; from outside, an explosion bursts through the windows and the entrance; back inside, the house and the chief are coated in black, and a **light bulb** appears above the chief's head. Then the gun maker. |
 | Gun maker | Like building a vehicle out of parts, but with **gun parts**. |
 | Story | The tribe covers the planet and sails to other islands. They get separated and lose touch. When the chief brings the idea of guns, some love it and some hate violence. That starts the war. |
 | The map | **Four main towns on four main islands.** Your own town is a fifth, on the same island as the weak town. |
@@ -28,7 +28,7 @@ Status: **waiting for the user's yes** (written 2026-12-23). Nothing is built ye
 
 ### Suggested by Claude (the user hasn't chosen these; easy to change)
 - Every number in this file except those above.
-- The order at the start: the tribe stage's ending, the discovery cutscene, the gun maker, then the sailing story, and then you are home with your first gun.
+- The order at the start: the tribe stage's ending, its button to the war stage, the discovery cutscene, the gun maker, then the sailing story, and then you are home with your first gun.
 - The four tribes you met in the tribe stage each settled one of the islands, mixed with families of your own. So the towns have the huts, crowns, clothes and colors you know.
 - Which tribe gets which town: the two best friends (or, without friends, the first two) hate violence; the other two love guns.
 - The squad is 4. A squad member beaten in a fight limps to the boat and is well again at home. Only carrying you home can kill: 1 in 4 for each of them, and never all four.
@@ -41,7 +41,7 @@ Status: **waiting for the user's yes** (written 2026-12-23). Nothing is built ye
 
 ## The start
 
-### The discovery (about 25 seconds, any key held skips it)
+### The discovery (the war stage's opening; about 25 seconds, any key held skips it)
 1. **Inside the hut.** Evening. The chief sits at a low table with a heap of grey powder and bangs two rocks together over it. Sparks. Nothing. It tilts its head and bangs harder, three times.
 2. **Outside.** The village is quiet, then a flash: fire and smoke burst out of the windows and the entrance, the roof hops, flags flap, and everybody in the village jumps and turns round.
 3. **Inside again.** Everything is coated in black, the chief too: only its two eyes show, and they blink. It coughs a small puff. A light bulb pops up above its head and lights the black room.
@@ -98,7 +98,7 @@ An ordinary enemy has 100 health.
 
 | File (`Assets/Spork/Scripts/WarStage/`) | What |
 |---|---|
-| `Discovery.cs` | The cutscene, run in the tribe stage after its ending |
+| `Discovery.cs`, `PowderHut.cs` | The cutscene that opens the stage; the hut with windows and an inside |
 | `SailingStory.cs` | The islands, boats and years |
 | `WarStageGame.cs`, `WarSave.cs` | The stage, one island at a time; what is saved |
 | `FirstPerson.cs`, `GunHands.cs` | Walking and looking; your own limbs with the gun |
@@ -110,7 +110,7 @@ An ordinary enemy has 100 health.
 | `UI/GunMaker.cs`, `UI/WarHud.cs`, `UI/WarMap.cs` | Screens |
 
 - **Used again:** `Island` (its land is one island at a time, so each of the four is its own number and sailing loads the next), `WayFinder`, `CreatureBody`, `TribeDress`, `Headdress`, `StrangerHuts`, `VillageWall`, `DayCycle`, `LandLook`, `UiKit`.
-- **Changed:** `TribeEnding` (its card leads on to the discovery), `StageHandoff`, `SaveGame` (a `WarSave war`), `MainMenu` (Continue).
+- **Changed:** `TribeEnding` (its card leads on to the war stage), `StageHandoff`, `SaveGame` (a `WarSave war`), `MainMenu` (Continue).
 
 ### Interfaces
 ```csharp
@@ -135,7 +135,7 @@ class WarSave { int[] maps; TownState[] towns; List<int> campsTaken; GunDesign[]
 
 ## End-to-end check
 New batch checks in `Editor/SporkBuilder.War.cs`:
-- **`CheckDiscovery`:** it follows the tribe stage's ending, the three pictures, skipping, then the gun maker.
+- **`CheckDiscovery`:** the tribe stage's ending leads to it with the right chief, the three pictures, skipping, saving, then the gun maker (a card until that is built).
 - **`CheckGunMaker`:** each type can be built and tried; a gun without a needed part can't leave; every part makes something better and something worse; saved and loaded.
 - **`CheckFirstPerson`:** walking, running, ducking, jumping; not through walls or into deep water; the gun in 0, 2 and 4 arms.
 - **`CheckShooting`:** damage, reach, spread and reloading of all four types; walls stop shots.
@@ -148,7 +148,7 @@ New batch checks in `Editor/SporkBuilder.War.cs`:
 **By hand (the user):** play it from the discovery to the end. About an hour, and is it fun?
 
 ## Build order (small pieces, tried one at a time)
-1. **The discovery cutscene**, after the tribe stage's ending.
+1. **The discovery cutscene**, as the opening of the war stage. Done.
 2. **Walking in first person** on your island with a stand-in gun and a few targets. **The user tries it.**
 3. **The gun maker** and the four types. **The user builds guns.**
 4. Enemies and camps on your island.

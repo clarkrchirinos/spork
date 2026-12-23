@@ -73,6 +73,8 @@ namespace Spork.TribeStage
         public const string GiantCode = "stomp";
         /// Typing one of these settles all four tribes and starts that ending: all friends, none, or a mix (for testing).
         public static readonly string[] EndingCodes = { "gather", "march", "watch" };
+        /// Typing this goes straight to the opening of the war stage, without saving anything (for testing).
+        public const string WarCode = "spark";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -161,6 +163,7 @@ namespace Spork.TribeStage
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
+            pause.AddMore("War stage", () => ending.seen && mode == Mode.Playing, () => { pause.Close(); ToWar(false); });
             firstFire = new GameObject("First fire").AddComponent<FirstFire>();
             firstFire.Init(this);
             ending = new GameObject("Ending").AddComponent<TribeEnding>();
@@ -237,6 +240,12 @@ namespace Spork.TribeStage
             // (Until the first morning, the save from the hilltop is the one to go back to; and a tribe that fell isn't kept.)
             // (During the ending everybody is somewhere else. Once its card shows they are back.)
             if (mode != Mode.Playing && !(mode == Mode.Ending && ending.CardShowing)) return false;
+            return SaveGame.Write(Everything());
+        }
+
+        /// The whole game as it is saved.
+        SaveData Everything()
+        {
             var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
             var t = s.tribe = new TribeSave { lesson = hud.tutorial.Saved, ended = ending.seen, time = mode == Mode.Ending ? DayCycle.DawnAt : day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
             home.SaveTo(t);
@@ -247,7 +256,16 @@ namespace Spork.TribeStage
             // (What lies on the ground after a fight is in the store when the game is opened again.)
             foreach (var site in sites.all) if (site.work == Work.Dropped) t.goods[(int)site.good] = Mathf.Min(home.Limit, t.goods[(int)site.good] + site.much);
             t.pack.AddRange(packKinds);
-            return SaveGame.Write(s);
+            return s;
+        }
+
+        /// On to the war stage, with the chief, the whole village and the island. trial: only to look at, so it isn't saved.
+        public void ToWar(bool trial)
+        {
+            var s = Everything();
+            s.war = WarStage.WarSave.Of(home.Chief != null ? home.Chief.body.design : s.creature, home.colour);
+            StageHandoff.StoreWar(s, trial);
+            MainMenu.Load(StageHandoff.WarScene);
         }
 
         /// Continue: carries on from a save.
@@ -273,6 +291,7 @@ namespace Spork.TribeStage
             Step(0f);
             if (t.dreamt) hud.fight.Wake();
             else hud.Toast("Welcome back! " + creature.name + "'s tribe carries on where you saved.", 5f);
+            if (ending.seen) hud.Event("The war stage is ready when you are: press Esc, then War stage.", 14f);
         }
 
         // ---------- The end of a tribe, and the dream ----------
@@ -844,6 +863,7 @@ namespace Spork.TribeStage
                 if (!strangers.tribes.Exists(strangers.StartRaid)) hud.Toast("Nobody can raid you now. (Type " + LevelCode + " to bring strangers.)", 4f);
                 return;
             }
+            if (typed.EndsWith(WarCode)) { typed = ""; ToWar(true); return; }
             if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
             for (int i = 0; i < EndingCodes.Length; i++)
             {

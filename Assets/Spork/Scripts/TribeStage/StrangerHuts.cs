@@ -55,7 +55,7 @@ namespace Spork.TribeStage
     {
         public const float Radius = 2.9f;
         /// Every hut has a shed at its side (x > 0). The middle of the two together is this far from the middle of the hut.
-        const float Aside = 0.6f, HomeAside = 0.7f;
+        internal const float Aside = 0.6f, HomeAside = 0.7f;
         static void Middle(Transform root, float aside) { foreach (Transform t in root) t.localPosition += Vector3.left * aside; }
 
         /// Where the goods lie under the shed of your hut: four next to each other, two deep. (Seen from the hut.)

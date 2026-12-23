@@ -14,6 +14,8 @@ namespace Spork.Creature
         public float frown;
         /// How much further back the upper lid is pulled, in degrees (cells are seen from above, past the lid).
         public float wide;
+        /// Held shut this much (0..1), whatever the blinking does.
+        public float shut;
 
         public const float BlinkTime = 0.18f, MaxTurn = 24f;
         /// How closed the lids are right now, 0..1.
@@ -26,7 +28,7 @@ namespace Spork.Creature
             t += phase;
             float every = 3.1f + phase % 1.9f;
             float k = Mathf.Repeat(t, every) / BlinkTime;
-            Closed = k < 1f ? Mathf.Sin(k * Mathf.PI) : 0f;
+            Closed = Mathf.Max(shut, k < 1f ? Mathf.Sin(k * Mathf.PI) : 0f);
             float open = Mathf.Lerp(51f, 38f, frown) + wide;
             float roll = -front * 15f * frown;
             upper.localRotation = Quaternion.Euler(0f, 0f, roll) * Quaternion.Euler(Mathf.Lerp(-open, 6f, Closed), 0f, 0f);

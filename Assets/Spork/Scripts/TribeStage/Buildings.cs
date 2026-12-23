@@ -457,7 +457,7 @@ namespace Spork.TribeStage
 
         // ---------- Models ----------
 
-        static Transform WallModel(VillageWall ring, Transform parent, Color colour)
+        internal static Transform WallModel(VillageWall ring, Transform parent, Color colour)
         {
             var root = new GameObject("wall").transform;
             root.SetParent(parent, false);

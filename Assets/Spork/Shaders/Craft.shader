@@ -7,6 +7,7 @@ Shader "Spork/Craft"
     {
         [MainColor] _BaseColor ("Colour", Color) = (1, 1, 1, 1)
         _Kind ("What it is made of", Float) = 0
+        _Soot ("Black with soot", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -15,7 +16,7 @@ Shader "Spork/Craft"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
-            float _Kind;
+            float _Kind, _Soot;
         CBUFFER_END
         ENDHLSL
 
@@ -140,6 +141,13 @@ Shader "Spork/Craft"
                 }
                 if (h > 0) n = Relief(n, w, h, 0.8);
 
+                if (_Soot > 0)
+                {
+                    half thick = _Soot * lerp(0.975, 1, smoothstep(0.25, 0.6, SpaceNoise(p * 3.7 + 11)));
+                    c = lerp(c, half3(0.022, 0.02, 0.024) * (0.6 + 0.9 * SpaceNoise(p * 23)), thick);
+                    gleam *= 1 - _Soot;
+                }
+
                 // Dust and damp near the ground.
                 float above = w.y - LandHeight(w.xz);
                 if (_SporkLand.w > 0.5 && above > -1.2)
@@ -159,8 +167,8 @@ Shader "Spork/Craft"
                 o += around * edge * 0.16 * (0.4 + c);
                 o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 28) * gleam * shade;
                 // Amber glows from inside: more where you look straight into it.
-                if (kind == 5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
-                if (kind == 6) o += c * (0.22 + 0.5 * pow(saturate(dot(n, v)), 2));
+                if (kind == 5 && _Soot < 0.5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
+                if (kind == 6 && _Soot < 0.5) o += c * (0.22 + 0.5 * pow(saturate(dot(n, v)), 2));
                 return half4(MixFog(o, i.own.w), 1);
             }
             ENDHLSL

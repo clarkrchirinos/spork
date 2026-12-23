@@ -6,13 +6,15 @@ using Spork.Fish;
 namespace Spork.Gameplay
 {
     /// Carries the player's creature from one stage into the next (scenes don't share objects): the cell into the fish
-    /// stage, the fish into the creature stage, and the creature (with its island and its pack) into the tribe stage. A stage
+    /// stage, the fish into the creature stage, the creature (with its island and its pack) into the tribe stage, and the whole
+    /// tribe into the war stage. A stage
     /// played on its own finds nothing here and starts with a starter.
     public static class StageHandoff
     {
         public const string FishScene = "FishStage";
         public const string CreatureScene = "CreatureStage";
         public const string TribeScene = "TribeStage";
+        public const string WarScene = "WarStage";
 
         public static CellDesign cell;
         public static int dna;
@@ -65,6 +67,27 @@ namespace Spork.Gameplay
         {
             var r = tribe;
             tribe = default;
+            return r;
+        }
+
+        static (SaveData game, bool trial) war;
+        public static bool WarWaiting => war.game != null;
+
+        /// On to the war stage: the whole game as the tribe stage would save it (a copy). trial: only to look at, so it is never saved.
+        /// again: the discovery is shown though it was seen.
+        public static void StoreWar(SaveData game, bool trial, bool again = false)
+        {
+            var copy = UnityEngine.JsonUtility.FromJson<SaveData>(UnityEngine.JsonUtility.ToJson(game));
+            copy.stage = WarScene;
+            if (again) copy.war.discovered = false;
+            war = (copy, trial);
+        }
+
+        /// Takes the game that goes on to the war stage (once), or null if there is none.
+        public static (SaveData game, bool trial) TakeWar()
+        {
+            var r = war;
+            war = default;
             return r;
         }
     }

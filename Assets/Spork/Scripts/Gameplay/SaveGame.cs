@@ -3,6 +3,7 @@ using Spork.Cell;
 using Spork.Creature;
 using Spork.Fish;
 using Spork.TribeStage;
+using Spork.WarStage;
 using UnityEngine;
 
 namespace Spork.Gameplay
@@ -37,6 +38,8 @@ namespace Spork.Gameplay
         public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), metNests = new List<int>(), dugPiles = new List<int>();
         // The tribe stage (with the creature, the DNA and the island above).
         public TribeSave tribe;
+        // The war stage. (The tribe stage above stays in the save, so the village is still there to go back to.)
+        public WarSave war;
     }
 
     /// One saved game, kept in a file on the player's computer. Save (in the pause menu) writes it; Continue on the main
@@ -101,8 +104,8 @@ namespace Spork.Gameplay
         public static string Describe(SaveData d)
         {
             if (d == null) return "";
-            string stage = d.stage == StageHandoff.TribeScene ? "Tribe stage" : d.stage == StageHandoff.CreatureScene ? "Creature stage" : d.stage == StageHandoff.FishScene ? "Fish stage" : "Cell stage";
-            string name = d.stage == StageHandoff.CreatureScene || d.stage == StageHandoff.TribeScene ? d.creature?.name : d.stage == StageHandoff.FishScene ? d.fish?.name : d.cell?.name;
+            string stage = d.stage == StageHandoff.WarScene ? "War stage" : d.stage == StageHandoff.TribeScene ? "Tribe stage" : d.stage == StageHandoff.CreatureScene ? "Creature stage" : d.stage == StageHandoff.FishScene ? "Fish stage" : "Cell stage";
+            string name = d.stage == StageHandoff.CreatureScene || d.stage == StageHandoff.TribeScene || d.stage == StageHandoff.WarScene ? d.creature?.name : d.stage == StageHandoff.FishScene ? d.fish?.name : d.cell?.name;
             return (string.IsNullOrEmpty(name) ? "" : name + "  \u00b7  ") + stage + "\nSaved " + d.savedAt;
         }
 

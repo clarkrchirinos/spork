@@ -15,6 +15,7 @@ Shader "Spork/CreatureSkin"
         _Glow ("Lit up (editor)", Range(0, 1)) = 0
         _Scales ("Fish scales", Range(0, 1)) = 0
         _Unlit ("No shading (backdrops)", Range(0, 1)) = 0
+        _Soot ("Black with soot", Range(0, 1)) = 0
     }
 
     SubShader
@@ -25,7 +26,7 @@ Shader "Spork/CreatureSkin"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _AccentColor, _BellyColor;
-            half _Pattern, _Shine, _Glow, _Unlit, _Scales;
+            half _Pattern, _Shine, _Glow, _Unlit, _Scales, _Soot;
         CBUFFER_END
         ENDHLSL
 
@@ -169,6 +170,13 @@ Shader "Spork/CreatureSkin"
                 if (_Unlit > 0.5) return half4(MixFog(c, i.fog), 1);
 
                 half shine = lerp(i.skin.w, _Shine, i.color.a);
+                if (_Soot > 0)
+                {
+                    // Thick everywhere, with here and there a smudge where some colour comes through.
+                    half thick = _Soot * lerp(0.965, 1, smoothstep(0.25, 0.5, Noise(i.rest.xyz * 7 + 3)));
+                    c = lerp(c, half3(0.022, 0.02, 0.024) * (0.7 + 0.8 * Noise(i.rest.xyz * 31)), thick);
+                    shine *= 1 - 0.7 * _Soot;
+                }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float nl = dot(n, sun.direction);
                 // Light wraps softly round, as it does on skin.

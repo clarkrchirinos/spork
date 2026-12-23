@@ -171,6 +171,7 @@ namespace Spork.EditorTools
             BuildFishStage();
             BuildCreatureStage();
             BuildTribeStage();
+            BuildWarStage();
         }
 
         /// Renders a picture of every cell part for the editor's tiles, into Art/Parts/<id>.png.

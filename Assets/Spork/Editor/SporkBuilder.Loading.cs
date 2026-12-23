@@ -34,7 +34,7 @@ namespace Spork.EditorTools
                 foreach (var (scene, type) in new (string, System.Type)[]
                 {
                     ("MainMenu", typeof(MainMenu)), ("CellStage", typeof(CellStageGame)), ("FishStage", typeof(Spork.FishStage.FishStageGame)),
-                    ("CreatureStage", typeof(Spork.CreatureStage.CreatureStageGame)), ("TribeStage", typeof(Spork.TribeStage.TribeStageGame)),
+                    ("CreatureStage", typeof(Spork.CreatureStage.CreatureStageGame)), ("TribeStage", typeof(Spork.TribeStage.TribeStageGame)), ("WarStage", typeof(Spork.WarStage.WarStageGame)),
                 })
                 {
                     ReleaseUiInput();

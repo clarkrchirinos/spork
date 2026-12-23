@@ -38,6 +38,13 @@ namespace Spork.Creature
         public Vector3? lookAt;
         /// A happy little bounce (the editor starts one when a part goes on): 1 just started, 0 done.
         public float bounce;
+        /// It leans this way (degrees: nose down, round, tipping to its left) while its feet stay where they are.
+        public Vector3 lean;
+        /// How far its front half bends down (degrees; below 0 up). Only for a creature with legs. The first time this isn't 0 its
+        /// skin, and what it wears by then, get meshes of their own that can bend.
+        public float nod;
+        /// A foot that isn't stood on but holds something: where it is and how it is turned, in the world (null: it stands).
+        public System.Func<CreatureLeg, (Vector3 at, Quaternion turn)?> holds;
 
         class Leg
         {
@@ -68,6 +75,8 @@ namespace Spork.Creature
             design = d;
             for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
             parts.Clear();
+            bending = null;
+            nodded = 0f;
             legs.Clear();
             eyes.Clear();
             SkinMaterial = CreatureSkins.Of(d);
@@ -279,7 +288,7 @@ namespace Spork.Creature
         {
             foreach (var l in legs)
                 if (l.d.uid == uid)
-                    return (Torso.TransformPoint(l.hip), l.kneeBall.position, l.foot.position);
+                    return (Torso.TransformPoint(Nod(l.hip).at), l.kneeBall.position, l.foot.position);
             return (Vector3.zero, Vector3.zero, Vector3.zero);
         }
 
@@ -313,7 +322,7 @@ namespace Spork.Creature
             {
                 foreach (var e in parts)
                     if (CreaturePartCatalog.Get(e.p.id).group == CreaturePartGroup.Mouth)
-                        return Torso.TransformPoint(e.pos + e.rot * Vector3.forward * 0.12f);
+                        return Torso.TransformPoint(Nod(e.pos).at + Nod(e.pos).turn * e.rot * Vector3.forward * 0.12f);
                 return Torso.TransformPoint(Skin.Bend(new Vector3(0f, 0f, Skin.HeadZ + 0.1f)));
             }
         }
@@ -371,7 +380,7 @@ namespace Spork.Creature
         void ActMove(float t)
         {
             if (move != Together && Torso.localScale != Vector3.one) Torso.localScale = Vector3.one;
-            if (move == 0) { Torso.localRotation = Quaternion.identity; return; }
+            if (move == 0) { Torso.localRotation = Quaternion.Euler(lean); return; }
             float k = Mathf.Clamp01(moveTime * 4f);
             switch (move)
             {
@@ -433,6 +442,17 @@ namespace Spork.Creature
             // Breathing, and the happy bounce: a gentle squash and stretch.
             float puff = Mathf.Sin(t * 1.9f) * 0.008f + Mathf.Sin((1f - bounce) * 3f * Mathf.PI) * 0.07f * bounce;
             if (legs.Count > 0) Skin.transform.localScale = new Vector3(1f + puff, 1f + puff * Skin.MaxHeight / Mathf.Max(Skin.MaxHeight, Mathf.Max(Skin.Extent.max.y, -Skin.Extent.min.y)), 1f);
+            bool nods = legs.Count > 0 && (nod != 0f || nodded != 0f);
+            if (nods)
+            {
+                foreach (var e in parts)
+                {
+                    if (e.t == null) continue;
+                    var (at, turn) = Nod(e.pos);
+                    e.t.SetLocalPositionAndRotation(at, turn * e.rot);
+                }
+                BendSkin();
+            }
             var gaze = Gaze();
             foreach (var e in eyes) if (e != null) e.Animate(t, gaze);
             if (legs.Count == 0) Skin.Animate(t);
@@ -461,6 +481,12 @@ namespace Spork.Creature
 
         void PoseLeg(Leg l)
         {
+            if (holds != null && holds(l.d) is (Vector3 at, Quaternion turn))
+            {
+                var hand = Torso.InverseTransformPoint(at);
+                Bend(l, hand, Quaternion.Inverse(Torso.rotation) * turn);
+                return;
+            }
             var rest = RestFoot(l);
             // Planted feet stay on the ground while the torso bobs.
             Vector3 target = rest - new Vector3(0f, bobNow, 0f);
@@ -497,13 +523,85 @@ namespace Spork.Creature
                 float drop = g - transform.position.y;
                 target.y += drop / Mathf.Max(0.01f, Torso.lossyScale.y);
             }
+            // (Leaning over, its feet stay behind.)
+            if (move == 0 && lean != Vector3.zero) target = Quaternion.Inverse(Torso.localRotation) * target;
+            Bend(l, target, Quaternion.identity);
+        }
+
+        void Bend(Leg l, Vector3 target, Quaternion turn)
+        {
             l.footNow = target;
-            var knee = SolveKnee(l.hip, target, l.d.Upper, l.d.Lower, l.hip + Mirror(l.d.knee, l.d.Left));
-            Place(l.thigh, l.hip, knee);
-            Place(l.shin, knee, target + Vector3.up * 0.07f);
-            l.hipBall.localPosition = l.hip;
+            var hip = Nod(l.hip).at;
+            var knee = SolveKnee(hip, target, l.d.Upper, l.d.Lower, hip + Mirror(l.d.knee, l.d.Left));
+            Place(l.thigh, hip, knee);
+            Place(l.shin, knee, target + turn * Vector3.up * 0.07f);
+            l.hipBall.localPosition = hip;
             l.kneeBall.localPosition = knee;
-            l.foot.SetLocalPositionAndRotation(target, Quaternion.identity);
+            l.foot.SetLocalPositionAndRotation(target, turn);
+        }
+
+        const float NodFrom = 0.4f, NodTo = 0.74f;
+        float nodded;
+        List<(Mesh mesh, Vector3[] at, Vector3[] normals, Vector3[] now, Vector3[] turned)> bending;
+
+        /// Where a point of its body goes when it nods, and how it is turned there. (Its spine curves in an arc.)
+        (Vector3 at, Quaternion turn) Nod(Vector3 p)
+        {
+            float from = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, NodFrom), to = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, NodTo);
+            if (Mathf.Abs(nod) < 0.01f || legs.Count == 0 || p.z <= from) return (p, Quaternion.identity);
+            float per = nod * Mathf.Deg2Rad / (to - from), a = Mathf.Min(p.z - from, to - from) * per, past = Mathf.Max(0f, p.z - to);
+            float middle = Skin.Bend(new Vector3(0f, 0f, from)).y;
+            var turn = Quaternion.Euler(a * Mathf.Rad2Deg, 0f, 0f);
+            return (new Vector3(p.x, middle - (1f - Mathf.Cos(a)) / per, from + Mathf.Sin(a) / per) + turn * new Vector3(0f, p.y - middle, past), turn);
+        }
+
+        void BendSkin()
+        {
+            if (nodded == nod) return;
+            nodded = nod;
+            if (bending == null)
+            {
+                bending = new List<(Mesh, Vector3[], Vector3[], Vector3[], Vector3[])>();
+                foreach (var f in Torso.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (f.sharedMesh == null || OnPartOrLeg(f.transform)) continue;
+                    f.sharedMesh = Instantiate(f.sharedMesh);
+                    var v = f.sharedMesh.vertices;
+                    bending.Add((f.sharedMesh, v, f.sharedMesh.normals, new Vector3[v.Length], new Vector3[v.Length]));
+                }
+            }
+            // (The same as Nod, worked out once for every point: there are thousands.)
+            float from = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, NodFrom), most = Mathf.Lerp(Skin.TailZ, Skin.HeadZ, NodTo) - from;
+            float middle = Skin.Bend(new Vector3(0f, 0f, from)).y, per = nod * Mathf.Deg2Rad / most;
+            bool flat = Mathf.Abs(nod) < 0.01f;
+            foreach (var (mesh, at, normals, now, turned) in bending)
+            {
+                if (mesh == null) continue;
+                for (int i = 0; i < at.Length; i++)
+                {
+                    Vector3 p = at[i], n = normals[i];
+                    float z = p.z - from;
+                    if (!flat && z > 0f)
+                    {
+                        float past = z > most ? z - most : 0f, a = (z - past) * per, sin = (float)System.Math.Sin(a), cos = (float)System.Math.Cos(a), y = p.y - middle;
+                        p.y = middle - (1f - cos) / per + cos * y - sin * past;
+                        p.z = from + sin / per + sin * y + cos * past;
+                        (n.y, n.z) = (cos * n.y - sin * n.z, sin * n.y + cos * n.z);
+                    }
+                    now[i] = p;
+                    turned[i] = n;
+                }
+                mesh.vertices = now;
+                mesh.normals = turned;
+                mesh.RecalculateBounds();
+            }
+        }
+
+        bool OnPartOrLeg(Transform t)
+        {
+            foreach (var e in parts) if (e.t != null && t.IsChildOf(e.t)) return true;
+            foreach (var l in legs) if (t.IsChildOf(l.hipBall) || t.IsChildOf(l.thigh) || t.IsChildOf(l.kneeBall) || t.IsChildOf(l.shin) || t.IsChildOf(l.foot)) return true;
+            return false;
         }
 
         static void Place(Transform bone, Vector3 from, Vector3 to)

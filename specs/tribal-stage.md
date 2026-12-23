@@ -243,7 +243,7 @@ When the fourth tribe is settled, after a short pause:
 | All beaten | **The victory march:** your tribe marches past a village whose fire is out, with torches and drums, up to the hilltop. Then torches light up all round the coast. |
 | A mix | **The long night:** friends dance round your village's fire while your guards stand on the hill and watch the dark villages. |
 
-The camera rises until the whole island is in view. Then a card beside it: the ending's name, *"Your tribe fills the whole island.\nThe war stage comes next."*, **Main menu** and **Keep playing** (back to the village the next morning; the ending comes only once).
+The camera rises until the whole island is in view. Then a card beside it: the ending's name, *"Your tribe fills the whole island.\nThe war stage comes next."*, **Go to the war stage** (`specs/war-stage.md`), **Main menu** and **Keep playing** (back to the village the next morning; the ending comes only once, so from then on the pause panel has a **War stage** button).
 
 It starts after 12 calm seconds: no raid, feast, giant or fire dance, and the chief on its feet. Holding a key skips to the card. The game saves just before it and at the card. Typing `gather`, `march` or `watch` settles all four tribes and shows that ending at once (for testing; plan in `plans/tribe-endings.md`).
 

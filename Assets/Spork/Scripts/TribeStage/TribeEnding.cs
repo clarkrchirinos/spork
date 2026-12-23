@@ -46,7 +46,7 @@ namespace Spork.TribeStage
         public HoldToSkip skip;
         public RectTransform card;
         public Text title, words;
-        public Button menuButton, goOnButton;
+        public Button warButton, menuButton, goOnButton;
 
         /// Where the huge fire is (gathering and long night: your own village's fire, burning high), and the hilltop.
         public Vector3 fire, top;
@@ -106,16 +106,18 @@ namespace Spork.TribeStage
             skip = new HoldToSkip(canvas.transform);
             var panel = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round);
             // (On the left, so that nothing of the island is behind it.)
-            card = panel.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -200f), new Vector2(496f, 200f));
+            card = panel.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -240f), new Vector2(496f, 240f));
             title = UiKit.Label(card, "", 36, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -96f), new Vector2(-14f, -24f));
             words = UiKit.Label(card, Words, 24, UiKit.Ink, TextAnchor.MiddleCenter);
             words.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -200f), new Vector2(-14f, -100f));
-            menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.Accent, UiKit.AccentInk, ToMenu);
+            warButton = UiKit.Btn(card, "war stage", "Go to the war stage", 24, UiKit.Accent, UiKit.AccentInk, ToWar);
+            ((RectTransform)warButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
+            menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, ToMenu);
             ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
             goOnButton = UiKit.Btn(card, "keep playing", "Keep playing", 24, UiKit.ButtonBg, UiKit.Ink, GoOn);
             ((RectTransform)goOnButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
-            foreach (var b in new[] { menuButton, goOnButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            foreach (var b in new[] { warButton, menuButton, goOnButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
             canvas.enabled = false;
         }
@@ -970,6 +972,11 @@ namespace Spork.TribeStage
             MainMenu.Load(MainMenu.SceneName);
         }
 
+        void ToWar()
+        {
+            if (phase == Phase.Card) game.ToWar(trial);
+        }
+
         /// Keep playing: back to the village, the next morning.
         void GoOn()
         {
@@ -1006,7 +1013,7 @@ namespace Spork.TribeStage
             game.view.Snap();
             game.hud.Canvas.enabled = true;
             game.mode = TribeStageGame.Mode.Playing;
-            game.hud.Event("A new morning. The island is yours: play on for as long as you like.", 8f);
+            game.hud.Event("A new morning. The island is yours: play on for as long as you like. When you want to go on: Esc, then War stage.", 12f);
         }
     }
 

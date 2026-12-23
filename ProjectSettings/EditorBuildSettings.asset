@@ -20,5 +20,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Spork/Scenes/TribeStage.unity
     guid: ee5b451306f90a64fb1b6a53c9513ece
+  - enabled: 1
+    path: Assets/Spork/Scenes/WarStage.unity
+    guid: 50cc9ebf1f6dc4742bac5b4c3be9253e
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

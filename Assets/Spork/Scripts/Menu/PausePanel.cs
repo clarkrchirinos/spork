@@ -14,7 +14,10 @@ namespace Spork.Menu
         public System.Func<bool> onSave;
         public Text savedText;
         public SettingsPanel settings;
-        RectTransform root;
+        RectTransform root, panel;
+        /// One button more, for when there is something else to go to (null: there never is), and when it is there.
+        public Button more;
+        System.Func<bool> moreWhen;
 
         public bool IsOpen => root != null && root.gameObject.activeSelf;
 
@@ -23,7 +26,7 @@ namespace Spork.Menu
             canvas = UiKit.MakeCanvas(gameObject, 40);
             root = UiKit.Rect("Pause", canvas.transform).Fill();
             root.gameObject.AddComponent<Image>().color = new Color(0f, 0.03f, 0.05f, 0.55f);
-            var panel = UiKit.Box(root, "Panel", UiKit.Panel, UiKit.Round).rectTransform;
+            panel = UiKit.Box(root, "Panel", UiKit.Panel, UiKit.Round).rectTransform;
             panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -270f), new Vector2(200f, 270f));
             UiKit.Label(panel, "Paused", 36, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -76f), new Vector2(0f, -22f));
@@ -46,6 +49,13 @@ namespace Spork.Menu
             return b;
         }
 
+        /// One more button under the others, shown when the panel opens and `when` says so.
+        public void AddMore(string label, System.Func<bool> when, UnityEngine.Events.UnityAction click)
+        {
+            more = Row(panel, label, 4, false, click);
+            moreWhen = when;
+        }
+
         /// Save: writes the game, so Continue on the main menu carries on from here.
         public void Save()
         {
@@ -57,6 +67,13 @@ namespace Spork.Menu
         {
             if (root == null) return;
             root.gameObject.SetActive(true);
+            if (more != null)
+            {
+                bool on = moreWhen();
+                more.gameObject.SetActive(on);
+                float half = on ? 314f : 270f;
+                panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -half), new Vector2(200f, half));
+            }
             if (savedText != null) savedText.text = "";
             Time.timeScale = 0f;
             AudioListener.pause = true;

@@ -285,6 +285,7 @@ namespace Spork.EditorTools
             if (File.Exists(FishScenePath)) order.Add(new EditorBuildSettingsScene(FishScenePath, true));
             if (File.Exists(CreatureScenePath)) order.Add(new EditorBuildSettingsScene(CreatureScenePath, true));
             if (File.Exists(TribeScenePath)) order.Add(new EditorBuildSettingsScene(TribeScenePath, true));
+            if (File.Exists(WarScenePath)) order.Add(new EditorBuildSettingsScene(WarScenePath, true));
             EditorBuildSettings.scenes = order.ToArray();
         }
 
@@ -945,6 +946,7 @@ namespace Spork.EditorTools
             CheckCellAndFish();
             CheckCreature();
             CheckTribe();
+            CheckWar();
         }
 
         /// The first half of CheckEverything: the menus, the cell stage and the fish stage. It shares nothing with the

@@ -33,6 +33,13 @@ namespace Spork.TribeStage
             Shader.SetGlobalColor("_SporkFireColor", Colour.linear * (Mathf.Lerp(0.15f, 2.2f, night) * k));
         }
 
+        /// Some other light in the place of the fire's, without a lamp of its own.
+        public static void Shine(Vector3 at, float reach, Color light)
+        {
+            Shader.SetGlobalVector("_SporkFireAt", new Vector4(at.x, at.y, at.z, reach));
+            Shader.SetGlobalColor("_SporkFireColor", light);
+        }
+
         public static void Dark()
         {
             Shader.SetGlobalColor("_SporkFireColor", Color.clear);

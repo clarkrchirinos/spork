@@ -13,7 +13,7 @@ using UnityEngine.InputSystem;
 namespace Spork.WarStage
 {
     /// Sets up and runs the war stage: the same island and village, on the evening after the tribe stage. It opens with the
-    /// discovery (see Discovery); then you walk about outside in first person, with a first gun and targets. The rest is added
+    /// discovery (see Discovery); then you build a gun (see GunMaker) and walk about outside in first person with it. The rest is added
     /// piece by piece (specs/war-stage.md).
     public class WarStageGame : MonoBehaviour
     {
@@ -46,6 +46,10 @@ namespace Spork.WarStage
         public Shooting shooting;
         public GunHands hands;
         public WarHud hud;
+        public GunMaker maker;
+        public bool Making => maker != null && maker.IsOpen;
+        /// The workbench outside, where you can change your gun.
+        public Transform bench;
         public PausePanel pause;
         public CreatureSounds sounds;
         public List<RangeTarget> Targets = new List<RangeTarget>();
@@ -91,8 +95,8 @@ namespace Spork.WarStage
             discovery = new GameObject("Discovery").AddComponent<Discovery>();
             discovery.Init(this);
             discovery.Begin(data.war.discovered);
-            // (Seen before: straight outside.)
-            if (data.war.discovered) GoOut();
+            // (Seen before: straight outside, or to the maker if there is no gun yet.)
+            if (data.war.discovered) { if (data.war.Gun.Finished) GoOut(); else OpenMaker(); }
             // (Closing the game during the scene comes back to its start.)
             Save();
             if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
@@ -224,6 +228,7 @@ namespace Spork.WarStage
 
         public void Step(float dt)
         {
+            if (Making) { maker.Step(dt); return; }
             home.Flicker(dt);
             look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
             if (Walking) Walk(dt);
@@ -233,7 +238,35 @@ namespace Spork.WarStage
 
         // ---------- Outside ----------
 
-        /// Out of the hut: the next morning, on your own feet, with the first gun.
+        /// To the gun maker: after the discovery, or from the workbench outside.
+        public void OpenMaker()
+        {
+            if (Making) return;
+            float was = day.time;
+            bool outside = Walking;
+            if (outside) { hud.canvas.enabled = false; hands.gameObject.SetActive(false); player.LetGo(); }
+            else discovery.Leave();
+            Firelight.Dark();
+            // (There it is always the middle of the day, also in the pictures of the parts.)
+            day.time = 0.22f;
+            day.Apply();
+            if (maker == null) { maker = new GameObject("Gun maker").AddComponent<GunMaker>(); maker.Init(this); }
+            maker.Open(() =>
+            {
+                if (!outside) { GoOut(); return; }
+                day.time = was;
+                day.Apply();
+                hud.canvas.enabled = true;
+                hands.gameObject.SetActive(true);
+                hands.SetGun(data.war.Gun);
+                shooting.SetGun(data.war.Gun);
+                player.Step(0f);
+                hands.Step(0f);
+                hud.events.Add($"You carry your {GunDesign.NameOf(data.war.Gun.type).ToLowerInvariant()} now.");
+            });
+        }
+
+        /// Out of the hut: the next morning, on your own feet, with your gun.
         public void GoOut()
         {
             if (Walking) return;
@@ -251,6 +284,7 @@ namespace Spork.WarStage
             for (int i = 0; i < 60 && !Clear(startAt); i++)
                 startAt = Ground(hutAt + hutTurn * Quaternion.Euler(0f, (i % 12 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (4.2f + i / 12 * 0.8f));
             Targets = RangeTarget.Place(this, startAt, out startFacing);
+            PlaceBench();
             hands = new GameObject("Gun").AddComponent<GunHands>();
             hands.Init(this);
             hud = new GameObject("War HUD").AddComponent<WarHud>();
@@ -261,14 +295,39 @@ namespace Spork.WarStage
             pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
-            hud.events.Add("Your first gun works! Try it on the targets.", 8f);
+            hud.events.Add("Your gun works! Try it on the targets.", 8f);
         }
+
+        /// The workbench stands near the start, behind you or at your side.
+        void PlaceBench()
+        {
+            var at = startAt - Quaternion.Euler(0f, startFacing, 0f) * Vector3.forward * 3f;
+            for (int i = 0; i < 180; i++)
+            {
+                float turn = 180f + (i % 15 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), far = 2.6f + i % 90 / 15 * 0.7f;
+                var p = Ground(startAt + Quaternion.Euler(0f, startFacing + turn, 0f) * Vector3.forward * far);
+                if (!Free(p, 1.1f) || finder.InWall(p.x, p.z) || (p - fireAt).magnitude < 2.8f || Island.Normal(p.x, p.z).y < 0.93f || discovery.folk.Exists(f => (f.at - p).magnitude < (i < 90 ? 3.2f : 1.7f)) || Targets.Exists(t => (t.at - p).magnitude < 2.2f)) continue;
+                at = p;
+                break;
+            }
+            bench = GunBody.Bench(transform, Colour);
+            bench.SetPositionAndRotation(Ground(at), Quaternion.LookRotation(Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(startAt - at, Vector3.up))));
+            foreach (float s in new[] { -0.45f, 0.45f })
+            {
+                var p = bench.TransformPoint(0f, 0f, s);
+                island.obstacles.Add(new Island.Obstacle { at = new Vector2(p.x, p.z), radius = 0.45f, top = at.y + 0.85f, foot = at.y });
+            }
+        }
+
+        public bool AtBench => Walking && Vector3.ProjectOnPlane(bench.position - player.transform.position, Vector3.up).magnitude < 2.4f;
 
         bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !discovery.folk.Exists(f => (f.at - p).magnitude < 1.8f);
 
         void Walk(float dt)
         {
             if (Paused) return;
+            if (player.usePressed && AtBench) { player.usePressed = false; OpenMaker(); return; }
+            player.usePressed = false;
             day.Step(dt, player.transform.position);
             player.Step(dt);
             shooting.Step(dt);
@@ -302,13 +361,13 @@ namespace Spork.WarStage
         }
 
         /// Somebody shot from here to there: whoever is near either end, or in between, jumps.
-        public void Bang(Vector3 from, Vector3 to)
+        public void Bang(Vector3 from, Vector3 to, float loud = 1f)
         {
             foreach (var f in discovery.folk)
             {
                 var m = f.at + Vector3.up * 0.8f;
                 var on = from + Vector3.ClampMagnitude(Mathf.Max(0f, Vector3.Dot(m - from, (to - from).normalized)) * (to - from).normalized, (to - from).magnitude);
-                if (((on - m).magnitude < 1.6f || (from - m).magnitude < 5f) && f.since > 2f) f.since = 0f;
+                if (((on - m).magnitude < 1.6f || (from - m).magnitude < 5f * loud) && f.since > 2f) f.since = 0f;
             }
         }
 
@@ -320,6 +379,7 @@ namespace Spork.WarStage
             if (Walking)
             {
                 foreach (var t in Targets) look.Keep(t.at, t.kind == RangeTarget.Kind.Slider ? 2.6f : 0.7f);
+                look.Keep(bench.position, 1.3f);
                 look.Tread(player.transform.position, 0.45f);
             }
             look.Step(dt, Ground(cam.transform.position + Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized * (Walking ? 16f : 9f)), Walking || discovery.phase == Discovery.Phase.Blast ? 1f : 0f);
@@ -359,7 +419,7 @@ namespace Spork.WarStage
         {
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
-            if (!typed.EndsWith(AgainCode) || !discovery.CardShowing && !Walking || Paused) return;
+            if (!typed.EndsWith(AgainCode) || !discovery.CardShowing && !Walking && !Making || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);
             MainMenu.Load(SceneName);
@@ -368,7 +428,12 @@ namespace Spork.WarStage
         // (After a hitch nothing makes a big jump.)
         void Update()
         {
-            if (Walking)
+            if (Making)
+            {
+                MainMenu.FreeMouse();
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) maker.Finish();
+            }
+            else if (Walking)
             {
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 {

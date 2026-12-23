@@ -12,7 +12,7 @@ namespace Spork.WarStage
 {
     /// How the war stage begins. The chief bangs rocks together over a heap of grey powder, until it catches; outside, the
     /// explosion comes out of the windows and the door; inside again, the hut and the chief are black with soot, and a light bulb
-    /// appears above its head. Then a card (until there is a gun maker). Holding any key skips to the card.
+    /// appears above its head. Then a card, which leads to the gun maker. Holding any key skips to the card.
     public class Discovery : MonoBehaviour
     {
         public enum Phase { None, Powder, Blast, Black, Card }
@@ -27,7 +27,7 @@ namespace Spork.WarStage
         /// In the second scene: when it goes off. In the third: when its eyes open, when it coughs, when it has its idea.
         public const float Boom = 1.5f, Wake = 1.2f, IdeaAt = 4.6f;
         public static readonly float[] Coughs = { 2.7f, 3.25f };
-        public const string Title = "Black powder!", Words = "Your chief has a very bright idea.\nThe gun maker comes next.\nIt isn't built yet, so try the first gun outside!";
+        public const string Title = "Black powder!", Words = "Your chief has a very bright idea.\nIt wants to build a gun!";
         /// The room is this high above the island.
         const float RoomHigh = 300f;
         /// How tall and how long the chief is made for the room.
@@ -40,7 +40,7 @@ namespace Spork.WarStage
         public HoldToSkip skip;
         public RectTransform card;
         public Text title, words;
-        public Button outsideButton, menuButton, villageButton;
+        public Button makeButton, menuButton, villageButton;
         public bool CardShowing => phase == Phase.Card;
 
         public PowderHut.Room room;
@@ -89,13 +89,13 @@ namespace Spork.WarStage
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -96f), new Vector2(-14f, -24f));
             words = UiKit.Label(card, Words, 24, UiKit.Ink, TextAnchor.MiddleCenter);
             words.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -222f), new Vector2(-14f, -100f));
-            outsideButton = UiKit.Btn(card, "outside", "Go outside", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.GoOut(); });
-            ((RectTransform)outsideButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
+            makeButton = UiKit.Btn(card, "make", "Make your gun", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.OpenMaker(); });
+            ((RectTransform)makeButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
             menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToMenu(); });
             ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
             villageButton = UiKit.Btn(card, "village", "Back to my village", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToVillage(); });
             ((RectTransform)villageButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
-            foreach (var b in new[] { outsideButton, menuButton, villageButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            foreach (var b in new[] { makeButton, menuButton, villageButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
         }
 

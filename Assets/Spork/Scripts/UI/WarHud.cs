@@ -12,7 +12,7 @@ namespace Spork.UI
         public Canvas canvas;
         public Image fade;
         public EventList events;
-        public Text shots, targets;
+        public Text shots, targets, prompt, damage;
         public RectTransform cross;
         /// The keys still to try. Each goes when it has been used.
         public readonly List<(string id, Text text)> tips = new List<(string, Text)>();
@@ -63,6 +63,12 @@ namespace Spork.UI
             targets.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
             shots.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
 
+            prompt = UiKit.Label(canvas.transform, "", 24, UiKit.Ink, TextAnchor.MiddleCenter);
+            prompt.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-300f, 120f), new Vector2(300f, 170f));
+            damage = UiKit.Label(cross, "", 22, UiKit.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
+            damage.rectTransform.Place(Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(30f, 10f), new Vector2(130f, 44f));
+            foreach (var t in new[] { prompt, damage }) { t.raycastTarget = false; t.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f); }
+
             var box = UiKit.Box(canvas.transform, "Keys", new Color(0.1f, 0.05f, 0.08f, 0.6f), UiKit.Round);
             box.raycastTarget = false;
             tipBox = box.rectTransform;
@@ -100,7 +106,8 @@ namespace Spork.UI
             LayTips();
         }
 
-        public void Struck() => struck = 0f;
+        /// A hit, and how hard it was.
+        public void Struck(float hard) { struck = 0f; damage.text = Mathf.RoundToInt(hard).ToString(); }
 
         public void Step(float dt)
         {
@@ -114,10 +121,12 @@ namespace Spork.UI
             for (int i = 0; i < 4; i++) ticks[i].anchoredPosition = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.right * gap;
             for (int i = 0; i < 4; i++) ticks[i].gameObject.SetActive(p.aimed < 0.5f);
             crossGroup.alpha = p.Running || s.Reloading ? 0.35f : 1f;
+            damage.color = new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, Mathf.Clamp01(2.2f - struck / 0.5f));
+            prompt.text = game.AtBench ? "<b>E</b>  change your gun" : "";
             mark.alpha = Mathf.Clamp01(1.6f - struck / 0.18f);
-            shots.text = s.Reloading ? "Reloading" : s.left + " / " + Shooting.Shots;
+            shots.text = s.Reloading ? "Reloading" : s.left + " / " + s.n.shots;
             targets.text = $"Targets hit: {game.TargetsHit} of {game.Targets.Count}";
-            shots.color = s.left <= 2 && !s.Reloading ? UiKit.Accent : UiKit.Ink;
+            shots.color = s.left <= s.n.shots / 4 && !s.Reloading ? UiKit.Accent : UiKit.Ink;
 
             if (p.Speed > 1f) Used("walk");
             if (p.Running && p.Speed > p.TopSpeed) Used("run");

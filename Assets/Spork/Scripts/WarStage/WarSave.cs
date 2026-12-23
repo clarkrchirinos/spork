@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Spork.Creature;
+using Spork.TribeStage;
 using UnityEngine;
 
 namespace Spork.WarStage
@@ -18,6 +20,20 @@ namespace Spork.WarStage
         public int colour;
         /// The discovery of the black powder has been seen.
         public bool discovered;
+
+        /// Your guns, one of each type (perhaps not finished), and which one you carry.
+        public List<GunDesign> guns = new List<GunDesign>();
+        public int carried;
+        /// The gun parts you have found.
+        public List<string> gunParts = new List<string>();
+
+        public GunDesign GunOf(GunType t)
+        {
+            while (guns.Count < 4) guns.Add(new GunDesign { type = (GunType)guns.Count, b = TribeColours.All[Mathf.Clamp(colour, 0, TribeColours.All.Length - 1)] });
+            return guns[(int)t];
+        }
+        /// The one you carry.
+        public GunDesign Gun => GunOf((GunType)Mathf.Clamp(carried, 0, 3));
 
         public static WarSave Of(CreatureDesign chief, int colour) => new WarSave { version = Now, chief = chief.Clone(), colour = Mathf.Max(0, colour) };
     }

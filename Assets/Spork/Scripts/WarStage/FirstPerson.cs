@@ -16,7 +16,7 @@ namespace Spork.WarStage
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move, look;
-        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, reloadPressed;
+        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed;
 
         public float yaw, pitch;
         public Vector3 velocity;
@@ -34,7 +34,8 @@ namespace Spork.WarStage
         float walked, bob, dip, clock;
 
         public float Speed => new Vector2(velocity.x, velocity.z).magnitude;
-        public float TopSpeed => Mathf.Max(2.2f, stats.speed);
+        /// (A heavy gun makes it slower.)
+        public float TopSpeed => Mathf.Max(2.2f, stats.speed) * game.shooting.n.Speed;
         public Quaternion Look => Quaternion.Euler(pitch - kick, yaw, 0f);
         public Vector3 Eye => transform.position + Vector3.up * (tall * Mathf.Lerp(1f, DuckLow, ducked));
 
@@ -70,12 +71,14 @@ namespace Spork.WarStage
                 duckHeld = kb.cKey.isPressed;
                 jumpHeld = kb.spaceKey.isPressed;
                 jumpPressed |= kb.spaceKey.wasPressedThisFrame;
+                usePressed |= kb.eKey.wasPressedThisFrame;
                 reloadPressed |= kb.rKey.wasPressedThisFrame;
             }
-            aimHeld = false;
+            aimHeld = shootHeld = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
             look += mouse.delta.ReadValue();
             aimHeld = mouse.rightButton.isPressed;
+            shootHeld = mouse.leftButton.isPressed;
             shootPressed |= mouse.leftButton.wasPressedThisFrame;
         }
 
@@ -83,7 +86,7 @@ namespace Spork.WarStage
         public void LetGo()
         {
             move = look = Vector2.zero;
-            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = reloadPressed = false;
+            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = false;
         }
 
         public void Step(float dt)
@@ -188,7 +191,7 @@ namespace Spork.WarStage
             var at = Eye + Vector3.up * (Mathf.Abs(Mathf.Sin(bob)) * 0.035f * sway - dip) + Look * Vector3.right * (Mathf.Cos(bob) * 0.012f * sway);
             at.y = Mathf.Max(at.y, game.finder.GroundY(at.x, at.z) + 0.35f);
             game.cam.transform.SetPositionAndRotation(at, Look);
-            float wide = Mathf.Lerp(Wide + (Running ? 5f : 0f), AimWide, aimed);
+            float wide = Mathf.Lerp(Wide + (Running ? 5f : 0f), Mathf.Min(55f, AimWide / game.shooting.n.zoom), aimed);
             game.cam.fieldOfView = dt > 0f ? Mathf.Lerp(game.cam.fieldOfView, wide, 1f - Mathf.Exp(-12f * dt)) : wide;
         }
 

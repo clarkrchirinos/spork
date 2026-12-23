@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, RenderDiscoveryPreviews, RenderWalkPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -206,7 +206,7 @@ namespace Spork.EditorTools
                     while (!show.CardShowing && total < 60f) { war.Step(dt); total += dt; }
                     Expect($"{name}: it takes about 25 seconds ({total:0.0})", total > 22f && total < 28f);
                     for (int i = 0; i < 40; i++) war.Step(dt);
-                    Expect($"{name}: the card says that the gun maker comes next", show.CardShowing && show.card.gameObject.activeInHierarchy && show.title.text == Discovery.Title && show.words.text.Contains("The gun maker comes next") && show.fade.color.a < 0.01f);
+                    Expect($"{name}: the card leads to the gun maker", show.CardShowing && show.card.gameObject.activeInHierarchy && show.title.text == Discovery.Title && show.words.text.Contains("It wants to build a gun!") && show.makeButton.gameObject.activeInHierarchy && show.makeButton.GetComponentInChildren<UnityEngine.UI.Text>().text == "Make your gun" && show.fade.color.a < 0.01f);
                     var chiefOn = cam.WorldToViewportPoint(show.chief.transform.position + Vector3.up);
                     Expect($"{name}: with the chief and its bulb beside it", chiefOn.x > 0.5f && chiefOn.x < 0.85f && room.bulb.gameObject.activeSelf);
                     Expect($"{name}: on its own there is no village to go back to", !show.villageButton.gameObject.activeSelf && show.menuButton.gameObject.activeInHierarchy);
@@ -328,7 +328,18 @@ namespace Spork.EditorTools
                 war = StartStage<WarStageGame>(WarScenePath);
                 show = war.discovery;
                 war.Step(dt);
-                Expect("after that Continue starts outside at once, with the same chief", war.Walking && !show.CardShowing && !show.canvas.gameObject.activeSelf && !show.room.root.gameObject.activeSelf && JsonUtility.ToJson(war.hands.body.design) == looks && Vector3.Distance(war.cam.transform.position, war.hutAt) < 9f);
+                Expect("after that Continue starts in the gun maker, as there is no gun yet", war.Making && !war.Walking && !show.canvas.gameObject.activeSelf);
+                war.maker.Finish();
+                Expect("which one can't leave without a gun", war.Making);
+                war.data.war.guns[0] = GunDesign.Ready(GunType.Pistol, war.Colour);
+                war.maker.Choose(GunType.Pistol);
+                war.maker.Finish();
+                war.Step(dt);
+                PressContinue();
+                war = StartStage<WarStageGame>(WarScenePath);
+                show = war.discovery;
+                war.Step(dt);
+                Expect("with a gun, Continue starts outside at once, with the same chief", war.Walking && !show.CardShowing && !show.canvas.gameObject.activeSelf && !show.room.root.gameObject.activeSelf && JsonUtility.ToJson(war.hands.body.design) == looks && Vector3.Distance(war.cam.transform.position, war.hutAt) < 9f);
 
                 // The test word shows it again; nothing is saved.
                 string file = File.ReadAllText(SaveGame.FilePath);
@@ -340,9 +351,9 @@ namespace Spork.EditorTools
                 Expect("from the start, with the same chief", show.phase == Discovery.Phase.Powder && war.trial && JsonUtility.ToJson(show.chief.design) == looks);
                 Until(() => show.CardShowing, 40f);
                 Expect("and saves nothing", show.CardShowing && File.ReadAllText(SaveGame.FilePath) == file);
-                show.outsideButton.onClick.Invoke();
+                show.makeButton.onClick.Invoke();
                 war.Step(dt);
-                Expect("Go outside on its card does that, and saves nothing either", war.Walking && !show.CardShowing && File.ReadAllText(SaveGame.FilePath) == file);
+                Expect("Make your gun on its card does that, and saves nothing either", war.Making && !show.CardShowing && File.ReadAllText(SaveGame.FilePath) == file);
                 MainMenu.LastLoad = null;
                 foreach (char c in WarStageGame.AgainCode) war.TypeForCheck(c);
                 Expect("the test word works out there, too", MainMenu.LastLoad == StageHandoff.WarScene);
@@ -407,11 +418,14 @@ namespace Spork.EditorTools
         }
 
         /// Opens the war stage outside, after the discovery.
-        static WarStageGame OpenOutside(CreatureDesign chief = null, int map = 0, SaveData from = null)
+        static WarStageGame OpenOutside(CreatureDesign chief = null, int map = 0, SaveData from = null, GunType gun = GunType.Pistol)
         {
             var d = from ?? WarStageGame.OnItsOwn(map);
             if (chief != null) { d.creature = chief; d.war = WarSave.Of(chief, TribeColours.For(chief)); }
             d.war.discovered = true;
+            d.war.GunOf(gun);
+            d.war.guns[(int)gun] = GunDesign.Ready(gun, TribeColours.All[Mathf.Max(0, d.war.colour)]);
+            d.war.carried = (int)gun;
             StageHandoff.StoreWar(d, true);
             return StartStage<WarStageGame>(WarScenePath);
         }
@@ -441,14 +455,18 @@ namespace Spork.EditorTools
                 var war = OpenWarStage();
                 var show = war.discovery;
                 for (float t = 0f; t < 2f; t += dt) show.Step(dt, t > 0.1f);
-                Expect("the discovery's card has a button to go outside", show.CardShowing && show.outsideButton.gameObject.activeInHierarchy && !war.Walking);
-                show.outsideButton.onClick.Invoke();
+                Expect("the discovery's card has a button to make a gun", show.CardShowing && show.makeButton.gameObject.activeInHierarchy && !war.Walking);
+                show.makeButton.onClick.Invoke();
+                Expect("that opens the gun maker", war.Making && !war.Walking);
+                war.data.war.guns[0] = GunDesign.Ready(GunType.Pistol, war.Colour);
+                war.maker.Choose(GunType.Pistol);
+                war.maker.doneButton.onClick.Invoke();
                 var p = war.player;
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 Run(0.5f);
                 Expect("it leads outside, near the hut, in the morning", war.Walking && !show.canvas.gameObject.activeSelf && Vector3.Distance(p.transform.position, war.hutAt) < 9f && war.day.time < 0.1f);
                 Expect("the view is at the chief's eyes", Vector3.Distance(war.cam.transform.position, p.Eye) < 0.1f && p.tall > 1f && p.tall < 2.3f && Mathf.Abs(p.Eye.y - p.transform.position.y - p.tall) < 0.01f);
-                Expect("the screen lists the keys", war.hud.tips.Count == 7 && war.hud.shots.text == "8 / 8");
+                Expect("the screen lists the keys", war.hud.tips.Count == 7 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
 
                 // ---------- Moving ----------
                 // (A long free stretch, so that nothing is in the way.)
@@ -477,7 +495,7 @@ namespace Spork.EditorTools
                 }
                 float Gone(float secs, System.Action keys) { Free(14f); var a = p.transform.position; Run(0.5f, keys); a = p.transform.position; Run(secs, keys); var b = p.transform.position; b.y = a.y; p.LetGo(); return (b - a).magnitude / secs; }
                 float walk = Gone(1f, () => p.move = Vector2.up), run = Gone(1f, () => { p.move = Vector2.up; p.runHeld = true; }), duck = Gone(1f, () => { p.move = Vector2.up; p.duckHeld = true; }), aim = Gone(1f, () => { p.move = Vector2.up; p.aimHeld = true; });
-                Expect($"walking is as fast as its legs ({walk:0.0} m/s), running is faster ({run:0.0}), ducking ({duck:0.0}) and aiming ({aim:0.0}) slower", Mathf.Abs(walk - p.stats.speed) < 0.35f && run > walk * 1.45f && duck < walk * 0.6f && aim < walk * 0.7f);
+                Expect($"walking is as fast as its legs ({walk:0.0} m/s), running is faster ({run:0.0}), ducking ({duck:0.0}) and aiming ({aim:0.0}) slower", Mathf.Abs(walk - p.TopSpeed) < 0.35f && Mathf.Abs(p.TopSpeed - p.stats.speed) < 0.5f && run > walk * 1.45f && duck < walk * 0.6f && aim < walk * 0.7f);
                 Free(6f);
                 var was = p.transform.position;
                 float yaw = p.yaw;
@@ -548,7 +566,7 @@ namespace Spork.EditorTools
                 Expect("a gun is in the view, at the lower right", war.hands.gun.gameObject.activeInHierarchy && war.cam.WorldToViewportPoint(war.hands.gun.position) is var on && on.z > 0.1f && on.x > 0.5f && on.x < 0.95f && on.y < 0.5f && on.y > 0f);
                 Run(0.6f, () => p.aimHeld = true);
                 var sight = war.cam.WorldToViewportPoint(war.hands.muzzle.position);
-                Expect("aiming brings it to the middle, and the view closer", Mathf.Abs(sight.x - 0.5f) < 0.02f && sight.y > 0.4f && sight.y < 0.5f && war.cam.fieldOfView < 45f);
+                Expect("aiming brings it to the middle, and the view closer", Mathf.Abs(sight.x - 0.5f) < 0.02f && sight.y > 0.35f && sight.y < 0.5f && war.cam.fieldOfView < 45f);
                 float calm = s.Spread;
                 p.LetGo();
                 Run(0.6f);
@@ -596,21 +614,21 @@ namespace Spork.EditorTools
                 Expect("a shot past its edge misses it", Shooting.Trace(war, p.Eye, (disc.Middle + Vector3.up * (RangeTarget.DiscSize + 0.15f) - p.Eye).normalized, 60f, out _) != disc && Shooting.Trace(war, p.Eye, (disc.Middle + Vector3.up * (RangeTarget.DiscSize - 0.15f) - p.Eye).normalized, 60f, out _) == disc);
 
                 // ---------- Shots left, reloading ----------
-                if (s.left < Shooting.Shots) { p.reloadPressed = true; Run(Shooting.ReloadTime + 0.2f); }
-                Expect("R reloads it full", s.left == Shooting.Shots && !s.Reloading);
+                if (s.left < s.n.shots) { p.reloadPressed = true; Run(s.n.reload + 0.2f); }
+                Expect("R reloads it full", s.left == s.n.shots && !s.Reloading);
                 int fired = s.fired;
                 p.pitch = -60f;
                 for (int i = 0; i < 3; i++) { p.shootPressed = true; war.Step(dt); }
-                Expect("one click is one shot, and not faster than it can", s.fired == fired + 1 && s.left == 7);
+                Expect("one click is one shot, and not faster than it can", s.fired == fired + 1 && s.left == s.n.shots - 1);
                 Expect("the view jumps up a little, and smoke comes out", p.kick > 0.5f && war.look.puffs.Count > 4);
-                for (int i = 0; i < 7; i++) { Run(Shooting.Gap + 0.05f); p.shootPressed = true; war.Step(dt); }
-                Expect("after eight it is empty", s.left == 0 && s.fired == fired + 8);
+                for (int i = 0; i < s.n.shots - 1; i++) { Run(s.n.gap + 0.05f); p.shootPressed = true; war.Step(dt); }
+                Expect("then it is empty", s.left == 0 && s.fired == fired + s.n.shots);
                 Run(0.6f);
                 p.shootPressed = true;
                 war.Step(dt);
-                Expect("then it reloads by itself, and can't shoot meanwhile", s.Reloading && s.fired == fired + 8 && war.hud.shots.text == "Reloading");
-                Run(Shooting.ReloadTime);
-                Expect("and is full again", s.left == Shooting.Shots && war.hud.shots.text == "8 / 8");
+                Expect("then it reloads by itself, and can't shoot meanwhile", s.Reloading && s.fired == fired + s.n.shots && war.hud.shots.text == "Reloading");
+                Run(s.n.reload);
+                Expect("and is full again", s.left == s.n.shots && war.hud.shots.text == $"{s.n.shots} / {s.n.shots}");
                 Expect("the keys that were used are no longer listed", war.hud.tips.Count == 0);
 
                 // ---------- What stops a shot ----------
@@ -623,6 +641,7 @@ namespace Spork.EditorTools
                 Expect("a hut stops it", (end - before).magnitude < 5f);
                 Shooting.Trace(war, p.Eye, Vector3.down, 30f, out end);
                 Expect("the ground stops it", Mathf.Abs(end.y - Island.Height(end.x, end.z)) < 0.05f);
+                Run(2.2f);
                 float jump = show.folk.Min(f => f.since);
                 war.Bang(friend.at + Vector3.right * 2f + Vector3.up, friend.at + Vector3.right * 9f);
                 Run(0.25f);
@@ -745,6 +764,344 @@ namespace Spork.EditorTools
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] first person check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Check: building guns. From the discovery's card to the maker; a gun without a needed part can't leave; each part has a
+        /// good and a bad side; dragging, sliding, turning, sizing, taking off, undo and paint; padlocks; each type is carried and
+        /// shoots in its own way; the workbench outside; every kind of chief holds every type; saved and loaded.
+        [MenuItem("Spork/Check Gun Maker")]
+        public static void CheckGunMaker()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            const float dt = 1f / 60f;
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                // ---------- The parts ----------
+                Expect("there are 28 parts, four of each kind, and 14 to begin with", GunParts.All.Length == 28 && GunParts.Slots.All(s => GunParts.All.Count(p => p.slot == s.slot) == 4) && GunParts.All.Count(p => p.start) == 14);
+                Expect("every kind has some to begin with", GunParts.Slots.All(s => GunParts.All.Any(p => p.slot == s.slot && p.start)));
+                var oneSided = new List<string>();
+                foreach (var part in GunParts.All.Where(p => p.slot != GunSlot.Charm))
+                    foreach (GunType t in System.Enum.GetValues(typeof(GunType)))
+                    {
+                        var bare = new GunDesign { type = t };
+                        GunNumbers a = bare.Numbers();
+                        bare.Put(part.id);
+                        GunNumbers b = bare.Numbers();
+                        bool good = false, worse = false;
+                        foreach (GunStat s in System.Enum.GetValues(typeof(GunStat))) { float d = (b.Of(s) - a.Of(s)) * (GunParts.MoreIsGood(s) ? 1f : -1f); good |= d > 1e-4f; worse |= d < -1e-4f; }
+                        if (!good || !worse) oneSided.Add(part.id + " on " + t);
+                    }
+                Expect("every part makes something better and something worse" + string.Concat(oneSided.Select(x => " (not " + x + ")")), oneSided.Count == 0);
+                Expect("charms change nothing", GunParts.All.Where(p => p.slot == GunSlot.Charm).All(p => p.does.Length == 0));
+                var small = new GunDesign(); small.Put("long").size = GunDesign.Small;
+                var big = new GunDesign(); big.Put("long").size = GunDesign.Big;
+                Expect("a bigger part does more, good and bad", big.Numbers().reach > small.Numbers().reach && big.Numbers().weight > small.Numbers().weight);
+
+                // ---------- Into the maker ----------
+                AutoSave.On = false;
+                Random.InitState(5);
+                var war = OpenWarStage();
+                for (float t = 0f; t < 2f; t += dt) war.discovery.Step(dt, t > 0.1f);
+                war.discovery.makeButton.onClick.Invoke();
+                var m = war.maker;
+                void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
+                Run(0.2f);
+                Expect("the card's button opens the maker, with a bare pistol", war.Making && m.canvas.enabled && m.type == GunType.Pistol && m.Design.parts.Count == 0);
+                m.doneButton.onClick.Invoke();
+                Run(0.1f);
+                Expect("it can't leave, and the help line says why: " + m.Tip, war.Making && !war.Walking && m.Tip.Contains("a barrel, a grip and something for the powder"));
+
+                // ---------- The mouse ----------
+                Vector2 Screen(Vector3 p) => war.cam.WorldToScreenPoint(p);
+                Vector2 On(Vector3 local) => Screen(m.body.transform.TransformPoint(local));
+                Vector2 last = default;
+                void Hold(Vector2 at, bool ui = false, bool press = false, float wheel = 0f) { m.Mouse(at, ui, press, true, wheel, at - last, dt); last = at; war.Step(dt); }
+                void Off(Vector2 at, bool ui = false, float wheel = 0f) { m.Mouse(at, ui, false, false, wheel, Vector2.zero, dt); last = at; war.Step(dt); }
+                Transform TileOf(string id) => m.canvas.transform.Find("Shelf/tiles/" + id);
+                void Press(string id) => UnityEngine.EventSystems.ExecuteEvents.Execute(TileOf(id).gameObject, new UnityEngine.EventSystems.PointerEventData(null), UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                Expect("the barrels lie on the shelf, the other parts don't", TileOf("long").gameObject.activeInHierarchy && !TileOf("bone").gameObject.activeInHierarchy);
+                Press("long");
+                Hold(On(new Vector3(0f, 0.9f, 0.2f)));
+                Off(On(new Vector3(0f, 0.9f, 0.2f)));
+                Expect("a part let go far from the gun isn't put on", m.Design.parts.Count == 0 && m.Held == null);
+                Press("long");
+                Hold(On(new Vector3(0f, 0.3f, 0.3f)));
+                Hold(On(new Vector3(0f, 0.08f, 0.3f)));
+                Off(On(new Vector3(0f, 0.08f, 0.3f)));
+                Expect("dragged onto the gun it is", m.Design.In(GunSlot.Barrel)?.id == "long" && m.body.models.Count == 1);
+                Press("short");
+                Off(Vector2.zero, true);
+                Expect("a click does it as well, and it takes the other one's place", m.Design.In(GunSlot.Barrel).id == "short" && m.Design.parts.Count == 1);
+                m.folderButtons[1].onClick.Invoke();
+                Expect("the folders open", TileOf("bone").gameObject.activeInHierarchy && !TileOf("long").gameObject.activeInHierarchy);
+                m.Put(GunParts.Get("stick"));
+                m.Finish();
+                Expect("with only the powder missing it still can't leave", war.Making && m.Design.Missing() == "something for the powder");
+                m.Put(GunParts.Get("jar"));
+                m.Put(GunParts.Get("feather"));
+                Run(0.1f);
+
+                Vector2 PartOn(GunSlot slot) => Screen(m.body.models.First(x => x.part.Def.slot == slot).model.GetComponentsInChildren<Renderer>().Select(r => r.bounds.center).Aggregate(Vector3.zero, (a, b) => a + b) / m.body.models.First(x => x.part.Def.slot == slot).model.GetComponentsInChildren<Renderer>().Length);
+                var jar = PartOn(GunSlot.Powder);
+                Off(jar);
+                Expect("the cursor finds the jar on the gun, and the help line says what to do", m.Hover?.id == "jar" && m.Tip == GunMaker.TurnHelp);
+                float along = m.Design.In(GunSlot.Powder).along;
+                Vector2 forth = (On(new Vector3(0f, 0f, 0.03f)) - On(Vector3.zero)), up = On(new Vector3(0f, 0.08f, 0f)) - On(Vector3.zero);
+                Hold(jar, false, true);
+                Hold(jar + forth);
+                Off(jar + forth);
+                Expect("dragged forward it slides forward", m.Design.In(GunSlot.Powder).along > along + 0.1f && m.Design.In(GunSlot.Powder).turn == 0f);
+                m.undoButton.onClick.Invoke();
+                Run(dt);
+                Expect("Undo puts it back", Mathf.Abs(m.Design.In(GunSlot.Powder).along - along) < 0.001f && m.Design.parts.Count == 4);
+                jar = PartOn(GunSlot.Powder);
+                Off(jar);
+                Hold(jar, false, true);
+                Hold(jar + up);
+                Off(jar + up);
+                Expect("dragged up it turns round the gun", m.Design.In(GunSlot.Powder).turn > 20f);
+                m.undoButton.onClick.Invoke();
+                Run(dt);
+                jar = PartOn(GunSlot.Powder);
+                Off(jar);
+                for (int i = 0; i < 30; i++) Off(jar, false, 1f);
+                float size = m.Design.In(GunSlot.Powder).size;
+                Expect("scrolling makes it bigger, but not too big", size > 1.3f && size <= GunDesign.Big);
+                for (int i = 0; i < 60; i++) { jar = PartOn(GunSlot.Powder); Off(jar, false, -1f); }
+                Expect("and smaller, but not too small", m.Design.In(GunSlot.Powder).size < 0.75f && m.Design.In(GunSlot.Powder).size >= GunDesign.Small);
+                m.undoButton.onClick.Invoke();
+                Run(dt);
+                Expect("one run of scrolling is one step to undo", Mathf.Abs(m.Design.In(GunSlot.Powder).size - 1f) < 0.001f);
+                var feather = PartOn(GunSlot.Charm);
+                Off(feather);
+                Hold(feather, false, true);
+                Hold(On(new Vector3(0f, -0.7f, 0f)));
+                Expect("dragged away, the help line says it comes off", m.Tip == GunMaker.OffHelp);
+                Off(On(new Vector3(0f, -0.7f, 0f)));
+                Expect("and it does", m.Design.In(GunSlot.Charm) == null && m.Design.In(GunSlot.Powder) != null);
+                float yaw = m.yaw;
+                Vector2 empty = On(new Vector3(0f, 0.6f, 0f));
+                Hold(empty, false, true);
+                Hold(empty + Vector2.right * 80f);
+                Off(empty);
+                Expect("dragging the background turns the gun", Mathf.Abs(m.yaw - yaw) > 10f);
+                var blue = new Color(0.36f, 0.5f, 0.86f);
+                m.PaintIt(blue, false);
+                m.PaintIt(blue, true);
+                Expect("it can be painted", m.Design.a == blue && m.Design.b == blue);
+
+                // ---------- Padlocks ----------
+                GunParts.AllOpen = false;
+                m.OpenFolder(0);
+                Expect("parts you haven't found have a padlock and can't be put on", TileOf("wide").Find("Padlock").gameObject.activeSelf && !TileOf("long").Find("Padlock").gameObject.activeSelf && !m.Put(GunParts.Get("wide")) && m.Design.In(GunSlot.Barrel).id == "short");
+                for (int i = 0; i < 20; i++) m.Surprise();
+                Expect("Surprise makes finished guns, only of parts you have", m.Design.Finished && m.Design.parts.All(x => x.Def.start));
+                war.data.war.gunParts.Add("wide");
+                m.OpenFolder(0);
+                Expect("a found one can", !TileOf("wide").Find("Padlock").gameObject.activeSelf && m.Put(GunParts.Get("wide")));
+                GunParts.AllOpen = true;
+
+                // ---------- Out with it ----------
+                m.doneButton.onClick.Invoke();
+                Run(0.3f);
+                var p = war.player;
+                Expect("with a finished gun it goes outside, with that gun", war.Walking && !war.Making && !m.canvas.enabled && war.hands.model.design == war.data.war.Gun && war.data.war.Gun.In(GunSlot.Barrel).id == "wide" && war.hands.model.models.Count == war.data.war.Gun.parts.Count && war.shooting.left == war.data.war.Gun.Numbers().shots);
+                Expect("it is morning there, and the workbench stands near by", war.day.time < 0.1f && (war.bench.position - war.startAt).magnitude < 8f && !war.AtBench | (war.bench.position - war.startAt).magnitude < 2.4f);
+                float bench = 9f;
+                p.Stand(war.startAt, 0f);
+                LookAt(war, war.bench.position + Vector3.up);
+                Run(3f, () => { p.move = Vector2.up; bench = Mathf.Min(bench, Vector3.ProjectOnPlane(p.transform.position - war.bench.position, Vector3.up).magnitude); });
+                p.LetGo();
+                Expect($"one can walk up to the bench ({bench:0.0} m) but not through it, and the screen says what E does", war.AtBench && bench > 0.55f && war.hud.prompt.text.Contains("change your gun"));
+                float time = war.day.time;
+                p.usePressed = true;
+                war.Step(dt);
+                Expect("E opens the maker", war.Making && !war.hud.canvas.enabled && !war.hands.gameObject.activeSelf);
+
+                // ---------- Each type in its own way ----------
+                foreach (GunType t in System.Enum.GetValues(typeof(GunType)))
+                {
+                    if (!war.Making) { time = war.day.time; war.OpenMaker(); }
+                    m.typeButtons[(int)t].onClick.Invoke();
+                    war.data.war.guns[(int)t] = GunDesign.Ready(t, war.Colour);
+                    m.Choose(t);
+                    Run(dt);
+                    var bare = m.Design.Numbers();
+                    Expect($"{GunDesign.NameOf(t)}: the bars are between empty and full", Enumerable.Range(0, 6).All(i => bare.Bar(i) > 0.02f && bare.Bar(i) < 1f));
+                    m.Finish();
+                    Run(0.5f);
+                    var s = war.shooting;
+                    Expect($"{GunDesign.NameOf(t)}: carried outside, loaded, at the same time of day as before", !war.Making && war.hands.model.design.type == t && s.left == s.n.shots && Mathf.Abs(war.day.time - time) < 0.02f && war.hud.canvas.enabled);
+                    p.Stand(war.startAt, war.startFacing);
+                    p.pitch = -50f;
+                    int fired = s.fired;
+                    p.shootPressed = p.shootHeld = true;
+                    Run(1f, () => p.shootHeld = true);
+                    p.LetGo();
+                    int shot = s.fired - fired;
+                    Expect($"{GunDesign.NameOf(t)}: holding the button for a second shoots {shot} times", t == GunType.Fast ? shot >= 9 && shot <= 13 : shot == 1);
+                    Run(0.2f + s.n.reload * 2f, () => p.reloadPressed = s.left < s.n.shots && !s.Reloading);
+                    Expect($"{GunDesign.NameOf(t)}: reloaded in its time", s.left == s.n.shots);
+                    // At the nearest disc.
+                    var disc = war.Targets.First(x => x.kind == RangeTarget.Kind.Disc);
+                    Run(3f);
+                    Run(0.6f, () => { p.aimHeld = true; LookAt(war, disc.Middle); });
+                    float wide = war.cam.fieldOfView;
+                    Vector2 mouth = war.cam.WorldToViewportPoint(war.hands.muzzle.position);
+                    p.shootPressed = true;
+                    war.Step(dt);
+                    float far = (disc.Middle - p.Eye).magnitude, full = s.n.damage * s.n.pellets;
+                    Expect($"{GunDesign.NameOf(t)}: aimed at a disc {far:0} m away it does {s.lastDamage:0} of {full:0} damage (view {wide:0}°)", s.lastHit == disc && s.lastDamage > full * (t == GunType.Shotgun ? 0.3f : 0.95f) && s.lastDamage <= full + 0.01f && war.hud.damage.text == Mathf.RoundToInt(s.lastDamage).ToString());
+                    Expect($"{GunDesign.NameOf(t)}: looking along it, the view isn't blocked", mouth.y < 0.49f && Mathf.Abs(mouth.x - 0.5f) < 0.02f);
+                    p.LetGo();
+                    Run(0.3f);
+                }
+                GunNumbers Of(GunType t) => GunDesign.Ready(t, Color.white).Numbers();
+                Expect("the sniper reaches furthest and hits hardest, the shotgun least far; the submachine gun is the fastest, the pistol the quietest",
+                    Of(GunType.Sniper).reach > Of(GunType.Pistol).reach && Of(GunType.Pistol).reach > Of(GunType.Fast).reach && Of(GunType.Fast).reach > Of(GunType.Shotgun).reach && Of(GunType.Sniper).damage > 60f
+                    && Of(GunType.Fast).gap < 0.12f && Of(GunType.Pistol).loud < Of(GunType.Fast).loud && Of(GunType.Sniper).loud > Of(GunType.Shotgun).loud);
+                Expect("beyond its reach a gun does less and less damage, down to a third", Of(GunType.Shotgun).DamageAt(5f) == Of(GunType.Shotgun).damage && Of(GunType.Shotgun).DamageAt(20f) < Of(GunType.Shotgun).damage * 0.75f && Of(GunType.Shotgun).DamageAt(500f) > Of(GunType.Shotgun).damage * 0.32f);
+
+                // ---------- Every chief, every type, any parts ----------
+                foreach (var (name, design, _) in WarChiefs())
+                {
+                    war = OpenOutside(design);
+                    p = war.player;
+                    float slip = 0f, blocked = 0f;
+                    for (int i = 0; i < 12; i++)
+                    {
+                        var t = (GunType)(i % 4);
+                        war.OpenMaker();
+                        war.maker.Choose(t);
+                        war.maker.Surprise();
+                        war.maker.Finish();
+                        void Look() { for (int k = 0; k < 2; k++) { var (hand, place) = war.hands.Hold(k); slip = Mathf.Max(slip, Vector3.Distance(hand, place)); } }
+                        Run(0.4f, Look);
+                        Run(0.4f, () => { p.aimHeld = true; Look(); });
+                        blocked = Mathf.Max(blocked, war.cam.WorldToViewportPoint(war.hands.muzzle.position).y);
+                        p.shootPressed = true;
+                        Run(0.3f, Look);
+                        p.LetGo();
+                        p.reloadPressed = true;
+                        Run(0.8f, Look);
+                    }
+                    Expect($"{name}: its hands stay on twelve guns of any parts (at most {slip:0.00} off), and it can see over them ({blocked:0.00})", slip < 0.05f && blocked < 0.49f);
+                }
+
+                // ---------- Saved ----------
+                AutoSave.On = true;
+                var data = WarStageGame.OnItsOwn(0);
+                data.war.discovered = true;
+                StageHandoff.StoreWar(data, false);
+                war = StartStage<WarStageGame>(WarScenePath);
+                Expect("seen the discovery but no gun: it starts in the maker", war.Making);
+                war.maker.Choose(GunType.Shotgun);
+                war.maker.Surprise();
+                war.maker.PaintIt(blue, true);
+                string made = JsonUtility.ToJson(war.maker.Design);
+                war.maker.Finish();
+                Expect("leaving the maker saves the gun", JsonUtility.ToJson(SaveGame.Read().war.Gun) == made && SaveGame.Read().war.carried == (int)GunType.Shotgun);
+                PressContinue();
+                war = StartStage<WarStageGame>(WarScenePath);
+                war.Step(dt);
+                Expect("Continue: outside, with the same gun", war.Walking && JsonUtility.ToJson(war.hands.model.design) == made);
+
+                // ---------- Speed ----------
+                war.OpenMaker();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 50; i++) war.maker.body.Build(war.maker.Design);
+                float ms = (float)watch.Elapsed.TotalMilliseconds / 50f;
+                Expect($"building the model again while dragging takes under 5 ms ({ms:0.0})", ms < 5f);
+            }
+            finally { GunParts.AllOpen = true; AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
+            Debug.Log("[Spork] gun maker check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Pictures of the gun maker and of the four types outside (102a and on).
+        public static void RenderGunPreviews()
+        {
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "102*.png")) File.Delete(f);
+            const float dt = 1f / 60f;
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                Random.InitState(5);
+                var war = OpenWarStage();
+                int n = 0;
+                for (float t = 0f; t < 2f; t += dt) war.discovery.Step(dt, t > 0.1f);
+                void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
+                void Shoot(string what, Canvas c)
+                {
+                    UiKit.CaptureWith(c, war.cam);
+                    Canvas.ForceUpdateCanvases();
+                    string file = Path.Combine(outDir, $"102{(char)('a' + n++)}-{what}.png");
+                    for (int i = 0; i < 2; i++) { if (!war.Making) war.Tidy(0f); Render(war.cam, file); }
+                    c.renderMode = RenderMode.ScreenSpaceOverlay;
+                }
+                Shoot("card", war.discovery.canvas);
+                war.OpenMaker();
+                var m = war.maker;
+                Run(0.1f);
+                Shoot("bare", m.canvas);
+                foreach (var id in new[] { "long", "wrapped", "jar", "plank", "ring", "crown", "feather" }) m.Put(GunParts.Get(id));
+                Run(0.1f);
+                Shoot("pistol", m.canvas);
+                m.Choose(GunType.Sniper);
+                foreach (var id in new[] { "long", "bone", "pouch", "cushion", "crystal", "stones", "tooth" }) m.Put(GunParts.Get(id));
+                m.OpenFolder(4);
+                Run(0.1f);
+                Shoot("sniper", m.canvas);
+                m.Choose(GunType.Shotgun);
+                foreach (var id in new[] { "twin", "stick", "ember", "horn", "teeth", "trumpet", "bell" }) m.Put(GunParts.Get(id));
+                m.OpenFolder(2);
+                Run(0.1f);
+                Shoot("shotgun", m.canvas);
+                m.Choose(GunType.Fast);
+                foreach (var id in new[] { "wide", "shell", "drum", "hoop", "stalks", "moss", "flower" }) m.Put(GunParts.Get(id));
+                m.OpenFolder(GunMaker.Paint);
+                m.yaw = 60f;
+                m.pitch = 18f;
+                Run(0.1f);
+                Shoot("fast", m.canvas);
+                GunParts.AllOpen = false;
+                m.OpenFolder(5);
+                Run(0.1f);
+                Shoot("padlocks", m.canvas);
+                GunParts.AllOpen = true;
+                m.Finish();
+                Run(1.5f);
+                for (int i = 0; i < 4; i++)
+                {
+                    war.OpenMaker();
+                    m.Choose((GunType)i);
+                    m.Finish();
+                    war.player.Stand(war.startAt, war.startFacing);
+                    Run(1f);
+                    Shoot("outside-" + (GunType)i, war.hud.canvas);
+                    var disc = war.Targets.First(t => t.kind == RangeTarget.Kind.Disc);
+                    Run(0.6f, () => { war.player.aimHeld = true; LookAt(war, disc.Middle); });
+                    if (i == 2) { war.player.shootPressed = true; war.Step(dt); war.Step(dt); }
+                    Shoot("aim-" + (GunType)i, war.hud.canvas);
+                    war.player.LetGo();
+                }
+                LookAt(war, war.bench.position + Vector3.up * 0.6f);
+                Run(0.6f, () => war.player.move = Vector2.up);
+                war.player.LetGo();
+                Run(0.3f);
+                Shoot("bench", war.hud.canvas);
+                war.shooting.left = 5;
+                war.player.reloadPressed = true;
+                Run(0.75f);
+                Shoot("reload", war.hud.canvas);
+                war = OpenOutside(WarChiefs().First(c => c.grip == Discovery.Grip.Arms).design, 0, null, GunType.Sniper);
+                Run(1f);
+                Shoot("arms", war.hud.canvas);
+            }
+            finally { GunParts.AllOpen = true; SaveGame.pathOverride = null; Island.Use(0); }
         }
 
         /// Pictures of walking outside in first person (101a and on).

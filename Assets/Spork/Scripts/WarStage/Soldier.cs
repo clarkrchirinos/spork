@@ -102,7 +102,8 @@ namespace Spork.WarStage
             far.Init(body);
             TribeDress.Put(body, style, colour);
             if (crown) Headdress.Put(body, colour, style);
-            float size = Mathf.Clamp(1.6f / Mathf.Max(0.2f, body.Height), 0.7f, 1.5f) * (crown ? 1.12f : 1f);
+            // (Your squad is a little smaller than you, so you can see past it.)
+            float size = Mathf.Clamp((c.side == Side.Yours ? 1.3f : 1.6f) / Mathf.Max(0.2f, body.Height), 0.6f, 1.5f) * (crown ? 1.12f : 1f);
             transform.localScale = Vector3.one * size;
             tall = body.Height * size;
             wide = Mathf.Clamp(body.Radius * size * 0.8f, 0.38f, 0.8f);
@@ -289,7 +290,8 @@ namespace Spork.WarStage
         public bool CanSee() => CanSee(game.player);
 
         /// (A soldier that ducks is harder to see too.)
-        float Sight(IFoe f) => ReferenceEquals(f, game.player) ? SightRange : mood == Mood.Fight || Side == Side.Yours ? SeeFight : SeeFar * Mathf.Lerp(1f, 0.45f, f.Low) * Mathf.Lerp(1f, 0.6f, game.day.Night);
+        /// (Raiders that attack the town come close first.)
+        float Sight(IFoe f) => camp.raid ? 26f : ReferenceEquals(f, game.player) ? SightRange : mood == Mood.Fight || Side == Side.Yours ? SeeFight : SeeFar * Mathf.Lerp(1f, 0.45f, f.Low) * Mathf.Lerp(1f, 0.6f, game.day.Night);
 
         public bool CanSee(IFoe p)
         {
@@ -376,6 +378,13 @@ namespace Spork.WarStage
         void Idle(float dt)
         {
             ducked = Mathf.MoveTowards(ducked, 0f, dt * 4f);
+            // (The chief of the town stays by its fire, and turns to you.)
+            if (leader && Side == Side.Town)
+            {
+                if (Flat(home - at).magnitude > 0.8f) { Head(home); Go(dt, CalmPace); }
+                else if (Away < 12f) Face(game.player.transform.position, 90f, dt);
+                return;
+            }
             spotIn -= dt;
             if (spotIn <= 0f)
             {
@@ -416,7 +425,7 @@ namespace Spork.WarStage
             if (Side == Side.Yours)
             {
                 // Back to you when there is nobody left, or when you are far off.
-                if (unseen > 4f || camp.camps.CalledOff(this)) { Set(Mood.Calm); notice = 0f; going = false; return; }
+                if (unseen > (foe == null ? 1f : 4f) || camp.camps.CalledOff(this)) { Set(Mood.Calm); notice = 0f; going = false; return; }
             }
             else if (Flat(at - camp.at).magnitude > camp.leash + 8f || unseen > (camp.raid ? 60f : 14f))
             {

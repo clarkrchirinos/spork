@@ -369,7 +369,7 @@ namespace Spork.WarStage
             {
                 if (post.Empty) { if (!told) { told = true; camps.News($"The {Name} give up. Raise your flag!"); } return; }
                 // They calm down when you have gone and nobody looks for you any more.
-                calm = post.soldiers.Any(s => s.Fighting) || Away < 45f ? 0f : calm + dt;
+                calm = Away < 110f && post.soldiers.Any(s => s.Fighting) || Away < 45f ? 0f : calm + dt;
                 if (calm > 3f) { Calm(); camps.News(save.wrongs > 1 ? $"The {Name} are quiet again." : $"The {Name} have calmed down."); if (save.wrongs > 1) return; }
                 return;
             }
@@ -442,7 +442,7 @@ namespace Spork.WarStage
         // ---------- Talking ----------
 
         /// The chief, close by, and willing to talk.
-        public bool CanTalk => save.state != 2 && !hostile && raid == null && save.wrongs < 2 && Flat(chief.at - game.player.transform.position).magnitude < 3.2f;
+        public bool CanTalk => save.state != 2 && !hostile && raid == null && save.wrongs < 2 && Flat(chief.at - game.player.transform.position).magnitude < 4.5f;
         /// The drum lies at your feet.
         public bool AtDrum => drumThere.gameObject.activeSelf && Flat(drumAt - game.player.transform.position).magnitude < 2.2f;
 

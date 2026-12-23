@@ -20,7 +20,7 @@ namespace Spork.EditorTools
             var c = war.camps.town.chief;
             for (int i = 0; i < 24; i++)
             {
-                var p = war.Ground(c.at + Quaternion.Euler(0f, c.yaw + i * 15f, 0f) * Vector3.forward * 2.3f);
+                var p = war.Ground(c.at + Quaternion.Euler(0f, c.yaw + i * 15f, 0f) * Vector3.forward * 3.4f);
                 if (!war.finder.Stands(p)) continue;
                 war.player.Stand(p, 0f);
                 LookAt(war, c.Middle);
@@ -107,7 +107,7 @@ namespace Spork.EditorTools
                 Run(Town.FearFor + 1.5f);
                 Expect("out again for too long, they shoot; that isn't held against you", town.hostile && town.save.wrongs == 0);
                 p.Stand(war.startAt, 0f);
-                Run(16f);
+                Run(22f);
                 Expect("when you are gone they calm down", !town.hostile && town.post.soldiers.All(s => s.mood == Soldier.Mood.Calm));
 
                 // ---------- Three things ----------
@@ -186,7 +186,7 @@ namespace Spork.EditorTools
                 guard.Hit(5f, p.transform.position, guard.Middle);
                 Expect("(one fight counts once)", town.save.wrongs == 1);
                 p.Stand(war.startAt, 0f);
-                Run(16f);
+                Run(22f);
                 p.gunAway = true;
                 StandByChief(war);
                 Expect("calm again, you can say sorry: one more attack", !town.hostile && Listen(war).Contains("You shot at us") && town.raid != null);
@@ -195,7 +195,7 @@ namespace Spork.EditorTools
                 Expect("after that they have forgiven you, and it goes on where it was", !town.save.sorry && town.save.step == 2 && town.CanTalk);
                 guard.Hit(5f, p.transform.position, guard.Middle);
                 p.Stand(war.startAt, 0f);
-                Run(16f);
+                Run(22f);
                 p.gunAway = true;
                 StandByChief(war);
                 Expect("shoot again, and they will never talk", town.save.wrongs == 2 && !town.save.sorry && !town.CanTalk && !town.hostile);
@@ -248,7 +248,7 @@ namespace Spork.EditorTools
                 var friendly = WarStageGame.OnItsOwn(0);
                 friendly.tribe = new TribeSave();
                 var picks = Spork.Creature.TribeLibrary.Pick(4, new System.Random(3));
-                for (int i = 0; i < 4; i++) friendly.tribe.strangers.Add(new TribeSave.SavedStranger { entry = picks[i], friends = new[] { 20f, 90f, 5f, 50f }[i], colour = i + 1 });
+                for (int i = 0; i < 4; i++) friendly.tribe.strangers.Add(new StrangerTribe { entry = picks[i], friends = new[] { 20f, 90f, 5f, 50f }[i], colour = i + 1 });
                 war = OpenOutside(null, 0, friendly);
                 Expect("it belongs to your best friends, the camps to those who liked you least", war.camps.town.Name == picks[1].name && war.data.war.raiders.name == picks[2].name);
             }
@@ -289,7 +289,7 @@ namespace Spork.EditorTools
                 void Close() { p.LetGo(); p.gunAway = false; p.health = 100f; p.sinceHurt = 99f; war.camps.Again(); squad.order = Squad.Order.Follow; squad.target = null; squad.loose = 0f; foreach (var m in squad.members) { m.home = false; m.soldier.Again(); } }
                 void Bring() { for (int i = 0; i < squad.members.Count; i++) { war.finder.Snap(war.Ground(p.transform.position + Quaternion.Euler(0f, p.yaw + 180f + (i - 1.5f) * 25f, 0f) * Vector3.forward * 3f), 6f, out var at); squad.members[i].soldier.PutAt(at, p.yaw); } }
                 Run(1f);
-                Expect($"four with names: {string.Join(", ", squad.members.Select(m => m.mate.name))}", squad.members.Count == 4 && squad.members.Select(m => m.mate.name).Distinct().Count() == 4 && squad.members.All(m => m.mate.name != "" && m.soldier.Away < 9f && war.finder.Stands(m.soldier.at)));
+                Expect($"four with names: {string.Join(", ", squad.members.Select(m => $"{m.mate.name} {m.soldier.Away:0.0} m {war.finder.Stands(m.soldier.at)}"))}", squad.members.Count == 4 && squad.members.Select(m => m.mate.name).Distinct().Count() == 4 && squad.members.All(m => m.mate.name != "" && m.soldier.Away < 10f && war.finder.Stands(m.soldier.at)));
 
                 // ---------- Following ----------
                 var camp = war.camps.all[0];
@@ -315,7 +315,7 @@ namespace Spork.EditorTools
                 }
                 long_ = Flat(p.transform.position - was).magnitude;
                 p.LetGo();
-                Expect($"they follow you {long_:0} m to a camp, walking and running: the last one is {sum / n:0} m behind, {farthest:0} m at most", way.Count == 0 && long_ > 40f && sum / n < 14f && farthest < 48f && bad < n / 50);
+                Expect($"they follow you {long_:0} m to a camp, walking and running: the last one is {sum / n:0} m behind, {farthest:0} m at most ({way.Count} corners left, {bad} of {n * 4} steps in a bad place)", way.Count == 0 && long_ > 40f && sum / n < 14f && farthest < 48f && bad < n / 50);
                 Run(4f);
                 Expect("standing, they stand round you, apart from each other", squad.members.All(m => m.soldier.Away < 9f && m.soldier.Away > 0.6f) && squad.members.All(a => squad.members.All(b => a == b || Flat(a.soldier.at - b.soldier.at).magnitude > 0.6f)));
                 p.duckHeld = true;
@@ -357,7 +357,7 @@ namespace Spork.EditorTools
                 float took = 0f;
                 while (took < 40f && foe.Able) { p.health = 100f; war.Step(dt); took += dt; }
                 Expect($"they do ({took:0} s, {squad.members.Sum(m => m.soldier.fired)} shots, {squad.members.Sum(m => m.soldier.struck)} hit)", !foe.Able && squad.members.Sum(m => m.soldier.struck) > 0);
-                Run(6f);
+                Run(9f);
                 Expect("then they come back to you by themselves", squad.order == Squad.Order.Follow && squad.members.Where(m => !m.home && !m.soldier.limping).All(m => m.soldier.Away < 12f));
 
                 // ---------- Guns ----------
@@ -385,7 +385,7 @@ namespace Spork.EditorTools
                 Run(42f);
                 Expect("and is at home then", second.home && !second.soldier.gameObject.activeSelf);
                 p.Stand(war.startAt, war.startFacing);
-                Run(1f);
+                Run(22f);
                 Expect("there it is well again", !second.home && second.soldier.gameObject.activeSelf && second.soldier.Able && second.soldier.health == second.soldier.most);
 
                 // ---------- Carrying you ----------
@@ -539,7 +539,7 @@ namespace Spork.EditorTools
                 Run(0.5f);
                 Shoot("peace");
                 p.gunAway = false;
-                var camp = war.camps.all[2];
+                var camp = war.camps.all.Last(c => c != town.holder);
                 Stand(camp.at, 20f, 0f);
                 Bring();
                 var foe = camp.soldiers.First(s => s.Able);

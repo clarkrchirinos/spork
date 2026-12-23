@@ -389,6 +389,9 @@ namespace Spork.UI
             float road = game.fallen - WarStageGame.DarkFor;
             dark = game.Carried ? Mathf.Max(1f - road / 0.7f, (road - Squad.CarryFor + 0.8f) / 0.6f) : game.fallen > 0f ? Mathf.Clamp01(game.fallen / WarStageGame.DarkFor * 1.25f) : Mathf.MoveTowards(dark, 0f, dt / 1.2f);
             ShowStrip();
+            // (Nothing but the sky while they carry you.)
+            foreach (var c in new Component[] { strip, away, shots, targets, doing, bar }) if (c.gameObject.activeSelf == game.Carried) c.gameObject.SetActive(!game.Carried);
+            tipBox.gameObject.SetActive(tips.Count > 0 && !game.Carried);
             ShowHealth();
             ShowSquad();
             fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, dark));

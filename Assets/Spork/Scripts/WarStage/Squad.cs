@@ -59,7 +59,7 @@ namespace Spork.WarStage
             foreach (var m in Saved.ToList()) Make(m);
             heading = Quaternion.Euler(0f, game.startFacing, 0f) * Vector3.forward;
             lastAt = basis = game.startAt;
-            Posts();
+            Posts(game.startAt);
             foreach (var m in members) m.soldier.PutAt(m.soldier.post ?? game.startAt, game.startFacing);
         }
 
@@ -91,7 +91,9 @@ namespace Spork.WarStage
         // ---------- Where they should be ----------
 
         /// A place behind you for each, a little apart. Only looked for anew when you have gone on.
-        void Posts()
+        void Posts() => Posts(You);
+
+        void Posts(Vector3 you)
         {
             var turn = Quaternion.LookRotation(heading);
             int i = 0;
@@ -99,9 +101,9 @@ namespace Spork.WarStage
             {
                 int k = i++;
                 if (m.home || m.soldier.limping) continue;
-                var off = new Vector3((k % 2 == 0 ? -1f : 1f) * (1.5f + k / 2 * 0.5f), 0f, -1.9f - k / 2 * 1.7f);
-                var p = game.Ground(You + turn * off);
-                if (!game.finder.Stands(p) && !game.finder.Snap(p, 4f, out p)) p = You;
+                var off = new Vector3((k % 2 == 0 ? -1f : 1f) * (2.1f + k / 2 * 0.5f), 0f, -2.7f - k / 2 * 2f);
+                var p = game.Ground(you + turn * off);
+                if (!game.finder.Stands(p) && !game.finder.Snap(p, 4f, out p)) p = you;
                 m.soldier.post = p;
             }
         }
@@ -176,6 +178,7 @@ namespace Spork.WarStage
                 }
                 s.gunAway = p.gunAway && !fight;
                 s.Step(dt);
+                MakeWay(s, dt);
                 if (s.limping)
                 {
                     if (Flat(s.at - game.startAt).magnitude < 5f || s.Away > 45f || s.since > 40f) GoesHome(m);
@@ -185,6 +188,23 @@ namespace Spork.WarStage
                 if (order == Order.Follow && s.mood != Soldier.Mood.Fight && s.Away > 45f) CatchUp(m);
                 if (s.Away < 40f) game.look.Tread(s.at, 0.5f);
             }
+        }
+
+        /// Not in your face: it steps aside when it stands right before you, or very close. (Near a workbench you may want to look
+        /// at one, to give it a gun.)
+        void MakeWay(Soldier s, float dt)
+        {
+            var off = Flat(s.at - You);
+            float near = off.magnitude;
+            if (near > 8f || dt <= 0f) return;
+            Vector3 ahead = Quaternion.Euler(0f, game.player.yaw, 0f) * Vector3.forward, right = Vector3.Cross(Vector3.up, ahead);
+            float on = Vector3.Dot(off, ahead), side = Vector3.Dot(off, right);
+            var push = Vector3.zero;
+            if (near < 2.2f + s.wide * 0.5f) push = near > 0.05f ? off / near : -ahead;
+            if (on > 0f && Mathf.Abs(side) < 1.2f + s.wide + 0.2f * on && (camps.Fighting || !game.NearBench(14f))) push += right * (side < 0f ? -1f : 1f);
+            if (push == Vector3.zero) return;
+            var p = game.Ground(s.at + push.normalized * 4f * dt);
+            if (game.finder.Stands(p)) s.at = new Vector3(p.x, game.finder.GroundY(p.x, p.z), p.z);
         }
 
         static bool Able(Member m) => !m.home && m.soldier.Able;
@@ -235,7 +255,7 @@ namespace Spork.WarStage
         // ---------- Guns ----------
 
         /// The one you look at, close by, whom you can give another gun now (near a workbench of yours).
-        public Member AtHand => camps.Fighting ? null : game.NearBench(14f) ? members.Where(m => Able(m) && Flat(m.soldier.at - You).magnitude < 6.5f && Off(m) < 18f).OrderBy(Off).FirstOrDefault() : null;
+        public Member AtHand => camps.Fighting ? null : game.NearBench(14f) ? members.Where(m => Able(m) && Flat(m.soldier.at - You).magnitude < 9f && Off(m) < 18f).OrderBy(Off).FirstOrDefault() : null;
 
         /// How far beside the middle of your view it is.
         float Off(Member m) => Vector3.Angle(m.soldier.Middle - game.player.Eye, game.player.Look * Vector3.forward);
@@ -301,6 +321,8 @@ namespace Spork.WarStage
         /// You are down: whoever is near picks you up.
         public void PickUp()
         {
+            order = Order.Follow;
+            target = null;
             carriers.Clear();
             carriers.AddRange(members.Where(m => Able(m) && m.soldier.Away < 60f));
         }
@@ -362,7 +384,7 @@ namespace Spork.WarStage
             lastAt = basis = game.startAt;
             heading = Quaternion.Euler(0f, game.startFacing, 0f) * Vector3.forward;
             foreach (var m in members) { m.home = false; m.soldier.Again(); }
-            Posts();
+            Posts(game.startAt);
             foreach (var m in members) m.soldier.PutAt(m.soldier.post ?? game.startAt, game.startFacing);
             return gone;
         }

@@ -356,6 +356,9 @@ namespace Spork.WarStage
                 var p = bench.TransformPoint(0f, 0f, s);
                 island.obstacles.Add(new Island.Obstacle { at = new Vector2(p.x, p.z), radius = 0.45f, top = at.y + 0.85f, foot = at.y });
             }
+            // (The others walk round it, and round the targets.)
+            finder.Changed(at, 3f);
+            foreach (var t in Targets) finder.Changed(t.at, 3f);
         }
 
         /// At a workbench of yours, and nobody is after you.

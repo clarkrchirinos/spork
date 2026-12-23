@@ -2168,6 +2168,12 @@ namespace Spork.EditorTools
             var why = new Dictionary<string, int>();
             for (int i = 1; i <= 60; i++) { Island.Use(i * 7717); Island.Whole(out var m); why[m] = why.TryGetValue(m, out int c) ? c + 1 : 1; }
             Debug.Log("[Spork] of 60 random islands: " + string.Join(", ", why.Select(k => (k.Key == "" ? "whole" : "lacks " + k.Key) + " " + k.Value)));
+            // (On these two a bit of hill in the lake made it shallow.)
+            foreach (int map in new[] { 521552365, 1711009187 })
+            {
+                Island.Use(map);
+                Expect($"island {map}, whose lake is too shallow, isn't used", !Island.Whole(out var lack) && lack == "a deep lake");
+            }
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var picked = Enumerable.Range(0, 8).Select(_ => Island.UseNew()).ToList();
             Debug.Log($"[Spork] finding a new island takes {watch.ElapsedMilliseconds / 8} ms on average");

@@ -95,6 +95,12 @@ namespace Spork.CreatureStage
                 float x = LakeSpot.x + Mathf.Cos(a) * r, z = LakeSpot.y + Mathf.Sin(a) * r;
                 if (Weights(x, z).y < 0.95f || Out(x, z) > 0.84f) { missing = "room for the lake"; return false; }
             }
+            // And in the middle, too: a bit of hill or beach in there would make it shallow.
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * Mathf.PI / 3f, r = i == 6 ? 0f : LakeRadius * 0.5f;
+                if (Weights(LakeSpot.x + Mathf.Cos(a) * r, LakeSpot.y + Mathf.Sin(a) * r).y < 0.95f) { missing = "a deep lake"; return false; }
+            }
             // The areas: each a good share, with a high hilltop and cliffs.
             const float grid = 3f;
             int n = Mathf.CeilToInt(Extent * 2f / grid);

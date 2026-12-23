@@ -27,6 +27,12 @@ namespace Spork.WarStage
         /// The gun parts you have found.
         public List<string> gunParts = new List<string>();
 
+        /// The tribe that loves guns most: it has the camps on your island. And its colour.
+        public TribeEntry raiders = new TribeEntry { name = "" };
+        public int raiderColour = -1;
+        /// The camps you have taken.
+        public List<int> camps = new List<int>();
+
         public GunDesign GunOf(GunType t)
         {
             while (guns.Count < 4) guns.Add(new GunDesign { type = (GunType)guns.Count, b = TribeColours.All[Mathf.Clamp(colour, 0, TribeColours.All.Length - 1)] });

@@ -148,8 +148,8 @@ namespace Spork.WarStage
 
     public static class GunParts
     {
-        /// Until there are camps and towns to find parts in, none has a padlock.
-        public static bool AllOpen = true;
+        /// None has a padlock (for the checks and pictures).
+        public static bool AllOpen;
 
         public static readonly (GunSlot slot, string name)[] Slots =
         {

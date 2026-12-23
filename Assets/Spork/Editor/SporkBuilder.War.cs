@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -776,6 +776,7 @@ namespace Spork.EditorTools
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             const float dt = 1f / 60f;
             SaveGame.pathOverride = TestSavePath(true);
+            GunParts.AllOpen = true;
             try
             {
                 // ---------- The parts ----------
@@ -1015,7 +1016,7 @@ namespace Spork.EditorTools
                 float ms = (float)watch.Elapsed.TotalMilliseconds / 50f;
                 Expect($"building the model again while dragging takes under 5 ms ({ms:0.0})", ms < 5f);
             }
-            finally { GunParts.AllOpen = true; AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
+            finally { GunParts.AllOpen = false; AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] gun maker check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
@@ -1025,6 +1026,7 @@ namespace Spork.EditorTools
             string outDir = Path.GetFullPath("Logs/previews");
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir, "102*.png")) File.Delete(f);
+            GunParts.AllOpen = true;
             const float dt = 1f / 60f;
             SaveGame.pathOverride = TestSavePath(true);
             try
@@ -1101,7 +1103,7 @@ namespace Spork.EditorTools
                 Run(1f);
                 Shoot("arms", war.hud.canvas);
             }
-            finally { GunParts.AllOpen = true; SaveGame.pathOverride = null; Island.Use(0); }
+            finally { GunParts.AllOpen = false; SaveGame.pathOverride = null; Island.Use(0); }
         }
 
         /// Pictures of walking outside in first person (101a and on).

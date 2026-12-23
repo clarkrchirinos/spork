@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.Creature;
 using Spork.CreatureStage;
 using UnityEngine;
@@ -28,6 +29,26 @@ namespace Spork.WarStage
         /// The shot pushes the view up, and it comes down again.
         public float kick;
         public bool Running { get; private set; }
+        /// 100: well. It comes back by itself when nothing has hit you for a while.
+        public float health = Most, sinceHurt = 99f;
+        public const float Most = 100f, HealsAfter = 6f, HealsBy = 14f;
+        /// From where the last hits came, and how long ago (for the arcs on the screen).
+        public readonly List<(Vector3 from, float at)> blows = new List<(Vector3, float)>();
+        public float Clock => clock;
+        /// The middle of its body, where others aim.
+        public Vector3 Middle => transform.position + Vector3.up * (tall * Mathf.Lerp(0.62f, 0.34f, ducked));
+
+        /// Somebody hit you.
+        public void Hurt(float damage, Vector3 from)
+        {
+            if (game.fallen > 0f || health <= 0f) return;
+            health = Mathf.Max(0f, health - damage);
+            sinceHurt = 0f;
+            kick += Mathf.Min(3f, damage * 0.12f);
+            blows.RemoveAll(b => (b.from - from).magnitude < 2f || clock - b.at > 2f);
+            blows.Add((from, clock));
+            if (health <= 0f) game.Fallen();
+        }
 
         public const float MouseTurn = 0.11f, MostPitch = 84f, RunBoost = 1.6f, DuckShare = 0.5f, AimShare = 0.6f, BackShare = 0.75f, Accel = 11f, Gravity = 16f;
         public const float Radius = 0.42f, DuckLow = 0.58f, Wide = 60f, AimWide = 42f, StepEvery = 1.25f;
@@ -92,6 +113,8 @@ namespace Spork.WarStage
         public void Step(float dt)
         {
             clock += dt;
+            sinceHurt += dt;
+            if (sinceHurt > HealsAfter && health > 0f) health = Mathf.Min(Most, health + HealsBy * dt);
             // (Aiming, the same hand turns the view less.)
             float turn = MouseTurn * game.cam.fieldOfView / Wide;
             yaw = Mathf.Repeat(yaw + look.x * turn, 360f);

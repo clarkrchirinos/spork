@@ -47,6 +47,11 @@ namespace Spork.WarStage
         public GunHands hands;
         public WarHud hud;
         public GunMaker maker;
+        public Camps camps;
+        /// Beaten: how long ago (0: you aren't). It gets dark, and you wake up at home.
+        public float fallen;
+        public const float DarkFor = 1.6f;
+        public Color RaiderColour => TribeColours.All[Mathf.Clamp(data.war.raiderColour, 0, TribeColours.All.Length - 1)];
         public bool Making => maker != null && maker.IsOpen;
         /// The workbench outside, where you can change your gun.
         public Transform bench;
@@ -91,6 +96,7 @@ namespace Spork.WarStage
             trial = onlyLook;
             if (data.creature == null || data.creature.sections.Count == 0) data.creature = CreatureDesign.Starter();
             if (data.war == null || data.war.version == 0 || data.war.chief.sections.Count == 0) data.war = WarSave.Of(data.creature, TribeColours.For(data.creature));
+            PickRaiders();
             BuildWorld();
             discovery = new GameObject("Discovery").AddComponent<Discovery>();
             discovery.Init(this);
@@ -100,6 +106,17 @@ namespace Spork.WarStage
             // (Closing the game during the scene comes back to its start.)
             Save();
             if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
+        }
+
+        /// The camps belong to the tribe you got on with worst; without any, to one of the library.
+        void PickRaiders()
+        {
+            var war = data.war;
+            if (war.raiderColour >= 0 && !string.IsNullOrEmpty(war.raiders.name)) return;
+            var worst = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0).OrderBy(s => s.friends).ThenBy(s => s.hearts).FirstOrDefault();
+            war.raiders = (worst != null ? worst.entry : TribeLibrary.Pick(1, new System.Random(data.map))[0]).Clone();
+            if (string.IsNullOrEmpty(war.raiders.name)) war.raiders.name = "Raiders";
+            war.raiderColour = worst != null && worst.colour >= 0 && worst.colour != war.colour ? worst.colour : TribeColours.For(war.raiders.design, new[] { war.colour });
         }
 
         void BuildWorld()
@@ -212,6 +229,7 @@ namespace Spork.WarStage
                 look.Wear(b, 4f);
                 look.WearPath(fireAt, b, 1.25f, 0.9f);
             }
+            camps?.Wear(look);
             look.WearDone();
         }
 
@@ -285,6 +303,8 @@ namespace Spork.WarStage
                 startAt = Ground(hutAt + hutTurn * Quaternion.Euler(0f, (i % 12 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (4.2f + i / 12 * 0.8f));
             Targets = RangeTarget.Place(this, startAt, out startFacing);
             PlaceBench();
+            camps = new Camps(this);
+            WearEarth();
             hands = new GameObject("Gun").AddComponent<GunHands>();
             hands.Init(this);
             hud = new GameObject("War HUD").AddComponent<WarHud>();
@@ -296,6 +316,7 @@ namespace Spork.WarStage
             player.Stand(startAt, startFacing);
             hands.Step(0f);
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
+            if (camps.Taken < camps.all.Count) hud.events.Add("Gun lovers have camps on your island. The marks at the top show where.", 14f);
         }
 
         /// The workbench stands near the start, behind you or at your side.
@@ -319,19 +340,54 @@ namespace Spork.WarStage
             }
         }
 
-        public bool AtBench => Walking && Vector3.ProjectOnPlane(bench.position - player.transform.position, Vector3.up).magnitude < 2.4f;
+        /// At a workbench of yours, and nobody is after you.
+        public bool AtBench => Walking && fallen <= 0f && !camps.Fighting && (Near(bench.position) || camps.all.Exists(c => c.taken && Near(c.benchAt)));
+        bool Near(Vector3 p) => Vector3.ProjectOnPlane(p - player.transform.position, Vector3.up).magnitude < 2.4f;
+
+        /// Beaten: it gets dark.
+        public void Fallen()
+        {
+            if (fallen > 0f) return;
+            fallen = 1e-4f;
+            player.LetGo();
+        }
+
+        /// The next morning, at home. What you hadn't taken yet is as it was.
+        void WakeUp()
+        {
+            fallen = 0f;
+            camps.Again();
+            player.health = FirstPerson.Most;
+            player.sinceHurt = 99f;
+            player.blows.Clear();
+            player.kick = 0f;
+            player.Stand(startAt, startFacing);
+            shooting.SetGun(data.war.Gun);
+            day.time = Morning;
+            day.Apply();
+            hud.Dark();
+            hud.events.Add("You were beaten, and wake up at home. Try another way, or another gun.", 10f);
+        }
 
         bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !discovery.folk.Exists(f => (f.at - p).magnitude < 1.8f);
 
         void Walk(float dt)
         {
             if (Paused) return;
+            if (fallen > 0f)
+            {
+                fallen += dt;
+                player.LetGo();
+                if (fallen >= DarkFor) WakeUp();
+            }
+            if (player.usePressed && camps.AtFlag is Camp flag) { player.usePressed = false; camps.Take(flag); }
             if (player.usePressed && AtBench) { player.usePressed = false; OpenMaker(); return; }
             player.usePressed = false;
             day.Step(dt, player.transform.position);
             player.Step(dt);
             shooting.Step(dt);
             foreach (var t in Targets) t.Step(dt);
+            camps.Step(dt);
             hands.Step(dt);
             discovery.Village(dt, player.transform.position);
             int hit = 0;
@@ -355,6 +411,7 @@ namespace Spork.WarStage
                 p = new Vector3(at.x + d.x, p.y, at.z + d.y);
             }
             foreach (var f in discovery.folk) From(f.at, room + 0.45f);
+            foreach (var c in camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);
             From(fireAt, room + 0.75f);
             return p;
@@ -363,6 +420,7 @@ namespace Spork.WarStage
         /// Somebody shot from here to there: whoever is near either end, or in between, jumps.
         public void Bang(Vector3 from, Vector3 to, float loud = 1f)
         {
+            camps.Heard(from, to, loud);
             foreach (var f in discovery.folk)
             {
                 var m = f.at + Vector3.up * 0.8f;
@@ -380,6 +438,7 @@ namespace Spork.WarStage
             {
                 foreach (var t in Targets) look.Keep(t.at, t.kind == RangeTarget.Kind.Slider ? 2.6f : 0.7f);
                 look.Keep(bench.position, 1.3f);
+                camps.Tidy();
                 look.Tread(player.transform.position, 0.45f);
             }
             look.Step(dt, Ground(cam.transform.position + Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized * (Walking ? 16f : 9f)), Walking || discovery.phase == Discovery.Phase.Blast ? 1f : 0f);

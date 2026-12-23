@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.Cell;
 using Spork.CreatureStage;
 using Spork.TribeStage;
@@ -83,13 +84,21 @@ namespace Spork.WarStage
             var puffs = game.look.puffs;
             float reach = Mathf.Min(n.reach * Beyond, Farthest), damage = 0f;
             IHittable struck = null;
+            hitBy.Clear();
             for (int i = 0; i < n.pellets; i++)
             {
                 var off = Random.insideUnitCircle * spread;
                 Vector3 way = cam.rotation * Quaternion.Euler(off.y, off.x, 0f) * Vector3.forward;
                 // (All pellets are on their way before the first one tips a target over.)
                 var hit = Trace(game, cam.position, way, reach, out lastAt);
-                if (hit != null) { struck = hit; damage += n.DamageAt((lastAt - cam.position).magnitude); }
+                if (hit != null) 
+                {
+                    float by = n.DamageAt((lastAt - cam.position).magnitude);
+                    struck = hit;
+                    damage += by;
+                    int k = hitBy.FindIndex(h => h.who == hit);
+                    if (k < 0) hitBy.Add((hit, by, lastAt)); else hitBy[k] = (hit, hitBy[k].damage + by, lastAt);
+                }
                 else if ((lastAt - cam.position).magnitude < reach - 0.5f)
                 {
                     // Dust, or spray, or splinters.
@@ -103,11 +112,16 @@ namespace Spork.WarStage
             lastHit = struck;
             lastDamage = damage;
             game.player.kick += n.kick;
-            if (struck != null && struck.Hit(damage, cam.position, lastAt = hitAt)) { hits++; game.hud.Struck(damage); }
+            // (Pellets can hit several; each gets its own.)
+            bool counts = false;
+            foreach (var (who, by, at) in hitBy) counts |= who.Hit(by, game.player.transform.position, at);
+            if (struck != null) lastAt = hitAt;
+            if (counts) { hits++; game.hud.Struck(damage); }
             game.Bang(cam.position, lastAt, n.loud);
         }
 
         Vector3 hitAt;
+        readonly List<(IHittable who, float damage, Vector3 at)> hitBy = new List<(IHittable, float, Vector3)>();
 
         /// Follows a shot until it meets something: a target, the ground, the sea, a trunk, a rock, a hut or a village wall.
         public static IHittable Trace(WarStageGame game, Vector3 from, Vector3 way, float reach, out Vector3 at)
@@ -118,6 +132,7 @@ namespace Spork.WarStage
             {
                 var p = from + way * t;
                 foreach (var target in game.Targets) if (target.Crossed(was, p, out at)) return target;
+                if (game.camps != null) foreach (var c in game.camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Crossed(was, p, out at)) return s;
                 if (Solid(game, p))
                 {
                     // (Look closer where it is between the last two steps.)

@@ -344,6 +344,7 @@ namespace Spork.TribeStage
 
         // ---------- Favours ----------
 
+        static readonly Good[] Any = { Good.Food, Good.Wood, Good.Stone, Good.Shell };
         static readonly Good[][] Wants = { new[] { Good.Food, Good.Shell }, new[] { Good.Stone, Good.Shell }, new[] { Good.Shell, Good.Wood }, new[] { Good.Wood, Good.Food } };
 
         void StepFavour(StrangerTribe t, float dt)
@@ -390,7 +391,7 @@ namespace Spork.TribeStage
             }
             if (ask == Ask.Bring)
             {
-                f.good = (int)(good ?? (R() < 0.75f ? Wants[t.entry.mood][rnd.Next(2)] : (Good)rnd.Next(4)));
+                f.good = (int)(good ?? (R() < 0.75f ? Wants[t.entry.mood][rnd.Next(2)] : Any[rnd.Next(4)]));
                 f.much = 10 + 5 * rnd.Next(3);
             }
             f.ask = (int)ask;
@@ -662,7 +663,7 @@ namespace Spork.TribeStage
                 if (t.village != null && t.Standing != Standing.Sailing) foreach (var m in t.village.members) t.spots.Add(m.Position);
             }
             s.strangers = tribes;
-            foreach (Good g in Enum.GetValues(typeof(Good))) s.goods[(int)g] += OnTheWay(g);
+            foreach (Good g in Enum.GetValues(typeof(Good))) s.goods[(int)(g == Good.Food ? Good.Fruit : g)] += OnTheWay(g);
         }
 
         public void Restore(TribeSave s)

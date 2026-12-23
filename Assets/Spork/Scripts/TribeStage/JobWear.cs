@@ -112,7 +112,7 @@ namespace Spork.TribeStage
 
         public static Color GoodColor(Good g) => g switch
         {
-            Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
+            Good.Fruit => new Color(0.9f, 0.24f, 0.2f), Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Meat => new Color(0.74f, 0.27f, 0.25f), Good.Hide => new Color(0.85f, 0.6f, 0.36f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
         };
 
         /// A little heap of something: level 1 is an armful, 5 a full store.
@@ -123,12 +123,24 @@ namespace Spork.TribeStage
                 for (int x = 0; x < row; x++)
                 {
                     float px = (x - (row - 1) * 0.5f) * 0.24f, py = 0.1f + y * 0.19f;
-                    if (g == Good.Wood) MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, -0.42f), Vector3.zero, Vector3.one), 7, 0.115f, 0.84f, 0.1f);
+                    // Hides lie rolled up; each piece of meat has its bone sticking out.
+                    if (g == Good.Hide)
+                    {
+                        MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, -0.36f), Vector3.zero, Vector3.one), 9, 0.125f, 0.72f, 0.125f);
+                        foreach (float z in new[] { -0.2f, 0.2f }) MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, z - 0.03f), Vector3.zero, Vector3.one), 9, 0.14f, 0.06f, 0.14f);
+                    }
+                    else if (g == Good.Meat)
+                        foreach (float z in new[] { -0.2f, 0.2f })
+                        {
+                            MeshKit.Sphere(b, MeshKit.TRS(new Vector3(px, py, z), new Vector3(0f, x * 35f + y * 60f, 0f), new Vector3(0.12f, 0.11f, 0.18f)), 8, 5, 0.1f, x + y + 2);
+                            MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, z + Mathf.Sign(z) * 0.1f), z > 0f ? Vector3.zero : new Vector3(0f, 180f, 0f), Vector3.one), 6, 0.035f, 0.24f, 0.05f);
+                        }
+                    else if (g == Good.Wood) MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, -0.42f), Vector3.zero, Vector3.one), 7, 0.115f, 0.84f, 0.1f);
                     else
                         for (int z = -1; z <= 1; z++)
                         {
                             var at = new Vector3(px, py, z * 0.23f);
-                            if (g == Good.Food) MeshKit.Sphere(b, MeshKit.TRS(at, Vector3.zero, new Vector3(0.12f, 0.13f, 0.12f)), 7, 5);
+                            if (g == Good.Fruit || g == Good.Food) MeshKit.Sphere(b, MeshKit.TRS(at, Vector3.zero, new Vector3(0.12f, 0.13f, 0.12f)), 7, 5);
                             else if (g == Good.Stone) MeshKit.Sphere(b, MeshKit.TRS(at, new Vector3(0f, x * 50f + z * 31f, 0f), new Vector3(0.15f, 0.11f, 0.13f)), 6, 4, 0.25f, x + z + 4);
                             else MeshKit.Cone(b, MeshKit.TRS(at + Vector3.down * 0.08f, new Vector3(-90f, x * 40f, 0f), Vector3.one), 7, 0.11f, 0.15f, 0.02f);
                         }

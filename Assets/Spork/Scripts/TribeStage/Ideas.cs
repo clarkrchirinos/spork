@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     /// What can be put on the thinking stone.
-    public enum Thing { Fruit, Meat, Wood, Stone, Shell, Fire }
+    public enum Thing { Fruit, Meat, Wood, Stone, Shell, Fire, Hide }
 
     /// The 15 ideas, which two things lead to each, and what they do.
     public static class Ideas
@@ -17,8 +17,8 @@ namespace Spork.TribeStage
         {
             public Idea idea;
             public Thing a, b;
-            /// What it does, and a hint for while it isn't found.
-            public string does, hint;
+            /// How the two things make it, what it does, and a hint for while it isn't found.
+            public string how, does, hint;
             /// It only gets a use with a later piece of the stage (the fights, and your own rafts).
             public bool later;
         }
@@ -27,25 +27,25 @@ namespace Spork.TribeStage
         public const int Cost = 2;
         public const int Count = 15;
 
-        static Info I(Idea idea, Thing a, Thing b, string does, string hint, bool later = false) => new Info { idea = idea, a = a, b = b, does = does, hint = hint, later = later };
+        static Info I(Idea idea, Thing a, Thing b, string how, string does, string hint, bool later = false) => new Info { idea = idea, a = a, b = b, how = how, does = does, hint = hint, later = later };
 
         public static readonly Info[] All =
         {
-            I(Idea.Cooking, Thing.Meat, Thing.Fire, "Meat feeds twice as much.", "Dinner could be so much better."),
-            I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Everyone carries twice as much.", "Something to carry more with."),
-            I(Idea.Fishing, Thing.Wood, Thing.Shell, "Gatherers also fish from the shore.", "There is food in the water too."),
-            I(Idea.Garden, Thing.Fruit, Thing.Fruit, "You can build gardens, where food grows.", "What if fruit grew next to the huts?"),
-            I(Idea.Spears, Thing.Wood, Thing.Stone, "Hunters need fewer hits.", "Something long with a sharp end."),
-            I(Idea.Slings, Thing.Meat, Thing.Stone, "Hunters hit from far away.", "Hitting without getting close."),
-            I(Idea.Shields, Thing.Stone, Thing.Shell, "Guards will be harder to hurt.", "Something hard to hide behind.", true),
-            I(Idea.Wall, Thing.Stone, Thing.Fire, "You will be able to wall in your village.", "Nobody would just walk in any more.", true),
-            I(Idea.Drums, Thing.Meat, Thing.Wood, "Your war cry will last longer.", "Boom! Boom! Boom!", true),
-            I(Idea.FacePaint, Thing.Fruit, Thing.Shell, "Your tribe wears its own colours.", "Everyone would know who you are."),
-            I(Idea.FireDance, Thing.Shell, Thing.Fire, "They dance round the fire at night.", "Nights by the fire are a bit quiet."),
-            I(Idea.Gifts, Thing.Shell, Thing.Shell, "You can send a gift of shells to other tribes.", "Something pretty for somebody else."),
-            I(Idea.Paths, Thing.Stone, Thing.Stone, "Walking near the village is faster.", "It is so bumpy round the village."),
-            I(Idea.Bridge, Thing.Wood, Thing.Wood, "You can build a bridge over the lake.", "The long way round the lake takes ages."),
-            I(Idea.Rafts, Thing.Wood, Thing.Fire, "A raft in your tribe's colour lies at the beach. One day you will sail it.", "What is out there on the sea?", true),
+            I(Idea.Cooking, Thing.Meat, Thing.Fire, "Meat, roasted over the fire.", "Hunters bring twice as much meat.", "Dinner could be so much better."),
+            I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Thin twigs woven into something to put fruit in.", "Everyone carries twice as much.", "Something to carry more fruit with."),
+            I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "Gatherers also fish from the shore.", "There is food in the water too. If only we had a hook!"),
+            I(Idea.Garden, Thing.Fruit, Thing.Fruit, "Put fruit in the ground and more fruit comes up.", "You can build gardens, where food grows.", "What if fruit grew next to the huts?"),
+            I(Idea.Spears, Thing.Wood, Thing.Stone, "A sharp stone on a long stick.", "Hunters need fewer hits.", "Something long with a sharp end."),
+            I(Idea.Slings, Thing.Hide, Thing.Stone, "A strap of hide flings a stone a long way.", "Hunters hit from far away.", "Swing it round and let go!"),
+            I(Idea.Shields, Thing.Hide, Thing.Hide, "One thick hide on top of another.", "Guards will be harder to hurt.", "Something tough to hide behind.", true),
+            I(Idea.Wall, Thing.Stone, Thing.Stone, "Stone upon stone upon stone.", "You will be able to wall in your village.", "Nobody would just walk in any more.", true),
+            I(Idea.Drums, Thing.Hide, Thing.Shell, "Hide pulled tight over a big hollow shell.", "Your war cry will last longer.", "Boom! Boom! Boom!", true),
+            I(Idea.FacePaint, Thing.Fruit, Thing.Shell, "Red juice, mixed in a shell.", "Your tribe wears its own colours.", "Berry juice never comes off. Hmm..."),
+            I(Idea.FireDance, Thing.Wood, Thing.Fire, "More wood, a bigger fire, and round it they go.", "They dance round the fire at night.", "The fire could be bigger. Much bigger!"),
+            I(Idea.Gifts, Thing.Shell, Thing.Shell, "Pretty shells, strung together.", "You can send a gift of shells to other tribes.", "Something pretty for somebody else."),
+            I(Idea.Paths, Thing.Stone, Thing.Shell, "Flat stones, with crushed shells between them.", "Walking near the village is faster.", "It is so bumpy round the village."),
+            I(Idea.Bridge, Thing.Wood, Thing.Wood, "Log after log, all the way across.", "You can build a bridge over the lake.", "The long way round the lake takes ages."),
+            I(Idea.Rafts, Thing.Wood, Thing.Hide, "Logs to float on, and a hide for a sail.", "A raft in your tribe's colour lies at the beach. One day you will sail it.", "It floats, but how do we catch the wind?", true),
         };
 
         static readonly (Thing a, Thing b, string words)[] Silly =
@@ -53,9 +53,16 @@ namespace Spork.TribeStage
             (Thing.Fruit, Thing.Meat, "It tastes of fruit. And of meat. Nobody wants any more."),
             (Thing.Fruit, Thing.Stone, "The stone is sticky now. So is everybody else."),
             (Thing.Fruit, Thing.Fire, "Pop! Hot fruit, all over the village."),
+            (Thing.Fruit, Thing.Hide, "A hat full of squashed fruit. It drips."),
             (Thing.Meat, Thing.Meat, "Meat on meat makes... more meat."),
+            (Thing.Meat, Thing.Wood, "Now the wood smells of dinner. And dinner is full of splinters."),
+            (Thing.Meat, Thing.Stone, "Very flat meat. It won't come off the stone."),
             (Thing.Meat, Thing.Shell, "It looked like a fish for a moment. It was not a fish."),
+            (Thing.Meat, Thing.Hide, "That is just the animal again, only sadder."),
+            (Thing.Stone, Thing.Fire, "A hot stone. Ow! Ow! Who wants to hold it next?"),
+            (Thing.Shell, Thing.Fire, "Crack! Bits of shell everywhere. Mind your feet."),
             (Thing.Fire, Thing.Fire, "More fire! Something smells a little burnt."),
+            (Thing.Fire, Thing.Hide, "Phew, what a stink! Everyone moves to the other side of the village."),
         };
 
         static bool Same(Thing a, Thing b, Thing x, Thing y) => a == x && b == y || a == y && b == x;
@@ -70,11 +77,11 @@ namespace Spork.TribeStage
         /// What happens with a silly pair.
         public static string Joke(Thing a, Thing b) => System.Array.Find(Silly, s => Same(s.a, s.b, a, b)).words;
 
-        /// What it costs to put these on the stone. (Fruit and meat are both food.)
+        /// What it costs to put these on the stone.
         public static (Good, int)[] Price(Thing a, Thing b) =>
             new[] { a, b }.Where(t => t != Thing.Fire).GroupBy(GoodOf).Select(g => (g.Key, g.Count() * Cost)).ToArray();
 
-        public static Good GoodOf(Thing t) => t switch { Thing.Wood => Good.Wood, Thing.Stone => Good.Stone, Thing.Shell => Good.Shell, _ => Good.Food };
+        public static Good GoodOf(Thing t) => t switch { Thing.Wood => Good.Wood, Thing.Stone => Good.Stone, Thing.Shell => Good.Shell, Thing.Meat => Good.Meat, Thing.Hide => Good.Hide, _ => Good.Fruit };
 
         public static string Words((Good good, int much)[] price) => price.Length == 0 ? "Free" : string.Join(", ", price.Select(p => p.much + " " + p.good.ToString().ToLowerInvariant() + (p.good == Good.Shell ? "s" : "")));
     }
@@ -165,11 +172,7 @@ namespace Spork.TribeStage
             root.SetParent(things, false);
             root.localPosition = new Vector3(x, Top, 0f);
             root.localScale = Vector3.one * 0.62f;
-            if (t == Thing.Fire)
-                Village.Piece(root, "flame", MeshKit.Cached("smallFlame", b =>
-                {
-                    for (int i = 0; i < 3; i++) MeshKit.Cone(b, MeshKit.TRS(new Vector3(Mathf.Cos(i * 2.1f), 0f, Mathf.Sin(i * 2.1f)) * 0.14f, new Vector3(-90f, i * 40f, 0f), Vector3.one), 6, 0.24f, 0.95f - i * 0.2f);
-                }), CellAssets.glow, new Color(1.6f, 0.7f, 0.18f));
+            if (t == Thing.Fire) Firelight.Flames(root).localScale = Vector3.one * 0.55f;
             else if (t == Thing.Meat) MeatModel(root);
             else Village.Piece(root, "heap", JobWear.GoodMesh(Ideas.GoodOf(t), 1), CellAssets.part, JobWear.GoodColor(Ideas.GoodOf(t)));
         }
@@ -202,7 +205,7 @@ namespace Spork.TribeStage
                 Puff(new Color(1.7f, 1.3f, 0.4f), CellAssets.glow, 22, 3.2f);
                 game.home.Learned(idea);
                 var info = Ideas.Of(idea);
-                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.does + (info.later ? " (It has no use yet.)" : ""), 8f);
+                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.how + " " + info.does + (info.later ? " (It has no use yet.)" : ""), 8f);
                 game.hud.Think(who, UI.Pictures.Of(idea));
             }
             else

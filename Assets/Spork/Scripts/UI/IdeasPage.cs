@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The thinking stone close by: six things to put on it two at a time (click them, or drag them onto the stone), and the 15
+    /// The thinking stone close by: seven things to put on it two at a time (click them, or drag them onto the stone), and the 15
     /// ideas, dark until they are found. The game stands still while it is open.
     public class IdeasPage : MonoBehaviour
     {
@@ -77,15 +77,17 @@ namespace Spork.UI
             var root = panel.transform;
 
             Put(UiKit.Label(root, "The thinking stone", 32, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold), 32f, 18f, 480f, 48f);
-            Put(UiKit.Label(root, "Click two things, or drag them onto the stone. Somebody will tinker with them.", 17, UiKit.Muted), 32f, 62f, 500f, 48f);
+            Put(UiKit.Label(root, "Click two things, or drag them onto the stone. Each costs " + Ideas.Cost + ", and fire is free.", 17, UiKit.Muted), 32f, 62f, 500f, 48f);
             backButton = Press(root, "Back", "Back", 20, Close);
             Put(backButton, 1064f, 22f, 108f, 44f);
 
-            for (int i = 0; i < 6; i++)
+            var things = (Thing[])Enum.GetValues(typeof(Thing));
+            for (int i = 0; i < things.Length; i++)
             {
-                var t = (Thing)i;
+                var t = things[i];
                 var b = Press(root, "thing " + t, "", 16, () => Pick(t));
-                Put(b, 32f + i % 3 * 166f, 122f + i / 3 * 134f, 156f, 124f);
+                // Four, and three below them in the middle.
+                Put(b, 32f + i % 4 * 124f + i / 4 * 62f, 122f + i / 4 * 134f, 116f, 124f);
                 Picture(b.transform, Pictures.Of(t), 0f).rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-38f, -80f), new Vector2(38f, -4f));
                 var name = b.GetComponentInChildren<Text>();
                 name.text = t.ToString();
@@ -193,7 +195,7 @@ namespace Spork.UI
             if (idea == Idea.None) { about.text = "Point at a dark shape for a hint."; return; }
             var info = Ideas.Of(idea);
             about.text = !v.Knows(idea) ? "<b>?</b>\n" + info.hint
-                : "<b>" + Ideas.Name(idea) + "</b>  (" + Ideas.Name(info.a) + " + " + Ideas.Name(info.b) + ")\n" + info.does + (info.later ? "\n<color=#99c7c2>It has no use yet: that part of the game is still to come.</color>" : "");
+                : "<b>" + Ideas.Name(idea) + "</b>  (" + Ideas.Name(info.a) + " + " + Ideas.Name(info.b) + ")\n" + info.how + "\n" + info.does + (info.later ? "\n<color=#99c7c2>It has no use yet: that part of the game is still to come.</color>" : "");
         }
 
         void Refresh()
@@ -209,7 +211,7 @@ namespace Spork.UI
             foreach (var t in thingButton.Keys)
             {
                 bool known = first.HasValue && second == null && stone.Known(first.Value, t);
-                thingNote[t].text = known ? "tried already" : t == Thing.Fire ? "free" : Ideas.Cost + " " + Ideas.GoodOf(t).ToString().ToLowerInvariant() + (t == Thing.Shell ? "s" : "") + " (have " + v.Count(Ideas.GoodOf(t)) + ")";
+                thingNote[t].text = known ? "tried already" : t == Thing.Fire ? "free" : "you have " + v.Count(Ideas.GoodOf(t));
                 thingButton[t].image.color = known ? UiKit.Well : UiKit.ButtonBg;
             }
             string why = first.HasValue && second.HasValue ? stone.Why(first.Value, second.Value) : stone.lying.HasValue ? "Somebody is tinkering now. Come back when they are done." : null;

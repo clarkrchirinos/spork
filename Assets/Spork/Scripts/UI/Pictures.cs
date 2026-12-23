@@ -44,7 +44,7 @@ namespace Spork.UI
         static Color C(float r, float g, float b) => new Color(r, g, b);
         static readonly Color Red = C(0.92f, 0.24f, 0.22f), Meat = C(0.8f, 0.34f, 0.28f), Bone = C(0.98f, 0.95f, 0.85f), Bark = C(0.58f, 0.37f, 0.24f), Pale = C(0.86f, 0.66f, 0.44f),
             Grey = C(0.62f, 0.62f, 0.68f), Light = C(0.8f, 0.8f, 0.85f), Pink = C(1f, 0.76f, 0.7f), Orange = C(1f, 0.52f, 0.14f), Yellow = C(1f, 0.86f, 0.32f), Green = C(0.42f, 0.8f, 0.4f),
-            Blue = C(0.32f, 0.66f, 0.94f), Straw = C(0.92f, 0.72f, 0.36f), Teal = C(0.45f, 0.86f, 0.74f), Dark = C(0.12f, 0.13f, 0.2f);
+            Blue = C(0.32f, 0.66f, 0.94f), Straw = C(0.92f, 0.72f, 0.36f), Teal = C(0.45f, 0.86f, 0.74f), Dark = C(0.12f, 0.13f, 0.2f), Tan = C(0.88f, 0.64f, 0.4f);
 
         static Sprite Make(string key, System.Action<Pad> draw)
         {
@@ -76,7 +76,7 @@ namespace Spork.UI
         /// A hut going up, and somebody nobody can find.
         public static Sprite Hut => Make("hut", p => p.Line(Pale, 32f, 24f, 12f, 68f, 24f, 12f).Line(Pale, 32f, 36f, 12f, 68f, 36f, 12f).Line(Straw, 20f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 80f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 34f, 54f, 8f, 66f, 54f, 8f).Line(Straw, 50f, 58f, 12f, 50f, 70f, 8f).Line(Dark, 50f, 18f, 8f, 50f, 32f, 8f));
         public static Sprite Lost => Make("lost", p => p.Line(Orange, 32f, 70f, 7f, 42f, 84f, 7f).Line(Orange, 42f, 84f, 7f, 60f, 84f, 7f).Line(Orange, 60f, 84f, 7f, 70f, 70f, 7f).Line(Orange, 70f, 70f, 7f, 66f, 58f, 7f).Line(Orange, 66f, 58f, 7f, 50f, 46f, 7f).Line(Orange, 50f, 46f, 7f, 50f, 34f, 7f).Dot(Orange, 50f, 15f, 9f));
-        public static Sprite Of(Good g) => Of(g switch { Good.Food => Thing.Fruit, Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, _ => Thing.Shell });
+        public static Sprite Of(Good g) => Of(g switch { Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, Good.Shell => Thing.Shell, Good.Meat => Thing.Meat, Good.Hide => Thing.Hide, _ => Thing.Fruit });
 
         /// Two marks for a silly pair: a puff of soot with stars for eyes.
         public static Sprite Oops => Make("oops", p =>
@@ -99,6 +99,12 @@ namespace Spork.UI
                 case Thing.Shell:
                     for (int i = -3; i <= 3; i++) { float a = i * 21f * Mathf.Deg2Rad; p.Line(i % 2 == 0 ? Pink : Color.Lerp(Pink, Color.white, 0.45f), 50f, 24f, 5f, 50f + Mathf.Sin(a) * 48f, 24f + Mathf.Cos(a) * 48f, 9.5f); }
                     p.Line(Pink, 38f, 20f, 6f, 62f, 20f, 6f);
+                    break;
+                case Thing.Hide:
+                    // A skin laid out flat: a leg at each corner, a neck, a tail, and spots.
+                    foreach (float s in new[] { -1f, 1f }) p.Line(Tan, 50f + s * 14f, 66f, 13f, 50f + s * 34f, 82f, 7f).Line(Tan, 50f + s * 14f, 34f, 13f, 50f + s * 34f, 16f, 7f);
+                    p.Line(Tan, 50f, 34f, 24f, 50f, 64f, 24f).Line(Tan, 50f, 76f, 12f, 50f, 88f, 8f).Line(Tan, 50f, 20f, 5f, 50f, 8f, 2.5f);
+                    p.Dot(Bark, 40f, 62f, 6f).Dot(Bark, 58f, 54f, 7f).Dot(Bark, 42f, 38f, 5f).Dot(Bark, 60f, 34f, 4f).Dot(Bark, 54f, 72f, 3.5f);
                     break;
                 default: Flame(p, 50f, 10f, 1f); break;
             }

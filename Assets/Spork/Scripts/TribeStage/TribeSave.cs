@@ -15,7 +15,7 @@ namespace Spork.TribeStage
         public class SavedMember
         {
             public bool chief;
-            public int job, carrying, load;
+            public int job, carrying, load, hides;
             public float grown = 1f, yaw;
             public Vector3 at;
         }
@@ -43,8 +43,8 @@ namespace Spork.TribeStage
         public float sinceStart;
         /// The time of day, and how far it is to the next meal.
         public float time, eaten;
-        /// Food, wood, stone, shells.
-        public int[] goods = new int[4];
+        /// In the order of Good. (Older saves have only the first four; all their food counts as fruit.)
+        public int[] goods = new int[Village.Kinds];
         public List<SavedMember> members = new List<SavedMember>();
         public List<SavedBuilding> buildings = new List<SavedBuilding>();
         public List<SavedEgg> eggs = new List<SavedEgg>();
@@ -68,7 +68,7 @@ namespace Spork.TribeStage
             foreach (var m in members)
                 s.members.Add(new TribeSave.SavedMember
                 {
-                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f
+                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f
                 });
             foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop });
             foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
@@ -91,6 +91,7 @@ namespace Spork.TribeStage
                 if (k.load <= 0) continue;
                 m.carrying = (Good)k.carrying;
                 m.load = k.load;
+                m.hides = k.hides;
                 m.wear.Carry(m.carrying);
             }
             foreach (var k in s.buildings)

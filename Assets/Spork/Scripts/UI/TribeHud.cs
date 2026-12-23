@@ -27,9 +27,11 @@ namespace Spork.UI
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
-        public readonly Text[] goodText = new Text[4];
+        public readonly Text[] goodText = new Text[Village.Kinds];
+        /// The order they are shown in: what can be eaten first.
+        static readonly Good[] Row = { Good.Fruit, Good.Meat, Good.Wood, Good.Stone, Good.Shell, Good.Hide };
         /// The goods' pictures hop when there is more or less of them.
-        readonly PopIn[] goodHop = new PopIn[4];
+        readonly PopIn[] goodHop = new PopIn[Village.Kinds];
         /// The list of keys: open at first, then it folds away by itself. H opens and closes it.
         public const float KeysFor = 75f;
         public bool KeysOpen { get; private set; } = true;
@@ -62,7 +64,7 @@ namespace Spork.UI
         RectTransform tip;
 
         static readonly Job[] Jobs = { Job.Gatherer, Job.Hunter, Job.Builder, Job.Guard };
-        static readonly string[] Does = { "fruit and shells", "meat", "builds, wood, stone", "keeps watch" };
+        static readonly string[] Does = { "fruit and shells", "meat and hides", "builds, wood, stone", "keeps watch" };
 
         static Image Box(Transform root, string name, Vector2 anchor, Vector2 min, Vector2 max)
         {
@@ -88,22 +90,23 @@ namespace Spork.UI
 
         void BuildVillage(Transform root)
         {
-            var stores = Box(root, "Goods", Vector2.up, new Vector2(16f, -128f), new Vector2(386f, -16f));
-            for (int i = 0; i < 4; i++)
+            var stores = Box(root, "Goods", Vector2.up, new Vector2(16f, -146f), new Vector2(386f, -16f));
+            for (int n = 0; n < Row.Length; n++)
             {
-                float x = 16f + i * 87f;
-                var dot = UiKit.Box(stores.transform, "picture", Color.white, Pictures.Of((Good)i));
+                int i = (int)Row[n];
+                float x = 8f + n * 59f;
+                var dot = UiKit.Box(stores.transform, "picture", Color.white, Pictures.Of(Row[n]));
                 dot.type = Image.Type.Simple;
                 dot.raycastTarget = false;
-                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x - 4f, -42f), new Vector2(x + 30f, -8f));
+                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x + 11f, -44f), new Vector2(x + 48f, -7f));
                 goodHop[i] = PopIn.On(dot, 1.35f);
-                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x + 34f, 10f, 53f, 32f, TextAnchor.MiddleLeft, FontStyle.Bold);
-                Line(stores.transform, ((Good)i).ToString(), 15, UiKit.Muted, x, 44f, 84f, 20f);
+                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x, 44f, 59f, 26f, TextAnchor.MiddleCenter, FontStyle.Bold);
+                Line(stores.transform, Row[n] == Good.Shell ? "Shells" : Row[n].ToString(), 14, UiKit.Muted, x, 69f, 59f, 18f, TextAnchor.MiddleCenter);
             }
-            tribeText = Line(stores.transform, "", 17, UiKit.Ink, 16f, 72f, 340f, 30f);
+            tribeText = Line(stores.transform, "", 17, UiKit.Ink, 16f, 93f, 340f, 30f);
             tribeText.supportRichText = true;
 
-            var jobs = Box(root, "Jobs", Vector2.up, new Vector2(16f, -376f), new Vector2(386f, -140f));
+            var jobs = Box(root, "Jobs", Vector2.up, new Vector2(16f, -394f), new Vector2(386f, -158f));
             Line(jobs.transform, "Jobs", 20, UiKit.Accent, 16f, 8f, 100f, 28f, TextAnchor.MiddleLeft, FontStyle.Bold);
             jobless = Line(jobs.transform, "", 16, UiKit.Ink, 120f, 8f, 234f, 28f, TextAnchor.MiddleRight);
             for (int i = 0; i < Jobs.Length; i++)
@@ -220,12 +223,13 @@ namespace Spork.UI
             if (clock >= nextLook)
             {
                 nextLook = clock + 0.15f;
-                for (int i = 0; i < 4; i++)
+                int food = v.Count(Good.Food);
+                for (int i = 0; i < Village.Kinds; i++)
                 {
                     int n = v.Count((Good)i);
                     if (goodText[i].text != "" && goodText[i].text != n.ToString() && Application.isPlaying) goodHop[i].Hop();
                     Set(goodText[i], n.ToString());
-                    goodText[i].color = n >= v.Limit ? UiKit.Accent : i == 0 && n < 5 ? new Color(1f, 0.45f, 0.4f) : UiKit.Ink;
+                    goodText[i].color = n >= v.Limit ? UiKit.Accent : food < 5 && ((Good)i == Good.Fruit || (Good)i == Good.Meat) ? new Color(1f, 0.45f, 0.4f) : UiKit.Ink;
                 }
                 Set(tribeText, "Tribe <b>" + v.members.Count + "</b>" + (v.eggs.Count > 0 ? " and " + v.eggs.Count + (v.eggs.Count == 1 ? " egg" : " eggs") : "") + "    Beds <b>" + v.Beds + "</b>    Room <b>" + v.Limit + "</b>    " + (v.Night ? "Night" : "Day"));
                 foreach (var j in Jobs) Set(jobText[j], v.CountOf(j).ToString());

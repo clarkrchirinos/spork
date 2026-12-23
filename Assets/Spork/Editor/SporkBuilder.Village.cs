@@ -53,23 +53,25 @@ namespace Spork.EditorTools
             float From(Vector3 p) => new Vector2(p.x - v.at.x, p.z - v.at.z).magnitude;
             void AllGet(Job job) { foreach (var m in v.members) { m.Leave(); m.load = 0; m.wear.Carry(null); v.GiveJob(m, job); } }
 
-            Expect("it starts with 20 food, 10 wood, 5 stone, 5 shells, 5 beds and room for 50", v.Count(Good.Food) == 20 && v.Count(Good.Wood) == 10 && v.Count(Good.Stone) == 5 && v.Count(Good.Shell) == 5 && v.Beds == 5 && v.Limit == 50);
+            Expect("it starts with 20 food (some of it meat), 5 stone, 5 shells, 5 beds, room for 50, and wood for a hut", v.Count(Good.Food) == 20 && v.Count(Good.Meat) == 6 && v.Has(Buildings.Of(BuildingKind.Hut).Price) && v.Count(Good.Stone) == 5 && v.Count(Good.Shell) == 5 && v.Beds == 5 && v.Limit == 50);
             foreach (Work w in System.Enum.GetValues(typeof(Work)))
                 if (w < Work.Build) Expect($"there is something for {w} within reach of the village", game.sites.Nearest(w, v.members[1], out _) != null);
 
             // Every job, one after the other: everyone does it until something has come in.
-            foreach (var (job, good) in new[] { (Job.Gatherer, Good.Food), (Job.Gatherer, Good.Shell), (Job.Hunter, Good.Food), (Job.Builder, Good.Wood), (Job.Builder, Good.Stone) })
+            foreach (var (job, good) in new[] { (Job.Gatherer, Good.Fruit), (Job.Gatherer, Good.Shell), (Job.Hunter, Good.Meat), (Job.Builder, Good.Wood), (Job.Builder, Good.Stone) })
             {
                 Noon();
                 AllGet(job);
                 Set(Good.Food, good == Good.Shell ? 50 : 10);
-                Set(Good.Shell, good == Good.Food ? 50 : 0);
+                Set(Good.Hide, 0);
+                Set(Good.Shell, good == Good.Fruit ? 50 : 0);
                 Set(Good.Wood, good == Good.Stone ? 50 : 0);
                 Set(Good.Stone, good == Good.Wood ? 50 : 0);
                 int had = v.Count(good);
                 bool carried = false;
                 float took = Until(150f, () => { carried |= v.members.Any(m => m.wear.Carried == good); return v.Count(good) >= had + 2; });
                 Expect($"{job}s bring {good} ({took:0} s for the first), and are seen carrying it", took < 150f && carried);
+                if (good == Good.Meat) Expect("and the hides come with it", v.Count(Good.Hide) >= 2);
             }
             AllGet(Job.Hunter);
             Set(Good.Food, 10);
@@ -225,6 +227,11 @@ namespace Spork.EditorTools
             Run(20f);
             Expect("in the morning they go to work", v.members.Count(m => m.task != Member.Task.None) >= 3);
 
+            // Food is fruit and meat together, taken from whichever there is more of.
+            Set(Good.Fruit, 9); Set(Good.Meat, 4);
+            Expect("fruit and meat both count as food", v.Count(Good.Food) == 13 && v.Pay((Good.Food, 9)) && v.Count(Good.Fruit) == 2 && v.Count(Good.Meat) == 2 && !v.Pay((Good.Food, 5)) && v.Count(Good.Food) == 4);
+            Expect("each kind has its own picture and number on the screen", Enumerable.Range(0, Village.Kinds).Select(i => UI.Pictures.Of((Good)i)).Distinct().Count() == 6 && hud.goodText.All(t => t != null));
+
             // Eating.
             AllGet(Job.None);
             Noon();
@@ -333,6 +340,14 @@ namespace Spork.EditorTools
                 Look(v.at, 26f);
                 game.Step(0.2f);
                 Shot("82d-night.png");
+                Look(v.at, 9f);
+                game.Step(0.2f);
+                Shot("82e-fire-night.png");
+                game.day.time = 0.05f;
+                Run(1f);
+                Look(v.at, 9f);
+                game.Step(0.2f);
+                Shot("82f-fire-day.png");
                 // One of each job, close by.
                 game.day.time = 0.05f;
                 var row = new[] { Job.Gatherer, Job.Hunter, Job.Builder, Job.Guard }.Select(j => v.members.First(m => !m.chief && m.job == j)).ToList();

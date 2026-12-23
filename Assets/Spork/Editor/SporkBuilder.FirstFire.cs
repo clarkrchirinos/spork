@@ -93,7 +93,7 @@ namespace Spork.EditorTools
                 Expect("it is night, there is no fire yet, and only the scene is on the screen", game.mode == TribeStageGame.Mode.FirstFire && game.day.Night == 1f && v.burning == 0f && !game.hud.Canvas.enabled && fire.canvas.enabled);
                 Expect("it can't be saved until the morning", !game.Save());
                 bool Seen(string name) => v.GetComponentsInChildren<MeshRenderer>().Any(r => r.transform.parent.name == name);
-                Expect("no headdress, no thinking stone and no heaps of goods in the scene", !Seen("headdress") && !v.HeapsShown && !v.stone.Built && v.buildings.Count == 0 && !Seen("food"));
+                Expect("no headdress, no thinking stone and no heaps of goods in the scene", !Seen("headdress") && !v.HeapsShown && !v.stone.Built && v.buildings.Count == 0 && !Seen("meat"));
                 Expect("the others are far off", v.members.Where(m => !m.chief).All(m => From(m) > 9f));
 
                 for (float t = 0f; t < 1.4f; t += dt) game.Step(dt);
@@ -120,7 +120,7 @@ namespace Spork.EditorTools
                 Render(cam, Path.Combine(outDir, "80d-first-fire-dawn.png"));
                 var before = cam.transform.position;
                 Until(() => game.mode == TribeStageGame.Mode.Playing, 10f);
-                Expect("now the chief has its headdress, and the goods lie there", Seen("headdress") && v.HeapsShown && Seen("food"));
+                Expect("now the chief has its headdress, and the goods lie there", Seen("headdress") && v.HeapsShown && Seen("meat"));
                 Expect("the sun comes up, and the view rises to the one from above without a jump", game.day.Night == 0f && (cam.transform.position - before).magnitude < 25f && Vector3.Angle(cam.transform.forward, game.home.at - cam.transform.position) < 3f && cam.transform.position.y > v.at.y + 12f);
                 var last = cam.transform.position;
                 game.Step(dt);
@@ -207,7 +207,7 @@ namespace Spork.EditorTools
                 Raise(BuildingKind.Thinking, 1.01f);
                 Raise(BuildingKind.Hut, 0.4f);
                 v.buildings.Find(b => b.kind == BuildingKind.Garden).crop = 7.5f;
-                Set(Good.Food, 61); Set(Good.Wood, 33); Set(Good.Stone, 22); Set(Good.Shell, 80);
+                Set(Good.Food, 61); Set(Good.Wood, 33); Set(Good.Stone, 22); Set(Good.Shell, 80); Set(Good.Meat, 14); Set(Good.Hide, 7);
                 v.stone.tried.Add((Thing.Fruit, Thing.Stone));
                 v.stone.tried.Add((Thing.Fire, Thing.Fire));
                 game.Join(v, design, Job.None).Grow(0.3f);

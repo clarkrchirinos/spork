@@ -31,6 +31,8 @@ namespace Spork.TribeStage
         /// What it carries, and how much.
         public Good carrying;
         public int load;
+        /// The hides rolled up with the meat it carries.
+        public int hides;
         public JobWear wear;
         /// A chief's (null for the others).
         public Transform headdress;
@@ -211,6 +213,13 @@ namespace Spork.TribeStage
             restUntil = clock + 0.5f + Mathf.Repeat(seed * 0.37f + trips++ * 0.7f, 1.2f);
         }
 
+        void PutDown()
+        {
+            village.Put(carrying, load);
+            if (hides > 0) village.Put(Good.Hide, hides);
+            load = hides = 0;
+        }
+
         void BringHome()
         {
             task = Task.Carrying;
@@ -233,8 +242,7 @@ namespace Spork.TribeStage
             {
                 if (Walking) return;
                 if (Flat(Position, village.StoreAt) > village.StoreReach + Radius && ++tries < 4) { GoTo(village.StoreSpot(this)); return; }
-                village.Put(carrying, load);
-                load = 0;
+                PutDown();
                 wear.Carry(null);
                 Finish();
                 return;
@@ -316,9 +324,10 @@ namespace Spork.TribeStage
         {
             var good = site.Gives;
             // (Still holding something else from before: that counts as brought.)
-            if (load > 0 && carrying != good) { village.Put(carrying, load); load = 0; }
+            if (load > 0 && carrying != good) PutDown();
             carrying = good;
             load += much;
+            hides += village.Hides(site);
             body.armReach = 0f;
             DropFetch();
             if (site.taken == this) site.taken = null;

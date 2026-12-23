@@ -271,7 +271,7 @@ namespace Spork.TribeStage
                 Village.Piece(b.plants, "fruit", MeshKit.Cached("garden fruit " + level, m => Each(level, (x, z, i) =>
                 {
                     for (int k = 0; k < 3; k++) MeshKit.Sphere(m, MeshKit.TRS(new Vector3(x + Mathf.Cos(k * 2.1f) * 0.15f, 0.72f + k * 0.13f, z + Mathf.Sin(k * 2.1f) * 0.15f), Vector3.zero, Vector3.one * 0.12f), 7, 5);
-                })), CellAssets.part, JobWear.GoodColor(Good.Food));
+                })), CellAssets.part, JobWear.GoodColor(Good.Fruit));
         }
 
         // ---------- Placing ----------

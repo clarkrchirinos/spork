@@ -21,7 +21,9 @@ namespace Spork.TribeStage
         public TribeStageGame game;
         public readonly List<Building> buildings = new List<Building>();
         public readonly List<Egg> eggs = new List<Egg>();
-        readonly int[] goods = new int[4];
+        /// How many kinds of goods there are, each with its own heap.
+        public const int Kinds = (int)Good.Food;
+        readonly int[] goods = new int[Kinds];
 
         public const int MaxMembers = 20, FireBeds = 5, HutBeds = 4, SmallStore = 50, BigStore = 100, EggFood = 10;
         public const float EggTime = 40f, EatTime = 120f;
@@ -34,7 +36,7 @@ namespace Spork.TribeStage
         /// Which of TribeColours is this tribe's own (its chief's looks decide, unless it was set before; -1: not known yet).
         public int colour = -1;
         public Color Colour => TribeColours.All[Mathf.Max(0, colour)];
-        public int Count(Good g) => goods[(int)g];
+        public int Count(Good g) => g == Good.Food ? goods[(int)Good.Fruit] + goods[(int)Good.Meat] : goods[(int)g];
         public int Limit => buildings.Exists(b => b.kind == BuildingKind.Store && b.Done) ? BigStore : SmallStore;
         public int Beds => FireBeds + HutBeds * buildings.Count(b => b.kind == BuildingKind.Hut && b.Done);
         public bool Hungry => game != null && Count(Good.Food) == 0;
@@ -42,10 +44,11 @@ namespace Spork.TribeStage
         /// The pack that lives with you, or strangers: guests of this game, who sit by the fire at night too.
         public TribeStageGame guests;
 
-        public void StartLife(TribeStageGame g, int food, int wood, int rocks, int shells)
+        /// has: how much of each, in the order of Good (an older save knows fewer kinds).
+        public void StartLife(TribeStageGame g, params int[] has)
         {
             game = g;
-            (goods[0], goods[1], goods[2], goods[3]) = (food, wood, rocks, shells);
+            for (int i = 0; i < Kinds && i < has.Length; i++) goods[i] = has[i];
             stone = new GameObject("thinking stone").AddComponent<ThinkingStone>();
             stone.Init(g, this);
             FireLight(0f);
@@ -60,6 +63,9 @@ namespace Spork.TribeStage
 
         /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
         public int Carries(Worksite s) => s.Brings * (s.work == Work.Hunt && Knows(Idea.Cooking) ? 2 : 1) * (Knows(Idea.Baskets) ? 2 : 1);
+
+        /// The hides that come along with a hunter's meat.
+        public int Hides(Worksite s) => s.work == Work.Hunt ? Knows(Idea.Baskets) ? 4 : 2 : 0;
 
         /// How much faster they walk here: on the paths in and round the village.
         public const float PathSpeed = 4f / 3f;
@@ -133,6 +139,7 @@ namespace Spork.TribeStage
 
         public void Put(Good g, int much)
         {
+            if (g == Good.Food) g = Good.Fruit;
             goods[(int)g] = Mathf.Min(Limit, goods[(int)g] + much);
             Heaps();
         }
@@ -143,7 +150,11 @@ namespace Spork.TribeStage
         public bool Pay(params (Good good, int much)[] price)
         {
             if (!Has(price)) return false;
-            foreach (var p in price) goods[(int)p.good] -= p.much;
+            foreach (var p in price)
+            {
+                if (p.good != Good.Food) { goods[(int)p.good] -= p.much; continue; }
+                for (int i = 0; i < p.much; i++) goods[(int)(Count(Good.Meat) > Count(Good.Fruit) ? Good.Meat : Good.Fruit)]--;
+            }
             Heaps();
             return true;
         }
@@ -167,8 +178,8 @@ namespace Spork.TribeStage
         public void ShowHeaps(bool on) { if (heapRoot != null) heapRoot.gameObject.SetActive(on); }
 
         Transform heapRoot;
-        readonly Transform[] heaps = new Transform[4];
-        readonly int[] heapLevel = new int[4];
+        readonly Transform[] heaps = new Transform[Kinds];
+        readonly int[] heapLevel = new int[Kinds];
 
         /// The goods can be seen: a heap of each, bigger the more there is.
         void Heaps()
@@ -181,10 +192,10 @@ namespace Spork.TribeStage
             }
             bool stored = Store != null;
             heapRoot.SetPositionAndRotation(stored ? Store.at + Vector3.up * 0.52f : StoreAt, stored ? Store.model.rotation : Quaternion.identity);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Kinds; i++)
             {
                 int level = goods[i] == 0 ? 0 : Mathf.Clamp(Mathf.CeilToInt(goods[i] * 5f / SmallStore), 1, 5);
-                var spot = heapRoot.TransformPoint(new Vector3(i % 2 == 0 ? -0.75f : 0.75f, 0f, i < 2 ? -0.6f : 0.6f));
+                var spot = heapRoot.TransformPoint(new Vector3((i % 3 - 1) * 1.15f, 0f, i < 3 ? -0.62f : 0.62f));
                 if (!stored) spot.y = Island.Height(spot.x, spot.z);
                 if (heaps[i] != null) heaps[i].position = spot;
                 if (level == heapLevel[i]) continue;
@@ -195,7 +206,7 @@ namespace Spork.TribeStage
                 heaps[i] = new GameObject(((Good)i).ToString().ToLowerInvariant()).transform;
                 heaps[i].SetParent(heapRoot, false);
                 heaps[i].position = spot;
-                heaps[i].localScale = Vector3.one * 0.9f;
+                heaps[i].localScale = Vector3.one * 0.78f;
                 Piece(heaps[i], "heap", JobWear.GoodMesh((Good)i, level), CellAssets.part, JobWear.GoodColor((Good)i));
             }
         }
@@ -236,20 +247,26 @@ namespace Spork.TribeStage
             Worksite Get(Work w, Good g, out Vector3 p)
             {
                 p = default;
-                if (Count(g) >= Limit) return null;
-                // What grew in a garden first; then fruit or fish, whichever is nearer.
-                if (w == Work.Fruit) return game.sites.Nearest(Work.Garden, m, out p) ?? game.sites.Nearest(w, m, out p, Work.Fish);
+                bool room = Count(g) < Limit;
+                if (w == Work.Fruit)
+                {
+                    // What grew in a garden first; then fruit or fish, whichever is nearer (and there is room for).
+                    bool fish = Count(Good.Meat) < Limit;
+                    if (!room) return fish ? game.sites.Nearest(Work.Fish, m, out p) : null;
+                    return game.sites.Nearest(Work.Garden, m, out p) ?? game.sites.Nearest(w, m, out p, fish ? Work.Fish : Work.Think);
+                }
+                if (!room && (w != Work.Hunt || Count(Good.Hide) >= Limit)) return null;
                 return game.sites.Nearest(w, m, out p);
             }
             switch (m.job)
             {
                 case Job.Gatherer:
                     bool shells = Count(Good.Shell) * ShellShare < Count(Good.Food);
-                    site = shells ? Get(Work.Shell, Good.Shell, out spot) : Get(Work.Fruit, Good.Food, out spot);
-                    if (site == null) site = shells ? Get(Work.Fruit, Good.Food, out spot) : Get(Work.Shell, Good.Shell, out spot);
+                    site = shells ? Get(Work.Shell, Good.Shell, out spot) : Get(Work.Fruit, Good.Fruit, out spot);
+                    if (site == null) site = shells ? Get(Work.Fruit, Good.Fruit, out spot) : Get(Work.Shell, Good.Shell, out spot);
                     break;
                 case Job.Hunter:
-                    site = Get(Work.Hunt, Good.Food, out spot);
+                    site = Get(Work.Hunt, Good.Meat, out spot);
                     break;
                 case Job.Builder:
                     site = game.sites.Nearest(Work.Build, m, out spot);

@@ -101,7 +101,7 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 - At night everyone but the guards sits by the fire or sleeps in the huts.
 
 ### Growing
-- **Start:** 5 members (the chief and 4), a campfire, a thinking stone, and 20 food, 10 wood, 5 stone and 5 shells.
+- **Start:** 5 members (the chief and 4), a campfire, a thinking stone, and 14 fruit, 6 meat, 12 wood (a hut's worth), 5 stone and 5 shells. Fruit and meat are both food.
 - **Eating:** each member eats 1 food every 2 minutes. At 0 food everyone works and walks at half speed and fights at half strength.
 - **New members:** the **Egg** button costs 10 food and needs a free bed. The egg hatches by the fire after 40 seconds; the young one takes a job after a minute. This is also how the dead are replaced.
 - **Beds:** the campfire has 5 and each hut 4, up to 20 members.
@@ -119,7 +119,7 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 Choose a building at the bottom of the screen, then click the ground. Its shadow is green where it fits and red where it doesn't.
 
 ### Ideas: the thinking stone
-- Click the thinking stone and drag **two things** onto it: fruit, meat, wood, stone, shell or fire (fire is free; the others cost 2 each). The nearest free member tinkers for 20 seconds.
+- Click the thinking stone and drag **two things** onto it: fruit, meat, wood, stone, shell, hide or fire (hunters bring hides with the meat; fire is free; the others cost 2 each). The nearest free member tinkers for 20 seconds.
 - **A good pair:** a flash, a picture over its head, *"Idea: spears!"*, and the tribe has it from then on.
 - **A silly pair:** a funny failure, such as a puff of soot or a fish-faced shrug. The pair is crossed off so nobody tries it twice.
 - The ideas page shows all 15 as dark shapes until found. Hovering a dark one gives a small hint (*"Something to carry more with"*).
@@ -131,18 +131,18 @@ Choose a building at the bottom of the screen, then click the ground. Its shadow
 | Fishing | wood + shell | Gatherers fish from the shore |
 | Garden | fruit + fruit | Unlocks the garden |
 | Spears | wood + stone | Hits are half as strong again |
-| Slings | meat + stone | Guards and hunters also hit from 8 m |
-| Shields | stone + shell | Unlocks the Shields up trick; guards take a third less |
-| Wall | stone + fire | Unlocks the wall |
-| Drums | meat + wood | The war cry lasts twice as long |
+| Slings | hide + stone | Guards and hunters also hit from 8 m |
+| Shields | hide + hide | Unlocks the Shields up trick; guards take a third less |
+| Wall | stone + stone | Unlocks the wall |
+| Drums | hide + shell | The war cry lasts twice as long |
 | Face paint | fruit + shell | Your tribe wears your colours |
-| Fire dance | shell + fire | Members dance at the fire at night, and heal faster |
+| Fire dance | wood + fire | Members dance at the fire at night, and heal faster |
 | Gifts | shell + shell | A gift of 10 shells can be sent to a tribe |
-| Paths | stone + stone | Walking in and near the village is a third faster |
+| Paths | stone + shell | Walking in and near the village is a third faster |
 | Bridge | wood + wood | Unlocks the bridge |
-| Rafts | wood + fire | Unlocks the raft landing |
+| Rafts | wood + hide | Unlocks the raft landing |
 
-The six silly pairs: fruit + meat, fruit + stone, fruit + fire, meat + meat, meat + shell, fire + fire.
+The 13 silly pairs are all the others (see `Ideas.cs`). The page also says how each idea is made: "a strap of hide flings a stone a long way".
 
 ### The four strangers
 - The first raft lands about **4 minutes** in. Each next one lands a minute after the one before is settled, or **12 minutes** after it landed, whichever comes first.
@@ -242,7 +242,7 @@ When the fourth tribe is settled, after a short pause:
 The camera rises until the whole island is in view. Then the fade and a card: *"Your tribe fills the whole island.\nThe war stage comes next."* with a Main Menu button.
 
 ## On the screen
-- **Top left:** food, wood, stone and shells, each with how much fits. **Top middle:** four round signs with the tribe chief's face (made by the game, as the tribes differ each time): empty (not here yet), hearts, handshake (friends) or fist (beaten).
+- **Top left:** fruit, meat, wood, stone, shells and hide, each with how much fits. **Top middle:** four round signs with the tribe chief's face (made by the game, as the tribes differ each time): empty (not here yet), hearts, handshake (friends) or fist (beaten).
 - **Left:** the jobs panel, with members and beds. **Bottom middle:** buildings, or the tricks when a group is picked for a fight.
 - **Bottom right:** a small round map with villages, your members and any danger.
 - Pictures with few words. Colours and buttons from `UiKit`.
@@ -408,7 +408,7 @@ New batch checks in `SporkBuilder.Tribe.cs`, run by `CheckTribe` and added to `C
 - **`CheckTribeOrders`:** the view moves, turns, zooms and stays over the island; click, box and double click pick the right members; an ordered member gets there and goes back to its job.
 - **`CheckWayFinder`:** on 20 islands, there is a way from home to every landing spot; no way goes through deep water, up a cliff or through a wall; a bridge gives a shorter way.
 - **`CheckVillage`:** each job brings its goods; stores and beds have limits; huts, eggs and eating work with the right costs; no food halves speed and strength; job things are worn and change with the job, on creatures with and without legs.
-- **`CheckIdeas`:** all 21 pairs give what the table says, in either order; a silly pair is crossed off; each idea really does its thing.
+- **`CheckIdeas`:** all 28 pairs give what the table says, in either order; a silly pair is crossed off; each idea really does its thing.
 - **`CheckTribeMaker`:** the code opens it; New, Edit and Delete (asks twice); saves everything (to a scratch file in the check); with 12 tribes, 200 picks give four different ones each time and every tribe turns up; with 2, two stand-ins fill up; a change in the maker leaves a saved game alone.
 - **`CheckStrangers`:** landing times by both rules; each kind of favour gives a heart; liked ideas and gifts count once; raid times and limits.
 - **`CheckFeast`:** needs hearts, ground and food; over 4,000 drawn invitations between 23% and 27% betray; a traitor shows two signs and an honest guest at most one; won, lost and peaceful feasts each end as described; saving and loading doesn't change the draw.

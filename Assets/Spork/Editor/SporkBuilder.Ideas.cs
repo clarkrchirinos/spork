@@ -31,7 +31,7 @@ namespace Spork.EditorTools
             void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
             float Until(float most, System.Func<bool> done) { float t = 0f; while (t < most && !done()) { game.Step(dt); t += dt; } return t; }
             void Set(Good g, int n) { v.Pay((g, v.Count(g))); v.Put(g, n); }
-            void Fill() { foreach (Good g in System.Enum.GetValues(typeof(Good))) Set(g, 50); }
+            void Fill() { foreach (Good g in System.Enum.GetValues(typeof(Good))) if (g != Good.Food) Set(g, 50); }
             void Noon() => game.day.time = 0.05f;
             float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
             void AllGet(Job job) { foreach (var m in v.members) { m.Leave(); m.load = 0; m.wear.Carry(null); v.GiveJob(m, job); } }
@@ -41,9 +41,9 @@ namespace Spork.EditorTools
             var table = new Dictionary<(Thing, Thing), Idea>
             {
                 [(Thing.Meat, Thing.Fire)] = Idea.Cooking, [(Thing.Fruit, Thing.Wood)] = Idea.Baskets, [(Thing.Wood, Thing.Shell)] = Idea.Fishing, [(Thing.Fruit, Thing.Fruit)] = Idea.Garden,
-                [(Thing.Wood, Thing.Stone)] = Idea.Spears, [(Thing.Meat, Thing.Stone)] = Idea.Slings, [(Thing.Stone, Thing.Shell)] = Idea.Shields, [(Thing.Stone, Thing.Fire)] = Idea.Wall,
-                [(Thing.Meat, Thing.Wood)] = Idea.Drums, [(Thing.Fruit, Thing.Shell)] = Idea.FacePaint, [(Thing.Shell, Thing.Fire)] = Idea.FireDance, [(Thing.Shell, Thing.Shell)] = Idea.Gifts,
-                [(Thing.Stone, Thing.Stone)] = Idea.Paths, [(Thing.Wood, Thing.Wood)] = Idea.Bridge, [(Thing.Wood, Thing.Fire)] = Idea.Rafts,
+                [(Thing.Wood, Thing.Stone)] = Idea.Spears, [(Thing.Hide, Thing.Stone)] = Idea.Slings, [(Thing.Hide, Thing.Hide)] = Idea.Shields, [(Thing.Stone, Thing.Stone)] = Idea.Wall,
+                [(Thing.Hide, Thing.Shell)] = Idea.Drums, [(Thing.Fruit, Thing.Shell)] = Idea.FacePaint, [(Thing.Wood, Thing.Fire)] = Idea.FireDance, [(Thing.Shell, Thing.Shell)] = Idea.Gifts,
+                [(Thing.Stone, Thing.Shell)] = Idea.Paths, [(Thing.Wood, Thing.Wood)] = Idea.Bridge, [(Thing.Wood, Thing.Hide)] = Idea.Rafts,
             };
             int good = 0, silly = 0;
             bool right = true, told = true;
@@ -53,15 +53,15 @@ namespace Spork.EditorTools
                     var want = table.TryGetValue((a, b), out var i) || table.TryGetValue((b, a), out i) ? i : Idea.None;
                     right &= Ideas.From(a, b) == want;
                     if (a > b) continue;
-                    if (want != Idea.None) { good++; told &= Ideas.Of(want).does.Length > 5 && Ideas.Of(want).hint.Length > 5; }
+                    if (want != Idea.None) { good++; told &= Ideas.Of(want).how.Length > 5 && Ideas.Of(want).does.Length > 5 && Ideas.Of(want).hint.Length > 5; }
                     else { silly++; told &= Ideas.Joke(a, b).Length > 5 && Ideas.Joke(b, a) == Ideas.Joke(a, b); }
                 }
-            Expect($"all pairs give what the table says, either way round ({good} ideas, {silly} silly)", right && good == 15 && silly == 6 && Ideas.All.Length == 15);
-            Expect("each idea has a hint and says what it does, and each silly pair has its joke", told);
+            Expect($"all pairs give what the table says, either way round ({good} ideas, {silly} silly)", right && good == 15 && silly == 13 && Ideas.All.Length == 15);
+            Expect("each idea has a hint and says how it is made and what it does, and each silly pair has its joke", told);
             string Cost(Thing a, Thing b) => Ideas.Words(Ideas.Price(a, b));
-            Expect("each thing costs 2, fire is free, and fruit and meat are both food", Cost(Thing.Wood, Thing.Stone) == "2 wood, 2 stone" && Cost(Thing.Fruit, Thing.Meat) == "4 food" && Cost(Thing.Shell, Thing.Shell) == "4 shells" && Cost(Thing.Wood, Thing.Fire) == "2 wood" && Cost(Thing.Fire, Thing.Fire) == "Free");
+            Expect("each thing costs 2, and fire is free", Cost(Thing.Wood, Thing.Stone) == "2 wood, 2 stone" && Cost(Thing.Fruit, Thing.Meat) == "2 fruit, 2 meat" && Cost(Thing.Hide, Thing.Hide) == "4 hide" && Cost(Thing.Shell, Thing.Shell) == "4 shells" && Cost(Thing.Wood, Thing.Fire) == "2 wood" && Cost(Thing.Fire, Thing.Fire) == "Free");
             var pictures = Ideas.All.Select(x => Pictures.Of(x.idea)).Concat(System.Enum.GetValues(typeof(Thing)).Cast<Thing>().Select(Pictures.Of)).ToList();
-            Expect("every thing and idea has its own picture", pictures.Distinct().Count() == 21 && pictures.All(s => s.texture.GetPixels32().Count(c => c.a > 200) > 1200));
+            Expect("every thing and idea has its own picture", pictures.Distinct().Count() == 22 && pictures.All(s => s.texture.GetPixels32().Count(c => c.a > 200) > 1200));
 
             // The stone is a building.
             Expect("there is no thinking stone at first, and nothing can be tried", !stone.Built && !stone.Begin(Thing.Wood, Thing.Fruit) && v.GetComponentsInChildren<MeshRenderer>().All(r => r.name != "hollows"));
@@ -120,7 +120,7 @@ namespace Spork.EditorTools
             v.GiveJob(v.members[3], Job.None);
             v.Chief.Order(OnGround(v.at + Vector3.forward * 25f));
             page.tryButton.onClick.Invoke();
-            Expect("it costs 2 food and 2 wood, and the page closes", !page.IsOpen && v.Count(Good.Food) == 18 && v.Count(Good.Wood) == 8 && stone.lying.HasValue);
+            Expect("it costs 2 fruit and 2 wood, and the page closes", !page.IsOpen && v.Count(Good.Fruit) == 18 && v.Count(Good.Wood) == 8 && stone.lying.HasValue);
             game.Step(dt);
             Expect("the one without a job goes to tinker (the chief is on its way somewhere)", stone.site.taken == v.members[3]);
             Expect("nothing else can be tried meanwhile", !stone.Begin(Thing.Stone, Thing.Stone) && v.Count(Good.Stone) == 5);
@@ -148,9 +148,9 @@ namespace Spork.EditorTools
 
             // A silly pair.
             AllGet(Job.None);
-            Set(Good.Food, 20);
+            Set(Good.Fruit, 10); Set(Good.Meat, 10);
             v.members[1].transform.position = OnGround(stone.at + new Vector3(2.5f, 0f, 0f));
-            Expect("a silly pair can be tried once", stone.Begin(Thing.Meat, Thing.Fruit) && v.Count(Good.Food) == 16);
+            Expect("a silly pair can be tried once", stone.Begin(Thing.Meat, Thing.Fruit) && v.Count(Good.Fruit) == 8 && v.Count(Good.Meat) == 8);
             Until(40f, () => !stone.lying.HasValue);
             Expect("it goes wrong in a funny way", hud.toastText.text == Ideas.Joke(Thing.Fruit, Thing.Meat) && stone.found.Count == 1);
             Expect("and is crossed off, either way round", stone.Tried(Thing.Fruit, Thing.Meat) && !stone.Begin(Thing.Fruit, Thing.Meat) && !stone.Begin(Thing.Meat, Thing.Fruit));
@@ -165,7 +165,7 @@ namespace Spork.EditorTools
                     Fill();
                     if (stone.Begin(a, b)) stone.Tinker(999f, v.Chief);
                 }
-            Expect("trying everything finds all 15 and crosses off 6", stone.found.Count == 15 && stone.tried.Count == 6);
+            Expect("trying everything finds all 15 and crosses off 13", stone.found.Count == 15 && stone.tried.Count == 13);
             game.OpenIdeas();
             page.Show(Idea.Rafts);
             Expect("the ones that have no use yet say so", page.about.text.Contains("no use yet") && Ideas.All.Count(x => x.later) == 4);
@@ -183,20 +183,20 @@ namespace Spork.EditorTools
             Expect("cooking: meat counts double, and nothing else does", meat == 6 && wood == 3 && v.Carries(First(Work.Hunt)) == 12 && v.Carries(First(Work.Wood)) == 3);
             stone.found.Clear();
             Learn(Idea.Baskets);
-            Expect("baskets: twice as much of everything", v.Carries(First(Work.Hunt)) == 12 && v.Carries(First(Work.Wood)) == 6 && v.Carries(First(Work.Shell)) == 4);
+            Expect("baskets: twice as much of everything", v.Carries(First(Work.Hunt)) == 12 && v.Carries(First(Work.Wood)) == 6 && v.Carries(First(Work.Shell)) == 4 && v.Hides(First(Work.Hunt)) == 4 && v.Hides(First(Work.Wood)) == 0);
             int Trip(Job job, Good g)
             {
                 Noon();
                 AllGet(Job.None);
                 Fill();
-                Set(g, g == Good.Food ? 10 : 0);
+                Set(g, g == Good.Fruit ? 10 : 0);
                 var m = v.members[1];
                 v.GiveJob(m, job);
                 int most = 0;
                 Until(150f, () => { most = Mathf.Max(most, m.load); return most > 0 && m.load == 0; });
                 return most;
             }
-            int picked = Trip(Job.Gatherer, Good.Food), again = Trip(Job.Gatherer, Good.Food);
+            int picked = Trip(Job.Gatherer, Good.Fruit), again = Trip(Job.Gatherer, Good.Fruit);
             Expect($"a gatherer fills its basket, from more than one tree if it has to ({picked} fruit, and {again} the next time)", picked == 6 && again == 6);
             Expect("and a builder brings 6 wood", Trip(Job.Builder, Good.Wood) == 6);
             stone.found.Clear();
@@ -267,7 +267,7 @@ namespace Spork.EditorTools
             Fill();
             var room = RoomFor(game, BuildingKind.Garden);
             var garden = game.buildings.Place(BuildingKind.Garden, room.Value);
-            Expect("it costs 5 wood and 10 food", garden != null && v.Count(Good.Wood) == 45 && v.Count(Good.Food) == 40);
+            Expect("it costs 5 wood and 10 food", garden != null && v.Count(Good.Wood) == 45 && v.Count(Good.Food) == 90);
             game.buildings.Raise(garden, 999f);
             v.Finished(garden);
             Run(13f);
@@ -455,6 +455,8 @@ namespace Spork.EditorTools
                 Learn(Ideas.All.Select(i => i.idea).ToArray());
                 game.ideas.Open();
                 game.ideas.Show(Idea.Rafts);
+                foreach (Thing a in System.Enum.GetValues(typeof(Thing))) foreach (Thing b in System.Enum.GetValues(typeof(Thing))) if (a <= b && Ideas.From(a, b) == Idea.None) v.stone.tried.Add((a, b));
+                game.ideas.Pick(Thing.Hide);
                 Shot("83d-ideas-all.png", game.ideas.Canvas);
                 game.ideas.Close();
                 foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Hut, BuildingKind.Store })

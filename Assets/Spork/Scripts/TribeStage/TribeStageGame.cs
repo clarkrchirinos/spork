@@ -155,7 +155,8 @@ namespace Spork.TribeStage
         /// of the first fire, and nobody has a job yet; otherwise it is morning and they are at work.
         public void Begin(CreatureDesign creature, List<SpeciesEntry> friends = null, bool fire = false)
         {
-            NewHome(20, 10, 5, 5);
+            // Fruit, wood (enough for the first hut), stone, shells, meat.
+            NewHome(14, Buildings.Of(BuildingKind.Hut).wood, 5, 5, 6);
             Join(home, creature, Job.None, true);
             foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
             BringPack(friends);
@@ -166,10 +167,10 @@ namespace Spork.TribeStage
             Step(0f);
         }
 
-        void NewHome(int food, int wood, int rocks, int shells)
+        void NewHome(params int[] goods)
         {
             home = NewVillage("Your village", new Vector3(Island.NestSpot.x, Island.Height(Island.NestSpot.x, Island.NestSpot.y), Island.NestSpot.y));
-            home.StartLife(this, food, wood, rocks, shells);
+            home.StartLife(this, goods);
         }
 
         /// The pack lives by your fire. (They only keep you company until the wild creatures of the stage are made.)
@@ -205,7 +206,7 @@ namespace Spork.TribeStage
             var creature = s.creature ?? CreatureDesign.Starter();
             dna = s.dna;
             var t = s.tribe;
-            NewHome(t.goods[0], t.goods[1], t.goods[2], t.goods[3]);
+            NewHome(t.goods);
             home.Restore(t, creature);
             BringPack(t.pack);
             WildHerds();
@@ -454,6 +455,7 @@ namespace Spork.TribeStage
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
             foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge })
                 if (v.Knows(Buildings.Of(kind).idea) && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
+            if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";
             if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
             return full ? "Your tribe is as big as it can be. Well done!" : "Make your tribe grow: " + v.members.Count + " of " + Village.MaxMembers + ".";
         }

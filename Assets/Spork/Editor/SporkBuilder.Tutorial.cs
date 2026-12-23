@@ -403,6 +403,7 @@ namespace Spork.EditorTools
                 game.orders.picked.Add(away);
                 game.orders.SendTo(v.at + new Vector3(0f, 0f, -14f));
                 Run(2f);
+                party.first = Dances.Backslide;
                 Expect("whoever is sent away leaves the ring", party.On && !party.Has(away) && !away.Dancing && party.Dancers == v.members.Count - 1);
                 game.orders.Click(fire);
                 Run(0.2f);
@@ -426,6 +427,17 @@ namespace Spork.EditorTools
                 for (float s = 0f; s < 90f && !game.strangers.tribes.Exists(Able); s += 0.1f) game.Step(0.1f);
                 party.Stop();
                 party.Click();
+                var slider = v.members.First(m => party.DanceOf(m) == Dances.Backslide);
+                float Ahead(Member m, Vector3 from) { var d = m.Position - from; d.y = 0f; return Vector3.Dot(d.normalized, m.transform.forward); }
+                foreach (var (way, circling) in new[] { ("round to the right", -1), ("round to the left", 1) })
+                {
+                    while (party.Circling != circling && party.On) game.Step(0.05f);
+                    // (They need a moment to turn.)
+                    if (way == "round to the left") Run(1f);
+                    before = v.members.Select(m => m.Position).ToList();
+                    game.Step(0.05f);
+                    Expect($"{way}: the backslider goes backwards ({Ahead(slider, before[v.members.IndexOf(slider)]):0.00}), all others forwards", party.On && v.members.Select((m, i) => m == slider ? Ahead(m, before[i]) < -0.8f : Ahead(m, before[i]) > 0.8f).All(ok => ok) && slider.body.carried);
+                }
                 Expect("they can dance again", party.On);
                 bool raid = game.strangers.tribes.Exists(game.strangers.StartRaid);
                 if (!raid) Debug.Log("[Spork] late: " + string.Join(", ", game.strangers.tribes.Select(t => t.Name + " " + t.Standing + " " + (t.village != null ? string.Join(" ", t.village.members.Select(m => m.state + (m.CanFight ? "" : "-"))) : ""))));

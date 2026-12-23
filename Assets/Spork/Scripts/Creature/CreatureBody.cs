@@ -340,6 +340,8 @@ namespace Spork.Creature
         /// Dancing to a song with others: moveTime is the beat then, and dance the one of the Dances it does.
         public const int Together = 4;
         public int dance;
+        /// It goes somewhere while it dances (round the fire): the backslide needn't hop back to where it began then.
+        public bool carried;
         Dances.Pose step;
         /// A social move being acted out (0 none, 1 Sing, 2 Dance, 3 Pose), and how long since it started.
         public int move;
@@ -397,6 +399,7 @@ namespace Spork.Creature
         public (Vector3 at, Quaternion turn, Vector3 scale) DancePose()
         {
             step = Dances.At(dance, moveTime);
+            if (carried && dance == Dances.Backslide) step.shift = Dances.At(dance, 0f).shift;
             float high = Mathf.Max(0.5f, Lift + Skin.MaxHeight);
             var turn = Quaternion.Euler(0f, step.turn.y, 0f) * Quaternion.Euler(step.turn.x, 0f, step.turn.z);
             float low = 0f, wide = Skin.MaxWidth * 0.8f, foot = legs.Count > 0 ? -Lift : -Skin.MaxHeight * 0.5f;

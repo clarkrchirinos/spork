@@ -29,7 +29,8 @@ namespace Spork.TribeStage
         public int Circling => Danced <= 0f ? 0 : Part == 1 ? 1 : Part == 3 ? -1 : 0;
         /// Which of the Dances this one does: everybody has another one, and other ones the next time.
         public int DanceOf(Member m) => (first + dancers.IndexOf(m) * 7) % Dances.Count;
-        int first;
+        /// (Which dance the first one in the ring does.)
+        public int first;
         /// The song: "Dancing embers", the user's pick from the sound picker.
         public CreatorMusic music;
         public int Dancers => dancers.FindAll(Has).Count;
@@ -188,7 +189,9 @@ namespace Spork.TribeStage
             if (party.Circling != 0)
             {
                 slide = Flat(was, Position) / Mathf.Max(dt, 1e-4f);
-                look *= Quaternion.Euler(0f, party.Circling > 0 ? 80f : -80f, 0f);
+                // (The one that does the backslide goes round backwards.)
+                float turn = party.Circling > 0 ? 80f : -80f;
+                look *= Quaternion.Euler(0f, party.DanceOf(this) == Dances.Backslide ? -turn : turn, 0f);
             }
             transform.rotation = Quaternion.RotateTowards(transform.rotation, look, 420f * dt);
         }

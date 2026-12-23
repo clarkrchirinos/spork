@@ -22,6 +22,8 @@ namespace Spork.Creature
         };
         public static int Count => Names.Length;
         public const float Beats = 8f;
+        /// The one that walks forward but slides backwards.
+        public const int Backslide = 3;
 
         static float Sin(float beats) => Mathf.Sin(beats * Mathf.PI);
         /// 0 to 1 while x goes from a to b, softly.
@@ -58,7 +60,7 @@ namespace Spork.Creature
                     p.shift = new Vector3(0f, 0.12f * Mathf.Abs(Mathf.Cos(b * Mathf.PI)), 0.35f * Mathf.Sin(b / 4f * Mathf.PI));
                     p.size = new Vector3(1.05f, 0.8f, 1.05f);
                     break;
-                case 3: // Backslide: it walks forward but slides back, then hops to where it was.
+                case Backslide: // Backslide: it walks forward but slides back, then hops to where it was.
                     float back = b < 6f ? b / 6f : 1f - Ease(6f, 7.4f, b);
                     p.shift = new Vector3(0f, 0.35f * Hop(6f, 7.4f, b), 0.3f - 0.75f * back);
                     p.turn = new Vector3(-6f, 0f, 0f);

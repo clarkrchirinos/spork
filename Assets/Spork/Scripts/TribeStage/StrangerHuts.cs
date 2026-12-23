@@ -10,6 +10,9 @@ namespace Spork.TribeStage
     public class HutLife : MonoBehaviour
     {
         public Renderer door;
+        /// What the door (or lamp) looks like by day, and a light that goes on at night, if it has one.
+        public Color dark = DoorDay;
+        public Light lamp;
         public readonly List<Transform> dangles = new List<Transform>();
         public static readonly Color DoorDay = new Color(0.07f, 0.05f, 0.05f), DoorNight = new Color(1.6f, 0.78f, 0.2f);
         static MaterialPropertyBlock block;
@@ -20,13 +23,18 @@ namespace Spork.TribeStage
         {
             // (Every hut flickers in its own time.)
             float own = transform.position.x * 1.7f + transform.position.z * 2.3f;
-            var c = Color.Lerp(DoorDay, DoorNight * (1f + 0.12f * Mathf.Sin(clock * 5.3f + own) + 0.07f * Mathf.Sin(clock * 11.9f + own)), night);
+            var c = Color.Lerp(dark, DoorNight * (1f + 0.12f * Mathf.Sin(clock * 5.3f + own) + 0.07f * Mathf.Sin(clock * 11.9f + own)), night);
             if (door != null && c != DoorNow)
             {
                 DoorNow = c;
                 block ??= new MaterialPropertyBlock();
                 block.SetColor(BaseColor, c);
                 door.SetPropertyBlock(block);
+            }
+            if (lamp != null)
+            {
+                lamp.enabled = night > 0.02f;
+                lamp.intensity = 9f * night * (1f + 0.08f * Mathf.Sin(clock * 7.1f + own));
             }
             for (int i = 0; i < dangles.Count; i++)
             {
@@ -113,6 +121,98 @@ namespace Spork.TribeStage
             });
             void Stripe(MeshKit.Builder b, float a) => Sheet(b, 1, 6, (u, v) => { float t = 0.03f + v * 0.95f; return Roof(a + (u - 0.5f) * Mathf.Lerp(0.42f, 0.1f, t) / Mathf.Max(0.16f, Wide(t)), t, 0.035f); });
             Door(root, key, b => Sheet(b, 4, 4, (u, v) => Round(Front + (u * 2f - 1f) * Mathf.Lerp(0.31f, 0.14f, v * v), 1.84f, v * 1.68f)));
+        }
+
+        /// The small hut of the thinking stone: a low round wall that is open in front, under a striped cloth roof that rises to a
+        /// high peak over the way in, so that the stone can be seen from above. A lamp hangs in it, and a golden swirl stands on top.
+        public static void StoneHut(Transform root, Color colour)
+        {
+            const string key = "stone hut";
+            void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached(key + " " + name, build), CellAssets.part, c);
+            var gold = new Color(1f, 0.76f, 0.24f);
+            // Round the back from one side of the way in (0) to the other (1).
+            const float gap = 1.16f;
+            float Turn(float u) => Front + gap + u * (Whole - 2f * gap);
+            var peak = new Vector3(0f, 4.3f, 0.75f);
+            Vector3 Roof(float u, float t, float off)
+            {
+                float a = Turn(u), front = Mathf.Pow(Mathf.Abs(u * 2f - 1f), 3f);
+                var p = Vector3.Lerp(Round(a, 2.5f, 1.52f + 0.55f * front), peak, t);
+                p.y -= Mathf.Sin(t * Mathf.PI) * Mathf.Lerp(0.36f, 0.1f, front);
+                return p + Round(a, off, off);
+            }
+            void Swirl(MeshKit.Builder b, float size, float thick, System.Func<float, float, Vector3> at)
+            {
+                Vector3 On(float t) { float a = t * 13f - 1.57f, r = size * (1f - t * 0.88f); return at(Mathf.Cos(a) * r, Mathf.Sin(a) * r); }
+                Bent(b, 34, thick, On);
+            }
+
+            Piece("floor", Color.Lerp(Island.RockColor, Color.white, 0.18f), b =>
+            {
+                MeshKit.Cone(b, Up(0f, -0.35f, 0f), 16, 2.05f, 0.47f, 1.98f);
+                for (int i = 0; i < 9; i++) { float a = (i * 40f + 20f) * Mathf.Deg2Rad; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.5f, 0.12f, Mathf.Sin(a) * 1.5f), new Vector3(0f, i * 40f, 0f), new Vector3(0.48f, 0.06f, 0.4f)), 8, 4, 0.1f, i + 1); }
+                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.15f), Vector3.zero, new Vector3(0.8f, 0.11f, 0.42f)), 9, 4, 0.08f, 3);
+                // A row of round stones along the foot of the wall.
+                for (int i = 0; i < 17; i++) MeshKit.Sphere(b, MeshKit.TRS(Round(Turn((i + 0.5f) / 17f), 2.08f, 0.12f), new Vector3(0f, i * 53f, 0f), new Vector3(0.3f, 0.24f + 0.05f * (i % 3), 0.27f)), 7, 5, 0.12f, i + 20);
+            });
+            Piece("rock", new Color(0.52f, 0.5f, 0.66f), b =>
+            {
+                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(0.95f, 0.6f, 0.75f)), 11, 7, 0.1f, 5);
+                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.76f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(1f, 0.82f, 1f)), 11, 0.9f, 0.34f, 1.08f);
+            });
+            Piece("hollows", new Color(0.3f, 0.28f, 0.42f), b =>
+            {
+                foreach (float x in new[] { -0.48f, 0.48f }) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, ThinkingStone.Top - 0.01f, 0f), Vector3.zero, new Vector3(0.38f, 0.035f, 0.38f)), 14, 4);
+            });
+            Piece("wall", Hide, b => Sheet(b, 16, 2, (u, v) => Round(Turn(u), 1.93f, Mathf.Lerp(-0.2f, 1.66f + 0.4f * Mathf.Pow(Mathf.Abs(u * 2f - 1f), 3f), v))));
+            Piece("logs", Log, b =>
+            {
+                for (int i = 0; i <= 8; i++) { float a = Turn(i / 8f); bool side = i == 0 || i == 8; Stick(b, Round(a, 2.02f, -0.4f), Round(a, 2.02f, side ? 2.36f : 1.6f), side ? 0.16f : 0.11f, side ? 0.13f : 0.1f); }
+                // The bent poles that hold up the peak, and three more under the cloth.
+                foreach (float u in new[] { 0f, 1f }) Bent(b, 9, 0.1f, t => Roof(u, t, 0.01f));
+                foreach (float u in new[] { 0.25f, 0.5f, 0.75f }) Bent(b, 14, 0.05f, t => Roof(u, 0.03f + t * 0.95f, 0f) + Vector3.down * 0.17f);
+                Stick(b, peak + new Vector3(0f, -0.2f, 0f), peak + new Vector3(0f, 0.42f, 0f), 0.11f, 0.08f);
+            });
+            Piece("roof", Cloth, b => Sheet(b, 20, 7, (u, v) => Roof(u, v, 0f)));
+            Piece("stripes", colour, b =>
+            {
+                for (int i = 0; i < 9; i++) { float mid = (i + 0.5f) / 9f; Sheet(b, 2, 7, (u, v) => Roof(mid + (u - 0.5f) * 0.056f, 0.02f + v * 0.95f, 0.04f)); }
+            });
+            Piece("hem", Tan, b => Bent(b, 20, 0.09f, t => Roof(t, 0f, 0f)));
+            Piece("gold", gold, b =>
+            {
+                for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.05f, 0.95f, Mathf.Sin(a) * 0.86f), Vector3.zero, Vector3.one * 0.06f), 6, 4); }
+                // Swirls: one big one on the wall behind the stone, and one that stands on the peak.
+                Swirl(b, 0.62f, 0.04f, (x, y) => Round(-Front + x / 1.86f, 1.86f, 0.95f + y));
+                Swirl(b, 0.36f, 0.055f, (x, y) => peak + new Vector3(x, 0.74f + y, 0f));
+            });
+
+            var life = root.gameObject.AddComponent<HutLife>();
+            Transform Hang(string name, Vector3 at)
+            {
+                var hang = new GameObject(name).transform;
+                hang.SetParent(root, false);
+                hang.localPosition = at;
+                life.dangles.Add(hang);
+                return hang;
+            }
+            // Little flags along both edges of the roof, in front.
+            foreach (float u in new[] { 0f, 1f })
+                foreach (float t in new[] { 0.1f, 0.3f, 0.5f, 0.7f })
+                    Village.Piece(Hang("dangle", Roof(u, t, -0.05f)), "flag", MeshKit.Cached(key + " flag", b => MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(1f, 0.25f, 1f)), 4, 0.15f, 0.36f)), CellAssets.part, colour);
+            var lantern = Hang("lantern", peak + new Vector3(0f, -0.15f, -0.1f));
+            Village.Piece(lantern, "cord", MeshKit.Cached(key + " cord", b => { Stick(b, Vector3.zero, Vector3.down * 0.34f, 0.025f, 0.025f); MeshKit.Cone(b, Up(0f, -0.42f, 0f), 8, 0.19f, 0.12f, 0.04f); MeshKit.Cone(b, Up(0f, -0.76f, 0f), 8, 0.1f, 0.07f, 0.14f); }), CellAssets.part, Log);
+            Village.Piece(lantern, "door", MeshKit.Cached(key + " lamp", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.down * 0.56f, Vector3.zero, new Vector3(0.17f, 0.18f, 0.17f)), 10, 7)), CellAssets.glow, gold);
+            life.door = lantern.GetChild(lantern.childCount - 1).GetComponent<Renderer>();
+            life.dark = new Color(0.85f, 0.55f, 0.18f);
+            life.lamp = new GameObject("lamp").AddComponent<Light>();
+            life.lamp.transform.SetParent(root, false);
+            life.lamp.transform.localPosition = new Vector3(0f, 2.5f, 0.9f);
+            life.lamp.type = LightType.Point;
+            life.lamp.color = Firelight.Colour;
+            life.lamp.range = 7f;
+            life.lamp.shadows = LightShadows.None;
+            life.Set(0f, 0f);
         }
 
         public static Transform Hut(int shape, Transform parent, Color colour)

@@ -288,6 +288,14 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] strangers on ten islands check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        static Color Tint(Transform root, string piece)
+        {
+            var block = new MaterialPropertyBlock();
+            root.GetComponentsInChildren<MeshRenderer>().First(r => r.name == piece).GetPropertyBlock(block);
+            return block.GetColor("_BaseColor");
+        }
+        static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
+
         /// Check: no two tribes ever share a colour, you included, whatever the creatures look like and also in older saves;
         /// houses, rafts and headdresses wear it; doors glow at night only; dangles blow about; your own raft is the strangers'
         /// in your colour.
@@ -297,13 +305,6 @@ namespace Spork.EditorTools
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             SaveGame.pathOverride = TestSavePath(true);
             var made = TribeLibrary.All.ToList();
-            static Color Tint(Transform root, string piece)
-            {
-                var block = new MaterialPropertyBlock();
-                root.GetComponentsInChildren<MeshRenderer>().First(r => r.name == piece).GetPropertyBlock(block);
-                return block.GetColor("_BaseColor");
-            }
-            static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.01f;
             string[] coloured = { "panels", "bands", "ridge", "trim" };
             try
             {

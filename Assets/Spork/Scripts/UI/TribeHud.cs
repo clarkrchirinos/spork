@@ -28,6 +28,21 @@ namespace Spork.UI
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
         public readonly Text[] goodText = new Text[4];
+        /// The goods' pictures hop when there is more or less of them.
+        readonly PopIn[] goodHop = new PopIn[4];
+        /// The list of keys: open at first, then it folds away by itself. H opens and closes it.
+        public const float KeysFor = 75f;
+        public bool KeysOpen { get; private set; } = true;
+        RectTransform keysBox;
+        bool keysChosen;
+
+        public void ShowKeys(bool open, bool chosen = true)
+        {
+            keysChosen |= chosen;
+            KeysOpen = open;
+            keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 252f) : new Vector2(120f, 62f));
+        }
         public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
         public Button eggButton;
@@ -77,12 +92,13 @@ namespace Spork.UI
             for (int i = 0; i < 4; i++)
             {
                 float x = 16f + i * 87f;
-                var dot = UiKit.Box(stores.transform, "colour", JobWear.GoodColor((Good)i), UiKit.Circle);
+                var dot = UiKit.Box(stores.transform, "picture", Color.white, Pictures.Of((Good)i));
                 dot.type = Image.Type.Simple;
                 dot.raycastTarget = false;
-                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x, -36f), new Vector2(x + 20f, -16f));
-                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x + 27f, 10f, 60f, 32f, TextAnchor.MiddleLeft, FontStyle.Bold);
-                Line(stores.transform, ((Good)i).ToString(), 15, UiKit.Muted, x, 42f, 84f, 20f);
+                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x - 4f, -42f), new Vector2(x + 30f, -8f));
+                goodHop[i] = PopIn.On(dot, 1.35f);
+                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x + 34f, 10f, 53f, 32f, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Line(stores.transform, ((Good)i).ToString(), 15, UiKit.Muted, x, 44f, 84f, 20f);
             }
             tribeText = Line(stores.transform, "", 17, UiKit.Ink, 16f, 72f, 340f, 30f);
             tribeText.supportRichText = true;
@@ -207,6 +223,7 @@ namespace Spork.UI
                 for (int i = 0; i < 4; i++)
                 {
                     int n = v.Count((Good)i);
+                    if (goodText[i].text != "" && goodText[i].text != n.ToString() && Application.isPlaying) goodHop[i].Hop();
                     Set(goodText[i], n.ToString());
                     goodText[i].color = n >= v.Limit ? UiKit.Accent : i == 0 && n < 5 ? new Color(1f, 0.45f, 0.4f) : UiKit.Ink;
                 }
@@ -261,10 +278,13 @@ namespace Spork.UI
             keysText.supportRichText = true;
             keysText.lineSpacing = 1.2f;
             keysText.rectTransform.Fill(14f);
+            keysBox = keys.rectTransform;
+            ShowKeys(true, false);
 
             pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 260f, 24, out pickedText);
             toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -196f, 370f, 22, out toastText);
             toastBox.gameObject.SetActive(false);
+            PopIn.On(toastBox);
 
             BuildVillage(root);
             strangers = new StrangerHud(game, root);
@@ -325,6 +345,7 @@ namespace Spork.UI
         public void Step(float dt, Orders orders, Camera cam)
         {
             clock += dt;
+            if (KeysOpen && !keysChosen && clock > KeysFor) ShowKeys(false);
             if (ToastShowing && clock > toastUntil) toastBox.gameObject.SetActive(false);
             SetPicked(orders.picked);
             StepVillage(orders, cam);

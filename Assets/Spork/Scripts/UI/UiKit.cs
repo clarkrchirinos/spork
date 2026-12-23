@@ -93,7 +93,8 @@ namespace Spork.UI
             return s;
         }
 
-        static Sprite MakeRound(int size, int radius)
+        /// shade: the colour at a point this many dots in from the edge, and this far up (0..1). None: plain white.
+        static Sprite MakeRound(int size, int radius, System.Func<float, float, Color> shade = null)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -110,7 +111,14 @@ namespace Spork.UI
                     float cy = Mathf.Clamp(y + 0.5f, radius, size - radius);
                     float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
                     float a = Mathf.Clamp01(radius - d + 0.5f);
-                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                    var c = Color.white;
+                    if (shade != null)
+                    {
+                        float inside = Mathf.Min(radius - d, Mathf.Min(Mathf.Min(x + 0.5f, size - x - 0.5f), Mathf.Min(y + 0.5f, size - y - 0.5f)));
+                        c = shade(inside, (y + 0.5f) / size);
+                    }
+                    c.a *= a;
+                    px[y * size + x] = c;
                 }
             }
             tex.SetPixels32(px);
@@ -177,7 +185,33 @@ namespace Spork.UI
             img.sprite = sprite;
             img.type = sprite != null ? Image.Type.Sliced : Image.Type.Simple;
             img.color = color;
+            // Panels have a thin bright edge on top and a soft shadow, so they stand off from the picture behind.
+            if (sprite != null && sprite == round && color == Panel) Edge(img);
             return img;
+        }
+
+        static Sprite edge, raised;
+        /// The light on a panel's edge: bright along the top, faint below, with a breath of light over its upper part.
+        static Sprite EdgeSprite => edge != null ? edge : (edge = MakeRound(64, 18, (d, y) =>
+            new Color(1f, 1f, 1f, Mathf.Clamp01(1.7f - Mathf.Abs(d - 1.3f)) * Mathf.Lerp(0.06f, 0.3f, y) + 0.035f * Mathf.SmoothStep(0f, 1f, y))));
+        /// A button that stands up a little: lighter toward the top, with a dark lip along the bottom.
+        public static Sprite Raised => raised != null ? raised : (raised = MakeRound(64, 18, (d, y) =>
+        {
+            float v = Mathf.Lerp(0.8f, 0.93f, y);
+            if (y > 0.5f) v = Mathf.Lerp(v, 1f, Mathf.Clamp01(2.6f - d) * 0.9f);
+            else v = Mathf.Lerp(v, 0.55f, Mathf.Clamp01(3.4f - d) * Mathf.InverseLerp(0.5f, 0.1f, y));
+            return new Color(v, v, v, 1f);
+        }));
+
+        static void Edge(Image panel)
+        {
+            var e = Rect("edge", panel.transform).Fill().gameObject.AddComponent<Image>();
+            e.sprite = EdgeSprite;
+            e.type = Image.Type.Sliced;
+            e.raycastTarget = false;
+            var s = panel.gameObject.AddComponent<Shadow>();
+            s.effectColor = new Color(0f, 0.02f, 0.05f, 0.28f);
+            s.effectDistance = new Vector2(0f, -4f);
         }
 
         public static Text Label(Transform parent, string text, int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
@@ -199,7 +233,8 @@ namespace Spork.UI
 
         public static Button Btn(Transform parent, string name, string label, int size, Color bg, Color fg, UnityAction onClick, Sprite sprite = null)
         {
-            var img = Box(parent, name, bg, sprite != null ? sprite : Round);
+            var img = Box(parent, name, bg, sprite != null ? sprite : Raised);
+            img.gameObject.AddComponent<Springy>();
             var b = img.gameObject.AddComponent<Button>();
             var cols = b.colors;
             cols.normalColor = Color.white;

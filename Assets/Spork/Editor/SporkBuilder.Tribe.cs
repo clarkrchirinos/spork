@@ -17,7 +17,7 @@ namespace Spork.EditorTools
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).
         public static void CheckTribe()
         {
-            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckFirstFire, CheckTribeSave, CheckStrangers, CheckStrangersIslands, CheckTribeColours, CheckTribeSpeed, RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews });
+            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckFirstFire, CheckTribeSave, CheckStrangers, CheckStrangersIslands, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeSpeed, RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews });
         }
 
         /// Check: the code word opens the tribe maker; New, Edit and Delete (asks twice) work; the name, mood, likes and hut

@@ -25,6 +25,8 @@ namespace Spork.TribeStage
         /// A bridge: its two ends (`at` is the one it is built from).
         public Vector3 far;
         public bool Done => progress >= 1f;
+        /// Seconds since it was finished, while it still springs (below 0: not finished just now), and since the last dust.
+        public float spring = -1f, dust;
     }
 
     /// The kinds of buildings, where they fit, and their (simple, until there are drawings) models.
@@ -203,7 +205,38 @@ namespace Spork.TribeStage
             if (b.Done) return false;
             b.progress = Mathf.Min(1f, b.progress + secs / Of(b.kind).time);
             Show(b);
+            var puffs = game.look.puffs;
+            float r = Of(b.kind).radius;
+            if (b.Done && b.kind != BuildingKind.Bridge)
+            {
+                // Done! It springs up, and dust rolls off all round.
+                b.spring = 0f;
+                puffs.Burst(b.at, r * 0.8f, 26, 2.6f, 1.2f, 0.8f, LandLook.Dust(b.at, 0.5f));
+            }
+            else if ((b.dust += secs) > 0.35f)
+            {
+                b.dust = 0f;
+                float a = puffs.R(0f, 6.28f);
+                var at = b.kind == BuildingKind.Bridge ? Vector3.Lerp(b.at, b.far, b.progress) + Vector3.up : b.at + new Vector3(Mathf.Cos(a), 0.2f, Mathf.Sin(a)) * r;
+                puffs.Add(at, new Vector3(puffs.R(-0.4f, 0.4f), 0.8f, puffs.R(-0.4f, 0.4f)), 0.9f, 0.2f, 0.65f, LandLook.Dust(b.at, 0.38f));
+            }
             return b.Done;
+        }
+
+        const float SpringTime = 0.8f;
+
+        /// Those finished just now spring up and settle.
+        public void Step(float dt)
+        {
+            if (game.home == null) return;
+            foreach (var b in game.home.buildings)
+            {
+                if (b.spring < 0f) continue;
+                b.spring += dt;
+                float k = b.spring / SpringTime, wave = Mathf.Sin(b.spring * 17f) * Mathf.Exp(-5f * k) * (1f - Mathf.Min(1f, k));
+                if (k >= 1f) { b.spring = -1f; b.model.localScale = Vector3.one; }
+                else b.model.localScale = new Vector3(1f - wave * 0.09f, 1f + wave * 0.2f, 1f - wave * 0.09f);
+            }
         }
 
         /// It grows out of the ground as it is built.
@@ -311,7 +344,7 @@ namespace Spork.TribeStage
             {
                 StrangerHuts.HomeHut(root, colour);
             }
-            else if (kind == BuildingKind.Thinking) ThinkingStone.Model(Piece, colour);
+            else if (kind == BuildingKind.Thinking) StrangerHuts.StoneHut(root, colour);
             else if (kind == BuildingKind.Garden)
             {
                 // Three beds of dark earth with a ring of stones and a few painted sticks round them.

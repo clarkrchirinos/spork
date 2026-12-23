@@ -58,6 +58,7 @@ namespace Spork.CreatureStage
         public PausePanel pause;
         public SpeciesBook book;
         public DayCycle day;
+        public LandLook look;
         public readonly Gameplay.AutoSave autoSave = new Gameplay.AutoSave();
         /// The places the creature has found (by name).
         public readonly HashSet<string> found = new HashSet<string>();
@@ -152,6 +153,7 @@ namespace Spork.CreatureStage
             book.Build(this);
             day = new GameObject("Time of day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
+            look = LandLook.Make(camera);
             ending = new GameObject("Hilltop ending").AddComponent<HilltopEnding>();
             ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
@@ -182,6 +184,8 @@ namespace Spork.CreatureStage
             RenderSettings.fogStartDistance = 90f;
             RenderSettings.fogEndDistance = 330f;
             RenderSettings.fogColor = Island.Haze;
+            RenderSettings.skybox = Spork.Cell.Sea.Look("LandSky");
+            LandLook.Air(Island.Haze, Island.Sky, new Color(0.3f, 0.55f, 0.88f), FindAnyObjectByType<Light>(), 0f);
             // (The rippling light is only for under the sea.)
             Spork.Cell.Sea.Sunlight(0f, -100f, 1f);
             // (Nor is there a tribe's fire yet.)
@@ -192,7 +196,7 @@ namespace Spork.CreatureStage
             RenderSettings.ambientGroundColor = new Color(0.3f, 0.26f, 0.3f);
             if (c != null)
             {
-                c.clearFlags = CameraClearFlags.SolidColor;
+                c.clearFlags = CameraClearFlags.Skybox;
                 c.backgroundColor = Island.Sky;
             }
         }
@@ -989,7 +993,7 @@ namespace Spork.CreatureStage
             hud.Step(dt);
             mating.Step(dt);
             hud.StepDamage(dt, cam.Cam);
-            if (mode == Mode.Ending) { day.Show(ending.DayTime); ending.Step(dt); return; }
+            if (mode == Mode.Ending) { day.Show(ending.DayTime); ending.Step(dt); look.Keep(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y), 3.6f); look.Step(dt, player.transform.position, 1f); return; }
             if (mode == Mode.Walking)
             {
                 day.Step(dt, player.transform.position);
@@ -1006,6 +1010,7 @@ namespace Spork.CreatureStage
                     hud.Toast("This is your nest. Press E here to call a mate: you lay an egg and can change your creature in the editor.", 7f);
                 }
                 hud.SetPack(wild.pack.Count);
+                StepLook(dt);
                 cam.Step(dt);
                 StepFighting();
                 StepEating();
@@ -1016,6 +1021,32 @@ namespace Spork.CreatureStage
                 hud.SetStamina(player.stamina, player.tired);
                 hud.StepStamina(player.Sprinting, dt);
             }
+        }
+
+        /// Trodden grass, dust under feet and the view's little movements.
+        void StepLook(float dt)
+        {
+            var at = player.transform.position;
+            bool down = player.grounded;
+            float size = Mathf.Max(0.7f, player.Radius);
+            if (down) { look.Tread(at, size * 1.5f); look.Walk(player, at, size, player.Sprinting); }
+            foreach (var w in wild.all)
+            {
+                var p = w.transform.position;
+                if (!w.gameObject.activeInHierarchy || (p - at).sqrMagnitude > 40f * 40f) continue;
+                float r = Mathf.Max(0.5f, w.Radius);
+                look.Tread(p, r * 1.4f);
+                look.Walk(w, p, r, false);
+            }
+            look.Keep(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y), 3.6f);
+            if (player.landed > 2f)
+            {
+                look.Land(at, size, player.landed);
+                cam.Dip(player.landed);
+            }
+            player.landed = 0f;
+            cam.rush = player.Sprinting ? 1f : 0f;
+            look.Step(dt, at, 1f);
         }
 
         string typed = "";

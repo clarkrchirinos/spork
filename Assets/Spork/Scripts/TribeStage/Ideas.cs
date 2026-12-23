@@ -84,7 +84,7 @@ namespace Spork.TribeStage
     public class ThinkingStone : MonoBehaviour
     {
         /// Radius: of the whole building. Top: how high up the two hollows are that things are laid in.
-        public const float TinkerTime = 20f, Radius = 2.1f, Top = 1.13f;
+        public const float TinkerTime = 20f, Radius = 2.3f, Top = 1.13f;
         public bool Built => site != null;
 
         public readonly HashSet<Idea> found = new HashSet<Idea>();
@@ -120,59 +120,9 @@ namespace Spork.TribeStage
         {
             at = b.at;
             transform.SetPositionAndRotation(at, b.model.rotation);
-            b.site = site = new Worksite { work = Work.Think, stone = this, at = at, radius = Radius, middle = at + Vector3.up, size = Radius };
+            // (Whoever tinkers stands at the way in, not behind the wall.)
+            b.site = site = new Worksite { work = Work.Think, stone = this, at = at, radius = Radius, middle = at + Vector3.up * 1.5f, size = Radius, stand = at + b.model.rotation * Vector3.forward * (Radius + 0.75f) };
             game.sites.all.Insert(0, site);
-        }
-
-        /// A round floor of flat stones with the table in the middle, and a half ring of tall leaning stones behind it, painted
-        /// with spirals and with a lamp hanging between them.
-        public static void Model(System.Action<string, Color, System.Action<MeshKit.Builder>> piece, Color colour)
-        {
-            Matrix4x4 Up(float x, float y, float z) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f, 0f, 0f), Vector3.one);
-            // The tall stones: how far round, and how tall.
-            var tall = new[] { (-62f, 1.9f), (-21f, 2.8f), (21f, 3.05f), (62f, 2.1f) };
-            Matrix4x4 Standing(float turn, float high) => Matrix4x4.Rotate(Quaternion.Euler(0f, 180f + turn, 0f)) * MeshKit.TRS(new Vector3(0f, high * 0.45f, 1.68f), new Vector3(-9f, 0f, turn * 0.04f), Vector3.one);
-            piece("floor", Color.Lerp(Island.RockColor, Color.white, 0.18f), b =>
-            {
-                MeshKit.Cone(b, Up(0f, -0.35f, 0f), 14, 2.1f, 0.5f, 2.02f);
-                for (int i = 0; i < 9; i++) { float a = (i * 40f + 20f) * Mathf.Deg2Rad; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.55f, 0.16f, Mathf.Sin(a) * 1.55f), new Vector3(0f, i * 40f, 0f), new Vector3(0.5f, 0.07f, 0.42f)), 8, 4, 0.1f, i + 1); }
-                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0f, 2.1f), Vector3.zero, new Vector3(0.75f, 0.12f, 0.4f)), 9, 4, 0.08f, 3);
-            });
-            piece("rock", new Color(0.52f, 0.5f, 0.66f), b =>
-            {
-                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.45f, 0f), Vector3.zero, new Vector3(0.95f, 0.6f, 0.75f)), 11, 7, 0.1f, 5);
-                MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0.76f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(1f, 0.82f, 1f)), 11, 0.9f, 0.34f, 1.08f);
-                foreach (var (turn, high) in tall) MeshKit.Sphere(b, Standing(turn, high) * Matrix4x4.Scale(new Vector3(0.46f, high * 0.58f, 0.27f)), 8, 7, 0.09f, Mathf.RoundToInt(high * 10f));
-            });
-            piece("hollows", new Color(0.3f, 0.28f, 0.42f), b =>
-            {
-                foreach (float x in new[] { -0.48f, 0.48f }) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, Top - 0.01f, 0f), Vector3.zero, new Vector3(0.38f, 0.035f, 0.38f)), 14, 4);
-            });
-            piece("spirals", new Color(1f, 0.78f, 0.25f), b =>
-            {
-                foreach (var (turn, high) in tall)
-                    for (int i = 0; i < 15; i++)
-                    {
-                        float a = i * 0.62f, r = 0.02f + i * 0.0155f;
-                        MeshKit.Sphere(b, Standing(turn, high) * MeshKit.TRS(new Vector3(Mathf.Cos(a) * r, high * 0.2f + Mathf.Sin(a) * r, -0.27f), Vector3.zero, new Vector3(0.036f, 0.036f, 0.05f)), 5, 4);
-                    }
-                for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.05f, 0.95f, Mathf.Sin(a) * 0.86f), Vector3.zero, Vector3.one * 0.06f), 6, 4); }
-            });
-            piece("ribbons", colour, b =>
-            {
-                // A rope from top to top, with little flags.
-                for (int s = 0; s < tall.Length - 1; s++)
-                {
-                    Vector3 p = Standing(tall[s].Item1, tall[s].Item2).MultiplyPoint3x4(new Vector3(0f, tall[s].Item2 * 0.4f, 0f)), q = Standing(tall[s + 1].Item1, tall[s + 1].Item2).MultiplyPoint3x4(new Vector3(0f, tall[s + 1].Item2 * 0.4f, 0f));
-                    Vector3 On(float t) => Vector3.Lerp(p, q, t) + Vector3.down * Mathf.Sin(t * Mathf.PI) * 0.22f;
-                    for (int i = 0; i < 6; i++)
-                    {
-                        Vector3 u = On(i / 6f), w = On((i + 1) / 6f);
-                        MeshKit.Cone(b, Matrix4x4.TRS(u, Quaternion.LookRotation(w - u), Vector3.one), 5, 0.035f, (w - u).magnitude, 0.035f);
-                        if (i % 2 == 1) MeshKit.Cone(b, MeshKit.TRS(u, new Vector3(90f, 0f, 0f), new Vector3(1f, 0.3f, 1f)), 4, 0.13f, 0.34f);
-                    }
-                }
-            });
         }
 
         // ---------- Trying two things ----------

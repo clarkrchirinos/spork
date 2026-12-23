@@ -57,11 +57,14 @@ namespace Spork.TribeStage
 
         public void Turn(float degrees) => wantYaw += degrees;
 
-        public void Zoom(float scroll)
+        /// toward: the spot to come closer to (it stays where it is on the screen); none: straight in or out.
+        public void Zoom(float scroll, Vector3? toward = null)
         {
             if (Mathf.Abs(scroll) < 0.01f) return;
             float notches = Mathf.Abs(scroll) >= 20f ? scroll / 120f : scroll;
+            float was = wantDistance;
             wantDistance = Mathf.Clamp(wantDistance * Mathf.Pow(1f - ZoomPerNotch, notches), MinDistance, MaxDistance);
+            if (toward.HasValue && wantDistance < was) wantFocus = OnIsland(Vector3.Lerp(toward.Value, wantFocus, wantDistance / was));
         }
 
         public void Snap()

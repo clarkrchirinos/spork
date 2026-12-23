@@ -272,6 +272,10 @@ namespace Spork.CreatureStage
 
         /// The ground uses a material whose shader colours it from the mesh corners (Spork/LandGround).
         Material groundMaterial;
+        /// How many points there are along each side of the ground's grid, and the height and colour at each (for the shaders).
+        const int BakeSide = (int)(Extent * 2f / Step) + 1;
+        float[] bakedHeight;
+        Color[] bakedColour;
 
         public void Build(Material part, Material water, Material groundMat = null, int seed = 7)
         {
@@ -279,12 +283,15 @@ namespace Spork.CreatureStage
             obstacles.Clear();
             places.Clear();
             groundMaterial = groundMat != null ? groundMat : part;
+            bakedHeight = new float[BakeSide * BakeSide];
+            bakedColour = new Color[BakeSide * BakeSide];
             ground = new GameObject("Ground").transform;
             ground.SetParent(transform, false);
             int n = Mathf.CeilToInt(Extent * 2f / Step / ChunkCells);
             for (int cx = 0; cx < n; cx++)
                 for (int cz = 0; cz < n; cz++)
                     BuildChunk(cx, cz);
+            LandLook.Bake(bakedHeight, bakedColour, BakeSide);
             sea = Sheet("Sea", water, Vector3.zero, Extent * 3f, SeaY);
             lake = Sheet("Lake", water, new Vector3(LakeSpot.x, 0f, LakeSpot.y), LakeRadius * 3.2f, LakeY, true);
             var rnd = new System.Random(unchecked(seed + Map));
@@ -303,7 +310,10 @@ namespace Spork.CreatureStage
         /// The colour of the ground at (x, z). It changes smoothly: soft patches of each area's shades, areas fading
         /// into each other at their borders, sand by the water and rock on the steep bits. The ground mesh takes it at
         /// every corner and blends between corners, so there are no blocky edges.
-        public static Color GroundColor(float x, float z)
+        public static Color GroundColor(float x, float z) => GroundColor(x, z, out _);
+
+        /// kind: how much of it is grass (x) and bare rock (y); the rest is sand.
+        public static Color GroundColor(float x, float z, out Vector2 kind)
         {
             float y = Height(x, z);
             var nrm = Normal(x, z);
@@ -324,10 +334,12 @@ namespace Spork.CreatureStage
             // Sand along the water, wet sand right at it.
             float water = WaterY(x, z);
             float sandLine = water + 1.1f + Fbm(x * 0.05f, z * 0.05f, 1, 2f) * 0.6f;
-            c = Color.Lerp(c, Shade(Sand), Mathf.InverseLerp(sandLine + 0.35f, sandLine - 0.35f, y));
+            float sandy = Mathf.InverseLerp(sandLine + 0.35f, sandLine - 0.35f, y), rocky = Mathf.InverseLerp(0.72f, 0.58f, nrm.y);
+            kind = new Vector2((1f - sandy) * (1f - rocky), rocky);
+            c = Color.Lerp(c, Shade(Sand), sandy);
             c = Color.Lerp(c, WetSand, Mathf.InverseLerp(water + 0.4f, water - 0.1f, y));
             // Rock on cliffs.
-            c = Color.Lerp(c, Shade(Cliff), Mathf.InverseLerp(0.72f, 0.58f, nrm.y));
+            c = Color.Lerp(c, Shade(Cliff), rocky);
             c.a = 1f;
             return c;
         }
@@ -340,6 +352,7 @@ namespace Spork.CreatureStage
             var verts = new Vector3[n * n];
             var normals = new Vector3[n * n];
             var colors = new Color[n * n];
+            var kinds = new Vector2[n * n];
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
@@ -348,8 +361,11 @@ namespace Spork.CreatureStage
                     int k = i * n + j;
                     verts[k] = new Vector3(x, Height(x, z), z);
                     normals[k] = Normal(x, z);
-                    var c = GroundColor(x, z);
+                    var c = GroundColor(x, z, out kinds[k]);
                     colors[k] = linear ? c.linear : c;
+                    int bake = (cz * ChunkCells + j) * BakeSide + cx * ChunkCells + i;
+                    bakedHeight[bake] = verts[k].y;
+                    bakedColour[bake] = new Color(c.r, c.g, c.b, kinds[k].x);
                 }
             var tris = new List<int>();
             for (int i = 0; i < ChunkCells; i++)
@@ -366,6 +382,7 @@ namespace Spork.CreatureStage
             mesh.vertices = verts;
             mesh.normals = normals;
             mesh.colors = colors;
+            mesh.uv = kinds;
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             var go = new GameObject(mesh.name);
@@ -445,7 +462,7 @@ namespace Spork.CreatureStage
                     float h = 0.3f + (float)rnd.NextDouble() * 0.4f;
                     var off = new Vector3(((float)rnd.NextDouble() - 0.5f) * 0.4f, 0f, ((float)rnd.NextDouble() - 0.5f) * 0.4f);
                     var lean = new Vector3(-90f + ((float)rnd.NextDouble() - 0.5f) * 30f, (float)rnd.NextDouble() * 360f, 0f);
-                    MeshKit.Cone(b, MeshKit.TRS(at + off, lean, Vector3.one), 3, 0.05f, h);
+                    MeshKit.Cone(b, MeshKit.TRS(at + off, lean, Vector3.one), 3, 0.03f, h * 0.9f);
                 }
                 grassTufts++;
             }
@@ -499,16 +516,20 @@ namespace Spork.CreatureStage
             {
                 var combine = new CombineInstance[kv.Value.Count];
                 var colors = new List<Color>();
+                // What each piece is, for the ground's shader: how it moves in the wind, and whether it is leaves.
+                var kinds = new List<Vector2>();
                 for (int i = 0; i < combine.Length; i++)
                 {
                     var p = kv.Value[i];
                     combine[i] = new CombineInstance { mesh = p.mesh, transform = p.at.localToWorldMatrix };
                     var c = linear ? p.color.linear : p.color;
-                    for (int v = p.mesh.vertexCount; v > 0; v--) colors.Add(c);
+                    var kind = p.at.name switch { "leaves" => new Vector2(0.5f, 1f), "trunk" => new Vector2(0.5f, 0f), "tuft" => new Vector2(1f, 0f), _ => Vector2.zero };
+                    for (int v = p.mesh.vertexCount; v > 0; v--) { colors.Add(c); kinds.Add(kind); }
                 }
                 var mesh = new Mesh { name = $"{name} {kv.Key.Item1},{kv.Key.Item2}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.CombineMeshes(combine, true, true);
                 mesh.SetColors(colors);
+                mesh.SetUVs(0, kinds);
                 var go = new GameObject(mesh.name);
                 go.transform.SetParent(root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -533,6 +554,60 @@ namespace Spork.CreatureStage
             CellAssets.Tint(r, c);
             return go.transform;
         }
+
+        /// A round bunch of leaves, about 1 across from the middle: a ball with softer balls growing out of it, smooth all over.
+        static Mesh LeafBlob(int which) => MeshKit.CachedMesh("softLeaves" + which, () =>
+        {
+            const int lon = 16, lat = 10;
+            var rnd = new System.Random(which * 31 + 5);
+            var bumps = new Vector3[13];
+            for (int i = 0; i < bumps.Length; i++)
+            {
+                // Spread evenly over the ball, with a little chance.
+                float y = 1f - (i + 0.5f) * 2f / bumps.Length, a = i * 2.39996f + (float)rnd.NextDouble() * 0.7f, r = Mathf.Sqrt(1f - y * y);
+                bumps[i] = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+            }
+            var verts = new List<Vector3>();
+            void Point(Vector3 d)
+            {
+                float near = 0f;
+                foreach (var b in bumps) near = Mathf.Max(near, Vector3.Dot(d, b));
+                verts.Add(d * (0.76f + 0.32f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.78f, 0.99f, near))));
+            }
+            Point(Vector3.up);
+            for (int j = 1; j < lat; j++)
+                for (int i = 0; i < lon; i++)
+                {
+                    float th = Mathf.PI * j / lat, ph = 2f * Mathf.PI * (i + (j % 2) * 0.5f) / lon;
+                    Point(new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph)));
+                }
+            Point(Vector3.down);
+            var tris = new List<int>();
+            int At(int j, int i) => 1 + (j - 1) * lon + (i + lon) % lon;
+            void Face(int a, int b, int c)
+            {
+                if (Vector3.Dot(Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]), verts[a] + verts[b] + verts[c]) < 0f) (b, c) = (c, b);
+                tris.Add(a); tris.Add(b); tris.Add(c);
+            }
+            for (int i = 0; i < lon; i++)
+            {
+                Face(0, At(1, i), At(1, i + 1));
+                Face(verts.Count - 1, At(lat - 1, i), At(lat - 1, i + 1));
+                for (int j = 1; j < lat - 1; j++)
+                {
+                    // (Every other row is shifted half a step.)
+                    int s = j % 2;
+                    Face(At(j, i), At(j, i + 1), At(j + 1, i + s));
+                    Face(At(j + 1, i + s), At(j + 1, i + s - 1), At(j, i));
+                }
+            }
+            var m = new Mesh();
+            m.SetVertices(verts);
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
+        });
 
         /// How tall a tree's trunk is, and how wide its leaves spread, for its kind and size.
         public static float TrunkHeight(int kind, float size) => (kind == 1 ? 6.5f : kind == 0 ? 3.6f : 3f) * size;
@@ -563,7 +638,7 @@ namespace Spork.CreatureStage
             float wide = LeafSpread(kind, size);
             for (int i = 0; i < blobs; i++)
             {
-                var mesh = MeshKit.Cached("leafBlob" + (seed + i) % 6, b => MeshKit.Sphere(b, Matrix4x4.identity, 7, 5, 0.22f, (seed + i) % 6 + 1));
+                var mesh = LeafBlob((seed + i) % 6);
                 var blob = Piece(root, "leaves", mesh, Color.Lerp(leaves, i % 2 == 0 ? Color.white : Color.black, 0.08f * (i % 3)));
                 float a = i * 2.4f + seed;
                 float spread = (kind == 1 ? 1.3f : 1f) * Mathf.Lerp(1f, size, 0.75f);

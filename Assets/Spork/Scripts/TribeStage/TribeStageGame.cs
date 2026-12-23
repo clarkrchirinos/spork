@@ -42,6 +42,7 @@ namespace Spork.TribeStage
         public Worksites sites;
         public Buildings buildings;
         public DayCycle day;
+        public LandLook look;
         public Strangers strangers;
         /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
         public readonly List<Member> prey = new List<Member>();
@@ -114,6 +115,7 @@ namespace Spork.TribeStage
             // (Before there is any other lamp than the sun.)
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
+            look = LandLook.Make(camera);
             sites = new GameObject("Worksites").AddComponent<Worksites>();
             sites.Init(island, finder, at);
             buildings = new GameObject("Buildings").AddComponent<Buildings>();
@@ -284,7 +286,7 @@ namespace Spork.TribeStage
         {
             float night = day.Night;
             void Live(Transform hut, float lit) { if (hut != null && hut.TryGetComponent<HutLife>(out var life)) life.Set(night * lit, clock); }
-            if (home != null) foreach (var b in home.buildings) if (b.kind == BuildingKind.Hut) Live(b.model, b.Done ? 1f : 0f);
+            if (home != null) foreach (var b in home.buildings) Live(b.model, b.Done ? 1f : 0f);
             foreach (var t in strangers.tribes) if (t.models != null) foreach (var m in t.models) Live(m, 1f);
         }
 
@@ -313,6 +315,7 @@ namespace Spork.TribeStage
             sites.Step(dt, view.Cam);
             if (mode == Mode.Playing) { home?.Step(dt); strangers.Step(dt); }
             LiveHuts();
+            buildings.Step(dt);
             foreach (var p in prey)
                 if (p.Gone && (p.goneFor -= dt) <= 0f) p.Return();
             FindWays();
@@ -322,9 +325,38 @@ namespace Spork.TribeStage
             bool waiting = mode == Mode.FirstFire && firstFire.phase < FirstFire.Phase.Flare;
             foreach (var m in everyone) if (!m.Gone && !(waiting && !m.chief)) m.Step(dt, Seen(m));
             if (dt > 0f) PushApart();
+            StepLook(dt, waiting);
             if (mode == Mode.FirstFire) return;
             orders.Step(dt);
             hud.Step(dt, orders, view.Cam);
+        }
+
+        /// Trodden grass, dust under feet, smoke over the fires. The villages have only short grass.
+        void StepLook(float dt, bool waiting)
+        {
+            float night = day.Night, far = mode == Mode.FirstFire ? 0f : view.distance;
+            // (Those nearest to the view come first: there is a limit.)
+            foreach (var (_, m) in order)
+            {
+                if (m.Gone || m.aboard || waiting && !m.chief || look.treads.Count >= LandLook.MostTreads - 16) continue;
+                look.Tread(m.Position, orders.picked.Contains(m) ? m.Radius * 1.9f : m.Radius * 1.4f);
+                if (far < 60f) look.Walk(m, m.Position, m.Radius, false);
+            }
+            if (orders.MarkAt.HasValue) look.Tread(orders.MarkAt.Value, 2f);
+            if (home != null)
+            {
+                look.Keep(home.at, 7.5f);
+                foreach (var b in home.buildings) if (b.kind != BuildingKind.Bridge) look.Keep(b.at, Buildings.Of(b.kind).radius + 0.9f);
+                look.Fire(home.at, home.HasFire ? home.burning : 0f, night, dt);
+            }
+            foreach (var t in strangers.tribes)
+            {
+                if (t.village == null || !t.village.HasFire) continue;
+                look.Keep(t.at, 6f);
+                foreach (var h in t.huts) look.Keep(h, 3.4f);
+                look.Fire(t.at, 1f, night, dt);
+            }
+            look.Step(dt, mode == Mode.FirstFire ? home.at : view.focus, LandLook.GrassFrom(far));
         }
 
         bool Seen(Member m) => GeometryUtility.TestPlanesAABB(planes, new Bounds(m.Middle, Vector3.one * (Mathf.Max(m.Radius, m.Height) * 2.5f)));
@@ -521,6 +553,7 @@ namespace Spork.TribeStage
                 if (kb.qKey.isPressed) view.Turn(TribeCamera.TurnRate * dt);
                 if (kb.eKey.isPressed) view.Turn(-TribeCamera.TurnRate * dt);
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
+                if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
             }
             if (mouse != null && Application.isFocused)
             {
@@ -528,7 +561,10 @@ namespace Spork.TribeStage
                 bool turning = mouse.middleButton.isPressed || mouse.rightButton.isPressed;
                 if (!orders.box.HasValue && !turning) way += EdgeWay(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
                 if (turning) view.Turn(mouse.delta.ReadValue().x * TribeCamera.DragTurn);
-                if (!overUi) view.Zoom(mouse.scroll.ReadValue().y);
+                float scroll = mouse.scroll.ReadValue().y;
+                // It comes closer to what the pointer is on.
+                if (!overUi && Mathf.Abs(scroll) > 0.01f)
+                    view.Zoom(scroll, scroll > 0f && LandCamera.GroundUnder(view.Cam.ScreenPointToRay(mouse.position.ReadValue()), out var under) ? under : (Vector3?)null);
                 orders.ReadMouse(mouse, overUi);
             }
             view.Pan(Vector2.ClampMagnitude(way, 1f), dt);

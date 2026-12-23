@@ -9,7 +9,13 @@ namespace Spork.CreatureStage
         public Camera Cam { get; private set; }
         public Transform target;
         public Island island;
-        public bool follow = true;
+        bool following = true;
+        /// (While something else moves the camera it has its usual width.)
+        public bool follow { get => following; set { following = value; if (!value && Cam != null && width > 0f) Cam.fieldOfView = width; } }
+        /// How wide it usually sees; and 1 while the creature sprints, which makes it a little wider.
+        float width, dip;
+        public float rush;
+        public const float RushWidth = 7f;
         public float yaw, pitch = 16f;
         public float distance = 2.6f;
         /// The creature's size (its length times its growth), so the camera backs off as it grows.
@@ -25,6 +31,7 @@ namespace Spork.CreatureStage
         public void Init(Camera cam, Transform followTarget, Island i)
         {
             Cam = cam;
+            width = cam != null ? cam.fieldOfView : 0f;
             target = followTarget;
             island = i;
             if (target != null) yaw = target.eulerAngles.y;
@@ -75,10 +82,17 @@ namespace Spork.CreatureStage
             Cam.transform.rotation = Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up);
         }
 
+        /// The creature came down this fast: the view gives a little with it.
+        public void Dip(float speed) => dip = Mathf.Max(dip, Mathf.InverseLerp(1f, 11f, speed) * 0.4f * creatureSize);
+
         public void Step(float dt)
         {
             if (!follow || Cam == null || target == null) return;
-            Cam.transform.position = Vector3.Lerp(Cam.transform.position, Wanted(), 1f - Mathf.Exp(-Catch * dt));
+            Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, width + RushWidth * rush, 1f - Mathf.Exp(-5f * dt));
+            var to = Wanted();
+            to.y = Mathf.Max(to.y - dip, Mathf.Min(to.y, Island.Height(to.x, to.z) + 0.4f));
+            dip *= Mathf.Exp(-7f * dt);
+            Cam.transform.position = Vector3.Lerp(Cam.transform.position, to, 1f - Mathf.Exp(-Catch * dt));
             Cam.transform.rotation = Quaternion.Slerp(Cam.transform.rotation, Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up), 1f - Mathf.Exp(-Catch * 1.5f * dt));
         }
 

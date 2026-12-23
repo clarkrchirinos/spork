@@ -211,7 +211,12 @@ namespace Spork.TribeStage
         /// The place where a member stands to work at something. False if it can't get there.
         public bool Spot(Worksite s, Member m, out Vector3 spot)
         {
-            if (s.stand.HasValue) return finder.Snap(s.stand.Value, 1.6f, out spot);
+            // (At the thinking stone any side will do if something is in front of the way in.)
+            if (s.stand.HasValue)
+            {
+                bool can = finder.Snap(s.stand.Value, 1.6f, out spot);
+                if (can || s.work != Work.Think) return can;
+            }
             var at = s.At;
             // On the side it comes from; builders spread out all round.
             float a = s.work == Work.Build || s.work == Work.Help ? m.seed * 1.7f : Mathf.Atan2(m.Position.z - at.z, m.Position.x - at.x);

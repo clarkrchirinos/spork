@@ -1,17 +1,40 @@
-// The creature stage's ground: lit like the rest of the world, but its colour comes from each corner of the ground
-// mesh, so neighbouring colours fade smoothly into each other instead of meeting in blocky steps.
+// The land: the ground, and the joined trees, rocks and far tufts of grass. Their colour comes from each corner of the mesh.
+//   _Smoothness 0: the ground. TEXCOORD0 x = how much grass, y = how much bare rock (the rest is sand).
+//   _Smoothness above 0: trees, rocks and tufts. TEXCOORD0 x = moves in the wind, y = leaves.
 Shader "Spork/LandGround"
 {
     Properties
     {
         [MainColor] _BaseColor ("Tint", Color) = (1, 1, 1, 1)
-        // 0 = matt (the ground). Above 0 = shiny like the other parts (the joined trees, rocks and grass).
+        // 0 = matt (the ground). Above 0 = the joined trees, rocks and grass.
         _Smoothness ("Shine", Range(0, 1)) = 0
     }
 
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Land.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor;
+            half _Smoothness;
+        CBUFFER_END
+
+        // Trees lean a little in the wind, more the higher up; tufts bend.
+        float3 LandPlace(float3 pos, float2 kind)
+        {
+            float3 w = TransformObjectToWorld(pos);
+            if (_Smoothness > 0 && kind.x > 0.01)
+            {
+                float up = max(0, w.y - LandHeight(w.xz));
+                float bend = kind.x > 0.75 ? min(0.35, up * up * 0.7) : min(0.16, up * up * 0.0016);
+                w.xz += LandWind(w.xz, frac(floor(w.x * 0.2) * 0.37)) * bend;
+            }
+            return w;
+        }
+        ENDHLSL
 
         Pass
         {
@@ -23,17 +46,13 @@ Shader "Spork/LandGround"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "FireLight.hlsl"
+            #include "Space.hlsl"
 
-            CBUFFER_START(UnityPerMaterial)
-                half4 _BaseColor;
-                half _Smoothness;
-            CBUFFER_END
-
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 kind : TEXCOORD0; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -41,47 +60,146 @@ Shader "Spork/LandGround"
                 float3 normalWS : TEXCOORD1;
                 half4 color : COLOR;
                 float fog : TEXCOORD2;
+                float2 kind : TEXCOORD3;
             };
 
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
-                o.positionCS = p.positionCS;
-                o.positionWS = p.positionWS;
+                o.positionWS = LandPlace(v.positionOS.xyz, v.kind);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.color = v.color * _BaseColor;
-                o.fog = ComputeFogFactor(p.positionCS.z);
+                o.fog = ComputeFogFactor(o.positionCS.z);
+                o.kind = v.kind;
                 return o;
+            }
+
+            // Clumps and blades of grass, ripples in the sand, layers in the rock; it leans the light a little too.
+            half3 Ground(half3 c, float3 w, float2 kind, inout float3 n)
+            {
+                float far = distance(w, _WorldSpaceCameraPos);
+                float near = saturate(1.15 - far / 55), mid = saturate(1.2 - far / 150);
+                float2 p = w.xz;
+                half grass = saturate(kind.x), rock = saturate(kind.y), sand = saturate(1 - grass - rock);
+                float broad = SeaCloud(p * 0.055), clump = SeaCloud(p * 0.42 + 9);
+                half3 g = c * (1 + (broad - 0.5) * 0.55 + (clump - 0.5) * 0.6 * mid);
+                g *= lerp(half3(0.95, 0.95, 1.06), half3(1.07, 1.02, 0.93), saturate(broad * 1.6 - 0.3));
+                if (near > 0 && grass > 0.01)
+                {
+                    // Short strokes, combed one way here and another way there.
+                    float2 bend = p + (float2(SeaNoise(p * 0.9), SeaNoise(p * 0.9 + 31)) - 0.5) * 0.3;
+                    float a = SeaNoise(float2(dot(bend, float2(0.8, 0.6)) * 2.4, dot(bend, float2(-0.6, 0.8)) * 15));
+                    float b = SeaNoise(float2(dot(bend, float2(0.35, -0.94)) * 2.8, dot(bend, float2(0.94, 0.35)) * 17) + 40);
+                    float blade = lerp(a, b, smoothstep(0.35, 0.65, SeaNoise(p * 0.8 + 70)));
+                    g *= 1 + (blade - 0.5) * 0.26 * near;
+                }
+                half3 s = c;
+                if (sand > 0.01)
+                {
+                    float wave = sin(dot(p, float2(0.8, 0.6)) * 5.2 + SeaNoise(p * 0.5) * 7);
+                    s *= 1 + (broad - 0.5) * 0.22 + wave * 0.035 * near + (SeaNoise(p * 21) - 0.5) * 0.16 * near;
+                    n = normalize(n + float3(0.8, 0, 0.6) * cos(dot(p, float2(0.8, 0.6)) * 5.2 + SeaNoise(p * 0.5) * 7) * 0.07 * near * sand);
+                }
+                half3 r = c;
+                if (rock > 0.01)
+                {
+                    float layer = SeaNoise(float2(w.y * 1.7 + SeaNoise(p * 0.3) * 1.6, dot(p, float2(0.07, 0.05))));
+                    float grain = SpaceNoise(w * 2.3) * 0.6 + SpaceNoise(w * 6.1) * 0.4;
+                    r *= 0.72 + layer * 0.42 + (grain - 0.4) * 0.45;
+                }
+                return g * grass + s * sand + r * rock;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                float3 n = normalize(i.normalWS);
-                if (_Smoothness > 0)
+                float3 n = normalize(i.normalWS), w = i.positionWS;
+                half3 c = i.color.rgb;
+                bool scenery = _Smoothness > 0;
+                half leaves = scenery ? saturate(i.kind.y) : 0;
+                float3 v = GetWorldSpaceNormalizeViewDir(w);
+                if (!scenery) c = Ground(c, w, i.kind, n);
+                else if (leaves > 0.5)
                 {
-                    InputData input = (InputData)0;
-                    input.positionWS = i.positionWS;
-                    input.positionCS = i.positionCS;
-                    input.normalWS = n;
-                    input.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                    input.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
-                    input.bakedGI = SampleSH(n);
-                    input.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                    input.shadowMask = half4(1, 1, 1, 1);
-                    half4 shiny = UniversalFragmentPBR(input, i.color.rgb, 0, half3(0, 0, 0), _Smoothness, 1, half3(0, 0, 0), 1);
-                    return half4(MixFog(shiny.rgb + i.color.rgb * FireLight(i.positionWS, n), i.fog), 1);
+                    // Bunches of leaves: lumps of light and dark, lighter on top.
+                    float a = SpaceNoise(w * 1.9), b = SpaceNoise(w * 5.3 + 7);
+                    float3 lean = float3(SpaceNoise(w * 4.1 + 13), SpaceNoise(w * 4.1 + 29), SpaceNoise(w * 4.1 + 47)) - 0.42;
+                    n = normalize(n + lean * 0.9);
+                    c *= (0.62 + a * 0.5 + b * 0.55) * lerp(0.74, 1.12, saturate(n.y * 0.6 + 0.5));
                 }
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
-                half3 lit = sun.color * saturate(dot(n, sun.direction)) * sun.shadowAttenuation * sun.distanceAttenuation;
-                half3 c = i.color.rgb * (lit + SampleSH(n) + FireLight(i.positionWS, n));
-                return half4(MixFog(c, i.fog), 1);
+                else if (i.kind.x < 0.75)
+                {
+                    float grain = SpaceNoise(w * float3(3.1, i.kind.x > 0.01 ? 0.7 : 3.1, 3.1)) * 0.6 + SpaceNoise(w * float3(9, i.kind.x > 0.01 ? 1.6 : 9, 9)) * 0.4;
+                    c *= 0.74 + grain * 0.6;
+                }
+                Light sun = GetMainLight(TransformWorldToShadowCoord(w));
+                half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
+                float nl = dot(n, sun.direction);
+                half3 around = SampleSH(n);
+                #if defined(_SCREEN_SPACE_OCCLUSION)
+                    AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                    around *= ao.indirectAmbientOcclusion;
+                    shade *= ao.directAmbientOcclusion;
+                #endif
+                // Leaves let light through, so their shaded side glows a little.
+                half lit = lerp(saturate(nl), saturate(nl * 0.62 + 0.38), leaves);
+                half3 light = sun.color * lit * shade + around + FireLight(w, n);
+                if (leaves > 0.5) light += sun.color * c * pow(saturate(dot(-v, sun.direction)), 3) * 0.8 * shade;
+                half3 o = c * light;
+                if (scenery && leaves < 0.5) o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 24) * 0.07 * shade;
+                return half4(MixFog(o, i.fog), 1);
             }
             ENDHLSL
         }
 
-        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
-        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection;
+            float4 vert(float4 pos : POSITION, float3 nrm : NORMAL, float2 kind : TEXCOORD0) : SV_POSITION
+            {
+                float4 p = TransformWorldToHClip(ApplyShadowBias(LandPlace(pos.xyz, kind), TransformObjectToWorldNormal(nrm), _LightDirection));
+                #if UNITY_REVERSED_Z
+                    p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return p;
+            }
+            half4 frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 vert(float4 pos : POSITION, float2 kind : TEXCOORD0) : SV_POSITION { return TransformWorldToHClip(LandPlace(pos.xyz, kind)); }
+            half4 frag(float4 p : SV_POSITION) : SV_Target { return p.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
+            V vert(float4 pos : POSITION, float3 nrm : NORMAL, float2 kind : TEXCOORD0) { V o; o.pos = TransformWorldToHClip(LandPlace(pos.xyz, kind)); o.n = TransformObjectToWorldNormal(nrm); return o; }
+            half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
     }
 }

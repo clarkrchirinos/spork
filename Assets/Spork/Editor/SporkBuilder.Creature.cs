@@ -350,12 +350,8 @@ namespace Spork.EditorTools
         [MenuItem("Spork/Build Creature Stage")]
         public static void BuildCreatureStage()
         {
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            var water = Mat("LandWater", unlit, m =>
-            {
-                Transparent(m);
-                m.SetColor("_BaseColor", new Color(0.22f, 0.52f, 0.72f, 0.72f));
-            });
+            MakeLandMaterials();
+            var water = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/LandWater.mat");
             var groundMat = Mat("LandGround", AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/LandGround.shader"), m => m.SetColor("_BaseColor", Color.white));
             var skinMat = Mat("CreatureSkin", AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Shaders/CreatureSkin.shader"), m => { });
             Material M(string n) => AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/" + n + ".mat");
@@ -2598,7 +2594,7 @@ namespace Spork.EditorTools
         /// The two halves of CheckCreature. They share nothing, so they can run at the same time in two copies of the project.
         public static void CheckCreatureA()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckNewIslands, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial });
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckLandLook, CheckCreatureDesign, RenderCreatureStudio, CheckCreatureWalking, CheckCreatureHandoff, CheckNewIslands, CheckCreatureFood, CheckCreatureFighting, CheckCreatureSocial });
         }
 
         public static void CheckCreatureB()

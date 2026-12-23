@@ -126,6 +126,7 @@ namespace Spork.UI
             popRt.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -160f), new Vector2(200f, -124f));
 
             toastBox = UiKit.Box(root, "Message", UiKit.Panel, UiKit.Round);
+            PopIn.On(toastBox);
             toastBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-420f, -212f), new Vector2(420f, -136f));
             toastText = UiKit.Label(toastBox.transform, "", 19, UiKit.Ink, TextAnchor.MiddleCenter);
             toastText.rectTransform.Fill(8f);

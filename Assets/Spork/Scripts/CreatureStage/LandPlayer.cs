@@ -33,6 +33,8 @@ namespace Spork.CreatureStage
         public float vy;
         public bool grounded = true;
         public bool gliding, flapped;
+        /// How fast it was falling when it came down just now (until the game has seen it; 0: it didn't).
+        public float landed;
         public float size = 1f;
         public float clock;
 
@@ -219,6 +221,7 @@ namespace Spork.CreatureStage
             {
                 pos.y = g;
                 grounded = true;
+                landed = -vy;
                 vy = 0f;
                 gliding = false;
             }

@@ -25,7 +25,7 @@ namespace Spork.CreatureStage
         struct Look
         {
             public float at, pitch, strength;
-            public Color sun, sky, haze, up, side, down;
+            public Color sun, sky, haze, up, side, down, top;
         }
 
         static Color C(float r, float g, float b) => new Color(r, g, b);
@@ -39,23 +39,23 @@ namespace Spork.CreatureStage
             var noon = new Look
             {
                 pitch = 48f, strength = sun != null ? sun.intensity : 1.35f, sun = sun != null ? sun.color : C(1f, 0.96f, 0.86f),
-                sky = Island.Sky, haze = Island.Haze,
+                sky = Island.Sky, haze = Island.Haze, top = C(0.3f, 0.55f, 0.88f),
                 up = RenderSettings.ambientSkyColor, side = RenderSettings.ambientEquatorColor, down = RenderSettings.ambientGroundColor
             };
             var gold = new Look
             {
                 pitch = 17f, strength = 1.25f, sun = C(1f, 0.68f, 0.38f), sky = C(0.98f, 0.68f, 0.52f), haze = C(0.98f, 0.76f, 0.62f),
-                up = C(0.72f, 0.6f, 0.68f), side = C(0.66f, 0.5f, 0.5f), down = C(0.32f, 0.24f, 0.28f)
+                top = C(0.42f, 0.38f, 0.66f), up = C(0.72f, 0.6f, 0.68f), side = C(0.66f, 0.5f, 0.5f), down = C(0.32f, 0.24f, 0.28f)
             };
             var night = new Look
             {
                 pitch = 52f, strength = 0.6f, sun = C(0.62f, 0.72f, 1f), sky = C(0.13f, 0.16f, 0.34f), haze = C(0.2f, 0.24f, 0.44f),
-                up = C(0.4f, 0.46f, 0.72f), side = C(0.32f, 0.34f, 0.54f), down = C(0.18f, 0.18f, 0.3f)
+                top = C(0.05f, 0.06f, 0.18f), up = C(0.4f, 0.46f, 0.72f), side = C(0.32f, 0.34f, 0.54f), down = C(0.18f, 0.18f, 0.3f)
             };
             var dawn = new Look
             {
                 pitch = 20f, strength = 1.05f, sun = C(1f, 0.78f, 0.7f), sky = C(0.9f, 0.72f, 0.8f), haze = C(0.94f, 0.8f, 0.84f),
-                up = C(0.66f, 0.64f, 0.78f), side = C(0.58f, 0.5f, 0.58f), down = C(0.3f, 0.25f, 0.3f)
+                top = C(0.46f, 0.52f, 0.82f), up = C(0.66f, 0.64f, 0.78f), side = C(0.58f, 0.5f, 0.58f), down = C(0.3f, 0.25f, 0.3f)
             };
             Look At(Look l, float t) { l.at = t; return l; }
             looks = new[]
@@ -80,7 +80,8 @@ namespace Spork.CreatureStage
         }
 
         /// How much it is night, 0..1.
-        public float Night => Mathf.Min(Mathf.InverseLerp(0.63f, 0.69f, time), 1f - Mathf.InverseLerp(0.85f, 0.91f, time));
+        public float Night => NightAt(time);
+        static float NightAt(float t) => Mathf.Min(Mathf.InverseLerp(0.63f, 0.69f, t), 1f - Mathf.InverseLerp(0.85f, 0.91f, t));
 
         /// Time passes (only while walking about).
         public void Step(float dt, Vector3 player)
@@ -147,6 +148,7 @@ namespace Spork.CreatureStage
             RenderSettings.ambientEquatorColor = Color.Lerp(a.side, b.side, k);
             RenderSettings.ambientGroundColor = Color.Lerp(a.down, b.down, k);
             if (cam != null) cam.backgroundColor = Color.Lerp(a.sky, b.sky, k);
+            LandLook.Air(RenderSettings.fogColor, Color.Lerp(a.sky, b.sky, k), Color.Lerp(a.top, b.top, k), sun, NightAt(t));
         }
     }
 }

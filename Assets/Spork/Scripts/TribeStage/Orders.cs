@@ -270,11 +270,19 @@ namespace Spork.TribeStage
             return go.transform;
         }
 
+        /// The spot last clicked, while its rings still show.
+        public Vector3? MarkAt => mark != null && markAge < MarkTime ? markAt : (Vector3?)null;
+        Vector3 markAt;
+        Transform ripple;
+
         void Mark(Vector3 at)
         {
-            if (mark == null) mark = NewRing("goal");
+            if (mark == null) { mark = NewRing("goal"); ripple = NewRing("ripple"); }
             markAge = 0f;
-            Lay(mark, at, 1f);
+            markAt = at;
+            Lay(mark, at, 2.2f);
+            Lay(ripple, at, 0.3f);
+            game.look.puffs.Burst(at, 0.3f, 7, 1.3f, 0.6f, 0.2f, LandLook.Dust(at, 0.4f));
         }
 
         /// Lays a ring on the ground, tilted with it.
@@ -285,21 +293,35 @@ namespace Spork.TribeStage
             ring.localScale = Vector3.one * radius;
         }
 
+        readonly List<Member> ringOf = new List<Member>();
+        readonly List<float> ringAge = new List<float>();
+
         public void Step(float dt)
         {
             clock += dt;
-            while (rings.Count < picked.Count) rings.Add(NewRing("ring"));
+            while (rings.Count < picked.Count) { rings.Add(NewRing("ring")); ringOf.Add(null); ringAge.Add(0f); }
             for (int i = 0; i < rings.Count; i++)
             {
                 bool on = i < picked.Count;
                 if (rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
-                if (on) Lay(rings[i], picked[i].Position, picked[i].Radius * 1.5f + 0.1f);
+                if (!on) { ringOf[i] = null; continue; }
+                // A new one swings in from wide.
+                if (ringOf[i] != picked[i]) { ringOf[i] = picked[i]; ringAge[i] = 0f; }
+                ringAge[i] += dt;
+                float swing = 1f + 0.7f * Mathf.Exp(-9f * ringAge[i]) * Mathf.Cos(ringAge[i] * 13f) + 0.025f * Mathf.Sin(clock * 4f);
+                Lay(rings[i], picked[i].Position, (picked[i].Radius * 1.5f + 0.1f) * swing);
             }
             if (mark == null) return;
             markAge += dt;
             bool show = markAge < MarkTime;
             if (mark.gameObject.activeSelf != show) mark.gameObject.SetActive(show);
-            if (show) mark.localScale = Vector3.one * Mathf.Lerp(2.2f, 0.3f, markAge / MarkTime);
+            if (ripple.gameObject.activeSelf != show) ripple.gameObject.SetActive(show);
+            if (!show) return;
+            // One ring closes in on the spot while another spreads out from it, getting thinner.
+            float k = markAge / MarkTime, o = 1f - (1f - k) * (1f - k);
+            mark.localScale = Vector3.one * Mathf.Lerp(2.2f, 0.25f, o);
+            ripple.localScale = new Vector3(1f, 1f, 1f) * Mathf.Lerp(0.3f, 2.6f, o);
+            CellAssets.Tint(ripple.GetComponent<Renderer>(), Color.Lerp(RingColor, Island.GroundColor(markAt.x, markAt.z), k * k));
         }
     }
 }

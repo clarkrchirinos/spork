@@ -292,6 +292,12 @@ namespace Spork.Creature
             return (Vector3.zero, Vector3.zero, Vector3.zero);
         }
 
+        /// The pieces of a leg.
+        public IEnumerable<Transform> LegModels(int uid)
+        {
+            foreach (var l in legs) if (l.d.uid == uid) { yield return l.thigh; yield return l.kneeBall; yield return l.shin; yield return l.foot; }
+        }
+
         /// The world position of a resting foot on the ground (for the checks).
         public Vector3 FootWorld(int uid)
         {

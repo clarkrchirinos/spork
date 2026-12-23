@@ -27,7 +27,7 @@ namespace Spork.WarStage
         /// In the second scene: when it goes off. In the third: when its eyes open, when it coughs, when it has its idea.
         public const float Boom = 1.5f, Wake = 1.2f, IdeaAt = 4.6f;
         public static readonly float[] Coughs = { 2.7f, 3.25f };
-        public const string Title = "Black powder!", Words = "Your chief has a very bright idea.\nThe gun maker comes next.\n(It isn't built yet.)";
+        public const string Title = "Black powder!", Words = "Your chief has a very bright idea.\nThe gun maker comes next.\nIt isn't built yet, so try the first gun outside!";
         /// The room is this high above the island.
         const float RoomHigh = 300f;
         /// How tall and how long the chief is made for the room.
@@ -40,7 +40,7 @@ namespace Spork.WarStage
         public HoldToSkip skip;
         public RectTransform card;
         public Text title, words;
-        public Button menuButton, villageButton;
+        public Button outsideButton, menuButton, villageButton;
         public bool CardShowing => phase == Phase.Card;
 
         public PowderHut.Room room;
@@ -57,7 +57,7 @@ namespace Spork.WarStage
         public Vector3 Heap { get; private set; }
 
         /// Somebody of the village who sees it.
-        public class Folk { public CreatureBody body; public Vector3 at; public Quaternion turn; public float delay; public float hop; }
+        public class Folk { public CreatureBody body; public Vector3 at; public Quaternion turn; public float delay; public float hop; public float since = 99f; }
         public readonly List<Folk> folk = new List<Folk>();
 
         WarStageGame game;
@@ -84,16 +84,18 @@ namespace Spork.WarStage
             fade.rectTransform.Fill(-800f);
             fade.raycastTarget = false;
             skip = new HoldToSkip(canvas.transform);
-            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -210f), new Vector2(496f, 210f));
+            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -250f), new Vector2(496f, 250f));
             title = UiKit.Label(card, Title, 36, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -96f), new Vector2(-14f, -24f));
             words = UiKit.Label(card, Words, 24, UiKit.Ink, TextAnchor.MiddleCenter);
             words.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -222f), new Vector2(-14f, -100f));
-            menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.ToMenu(); });
+            outsideButton = UiKit.Btn(card, "outside", "Go outside", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.GoOut(); });
+            ((RectTransform)outsideButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
+            menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToMenu(); });
             ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
             villageButton = UiKit.Btn(card, "village", "Back to my village", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToVillage(); });
             ((RectTransform)villageButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
-            foreach (var b in new[] { menuButton, villageButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            foreach (var b in new[] { outsideButton, menuButton, villageButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
         }
 
@@ -118,6 +120,9 @@ namespace Spork.WarStage
             else Next(Phase.Powder);
             Pose(0f);
         }
+
+        /// How tall the chief really is, outside.
+        public float ChiefHeight => chief.Height;
 
         void MakeChief()
         {
@@ -543,6 +548,50 @@ namespace Spork.WarStage
                 if (i % 2 == 0) Puff.Add(top + d * 1.8f, d * Puff.R(1f, 2.4f) + Vector3.up * 0.6f, Puff.R(1.2f, 2.2f), 0.4f, 1.2f, Smoke(0.5f));
             }
             Puff.Burst(game.hutAt, 2.8f, 20, 3.4f, 1.3f, 0.8f, LandLook.Dust(game.hutAt, 0.45f));
+        }
+
+        // ---------- Afterwards ----------
+
+        /// It is over and you go outside: the room goes, the black hut and the village stay.
+        public void Leave()
+        {
+            phase = Phase.None;
+            Puff.Clear();
+            canvas.gameObject.SetActive(false);
+            room.root.gameObject.SetActive(false);
+            foreach (var f in flames) f.gameObject.SetActive(false);
+            PowderHut.Soot(hut.root, 0.42f);
+            foreach (var o in hut.openings) PowderHut.Paint(o.dark, new Color(0.03f, 0.02f, 0.02f));
+            foreach (var r in hut.roof)
+            {
+                r.localPosition = new Vector3(-StrangerHuts.HomeAside, 0f, 0f);
+                r.localRotation = Quaternion.Euler(1.8f, 0f, 3f);
+            }
+            foreach (var f in folk) { f.body.armReach = 0f; f.body.lean = Vector3.zero; }
+        }
+
+        /// The village while you walk about: it stands there, looks at you when you come near, and jumps when somebody shoots close by.
+        public void Village(float dt, Vector3 you)
+        {
+            all += dt;
+            for (int i = 0; i < hut.flags.Count; i++) hut.flags[i].localRotation = Quaternion.Euler(0f, (i == 0 ? 180f : 0f) + 6f * Mathf.Sin(all * 1.6f + i), -8f + 3f * Mathf.Sin(all * 1.1f + i));
+            foreach (var f in folk)
+            {
+                f.since += dt;
+                bool near = (you - f.at).magnitude < 9f, scared = f.since < 2.5f;
+                if (near)
+                {
+                    var to = Vector3.ProjectOnPlane(you - f.at, Vector3.up);
+                    if (to.sqrMagnitude > 0.1f) f.turn = Quaternion.RotateTowards(f.turn, Quaternion.LookRotation(to), 90f * dt);
+                }
+                float high = f.since < 0.5f ? 0.6f * f.hop * Mathf.Sin(f.since / 0.5f * Mathf.PI) : 0f;
+                f.body.transform.SetPositionAndRotation(f.at + Vector3.up * high, f.turn);
+                f.body.airborne = high > 0.02f;
+                f.body.lookAt = near ? you + Vector3.up : (Vector3?)null;
+                foreach (var e in f.body.eyes) e.wide = scared ? 22f : 0f;
+                f.body.Tick(dt, 0f);
+                f.body.Animate(all + f.delay * 40f);
+            }
         }
 
         /// It goes about its evening; at the bang it jumps in the air, turns round there, and stares at the hut.

@@ -4,7 +4,7 @@ The fifth of Spork's stages: cell → fish → creature → tribe → **war** �
 
 Your chief discovers black powder by accident and invents the gun. You build your guns yourself, sail to other islands with a small squad, and see the war through the chief's own eyes. Four towns stand on four islands. Two of them love guns, two of them hate violence. When all four are settled, the stage is done.
 
-Status: started 2026-12-23. Piece 1 (the discovery) is built, as the opening of the war stage (`plans/war-discovery.md`). Next: piece 2.
+Status: started 2026-12-23. Piece 1 (the discovery) is built, as the opening of the war stage (`plans/war-discovery.md`). Piece 2 (walking in first person, a first gun, nine targets) is built (`plans/war-first-person.md`); the user is to try it. Next: piece 3, the gun maker.
 
 ## Decisions (from the user, 2026-12-23)
 

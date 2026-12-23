@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, RenderDiscoveryPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, RenderDiscoveryPreviews, RenderWalkPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -328,7 +328,7 @@ namespace Spork.EditorTools
                 war = StartStage<WarStageGame>(WarScenePath);
                 show = war.discovery;
                 war.Step(dt);
-                Expect("after that Continue shows the card at once, in the black room", show.CardShowing && show.Black && show.room.bulb.gameObject.activeSelf && show.Bulb > 0.95f && show.fade.color.a < 0.01f);
+                Expect("after that Continue starts outside at once, with the same chief", war.Walking && !show.CardShowing && !show.canvas.gameObject.activeSelf && !show.room.root.gameObject.activeSelf && JsonUtility.ToJson(war.hands.body.design) == looks && Vector3.Distance(war.cam.transform.position, war.hutAt) < 9f);
 
                 // The test word shows it again; nothing is saved.
                 string file = File.ReadAllText(SaveGame.FilePath);
@@ -340,6 +340,15 @@ namespace Spork.EditorTools
                 Expect("from the start, with the same chief", show.phase == Discovery.Phase.Powder && war.trial && JsonUtility.ToJson(show.chief.design) == looks);
                 Until(() => show.CardShowing, 40f);
                 Expect("and saves nothing", show.CardShowing && File.ReadAllText(SaveGame.FilePath) == file);
+                show.outsideButton.onClick.Invoke();
+                war.Step(dt);
+                Expect("Go outside on its card does that, and saves nothing either", war.Walking && !show.CardShowing && File.ReadAllText(SaveGame.FilePath) == file);
+                MainMenu.LastLoad = null;
+                foreach (char c in WarStageGame.AgainCode) war.TypeForCheck(c);
+                Expect("the test word works out there, too", MainMenu.LastLoad == StageHandoff.WarScene);
+                war = StartStage<WarStageGame>(WarScenePath);
+                show = war.discovery;
+                for (float t = 0f; t < 40f && !show.CardShowing; t += dt) war.Step(dt);
 
                 MainMenu.LastLoad = null;
                 show.menuButton.onClick.Invoke();
@@ -348,8 +357,9 @@ namespace Spork.EditorTools
                 // ---------- Back to the village ----------
                 PressContinue();
                 war = StartStage<WarStageGame>(WarScenePath);
-                Expect("there is a village to go back to", war.discovery.villageButton.gameObject.activeInHierarchy);
-                war.discovery.villageButton.onClick.Invoke();
+                war.pause.Open();
+                Expect("there is a village to go back to, in the pause panel", war.Walking && war.pause.more.gameObject.activeInHierarchy);
+                war.pause.more.onClick.Invoke();
                 Expect("Back to my village opens the tribe stage, and Continue would, too", MainMenu.LastLoad == StageHandoff.TribeScene && SaveGame.Read().stage == StageHandoff.TribeScene);
                 AutoSave.On = false;
                 tribe = StartStage<TribeStageGame>(TribeScenePath);
@@ -394,6 +404,437 @@ namespace Spork.EditorTools
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; TribeLibrary.UseForNow(made); Island.Use(0); }
             Debug.Log("[Spork] war save check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Opens the war stage outside, after the discovery.
+        static WarStageGame OpenOutside(CreatureDesign chief = null, int map = 0, SaveData from = null)
+        {
+            var d = from ?? WarStageGame.OnItsOwn(map);
+            if (chief != null) { d.creature = chief; d.war = WarSave.Of(chief, TribeColours.For(chief)); }
+            d.war.discovered = true;
+            StageHandoff.StoreWar(d, true);
+            return StartStage<WarStageGame>(WarScenePath);
+        }
+
+        /// Looks straight at a point.
+        static void LookAt(WarStageGame war, Vector3 at)
+        {
+            var a = Quaternion.LookRotation(at - war.player.Eye).eulerAngles;
+            war.player.yaw = a.y;
+            war.player.pitch = Mathf.DeltaAngle(0f, a.x);
+        }
+
+        /// Check: walking outside in first person. Walking, running, ducking, jumping; never through trunks, huts, the village's wall
+        /// or into deep water, but over a bridge; every kind of chief holds the gun; shots, spread, reloading; every target can be
+        /// seen, hit, and comes back; trunks, huts and walls stop shots; pausing; and there is room for it on other islands.
+        [MenuItem("Spork/Check First Person")]
+        public static void CheckFirstPerson()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            const float dt = 1f / 60f;
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                AutoSave.On = false;
+                Random.InitState(5);
+                var war = OpenWarStage();
+                var show = war.discovery;
+                for (float t = 0f; t < 2f; t += dt) show.Step(dt, t > 0.1f);
+                Expect("the discovery's card has a button to go outside", show.CardShowing && show.outsideButton.gameObject.activeInHierarchy && !war.Walking);
+                show.outsideButton.onClick.Invoke();
+                var p = war.player;
+                void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
+                Run(0.5f);
+                Expect("it leads outside, near the hut, in the morning", war.Walking && !show.canvas.gameObject.activeSelf && Vector3.Distance(p.transform.position, war.hutAt) < 9f && war.day.time < 0.1f);
+                Expect("the view is at the chief's eyes", Vector3.Distance(war.cam.transform.position, p.Eye) < 0.1f && p.tall > 1f && p.tall < 2.3f && Mathf.Abs(p.Eye.y - p.transform.position.y - p.tall) < 0.01f);
+                Expect("the screen lists the keys", war.hud.tips.Count == 7 && war.hud.shots.text == "8 / 8");
+
+                // ---------- Moving ----------
+                // (A long free stretch, so that nothing is in the way.)
+                void Free(float len)
+                {
+                    float best = -1f;
+                    Vector3 at = default;
+                    float way = 0f;
+                    for (int i = 0; i < 500 && best < len; i++)
+                    {
+                        var from = war.Ground(war.fireAt + Quaternion.Euler(0f, i * 47f, 0f) * Vector3.forward * (12f + i * 0.12f));
+                        for (int a = 0; a < 8; a++)
+                        {
+                            float ok = 0f, y = from.y;
+                            for (float d = 0f; d < len + 1f; d += 0.4f)
+                            {
+                                var q = war.Ground(from + Quaternion.Euler(0f, a * 45f, 0f) * Vector3.forward * d);
+                                if (!war.Free(q, 1f) || Mathf.Abs(q.y - y) > 0.2f || (war.Aside(q, 1f) - q).magnitude > 0.01f) break;
+                                (ok, y) = (d, q.y);
+                            }
+                            if (ok > best) (best, at, way) = (ok, from, a * 45f);
+                        }
+                    }
+                    p.LetGo();
+                    p.Stand(at, way);
+                }
+                float Gone(float secs, System.Action keys) { Free(14f); var a = p.transform.position; Run(0.5f, keys); a = p.transform.position; Run(secs, keys); var b = p.transform.position; b.y = a.y; p.LetGo(); return (b - a).magnitude / secs; }
+                float walk = Gone(1f, () => p.move = Vector2.up), run = Gone(1f, () => { p.move = Vector2.up; p.runHeld = true; }), duck = Gone(1f, () => { p.move = Vector2.up; p.duckHeld = true; }), aim = Gone(1f, () => { p.move = Vector2.up; p.aimHeld = true; });
+                Expect($"walking is as fast as its legs ({walk:0.0} m/s), running is faster ({run:0.0}), ducking ({duck:0.0}) and aiming ({aim:0.0}) slower", Mathf.Abs(walk - p.stats.speed) < 0.35f && run > walk * 1.45f && duck < walk * 0.6f && aim < walk * 0.7f);
+                Free(6f);
+                var was = p.transform.position;
+                float yaw = p.yaw;
+                Run(0.6f, () => p.move = Vector2.right);
+                var side = p.transform.position - was;
+                Expect("D goes to the right", Vector3.Dot(side.normalized, Quaternion.Euler(0f, yaw, 0f) * Vector3.right) > 0.9f);
+                p.LetGo();
+                p.look = new Vector2(200f, 100f);
+                Run(dt);
+                Expect("the mouse turns the view right and up", Mathf.DeltaAngle(yaw, p.yaw) > 15f && p.pitch < -5f);
+                p.look = new Vector2(0f, 9999f);
+                Run(dt);
+                Expect("but not over the top", p.pitch >= -FirstPerson.MostPitch - 0.01f && Vector3.Dot(war.cam.transform.up, Vector3.up) > 0f);
+                Free(6f);
+                Run(0.4f, () => p.duckHeld = true);
+                Expect("ducking brings the eyes down", p.Eye.y - p.transform.position.y < p.tall * 0.62f);
+                p.LetGo();
+                Run(0.4f);
+                float foot = p.transform.position.y, high = 0f;
+                p.jumpPressed = true;
+                Run(1.6f, () => high = Mathf.Max(high, p.transform.position.y - foot));
+                Expect($"it jumps ({high:0.0} m) and lands", high > 0.35f && p.grounded && p.jumps == 1 && Mathf.Abs(p.transform.position.y - war.finder.GroundY(p.transform.position.x, p.transform.position.z)) < 0.01f);
+                Expect("steps and jumps are heard, as in the creature stage", war.sounds.steps > 5 && war.sounds.jumps == 1);
+
+                // ---------- What stops it ----------
+                bool wet = false, inside = false, under = false, stuck = false;
+                float worst = 0f;
+                var rnd = new System.Random(3);
+                for (int i = 0; i < 24; i++)
+                {
+                    p.LetGo();
+                    p.Stand(war.startAt, i * 15f);
+                    Vector3 mark = p.transform.position;
+                    for (float t = 0f; t < 14f; t += dt)
+                    {
+                        p.move = Vector2.up;
+                        p.runHeld = i % 2 == 0;
+                        if (rnd.Next(90) == 0) p.jumpPressed = true;
+                        var a = p.transform.position;
+                        p.Step(dt);
+                        var b = p.transform.position;
+                        worst = Mathf.Max(worst, new Vector2(b.x - a.x, b.z - a.z).magnitude / dt);
+                        wet |= Island.Depth(b.x, b.z) > Island.WadeDepth + 0.05f;
+                        inside |= war.island.InObstacle(b, FirstPerson.Radius - 0.12f, out _);
+                        under |= war.cam.transform.position.y < Island.Height(war.cam.transform.position.x, war.cam.transform.position.z) + 0.2f;
+                    }
+                    stuck |= (p.transform.position - mark).magnitude < 1f;
+                }
+                Expect("running about for minutes it never gets into deep water", !wet);
+                Expect("nor into a trunk, a rock or a hut", !inside);
+                Expect("nor does the view go under the ground", !under);
+                Expect($"nor is it thrown about ({worst:0.0} m/s at most)", worst < p.TopSpeed * FirstPerson.RunBoost * 1.6f);
+                Expect("and it can leave the start on every side", !stuck);
+                // A villager and the fire are walked round.
+                var friend = show.folk[0];
+                p.LetGo();
+                p.Stand(friend.at + (war.startAt - friend.at).normalized * 2f, 0f);
+                LookAt(war, friend.at + Vector3.up);
+                float close = 9f;
+                Run(1.5f, () => { p.move = Vector2.up; close = Mathf.Min(close, Vector3.ProjectOnPlane(p.transform.position - friend.at, Vector3.up).magnitude); });
+                Expect($"it doesn't walk through villagers ({close:0.0} m)", close > 0.7f);
+
+                // ---------- The gun ----------
+                var s = war.shooting;
+                p.LetGo();
+                p.Stand(war.startAt, war.startFacing);
+                Run(0.6f);
+                Expect("a gun is in the view, at the lower right", war.hands.gun.gameObject.activeInHierarchy && war.cam.WorldToViewportPoint(war.hands.gun.position) is var on && on.z > 0.1f && on.x > 0.5f && on.x < 0.95f && on.y < 0.5f && on.y > 0f);
+                Run(0.6f, () => p.aimHeld = true);
+                var sight = war.cam.WorldToViewportPoint(war.hands.muzzle.position);
+                Expect("aiming brings it to the middle, and the view closer", Mathf.Abs(sight.x - 0.5f) < 0.02f && sight.y > 0.4f && sight.y < 0.5f && war.cam.fieldOfView < 45f);
+                float calm = s.Spread;
+                p.LetGo();
+                Run(0.6f);
+                float hip = s.Spread;
+                Run(0.6f, () => { p.move = Vector2.up; p.runHeld = true; });
+                float running = s.Spread;
+                Expect($"shots stray least aiming ({calm:0.0}°), more from the hip ({hip:0.0}°), most running ({running:0.0}°)", calm < hip && hip < running);
+
+                // ---------- The targets ----------
+                Expect($"there are nine targets ({war.Targets.Count}): discs, jars and one that slides", war.Targets.Count == 9 && war.Targets.Count(t => t.kind == RangeTarget.Kind.Jar) == 3 && war.Targets.Count(t => t.kind == RangeTarget.Kind.Slider) == 1);
+                float nearest = war.Targets.Min(t => (t.at - war.startAt).magnitude), farthest = war.Targets.Max(t => (t.at - war.startAt).magnitude);
+                Expect($"from near ({nearest:0} m) to far ({farthest:0} m)", nearest < 10f && farthest > 28f);
+                Vector3 slid = war.Targets.First(t => t.kind == RangeTarget.Kind.Slider).Middle;
+                p.LetGo();
+                p.Stand(war.startAt, war.startFacing);
+                Run(1.5f);
+                Expect("the sliding one slides", (war.Targets.First(t => t.kind == RangeTarget.Kind.Slider).Middle - slid).magnitude > 0.3f);
+                int inView = 0, n = 0;
+                foreach (var t in war.Targets) { var v = war.cam.WorldToViewportPoint(t.Middle); if (v.z > 0f && Mathf.Abs(v.x - 0.5f) < 0.75f) inView++; }
+                Expect($"you look toward them at the start ({inView} of 9 in view or nearly)", inView >= 7);
+                var missed = new List<string>();
+                foreach (var t in war.Targets)
+                {
+                    // Aiming straight at it: ten shots at the most, for the far ones.
+                    for (int i = 0; i < 10 && t.hits == 0; i++)
+                    {
+                        Run(0.45f, () => { p.aimHeld = !s.Reloading; LookAt(war, t.Middle); });
+                        while (s.Reloading) Run(dt, () => p.aimHeld = false);
+                        Run(0.3f, () => { p.aimHeld = true; LookAt(war, t.Middle); });
+                        p.shootPressed = true;
+                        LookAt(war, t.Middle);
+                        war.Step(dt);
+                    }
+                    if (t.hits == 0) missed.Add(t.kind + " at " + (t.at - war.startAt).magnitude.ToString("0"));
+                    else n++;
+                }
+                Expect($"every one can be hit from the start ({n} of 9{string.Concat(missed.Select(m => ", not the " + m))})", n == war.Targets.Count);
+                Expect("and the screen says so", war.hud.events.Last == "You hit every target!");
+                var last = war.Targets.Last();
+                Expect("a jar that was hit is gone", last.kind == RangeTarget.Kind.Jar && !last.Up);
+                p.LetGo();
+                Run(6.5f);
+                Expect("they all come back", war.Targets.All(t => t.Up && t.thing.gameObject.activeSelf && (t.kind == RangeTarget.Kind.Jar || Quaternion.Angle(t.thing.localRotation, Quaternion.identity) < 2f)));
+                var disc = war.Targets.First(t => t.kind == RangeTarget.Kind.Disc);
+                Expect("a shot past its edge misses it", Shooting.Trace(war, p.Eye, (disc.Middle + Vector3.up * (RangeTarget.DiscSize + 0.15f) - p.Eye).normalized, 60f, out _) != disc && Shooting.Trace(war, p.Eye, (disc.Middle + Vector3.up * (RangeTarget.DiscSize - 0.15f) - p.Eye).normalized, 60f, out _) == disc);
+
+                // ---------- Shots left, reloading ----------
+                if (s.left < Shooting.Shots) { p.reloadPressed = true; Run(Shooting.ReloadTime + 0.2f); }
+                Expect("R reloads it full", s.left == Shooting.Shots && !s.Reloading);
+                int fired = s.fired;
+                p.pitch = -60f;
+                for (int i = 0; i < 3; i++) { p.shootPressed = true; war.Step(dt); }
+                Expect("one click is one shot, and not faster than it can", s.fired == fired + 1 && s.left == 7);
+                Expect("the view jumps up a little, and smoke comes out", p.kick > 0.5f && war.look.puffs.Count > 4);
+                for (int i = 0; i < 7; i++) { Run(Shooting.Gap + 0.05f); p.shootPressed = true; war.Step(dt); }
+                Expect("after eight it is empty", s.left == 0 && s.fired == fired + 8);
+                Run(0.6f);
+                p.shootPressed = true;
+                war.Step(dt);
+                Expect("then it reloads by itself, and can't shoot meanwhile", s.Reloading && s.fired == fired + 8 && war.hud.shots.text == "Reloading");
+                Run(Shooting.ReloadTime);
+                Expect("and is full again", s.left == Shooting.Shots && war.hud.shots.text == "8 / 8");
+                Expect("the keys that were used are no longer listed", war.hud.tips.Count == 0);
+
+                // ---------- What stops a shot ----------
+                var tree = war.island.obstacles.Where(o => o.tree && Island.Depth(o.at.x, o.at.y) < -0.2f).OrderBy(o => (new Vector3(o.at.x, 0f, o.at.y) - war.startAt).sqrMagnitude).First();
+                Vector3 trunk = war.Ground(new Vector3(tree.at.x, 0f, tree.at.y)) + Vector3.up, beside = trunk + (war.startAt - trunk).normalized * 3f;
+                Expect("a trunk stops it", Shooting.Trace(war, beside, (trunk - beside).normalized, 30f, out var end) == null && (end - trunk).magnitude < tree.radius + 0.3f);
+                var hutMiddle = war.hutAt + Vector3.up;
+                var before = war.hutAt + war.hutTurn * Vector3.forward * 5f + Vector3.up;
+                Shooting.Trace(war, before, (hutMiddle - before).normalized, 30f, out end);
+                Expect("a hut stops it", (end - before).magnitude < 5f);
+                Shooting.Trace(war, p.Eye, Vector3.down, 30f, out end);
+                Expect("the ground stops it", Mathf.Abs(end.y - Island.Height(end.x, end.z)) < 0.05f);
+                float jump = show.folk.Min(f => f.since);
+                war.Bang(friend.at + Vector3.right * 2f + Vector3.up, friend.at + Vector3.right * 9f);
+                Run(0.25f);
+                Expect("a villager close by jumps, and nothing worse", jump > 0.1f && friend.since < 0.5f && friend.body.transform.position.y > friend.at.y + 0.1f && friend.body.gameObject.activeSelf);
+
+                // ---------- Pausing ----------
+                war.pause.Open();
+                was = p.transform.position;
+                float then = war.day.time;
+                Run(0.5f, () => p.move = Vector2.up);
+                Expect("paused, everything stands still", p.transform.position == was && war.day.time == then && Time.timeScale == 0f);
+                Expect("on its own there is no village to go back to", !war.pause.more.gameObject.activeSelf);
+                war.pause.Escape();
+                p.LetGo();
+                Run(0.2f);
+                Expect("Esc goes on", !war.Paused && Time.timeScale == 1f && war.day.time > then);
+
+                // ---------- The village's wall, a bridge, its huts ----------
+                var tribe = OpenTribeStage();
+                BigVillage(tribe);
+                tribe.ToWar(true);
+                var (data, _) = StageHandoff.TakeWar();
+                var fire = tribe.home.at;
+                var ring = new TribeSave.SavedBuilding { kind = (int)BuildingKind.Wall, at = fire, far = fire + Vector3.right * 30f, progress = 1f, gates = new List<float> { 0f }, yaw = -1f };
+                data.tribe.buildings.RemoveAll(b => b.kind == (int)BuildingKind.Wall || b.kind == (int)BuildingKind.Bridge);
+                data.tribe.buildings.Add(ring);
+                // (A bridge over the deep water off the beach, only for this check.)
+                Island.Use(data.map);
+                Vector3 shore = default, off = default;
+                for (int a = 0; a < 72 && off == default; a++)
+                {
+                    var d = Quaternion.Euler(0f, a * 5f, 0f) * Vector3.forward;
+                    for (float r = 40f; r < 200f; r += 1f)
+                    {
+                        Vector3 q = fire + d * r, o = q + d * 28f;
+                        if (Island.Depth(q.x, q.z) < -0.15f && Island.Depth(q.x, q.z) > -0.8f && Island.Depth(o.x, o.z) > 1.4f && Island.Depth((q + d * 17f).x, (q + d * 17f).z) > Island.WadeDepth + 0.3f) { shore = q; off = o; break; }
+                    }
+                }
+                bool sea = off != default;
+                shore.y = Island.Height(shore.x, shore.z) + 0.05f;
+                off.y = shore.y;
+                data.tribe.buildings.Add(new TribeSave.SavedBuilding { kind = (int)BuildingKind.Bridge, at = shore, far = off, progress = 1f, gates = new List<float>(), yaw = -1f });
+                war = OpenOutside(null, 0, data);
+                p = war.player;
+                s = war.shooting;
+                Expect($"in a whole village there is room for the targets, too ({war.Targets.Count})", war.Targets.Count >= 7);
+                Expect("the wall and the bridge stand", war.finder.walls.Count > 20 && war.finder.bridges.Count == 1 && sea);
+                int through = 0, reached = 0;
+                for (int a = 30; a < 330; a += 15)
+                {
+                    float rad = a * Mathf.Deg2Rad;
+                    var way = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+                    var from = war.Ground(fire + way * 26f);
+                    if (!war.Free(from, 0.8f)) continue;
+                    p.LetGo();
+                    p.Stand(from, Quaternion.LookRotation(way).eulerAngles.y);
+                    Run(3f, () => { p.move = Vector2.up; p.jumpPressed |= p.grounded; });
+                    float r = Vector3.ProjectOnPlane(p.transform.position - fire, Vector3.up).magnitude;
+                    if (r > 30.2f) through++;
+                    if (r > 28f) reached++;
+                }
+                Expect($"nobody gets through the village's wall ({reached} tries reached it), not even jumping", through == 0 && reached >= 4);
+                var gap = war.finder.walls[war.finder.walls.Count / 2];
+                Vector3 mid = war.Ground((gap.a + gap.b) * 0.5f), outward = Vector3.ProjectOnPlane(mid - fire, Vector3.up).normalized, low = war.Ground(mid - outward * 3f) + Vector3.up * 0.9f;
+                Shooting.Trace(war, low, Vector3.ProjectOnPlane(mid - low, Vector3.up).normalized, 20f, out end);
+                bool stops = (end - low).magnitude < 4f;
+                Shooting.Trace(war, low + Vector3.up * 3f, outward, 6f, out end);
+                Expect("it stops shots, and one can shoot over it", stops && (end - low - Vector3.up * 3f).magnitude > 5f);
+                p.LetGo();
+                p.Stand(shore + (off - shore).normalized * 0.5f, Quaternion.LookRotation(off - shore).eulerAngles.y);
+                float lowest = 9f;
+                Run(28f / p.TopSpeed + 2f, () => { p.move = Vector3.Distance(p.transform.position, off) > 1f ? Vector2.up : Vector2.zero; lowest = Mathf.Min(lowest, p.transform.position.y); });
+                Expect("it walks over a bridge above deep water", Vector3.Distance(p.transform.position, off) < 1.6f && lowest > shore.y - 0.2f && Island.Depth(p.transform.position.x, p.transform.position.z) > 1.4f);
+                Run(2f, () => p.move = Vector2.right);
+                Expect($"and doesn't fall off its side into it (water {Island.Depth(p.transform.position.x, p.transform.position.z):0.0} m deep there)", Island.Depth(p.transform.position.x, p.transform.position.z) > Island.WadeDepth && war.finder.OnBridge(p.transform.position.x, p.transform.position.z, out _));
+
+                // ---------- Every kind of chief ----------
+                foreach (var (name, design, grip) in WarChiefs())
+                {
+                    war = OpenOutside(design);
+                    p = war.player;
+                    var want = grip == Discovery.Grip.Arms ? GunHands.Grip.Arms : grip == Discovery.Grip.FrontFeet ? GunHands.Grip.FrontFeet : GunHands.Grip.Shoulder;
+                    float slip = 0f;
+                    void Look() { for (int i = 0; i < 2; i++) { var (hand, place) = war.hands.Hold(i); slip = Mathf.Max(slip, Vector3.Distance(hand, place)); } }
+                    Run(1f, Look);
+                    Run(0.7f, () => { p.aimHeld = true; Look(); });
+                    p.shootPressed = true;
+                    Run(0.5f, Look);
+                    p.LetGo();
+                    p.reloadPressed = true;
+                    Run(1.8f, Look);
+                    int drawn = war.hands.body.GetComponentsInChildren<Renderer>().Count(r => r.enabled), rest = war.hands.body.GetComponentsInChildren<Renderer>(true).Length;
+                    Expect($"{name}: holds the gun ({want}, at most {slip:0.00} off), and only those limbs are drawn ({drawn} of {rest} pieces)", war.hands.grip == want && slip < 0.03f && (want == GunHands.Grip.Shoulder ? drawn == 0 : drawn >= 2 && drawn < rest));
+                }
+
+                // ---------- Other islands ----------
+                int good = 0, tried = 0;
+                var bad = new List<string>();
+                for (int i = 1; tried < 6 && i < 400; i++)
+                {
+                    int map = i * 7717;
+                    Island.Use(map);
+                    if (!Island.Whole(out _)) continue;
+                    tried++;
+                    war = OpenOutside(null, map);
+                    war.Step(dt);
+                    if (war.Targets.Count >= 7 && war.Free(war.startAt, 0.5f)) good++;
+                    else bad.Add($"{map}: {war.Targets.Count}");
+                }
+                Expect($"on other islands there is room for the targets as well ({good} of {tried}{string.Concat(bad.Select(b => ", " + b))})", tried == 6 && good == tried);
+
+                // ---------- How long a step takes ----------
+                war = OpenOutside();
+                p = war.player;
+                Run(0.5f);
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 300; i++) { p.move = Vector2.up; p.look = new Vector2(6f, 0f); p.shootPressed = true; war.Step(dt); }
+                float ms = (float)watch.Elapsed.TotalMilliseconds / 300f;
+                Expect($"a step takes under 5 ms ({ms:0.0})", ms < 5f);
+            }
+            finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
+            Debug.Log("[Spork] first person check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// Pictures of walking outside in first person (101a and on).
+        public static void RenderWalkPreviews()
+        {
+            string outDir = Path.GetFullPath("Logs/previews");
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "101*.png")) File.Delete(f);
+            const float dt = 1f / 60f;
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                Random.InitState(5);
+                var tribe = OpenTribeStage();
+                BigVillage(tribe);
+                tribe.ToWar(true);
+                var (data, _) = StageHandoff.TakeWar();
+                int n = 0;
+                WarStageGame war = OpenOutside(null, 0, data);
+                void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
+                void Shoot(string what)
+                {
+                    UiKit.CaptureWith(war.hud.canvas, war.cam);
+                    Canvas.ForceUpdateCanvases();
+                    war.Tidy(0f);
+                    string file = Path.Combine(outDir, $"101{(char)('a' + n++)}-{what}.png");
+                    Render(war.cam, file);
+                    war.Tidy(0f);
+                    Render(war.cam, file);
+                    war.hud.canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                }
+                var p = war.player;
+                Run(1.5f);
+                Shoot("start");
+                var disc = war.Targets.First(t => t.kind == RangeTarget.Kind.Disc);
+                Run(0.6f, () => { p.aimHeld = true; LookAt(war, disc.Middle); });
+                Shoot("aim");
+                p.shootPressed = true;
+                war.Step(dt);
+                war.Step(dt);
+                Shoot("shot");
+                Run(0.35f);
+                Shoot("disc-down");
+                p.LetGo();
+                var jar = war.Targets.First(t => t.kind == RangeTarget.Kind.Jar);
+                Run(0.5f, () => LookAt(war, jar.Middle));
+                for (int i = 0; i < 6 && jar.hits == 0; i++) { Run(0.4f, () => LookAt(war, jar.Middle)); p.shootPressed = true; war.Step(dt); }
+                Run(0.08f);
+                Shoot("jar");
+                p.reloadPressed = true;
+                Run(0.8f);
+                Shoot("reload");
+                Run(1.2f);
+                Run(0.5f, () => { p.move = Vector2.up; p.runHeld = true; });
+                Shoot("run");
+                p.LetGo();
+                p.Stand(war.startAt, 0f);
+                LookAt(war, war.hutAt + Vector3.up * 1.5f);
+                Run(0.5f);
+                Shoot("hut");
+                var friend = war.discovery.folk[0];
+                p.Stand(friend.at + (war.fireAt - friend.at).normalized * 2.4f, 0f);
+                LookAt(war, friend.at + Vector3.up * 0.8f);
+                Run(1.5f);
+                Shoot("villager");
+                // In the high grass, standing and ducking.
+                var wild = war.startAt;
+                for (int i = 0; i < 400; i++) { var q = war.Ground(war.fireAt + Quaternion.Euler(0f, i * 47f, 0f) * Vector3.forward * (24f + i * 0.1f)); if (LandLook.BakedGrass(q.x, q.z) > 0.95f && war.Free(q, 2f)) { wild = q; break; } }
+                p.Stand(wild, Quaternion.LookRotation(war.fireAt - wild).eulerAngles.y);
+                Run(0.4f);
+                Shoot("grass");
+                Run(0.5f, () => p.duckHeld = true);
+                Shoot("duck");
+                p.LetGo();
+                p.Stand(war.startAt, war.startFacing);
+                war.day.time = 0.75f;
+                Run(0.5f);
+                Shoot("night");
+                foreach (var (name, design, grip) in WarChiefs().Skip(1))
+                {
+                    war = OpenOutside(design);
+                    p = war.player;
+                    Run(1.5f);
+                    Shoot(name.Replace(' ', '-'));
+                    Run(0.6f, () => p.aimHeld = true);
+                    Shoot(name.Replace(' ', '-') + "-aim");
+                    p.LetGo();
+                }
+            }
+            finally { SaveGame.pathOverride = null; Island.Use(0); }
         }
 
         /// Pictures of every moment of the discovery (100a and on), and of every way to hold the rocks.

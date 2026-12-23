@@ -95,12 +95,14 @@ namespace Spork.TribeStage
             }
         }
 
-        bool InWall(float x, float z)
+        public bool InWall(float x, float z) => InWall(x, z, Clearance);
+        /// Is this in a wall, or nearer to one than room?
+        public bool InWall(float x, float z, float room)
         {
             if (walls.Count == 0) return false;
             float d = (x - home.x) * (x - home.x) + (z - home.z) * (z - home.z);
             if (wallNear > 0f && d < wallNear * wallNear || d > wallFar * wallFar) return false;
-            foreach (var w in walls) if (ToStrip(w, x, z, out _) < w.width * 0.5f + Clearance) return true;
+            foreach (var w in walls) if (ToStrip(w, x, z, out _) < w.width * 0.5f + room) return true;
             return false;
         }
 

@@ -12,8 +12,9 @@ using UnityEngine.InputSystem;
 
 namespace Spork.WarStage
 {
-    /// Sets up and runs the war stage: the same island and village, on the evening after the tribe stage. So far there is only its
-    /// opening (see Discovery); the rest is added piece by piece (specs/war-stage.md).
+    /// Sets up and runs the war stage: the same island and village, on the evening after the tribe stage. It opens with the
+    /// discovery (see Discovery); then you walk about outside in first person, with a first gun and targets. The rest is added
+    /// piece by piece (specs/war-stage.md).
     public class WarStageGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -24,7 +25,7 @@ namespace Spork.WarStage
         public Material groundMaterial;
 
         public const string SceneName = StageHandoff.WarScene;
-        /// Typing this on the card shows the discovery again, without saving anything (for testing).
+        /// Typing this on the card or outside shows the discovery again, without saving anything (for testing).
         public const string AgainCode = TribeStageGame.WarCode;
         /// The time of day of the discovery.
         public const float Evening = 0.605f;
@@ -39,6 +40,22 @@ namespace Spork.WarStage
         public LandLook look;
         public Discovery discovery;
         public Village home;
+        public WayFinder finder;
+        /// Walking about outside (null until you do).
+        public FirstPerson player;
+        public Shooting shooting;
+        public GunHands hands;
+        public WarHud hud;
+        public PausePanel pause;
+        public CreatureSounds sounds;
+        public List<RangeTarget> Targets = new List<RangeTarget>();
+        public bool Walking => player != null;
+        public bool Paused => pause != null && pause.IsOpen;
+        /// When you go outside it is the next morning.
+        public const float Morning = 0.05f;
+        /// Where you start.
+        public Vector3 startAt;
+        public float startFacing;
         public Color Colour => TribeColours.All[Mathf.Clamp(data.war.colour, 0, TribeColours.All.Length - 1)];
         public Vector3 fireAt;
         /// Where the hut of the discovery stands: in the place of the village's first hut.
@@ -74,6 +91,8 @@ namespace Spork.WarStage
             discovery = new GameObject("Discovery").AddComponent<Discovery>();
             discovery.Init(this);
             discovery.Begin(data.war.discovered);
+            // (Seen before: straight outside.)
+            if (data.war.discovered) GoOut();
             // (Closing the game during the scene comes back to its start.)
             Save();
             if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
@@ -97,7 +116,7 @@ namespace Spork.WarStage
             look = LandLook.Make(cam);
             look.PlantFlowers();
             home = new GameObject("Your village").AddComponent<Village>();
-            home.Init("Your village", fireAt, island, new WayFinder(island, fireAt), true);
+            home.Init("Your village", fireAt, island, finder = new WayFinder(island, fireAt), true);
             home.colour = data.war.colour;
             PlaceBuildings();
             WearEarth();
@@ -129,7 +148,10 @@ namespace Spork.WarStage
                 }
                 if (kind == BuildingKind.Wall)
                 {
-                    Buildings.WallModel(new VillageWall { at = b.at, radius = new Vector2(b.far.x - b.at.x, b.far.z - b.at.z).magnitude, gates = b.gates }, home.transform, Colour).position = b.at;
+                    var wall = new VillageWall { at = b.at, radius = new Vector2(b.far.x - b.at.x, b.far.z - b.at.z).magnitude, gates = b.gates };
+                    Buildings.WallModel(wall, home.transform, Colour).position = b.at;
+                    finder.walls.AddRange(wall.Strips());
+                    finder.Changed(b.at, 1f);
                     continue;
                 }
                 var model = Buildings.Model(kind, home.transform, Colour);
@@ -137,6 +159,7 @@ namespace Spork.WarStage
                 {
                     model.SetPositionAndRotation(b.at, Quaternion.LookRotation(b.far - b.at));
                     model.localScale = new Vector3(1f, 1f, (b.far - b.at).magnitude / Buildings.BridgeModel);
+                    finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
                     continue;
                 }
                 model.SetPositionAndRotation(b.at, turn);
@@ -202,9 +225,91 @@ namespace Spork.WarStage
         public void Step(float dt)
         {
             home.Flicker(dt);
-            look.Fire(fireAt, 1f, 0f, dt);
-            discovery.Step(dt);
+            look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
+            if (Walking) Walk(dt);
+            else discovery.Step(dt);
             Tidy(dt);
+        }
+
+        // ---------- Outside ----------
+
+        /// Out of the hut: the next morning, on your own feet, with the first gun.
+        public void GoOut()
+        {
+            if (Walking) return;
+            discovery.Leave();
+            Firelight.Dark();
+            day.time = Morning;
+            day.Apply();
+            sounds = new GameObject("Sounds").AddComponent<CreatureSounds>();
+            sounds.Build();
+            shooting = new Shooting(this);
+            player = new GameObject("Player").AddComponent<FirstPerson>();
+            player.Init(this, data.war.chief, discovery.ChiefHeight);
+            // Before the door, a little further on if something stands there.
+            startAt = Ground(hutAt + hutTurn * Vector3.forward * 4.2f);
+            for (int i = 0; i < 60 && !Clear(startAt); i++)
+                startAt = Ground(hutAt + hutTurn * Quaternion.Euler(0f, (i % 12 + 1) / 2 * (i % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (4.2f + i / 12 * 0.8f));
+            Targets = RangeTarget.Place(this, startAt, out startFacing);
+            hands = new GameObject("Gun").AddComponent<GunHands>();
+            hands.Init(this);
+            hud = new GameObject("War HUD").AddComponent<WarHud>();
+            hud.Build(this);
+            pause = new GameObject("Pause").AddComponent<PausePanel>();
+            pause.Build();
+            pause.onSave = Save;
+            pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
+            player.Stand(startAt, startFacing);
+            hands.Step(0f);
+            hud.events.Add("Your first gun works! Try it on the targets.", 8f);
+        }
+
+        bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !discovery.folk.Exists(f => (f.at - p).magnitude < 1.8f);
+
+        void Walk(float dt)
+        {
+            if (Paused) return;
+            day.Step(dt, player.transform.position);
+            player.Step(dt);
+            shooting.Step(dt);
+            foreach (var t in Targets) t.Step(dt);
+            hands.Step(dt);
+            discovery.Village(dt, player.transform.position);
+            int hit = 0;
+            foreach (var t in Targets) if (t.hits > 0) hit++;
+            if (hit != TargetsHit && hit == Targets.Count) hud.events.Add("You hit every target!");
+            TargetsHit = hit;
+            hud.Step(dt);
+        }
+
+        /// How many different targets have been hit.
+        public int TargetsHit { get; private set; }
+
+        /// Out of the way of villagers and the fire.
+        public Vector3 Aside(Vector3 p, float room)
+        {
+            void From(Vector3 at, float radius)
+            {
+                var d = new Vector2(p.x - at.x, p.z - at.z);
+                if (d.sqrMagnitude >= radius * radius || p.y > at.y + 1.6f) return;
+                d = (d.sqrMagnitude < 1e-6f ? Vector2.right : d.normalized) * radius;
+                p = new Vector3(at.x + d.x, p.y, at.z + d.y);
+            }
+            foreach (var f in discovery.folk) From(f.at, room + 0.45f);
+            foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);
+            From(fireAt, room + 0.75f);
+            return p;
+        }
+
+        /// Somebody shot from here to there: whoever is near either end, or in between, jumps.
+        public void Bang(Vector3 from, Vector3 to)
+        {
+            foreach (var f in discovery.folk)
+            {
+                var m = f.at + Vector3.up * 0.8f;
+                var on = from + Vector3.ClampMagnitude(Mathf.Max(0f, Vector3.Dot(m - from, (to - from).normalized)) * (to - from).normalized, (to - from).magnitude);
+                if (((on - m).magnitude < 1.6f || (from - m).magnitude < 5f) && f.since > 2f) f.since = 0f;
+            }
         }
 
         /// Trodden grass, and nothing tall near the huts. (dt 0: only that.)
@@ -212,7 +317,12 @@ namespace Spork.WarStage
         {
             foreach (var b in built.Take(12)) look.Keep(b, 3.6f);
             foreach (var f in discovery.folk) look.Tread(f.at, 0.8f);
-            look.Step(dt, Ground(cam.transform.position + cam.transform.forward * 9f), discovery.phase == Discovery.Phase.Blast ? 1f : 0f);
+            if (Walking)
+            {
+                foreach (var t in Targets) look.Keep(t.at, t.kind == RangeTarget.Kind.Slider ? 2.6f : 0.7f);
+                look.Tread(player.transform.position, 0.45f);
+            }
+            look.Step(dt, Ground(cam.transform.position + Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized * (Walking ? 16f : 9f)), Walking || discovery.phase == Discovery.Phase.Blast ? 1f : 0f);
         }
 
         // ---------- Saving, and where it goes from here ----------
@@ -249,19 +359,35 @@ namespace Spork.WarStage
         {
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
-            if (!typed.EndsWith(AgainCode) || !discovery.CardShowing) return;
+            if (!typed.EndsWith(AgainCode) || !discovery.CardShowing && !Walking || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);
             MainMenu.Load(SceneName);
         }
 
         // (After a hitch nothing makes a big jump.)
-        void Update() => Step(Mathf.Min(Time.deltaTime, 0.1f));
+        void Update()
+        {
+            if (Walking)
+            {
+                if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+                {
+                    if (Paused) pause.Escape(); else pause.Open();
+                }
+                bool hold = !Paused && Application.isFocused;
+                Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !hold;
+                if (hold) player.ReadInput(); else player.LetGo();
+            }
+            Step(Mathf.Min(Time.deltaTime, 0.1f));
+        }
 
         void OnDestroy()
         {
             if (Keyboard.current != null) Keyboard.current.onTextInput -= TypeForCheck;
             Firelight.Dark();
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
             MainMenu.FreeMouse();
         }
     }

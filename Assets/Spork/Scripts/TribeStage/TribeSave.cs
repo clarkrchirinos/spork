@@ -40,9 +40,9 @@ namespace Spork.TribeStage
             public float left;
         }
 
-        /// 0: before the thinking stone was a building and the strangers came.
+        /// 0: before the thinking stone was a building and the strangers came. 1: before there was fish, and huts for work.
         public int version;
-        public const int Now = 1;
+        public const int Now = 2;
         /// The strange tribes, and how long this game has been going.
         public List<StrangerTribe> strangers = new List<StrangerTribe>();
         public float sinceStart, sinceRaid = 999f;
@@ -119,6 +119,10 @@ namespace Spork.TribeStage
             foreach (var k in s.eggs) PutEgg(k.at, k.left);
             foreach (int i in s.ideas) stone.found.Add((Idea)i);
             for (int i = 0; i + 1 < s.tried.Count; i += 2) stone.tried.Add(((Thing)s.tried[i], (Thing)s.tried[i + 1]));
+            // (What was known worked without a hut then, so they get the huts for it.)
+            if (s.version < 2)
+                foreach (var hut in new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing })
+                    if (Ideas.In(hut).Any(Knows) && !Stands(hut) && game.buildings.Room(hut) is Vector3 place) Finished(game.buildings.Put(hut, place, place, 1f), false);
             foreach (var idea in stone.found.ToList()) Learned(idea);
             if (s.lying.Count == 2) stone.Lay((Thing)s.lying[0], (Thing)s.lying[1], s.tinkered);
         }

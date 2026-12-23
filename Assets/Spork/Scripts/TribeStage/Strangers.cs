@@ -653,15 +653,21 @@ namespace Spork.TribeStage
             body.Build(like);
             Headdress.Put(body, colour);
             body.Animate(1.5f);
+            var head = body.Torso.TransformPoint(body.Surface(0.88f, 0f, out _)) + Vector3.up * 0.1f * body.PartSize;
+            return Photo(stand, head + new Vector3(0.55f, 0.18f, 1f).normalized * (3.3f * body.PartSize), head);
+        }
+
+        /// A picture of something that stands far below the island, by day; it is taken away afterwards.
+        public Sprite Photo(GameObject stand, Vector3 from, Vector3 at)
+        {
             var cam = new GameObject("portrait camera").AddComponent<Camera>();
             cam.enabled = false;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.35f, 0.62f, 0.68f);
             cam.fieldOfView = 26f;
             cam.farClipPlane = 60f;
-            var head = body.Torso.TransformPoint(body.Surface(0.88f, 0f, out _)) + Vector3.up * 0.1f * body.PartSize;
-            cam.transform.position = head + new Vector3(0.55f, 0.18f, 1f).normalized * (3.3f * body.PartSize);
-            cam.transform.LookAt(head);
+            cam.transform.position = from;
+            cam.transform.LookAt(at);
             float time = game.day.time;
             game.day.time = 0.1f;
             game.day.Step(0f, stand.transform.position);
@@ -723,6 +729,9 @@ namespace Spork.TribeStage
             Colours();
             foreach (var t in tribes)
             {
+                // (An older save knows fewer kinds of goods: no fish, and food had its number.)
+                Array.Resize(ref t.stores, Village.Kinds);
+                if (s.version < 2 && t.favour.good == (int)Good.Fish) t.favour.good = (int)Good.Food;
                 // (One that was still on the water sets sail again.)
                 if (t.Standing == Standing.Sailing) t.standing = (int)Standing.AtSea;
                 if (t.Standing == Standing.AtSea) continue;

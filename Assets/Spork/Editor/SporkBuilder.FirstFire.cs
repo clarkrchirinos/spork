@@ -202,12 +202,14 @@ namespace Spork.EditorTools
                 }
                 Raise(BuildingKind.Hut, 1.01f);
                 Raise(BuildingKind.Store, 1.01f);
+                Raise(BuildingKind.Gathering, 1.01f);
+                Raise(BuildingKind.Fishing, 1.01f);
                 Raise(BuildingKind.Garden, 1.01f);
                 Raise(BuildingKind.Bridge, 1.01f);
                 Raise(BuildingKind.Thinking, 1.01f);
                 Raise(BuildingKind.Hut, 0.4f);
                 v.buildings.Find(b => b.kind == BuildingKind.Garden).crop = 7.5f;
-                Set(Good.Food, 61); Set(Good.Wood, 33); Set(Good.Stone, 22); Set(Good.Shell, 80); Set(Good.Meat, 14); Set(Good.Hide, 7);
+                Set(Good.Food, 61); Set(Good.Wood, 33); Set(Good.Stone, 22); Set(Good.Shell, 80); Set(Good.Meat, 14); Set(Good.Hide, 7); Set(Good.Fish, 9);
                 v.stone.tried.Add((Thing.Fruit, Thing.Stone));
                 v.stone.tried.Add((Thing.Fire, Thing.Fire));
                 game.Join(v, design, Job.None).Grow(0.3f);
@@ -256,7 +258,7 @@ namespace Spork.EditorTools
                 string now = Whole(again);
                 if (now != was) { var (p, q) = (was.Split('\n'), now.Split('\n')); for (int i = 0; i < Mathf.Min(p.Length, q.Length); i++) if (p[i] != q[i]) Debug.Log($"[Spork] line {i}: {p[i]} became {q[i]}"); }
                 Expect("goods, members, buildings, eggs, ideas, crossed-off pairs and the stone are just as they were", now == was);
-                Expect("that was a village with some of everything", w.members.Count >= 6 && w.buildings.Count == 6 && w.buildings.Count(b => b.Done) == 5 && w.stone.Built && w.eggs.Count == 1 && w.stone.found.Count == 6 && w.stone.tried.Count == 2 && w.stone.lying.HasValue);
+                Expect("that was a village with some of everything", w.members.Count >= 6 && w.buildings.Count == 8 && w.buildings.Count(b => b.Done) == 7 && w.stone.Built && w.eggs.Count == 1 && w.stone.found.Count == 6 && w.stone.tried.Count == 2 && w.stone.lying.HasValue);
                 Expect("the buildings do what they did: beds, room, a garden to pick and one to go on building", w.Beds == beds && w.Limit == limit && w.Limit == 100 && again.sites.all.Count(s => s.work == Work.Garden || s.work == Work.Build) == sites
                     && w.buildings.All(b => (b.model.position - b.at).magnitude < 0.01f));
                 Expect("the bridge can be walked on", again.finder.OnBridge((bridge.at.x + bridge.far.x) * 0.5f, (bridge.at.z + bridge.far.z) * 0.5f, out _) && again.finder.Find(bridge.at, bridge.far, way) && Length(bridge.at, way) < (bridge.far - bridge.at).magnitude * 1.2f);

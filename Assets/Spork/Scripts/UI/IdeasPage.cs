@@ -195,7 +195,7 @@ namespace Spork.UI
             if (idea == Idea.None) { about.text = "Point at a dark shape for a hint."; return; }
             var info = Ideas.Of(idea);
             about.text = !v.Knows(idea) ? "<b>?</b>\n" + info.hint
-                : "<b>" + Ideas.Name(idea) + "</b>  (" + Ideas.Name(info.a) + " + " + Ideas.Name(info.b) + ")\n" + info.how + "\n" + info.does + (info.later ? "\n<color=#99c7c2>It has no use yet: that part of the game is still to come.</color>" : "");
+                : "<b>" + Ideas.Name(idea) + "</b>  (" + Ideas.Name(info.a) + " + " + Ideas.Name(info.b) + ")\n" + info.how + "\n" + info.does + (Ideas.HutOf(idea) is BuildingKind hut ? v.Stands(hut) ? "\n<color=#99c7c2>It is kept in your " + Buildings.Of(hut).name.ToLowerInvariant() + ".</color>" : "\n<color=#ffb52e>It helps once you have a " + Buildings.Of(hut).name.ToLowerInvariant() + " to keep it in.</color>" : "") + (info.later ? "\n<color=#99c7c2>It has no use yet: that part of the game is still to come.</color>" : "");
         }
 
         void Refresh()

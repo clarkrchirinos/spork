@@ -229,8 +229,13 @@ namespace Spork.TribeStage
         {
             task = Task.Carrying;
             tries = 0;
+            crowd = 0f;
             GoTo(village.StoreSpot(this));
         }
+
+        float crowd;
+        /// It is near enough to the goods to reach them, but for a while others have been in the way of its spot.
+        bool Crowded(Village home, float dt) => Flat(Position, home.StoreAt) < home.StoreReach + Radius && (crowd += dt) > 1f;
 
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
@@ -245,7 +250,11 @@ namespace Spork.TribeStage
         {
             if (task == Task.Carrying)
             {
-                if (Walking) return;
+                if (Walking)
+                {
+                    if (!Crowded(village, dt)) return;
+                    Stop();
+                }
                 if (Flat(Position, village.StoreAt) > village.StoreReach + Radius && ++tries < 4) { GoTo(village.StoreSpot(this)); return; }
                 PutDown();
                 wear.Carry(null);
@@ -352,7 +361,7 @@ namespace Spork.TribeStage
         void StepHunt(float dt)
         {
             var prey = site.prey;
-            bool sling = village.Knows(Idea.Slings);
+            bool sling = village.Uses(Idea.Slings);
             float gap = Flat(Position, prey.Position), close = Radius + prey.Radius + 0.8f, reach = sling ? Mathf.Max(close, SlingReach) : close;
             chase += dt;
             if (chase > ChaseTime) { GiveUp(); return; }
@@ -367,7 +376,7 @@ namespace Spork.TribeStage
                 if (workClock < StrikeTime) return;
                 workClock = 0f;
                 if (gap > close) village.Throw(Middle, prey.Middle);
-                if (!prey.Struck(village.Knows(Idea.Spears) ? SpearHit : 1f)) return;
+                if (!prey.Struck(village.Uses(Idea.Spears) ? SpearHit : 1f)) return;
                 if (gap <= close) { Got(village.Carries(site)); return; }
                 // Hit from far off: it has to go and get the meat.
                 fetch = new GameObject("meat").transform;

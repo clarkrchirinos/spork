@@ -60,7 +60,7 @@ namespace Spork.TribeStage
         /// Typing this brings the next raft at once, or fills the newest tribe's hearts (for testing).
         public const string LevelCode = "lvlup";
         /// Typing this has the strangers nearest to you raid you at once (for testing).
-        public const string RaidCode = "trouble";
+        public const string RaidCode = "grunt";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -514,19 +514,27 @@ namespace Spork.TribeStage
             if (!stone.Built)
             {
                 var think = Buildings.Of(BuildingKind.Thinking);
-                return v.Has(think.Price) ? "Build a thinking stone: press it below, then click a spot near the fire." : "Get " + think.stone + " stone for a thinking stone. Builders break it off rocks.";
+                return v.Has(think.Price) ? "Build a thinking stone: press Build below, pick it, then click a spot near the fire." : "Get " + think.stone + " stone for a thinking stone. Builders break it off rocks.";
             }
             if (stone.lying.HasValue) return "Somebody is tinkering at the thinking stone: " + Mathf.FloorToInt(stone.progress * 100f) + "%.";
             if (stone.found.Count + stone.tried.Count == 0) return "Click the thinking stone, and try two things together.";
 
             bool full = v.members.Count + v.eggs.Count >= Village.MaxMembers;
-            if (!full && v.members.Count + v.eggs.Count >= v.Beds)
-                return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: press Hut below, then click a spot near the fire.";
-            if (!full && huts > 0 && v.eggs.Count == 0 && food >= Village.EggFood && v.members.Count < 9) return "There are free beds. Lay an egg!";
+            foreach (var kind in new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing })
+            {
+                if (buildings.Locked(kind) != null || v.buildings.Exists(b => b.kind == kind)) continue;
+                var work = Buildings.Of(kind);
+                return v.Has(work.Price) ? "Build a " + work.name.ToLowerInvariant() + ": " + work.does + "." : "Get " + work.Costs + " for a " + work.name.ToLowerInvariant() + ": " + work.does + ".";
+            }
+            if (v.Stands(BuildingKind.Fishing) && v.CountOf(Job.Fisher) == 0 && Mathf.Repeat(clock, 60f) < 30f) return "Make somebody a fisher: there is plenty of fish in the sea.";
+            // (A little is left to eat.)
+            if (!full && v.eggs.Count == 0 && food >= Village.EggFood + 5 && v.members.Count < 9) return "Lay an egg: it costs " + Village.EggFood + " food.";
+            if (!full && !v.FreeBed && huts < 4)
+                return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: with a free bed, eggs hatch twice as fast.";
             if (!v.buildings.Exists(b => b.kind == BuildingKind.Store))
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
             foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
-                if (v.Knows(Buildings.Of(kind).idea) && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
+                if (buildings.Locked(kind) == null && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
             if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";
             if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
             return full ? "Your tribe is as big as it can be. Well done!" : "Make your tribe grow: " + v.members.Count + " of " + Village.MaxMembers + ".";
@@ -537,14 +545,16 @@ namespace Spork.TribeStage
         public void PressEgg()
         {
             string why = home.NoEgg;
+            bool warm = home.FreeBed;
             if (why == null) home.LayEgg();
-            hud.Toast(why ?? "An egg! Keep it warm by the fire.", 3f);
+            hud.Toast(why ?? (warm ? "An egg! It has a bed, so it hatches twice as fast." : "An egg! It hatches by the fire. (With a free bed it goes twice as fast.)"), 4f);
         }
 
         public void PressBuild(BuildingKind kind)
         {
             if (buildings.placing == kind) { buildings.Cancel(); return; }
             var info = Buildings.Of(kind);
+            if (buildings.Locked(kind) is string locked) { hud.Toast(locked, 3f); return; }
             if (home.buildings.FindAll(b => b.kind == kind).Count >= info.most) { hud.Toast(Buildings.Enough(kind), 3f); return; }
             if (!home.Has(info.Price))
             {
@@ -552,6 +562,7 @@ namespace Spork.TribeStage
                 return;
             }
             orders.LetGo();
+            hud.menu.Close();
             buildings.Begin(kind);
             if (kind == BuildingKind.Wall)
             {
@@ -578,7 +589,7 @@ namespace Spork.TribeStage
             if (Paused || mode != Mode.Playing) return;
             if (!home.stone.Built)
             {
-                hud.Toast(home.buildings.Exists(b => b.kind == BuildingKind.Thinking) ? "The thinking stone isn't finished yet. Builders work on it." : "Build a thinking stone first: press it at the bottom.", 4f);
+                hud.Toast(home.buildings.Exists(b => b.kind == BuildingKind.Thinking) ? "The thinking stone isn't finished yet. Builders work on it." : "Build a thinking stone first: press Build at the bottom.", 4f);
                 return;
             }
             orders.LetGo();
@@ -588,6 +599,7 @@ namespace Spork.TribeStage
 
         public void PressJob(Job job, int by)
         {
+            if (by > 0 && job == Job.Fisher && !home.Uses(Idea.Fishing)) { hud.Toast("Fishers need a fishing hut.", 3f); return; }
             if (home.Change(job, by)) return;
             hud.Toast(by > 0 ? "Everyone has a job already. Press - next to another job first." : "Nobody has that job.", 3f);
         }
@@ -614,6 +626,7 @@ namespace Spork.TribeStage
             if (pause.IsOpen) pause.Escape();
             else if (ideas.IsOpen) ideas.Close();
             else if (buildings.placing.HasValue) buildings.Cancel();
+            else if (hud.menu.IsOpen) hud.menu.Close();
             else if (hud.strangers.Open != null) hud.strangers.Close();
             else if (orders.picked.Count > 0) orders.Drop();
             else { orders.LetGo(); pause.Open(); }
@@ -642,6 +655,7 @@ namespace Spork.TribeStage
                 if (kb.eKey.isPressed) view.Turn(-TribeCamera.TurnRate * dt);
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
                 if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
+                if (kb.bKey.wasPressedThisFrame) hud.menu.Toggle();
                 if (kb.digit1Key.wasPressedThisFrame) PressTrick(Trick.WarCry);
                 if (kb.digit2Key.wasPressedThisFrame) PressTrick(Trick.ShieldsUp);
                 if (kb.digit3Key.wasPressedThisFrame) PressTrick(Trick.Charge);

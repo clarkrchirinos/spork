@@ -36,7 +36,18 @@ namespace Spork.TribeStage
         /// Which of TribeColours is this tribe's own (its chief's looks decide, unless it was set before; -1: not known yet).
         public int colour = -1;
         public Color Colour => TribeColours.All[Mathf.Max(0, colour)];
-        public int Count(Good g) => g == Good.Food ? goods[(int)Good.Fruit] + goods[(int)Good.Meat] : goods[(int)g];
+        public static readonly Good[] Foods = { Good.Fruit, Good.Meat, Good.Fish };
+        public int Count(Good g) => g == Good.Food ? goods[(int)Good.Fruit] + goods[(int)Good.Meat] + goods[(int)Good.Fish] : goods[(int)g];
+        /// What there is most of to eat.
+        public Good MostFood
+        {
+            get
+            {
+                var most = Good.Fruit;
+                foreach (var g in Foods) if (goods[(int)g] > goods[(int)most]) most = g;
+                return most;
+            }
+        }
         public int Limit => buildings.Exists(b => b.kind == BuildingKind.Store && b.Done) ? BigStore : SmallStore;
         public int Beds => FireBeds + HutBeds * buildings.Count(b => b.kind == BuildingKind.Hut && b.Done);
         public bool Hungry => game != null && Count(Good.Food) == 0;
@@ -61,11 +72,24 @@ namespace Spork.TribeStage
         public ThinkingStone stone;
         public bool Knows(Idea idea) => stone != null && stone.found.Contains(idea);
 
+        /// Is there a finished building of this kind?
+        public bool Stands(BuildingKind kind) => buildings.Exists(b => b.kind == kind && b.Done);
+
+        /// Does an idea do its work? One that belongs in a hut only does once that hut stands.
+        public bool Uses(Idea idea) => Knows(idea) && (!(Ideas.HutOf(idea) is BuildingKind hut) || Stands(hut));
+
+        /// Something new for the huts: their things are laid out again, and the fish can be seen if there is a hut to fish from.
+        void FillHuts()
+        {
+            game.sites.fishing = Uses(Idea.Fishing);
+            foreach (var b in buildings) if (WorkHuts.Is(b.kind) && b.Done) game.buildings.LayTools(b);
+        }
+
         /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
-        public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (s.work == Work.Hunt && Knows(Idea.Cooking) ? 2 : 1) * (Knows(Idea.Baskets) ? 2 : 1);
+        public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (s.work == Work.Hunt && Uses(Idea.Cooking) ? 2 : 1) * (Uses(Idea.Baskets) ? 2 : 1);
 
         /// The hides that come along with a hunter's meat.
-        public int Hides(Worksite s) => s.work == Work.Hunt ? Knows(Idea.Baskets) ? 4 : 2 : 0;
+        public int Hides(Worksite s) => s.work == Work.Hunt ? Uses(Idea.Baskets) ? 4 : 2 : 0;
 
         /// How much faster they walk here: on the paths in and round the village.
         public const float PathSpeed = 4f / 3f;
@@ -74,7 +98,7 @@ namespace Spork.TribeStage
         /// Something was just thought of.
         public void Learned(Idea idea)
         {
-            if (idea == Idea.Fishing) game.sites.fishing = true;
+            if (Ideas.HutOf(idea).HasValue) FillHuts();
             else if (idea == Idea.FacePaint) foreach (var m in members) m.wear.Paint();
             else if (idea == Idea.Paths) LayPaths();
         }
@@ -153,20 +177,33 @@ namespace Spork.TribeStage
             foreach (var p in price)
             {
                 if (p.good != Good.Food) { goods[(int)p.good] -= p.much; continue; }
-                for (int i = 0; i < p.much; i++) goods[(int)(Count(Good.Meat) > Count(Good.Fruit) ? Good.Meat : Good.Fruit)]--;
+                for (int i = 0; i < p.much; i++) goods[(int)MostFood]--;
             }
             Heaps();
             return true;
         }
 
         Building Store => buildings.Find(b => b.kind == BuildingKind.Store && b.Done);
-        /// Where the goods lie: in the store, or in the open near the fire.
-        public Vector3 StoreAt => Store != null ? Store.at : at + new Vector3(-3.2f, 0f, 1.6f);
-        public float StoreReach => Store != null ? Buildings.Of(BuildingKind.Store).radius + 1.8f : 3.2f;
+        /// The first hut: the goods lie under its shed.
+        Building Home => buildings.Find(b => b.kind == BuildingKind.Hut && b.Done);
+        /// Where the goods are brought: to the shed of the first hut. As long as there is none, to the store, or to a spot in the
+        /// open near the fire.
+        public Vector3 StoreAt => Home is Building h ? h.at + h.model.rotation * StrangerHuts.HomeShedMiddle : Store != null ? Store.at : at + new Vector3(-3.2f, 0f, 1.6f);
+        public float StoreReach => Home != null ? 4f : Store != null ? Buildings.Of(BuildingKind.Store).radius + 1.8f : 3.2f;
 
         public Vector3 StoreSpot(Member m)
         {
             var c = StoreAt;
+            if (Home is Building h)
+            {
+                // Along the open side of the shed, as near as they can to where they come from.
+                Vector3 open = h.model.rotation * Vector3.right, from = m.Position - h.at;
+                open.y = from.y = 0f;
+                // (Not all of them on the same spot.)
+                float turn = Mathf.Clamp(Vector3.SignedAngle(open, from, Vector3.up) + (members.IndexOf(m) % 4 - 1.5f) * 12f, -40f, 40f);
+                var by = h.at + Quaternion.Euler(0f, turn, 0f) * open.normalized * (Buildings.Of(BuildingKind.Hut).radius + 0.5f + m.Radius * 0.5f);
+                return finder.Snap(by, 3f, out var stand) ? stand : c;
+            }
             var d = new Vector3(m.Position.x - c.x, 0f, m.Position.z - c.z);
             d = d.sqrMagnitude < 0.1f ? Vector3.forward : d.normalized;
             float r = (Store != null ? Buildings.Of(BuildingKind.Store).radius : 1.2f) + 0.6f + m.Radius * 0.5f;
@@ -177,9 +214,11 @@ namespace Spork.TribeStage
         public bool HeapsShown => heapRoot != null && heapRoot.gameObject.activeSelf;
         public void ShowHeaps(bool on) { if (heapRoot != null) heapRoot.gameObject.SetActive(on); }
 
-        Transform heapRoot;
-        readonly Transform[] heaps = new Transform[Kinds];
-        readonly int[] heapLevel = new int[Kinds];
+        Transform heapRoot, storeRoot;
+        readonly Transform[] heaps = new Transform[Kinds], stored = new Transform[Kinds];
+        readonly int[] heapLevel = new int[Kinds], storedLevel = new int[Kinds];
+        /// The first hut's shed when the goods were last laid out, and the jars that stand in the others'.
+        readonly Dictionary<Building, Transform> jars = new Dictionary<Building, Transform>();
 
         /// The goods can be seen: a heap of each, bigger the more there is.
         void Heaps()
@@ -190,25 +229,54 @@ namespace Spork.TribeStage
                 heapRoot = new GameObject("goods").transform;
                 heapRoot.SetParent(transform, false);
             }
-            bool stored = Store != null;
-            heapRoot.SetPositionAndRotation(stored ? Store.at + Vector3.up * 0.52f : StoreAt, stored ? Store.model.rotation : Quaternion.identity);
+            if (storeRoot == null)
+            {
+                storeRoot = new GameObject("stored goods").transform;
+                storeRoot.SetParent(heapRoot, false);
+            }
+            Building home = Home, store = Store;
+            // Under the shed lies all there is, up to what it has room for; the store has what is too much for it. Without a hut
+            // everything is in the store, or else by the fire.
+            var place = home ?? store;
+            if (place != null) heapRoot.SetPositionAndRotation(place.at + (home == null ? Vector3.up * 0.52f : Vector3.zero), place.model.rotation);
+            else heapRoot.SetPositionAndRotation(StoreAt, Quaternion.identity);
+            if (store != null) storeRoot.SetPositionAndRotation(store.at + Vector3.up * 0.52f, store.model.rotation);
             for (int i = 0; i < Kinds; i++)
             {
-                int level = goods[i] == 0 ? 0 : Mathf.Clamp(Mathf.CeilToInt(goods[i] * 5f / SmallStore), 1, 5);
-                var spot = heapRoot.TransformPoint(new Vector3((i % 3 - 1) * 1.15f, 0f, i < 3 ? -0.62f : 0.62f));
-                if (!stored) spot.y = Island.Height(spot.x, spot.z);
-                if (heaps[i] != null) heaps[i].position = spot;
-                if (level == heapLevel[i]) continue;
-                heapLevel[i] = level;
-                if (heaps[i] != null) CellAssets.Kill(heaps[i].gameObject);
-                heaps[i] = null;
-                if (level == 0) continue;
-                heaps[i] = new GameObject(((Good)i).ToString().ToLowerInvariant()).transform;
-                heaps[i].SetParent(heapRoot, false);
-                heaps[i].position = spot;
-                heaps[i].localScale = Vector3.one * 0.78f;
-                Piece(heaps[i], "heap", JobWear.GoodMesh((Good)i, level), CellAssets.part, JobWear.GoodColor((Good)i));
+                Vector3 table = new Vector3((i % 4 - 1.5f) * 0.95f, 0f, i < 4 ? -0.62f : 0.62f);
+                Vector3 spot = heapRoot.TransformPoint(home != null ? StrangerHuts.HomeShed(i) : table);
+                if (home != null || store == null) spot.y = Island.Height(spot.x, spot.z);
+                Lay(heaps, heapLevel, i, goods[i], heapRoot, spot, home != null ? 90f : 0f, home != null ? 0.56f : 0.68f);
+                Lay(stored, storedLevel, i, home != null && store != null ? goods[i] - SmallStore : 0, storeRoot, storeRoot.TransformPoint(table), 0f, 0.68f);
             }
+            foreach (var gone in jars.Keys.Where(b => b == home || !buildings.Contains(b)).ToList())
+            {
+                if (jars[gone] != null) CellAssets.Kill(jars[gone].gameObject);
+                jars.Remove(gone);
+            }
+            foreach (var b in buildings) if (b.kind == BuildingKind.Hut && b.Done && b != home && !jars.ContainsKey(b)) jars[b] = StrangerHuts.Jars(b.model);
+        }
+
+        /// One heap: as big as there is much, and only made anew when that changes.
+        void Lay(Transform[] all, int[] levels, int i, int much, Transform root, Vector3 spot, float turn, float size)
+        {
+            int level = much <= 0 ? 0 : Mathf.Clamp(Mathf.CeilToInt(much * 5f / SmallStore), 1, 5);
+            if (level != levels[i])
+            {
+                levels[i] = level;
+                if (all[i] != null) CellAssets.Kill(all[i].gameObject);
+                all[i] = null;
+                if (level > 0)
+                {
+                    all[i] = new GameObject(((Good)i).ToString().ToLowerInvariant()).transform;
+                    all[i].SetParent(root, false);
+                    Piece(all[i], "heap", JobWear.GoodMesh((Good)i, level), CellAssets.part, JobWear.GoodColor((Good)i));
+                }
+            }
+            if (all[i] == null) return;
+            all[i].position = spot;
+            all[i].localRotation = Quaternion.Euler(0f, turn, 0f);
+            all[i].localScale = Vector3.one * size;
         }
 
         // ---------- Jobs ----------
@@ -250,10 +318,8 @@ namespace Spork.TribeStage
                 bool room = Count(g) < Limit;
                 if (w == Work.Fruit)
                 {
-                    // What grew in a garden first; then fruit or fish, whichever is nearer (and there is room for).
-                    bool fish = Count(Good.Meat) < Limit;
-                    if (!room) return fish ? game.sites.Nearest(Work.Fish, m, out p) : null;
-                    return game.sites.Nearest(Work.Garden, m, out p) ?? game.sites.Nearest(w, m, out p, fish ? Work.Fish : Work.Think);
+                    // What grew in a garden first.
+                    return !room ? null : game.sites.Nearest(Work.Garden, m, out p) ?? game.sites.Nearest(w, m, out p);
                 }
                 if (!room && (w != Work.Hunt || Count(Good.Hide) >= Limit)) return null;
                 return game.sites.Nearest(w, m, out p);
@@ -269,6 +335,9 @@ namespace Spork.TribeStage
                     break;
                 case Job.Hunter:
                     site = Get(Work.Hunt, Good.Meat, out spot);
+                    break;
+                case Job.Fisher:
+                    site = Get(Work.Fish, Good.Fish, out spot);
                     break;
                 case Job.Builder:
                     site = game.sites.Nearest(Work.Build, m, out spot);
@@ -291,9 +360,12 @@ namespace Spork.TribeStage
 
         // ---------- Eggs ----------
 
+        /// With a free bed to keep it warm in, an egg hatches in half the time.
+        public bool FreeBed => members.Count + eggs.Count < Beds;
+
         /// Why no egg can be laid now, or null if one can.
         public string NoEgg => members.Count + eggs.Count >= MaxMembers ? "Your tribe is as big as it can be."
-            : members.Count + eggs.Count >= Beds ? "No free bed. Build a hut first."
+
             : Count(Good.Food) < EggFood ? "An egg costs " + EggFood + " food." : null;
 
         public bool LayEgg()
@@ -302,7 +374,7 @@ namespace Spork.TribeStage
             float a = (members.Count + eggs.Count) * 1.3f + 0.6f;
             var spot = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 2.5f;
             spot.y = Island.Height(spot.x, spot.z);
-            PutEgg(spot, EggTime);
+            PutEgg(spot, FreeBed ? EggTime * 0.5f : EggTime);
             return true;
         }
 
@@ -348,6 +420,7 @@ namespace Spork.TribeStage
                 game.sites.all.Insert(0, b.site);
             }
             else if (b.kind == BuildingKind.Thinking) stone.Raised(b);
+            else if (WorkHuts.Is(b.kind)) FillHuts();
             else if (b.kind == BuildingKind.Bridge)
             {
                 finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
@@ -367,7 +440,10 @@ namespace Spork.TribeStage
             }
             if (tell) game.hud.Toast(b.kind switch
             {
-                BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds.",
+                BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds, and eggs hatch faster with a free one." + (b == Home ? " Your goods lie under its shed." : ""),
+                BuildingKind.Gathering => "The gathering hut is ready! " + Kept(b.kind),
+                BuildingKind.Hunting => "The hunting hut is ready! " + Kept(b.kind),
+                BuildingKind.Fishing => "The fishing hut is ready! Press + next to Fishers on the left, and they go to the sea.",
                 BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
                 BuildingKind.Thinking => "The thinking stone is ready. Click it, and try two things together!",
                 BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
@@ -375,6 +451,9 @@ namespace Spork.TribeStage
                 _ => "The bridge is ready: straight over the lake!",
             }, 5f);
         }
+
+        /// What is kept in a hut, and helps from now on.
+        string Kept(BuildingKind hut) => "In it now: " + string.Join(", ", Ideas.In(hut).Where(Knows).Select(i => Ideas.Name(i).ToLowerInvariant())) + ".";
 
         public void Step(float dt)
         {

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     /// What a member carries for its job, hung on its skin so it fits any body: a basket (gatherer), a pointed stick (hunter),
-    /// a hammer (builder) or a shield (guard); and whatever it is bringing home.
+    /// a hammer (builder), a shield (guard) or a rod (fisher); and whatever it is bringing home.
     public class JobWear : MonoBehaviour
     {
         Member member;
@@ -62,6 +62,19 @@ namespace Spork.TribeStage
                     Part(thing, "hammer handle", Island.Bark, b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.32f), Vector3.zero, Vector3.one), 6, 0.035f, 0.62f, 0.035f));
                     Part(thing, "hammer head", Color.Lerp(Island.RockColor, Color.black, 0.15f), b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, -0.17f, 0.3f), new Vector3(-90f, 0f, 0f), Vector3.one), 7, 0.12f, 0.34f, 0.12f));
                     break;
+                case Job.Fisher:
+                    // Long and thin, over the head, with its line and hook hanging down in front.
+                    thing = Hang("rod", 0.55f, 30f, 0.05f);
+                    var tip = new Vector3(0f, 0.42f, 1.15f);
+                    Part(thing, "rod", Island.Bark, b =>
+                    {
+                        MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.5f), Vector3.zero, Vector3.one), 6, 0.04f, 0.75f, 0.032f);
+                        var from = new Vector3(0f, 0f, 0.24f);
+                        MeshKit.Cone(b, Matrix4x4.TRS(from, Quaternion.LookRotation(tip - from), Vector3.one), 6, 0.032f, (tip - from).magnitude, 0.012f);
+                    });
+                    Part(thing, "rod line", new Color(0.95f, 0.95f, 0.9f), b => MeshKit.Cone(b, Matrix4x4.TRS(tip, Quaternion.LookRotation(new Vector3(0f, -1f, 0.12f)), Vector3.one), 4, 0.01f, 0.62f, 0.01f));
+                    Part(thing, "rod float", Red, b => MeshKit.Sphere(b, MeshKit.TRS(tip + new Vector3(0f, -0.62f, 0.075f), Vector3.zero, Vector3.one * 0.055f), 7, 5));
+                    break;
                 case Job.Guard:
                     thing = Hang("shield", 0.52f, 58f, 0.03f);
                     Part(thing, "shield", new Color(0.3f, 0.55f, 0.62f), b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.zero, Vector3.zero, new Vector3(0.3f, 0.06f, 0.3f)), 14, 6));
@@ -112,7 +125,7 @@ namespace Spork.TribeStage
 
         public static Color GoodColor(Good g) => g switch
         {
-            Good.Fruit => new Color(0.9f, 0.24f, 0.2f), Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Meat => new Color(0.74f, 0.27f, 0.25f), Good.Hide => new Color(0.85f, 0.6f, 0.36f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
+            Good.Fruit => new Color(0.9f, 0.24f, 0.2f), Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Meat => new Color(0.74f, 0.27f, 0.25f), Good.Hide => new Color(0.85f, 0.6f, 0.36f), Good.Fish => new Color(1f, 0.6f, 0.25f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
         };
 
         /// A little heap of something: level 1 is an armful, 5 a full store.
@@ -129,6 +142,13 @@ namespace Spork.TribeStage
                         MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, -0.36f), Vector3.zero, Vector3.one), 9, 0.125f, 0.72f, 0.125f);
                         foreach (float z in new[] { -0.2f, 0.2f }) MeshKit.Cone(b, MeshKit.TRS(new Vector3(px, py, z - 0.03f), Vector3.zero, Vector3.one), 9, 0.14f, 0.06f, 0.14f);
                     }
+                    else if (g == Good.Fish)
+                        for (int z = -1; z <= 1; z++)
+                        {
+                            var to = MeshKit.TRS(new Vector3(px, py, z * 0.25f), new Vector3(0f, 90f + x * 14f + z * 11f + y * 180f, 0f), Vector3.one);
+                            MeshKit.Sphere(b, to * MeshKit.TRS(new Vector3(0f, 0f, 0.05f), Vector3.zero, new Vector3(0.09f, 0.1f, 0.2f)), 8, 5);
+                            MeshKit.Cone(b, to * MeshKit.TRS(new Vector3(0f, 0f, -0.1f), new Vector3(0f, 180f, 0f), new Vector3(0.4f, 1f, 1f)), 5, 0.03f, 0.17f, 0.11f);
+                        }
                     else if (g == Good.Meat)
                         foreach (float z in new[] { -0.2f, 0.2f })
                         {

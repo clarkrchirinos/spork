@@ -47,11 +47,11 @@ namespace Spork.TribeStage
         public bool CanFight => Fit && grown >= 1f && !aboard && !lost;
         public bool Raiding => trip == Trip.Raid;
         public float MaxHealth => BaseHealth * size * (chief || strong ? ChiefHealth : 1f);
-        bool UsesSling => village.Knows(Idea.Slings) && (job == Job.Guard || job == Job.Hunter);
+        bool UsesSling => village.Uses(Idea.Slings) && (job == Job.Guard || job == Job.Hunter);
 
         /// How hard it hits: its parts, its job, and what the tribe knows.
         public float Hit => (BaseHit + HitPerAttack * stats.Attack) * (job == Job.Guard ? GuardHit : 1f) * (chief || strong ? ChiefHit : 1f)
-            * (village.Knows(Idea.Spears) ? SpearHit : 1f) * (cry > 0f ? CryHit : 1f) * (village.Hungry ? HungryHit : 1f);
+            * (village.Uses(Idea.Spears) ? SpearHit : 1f) * (cry > 0f ? CryHit : 1f) * (village.Hungry ? HungryHit : 1f);
 
         /// How fast it goes, as a share of its speed.
         float Haste => (state switch
@@ -282,14 +282,18 @@ namespace Spork.TribeStage
             state = State.Away;
             returning = back;
             tries = 0;
-            workClock = 0f;
+            workClock = crowd = 0f;
             GoTo(back ? village.Seat(this, out var seat) ? seat : village.at : Game.home.StoreSpot(this));
         }
 
         void StepTrip(float dt)
         {
-            if (Walking) return;
             var home = Game.home;
+            if (Walking)
+            {
+                if (returning || !Crowded(home, dt)) return;
+                Stop();
+            }
             if (returning)
             {
                 if (Flat(Position, village.at) > 16f && ++tries < 6) { GoTo(village.Seat(this, out var seat) ? seat : village.at); return; }

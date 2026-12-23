@@ -92,31 +92,35 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 
 | Job | Does | Wears |
 |---|---|---|
-| Gatherer | Fruit and shells, whichever is lower; fish and the garden once discovered | A basket on its back |
+| Gatherer | Fruit and shells, whichever is lower; the garden once there is one | A basket on its back |
 | Hunter | Hunts wild creatures for meat; keeps away from giants | A stripe of paint and a pointed stick |
 | Builder | Builds; with nothing to build, brings wood or stone, whichever is lower | A stone hammer |
 | Guard | Walks round the village; goes for raiders and fierce creatures by itself | A shield or a strap |
+| Fisher | Catches fish in the sea; needs the fishing hut | A fishing rod |
 
 - What they wear is put onto the body's surface, so it fits every creature, with or without arms or legs.
 - At night everyone but the guards sits by the fire or sleeps in the huts.
 
 ### Growing
-- **Start:** 5 members (the chief and 4), a campfire, a thinking stone, and 14 fruit, 6 meat, 12 wood (a hut's worth), 5 stone and 5 shells. Fruit and meat are both food.
+- **Start:** 5 members (the chief and 4), a campfire, a thinking stone, and 14 fruit, 6 meat, 12 wood (a hut's worth), 5 stone and 5 shells. Fruit, meat and fish are all food.
 - **Eating:** each member eats 1 food every 2 minutes. At 0 food everyone works and walks at half speed and fights at half strength.
-- **New members:** the **Egg** button costs 10 food and needs a free bed. The egg hatches by the fire after 40 seconds; the young one takes a job after a minute. This is also how the dead are replaced.
-- **Beds:** the campfire has 5 and each hut 4, up to 20 members.
+- **New members:** the **Egg** button costs 10 food. The egg hatches by the fire after 40 seconds, or 20 with a free bed; the young one takes a job after a minute. This is also how the dead are replaced.
+- **Beds:** the campfire has 5 and each hut 4, for a tribe of up to 20. Nobody needs a bed to be born.
 
 | Building | Cost | Does |
 |---|---|---|
-| Hut | 12 wood | 4 beds |
-| Store | 10 wood, 5 stone | Room for 100 of each instead of 50 |
+| Hut | 12 wood | 4 beds. The goods lie under the shed of the first one; the others have jars in theirs |
+| Store | 10 wood, 5 stone | Room for 100 of each instead of 50; what is too much for the shed lies in it |
+| Gathering hut (baskets or garden) | 10 wood | Baskets and gardens work once it stands |
+| Hunting hut (spears, slings or cooking) | 8 wood, 4 stone | Spears, slings and cooking work once it stands |
+| Fishing hut (fishing) | 12 wood | You can have fishers |
 | Feast ground | 10 wood, 10 stone | Needed for feasts |
 | Garden (idea) | 5 wood, 10 food | Food by itself, slowly |
 | Wall (idea) | 20 stone | A ring round the village with two gates; raiders have to go round to a gate |
 | Bridge (idea) | 25 wood | A short way over the lake |
 | Raft landing (idea) | 20 wood | Groups can sail to any other beach landing |
 
-Choose a building at the bottom of the screen, then click the ground. Its shadow is green where it fits and red where it doesn't.
+Press **Build** (or B), choose a card, then click the ground. Its shadow is green where it fits and red where it doesn't.
 
 ### Ideas: the thinking stone
 - Click the thinking stone and drag **two things** onto it: fruit, meat, wood, stone, shell, hide or fire (hunters bring hides with the meat; fire is free; the others cost 2 each). The nearest free member tinkers for 20 seconds.
@@ -128,7 +132,7 @@ Choose a building at the bottom of the screen, then click the ground. Its shadow
 |---|---|---|
 | Cooking | meat + fire | Meat feeds twice as much |
 | Baskets | fruit + wood | Everyone carries twice as much |
-| Fishing | wood + shell | Gatherers fish from the shore |
+| Fishing | wood + shell | Unlocks the fishing hut and its fishers |
 | Garden | fruit + fruit | Unlocks the garden |
 | Spears | wood + stone | Hits are half as strong again |
 | Slings | hide + stone | Guards and hunters also hit from 8 m |
@@ -255,6 +259,7 @@ The user draws roughs in `Assets/Spork/Art/Tribe/`. Claude makes a clean copy be
 | Rough (the user draws) | Used for |
 |---|---|
 | `HutRough.png` | Your huts |
+| `HutShedRough.png` | Your huts, with the shed for the goods |
 | `StrangerHutsRough.png` | The four strangers' huts, side by side |
 | `RaftRough.png` | The strangers' raft and yours |
 | `ThinkingStoneRough.png` | The thinking stone |

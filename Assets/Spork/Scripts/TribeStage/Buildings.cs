@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     /// (Saved by number: only ever add new ones at the end.)
-    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking, Wall }
+    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking, Wall, Gathering, Hunting, Fishing }
 
     /// A building of a village: paid for when it is placed, then built up by the builders.
     public class Building
@@ -22,6 +22,9 @@ namespace Spork.TribeStage
         public float crop;
         public Transform plants;
         public int plantLevel = -1;
+        /// One of the work huts: the things kept there, and how many ideas they are from.
+        public Transform tools;
+        public int toolCount;
         /// A bridge: its two ends (`at` is the one it is built from).
         public Vector3 far;
         /// A wall's gates (its `far` is a spot on the ring).
@@ -50,13 +53,17 @@ namespace Spork.TribeStage
 
         public static readonly Info[] Kinds =
         {
-            new Info { name = "Hut", does = "4 beds", wood = 12, most = 99, radius = 2.3f, time = 24f },
+            new Info { name = "Hut", does = "4 beds, and a shed for your goods", wood = 12, most = 99, radius = 3.1f, time = 24f },
             new Info { name = "Store", does = "room for 100", wood = 10, stone = 5, most = 1, radius = 2.6f, time = 30f },
             new Info { name = "Garden", does = "food grows in it", wood = 5, food = 10, most = 2, radius = 2.3f, time = 18f, idea = Idea.Garden },
             new Info { name = "Bridge", does = "over the lake", wood = 25, most = 1, radius = 1.5f, time = 45f, idea = Idea.Bridge },
             new Info { name = "Thinking stone", does = "to find ideas", stone = 5, most = 1, radius = ThinkingStone.Radius, time = 15f },
             // (A ring round everything: how wide it is depends on the village.)
             new Info { name = "Wall", does = "round the village", stone = 20, most = 1, radius = 0f, time = 50f, idea = Idea.Wall },
+            // (Each can be built once an idea is found that belongs in it.)
+            new Info { name = "Gathering hut", does = "puts gatherers' ideas to use", wood = 10, most = 1, radius = 2.5f, time = 26f },
+            new Info { name = "Hunting hut", does = "puts hunters' ideas to use", wood = 8, stone = 4, most = 1, radius = 2.5f, time = 26f },
+            new Info { name = "Fishing hut", does = "fishers bring fish from the sea", wood = 12, most = 1, radius = 2.6f, time = 26f },
         };
 
         /// The ring a wall is, or is going to be.
@@ -117,12 +124,34 @@ namespace Spork.TribeStage
             return why == null;
         }
 
+        /// Why this kind can't be built at all yet, or null if it can.
+        public string Locked(BuildingKind kind)
+        {
+            var v = game.home;
+            if (WorkHuts.Is(kind)) return Ideas.In(kind).Any(v.Knows) ? null : "Nobody has thought of anything to keep in it yet.";
+            var idea = Of(kind).idea;
+            if (idea == Idea.None || v.Uses(idea)) return null;
+            return v.Knows(idea) && Ideas.HutOf(idea) is BuildingKind hut ? "Build a " + Of(hut).name.ToLowerInvariant() + " first." : "Nobody has thought of that yet.";
+        }
+
+        /// The things of all the ideas that belong in this hut lie at it. With a new one it gives a hop.
+        public void LayTools(Building b)
+        {
+            var known = Ideas.In(b.kind).Where(game.home.Knows).ToList();
+            if (known.Count == b.toolCount && b.tools != null) return;
+            if (b.tools != null) { CellAssets.Kill(b.tools.gameObject); b.spring = 0f; }
+            b.toolCount = known.Count;
+            b.tools = new GameObject("tools").transform;
+            b.tools.SetParent(b.model, false);
+            WorkHuts.Tools(b.kind, b.tools, known.Contains);
+        }
+
         /// Can this kind stand here? If not, says why.
         public bool Fits(BuildingKind kind, Vector3 at, out string why)
         {
             var v = game.home;
             var info = Of(kind);
-            if (info.idea != Idea.None && !v.Knows(info.idea)) { why = "Nobody has thought of that yet."; return false; }
+            if ((why = Locked(kind)) != null) return false;
             if (v.buildings.FindAll(o => o.kind == kind).Count >= info.most) { why = Enough(kind); return false; }
             if (kind == BuildingKind.Bridge) return BridgeFits(at, out why);
             if (kind == BuildingKind.Wall)
@@ -391,6 +420,7 @@ namespace Spork.TribeStage
                 StrangerHuts.HomeHut(root, colour);
             }
             else if (kind == BuildingKind.Thinking) StrangerHuts.StoneHut(root, colour);
+            else if (WorkHuts.Is(kind)) WorkHuts.Model(kind, root, colour);
             else if (kind == BuildingKind.Garden)
             {
                 // Three beds of dark earth with a ring of stones and a few painted sticks round them.

@@ -68,8 +68,9 @@ namespace Spork.EditorTools
             game.OpenIdeas();
             Expect("the page doesn't open, and the screen says what to build", !page.IsOpen && hud.toastText.text.Contains("Build a thinking stone first"));
             game.Step(dt);
-            var press = hud.buildButton[(int)BuildingKind.Thinking];
-            Expect("there is a button for it, which costs 5 stone", press.gameObject.activeSelf && press.GetComponentInChildren<UnityEngine.UI.Text>().text.Contains("5 stone") && game.Goal().Contains("thinking stone"));
+            var press = hud.menu.Of(BuildingKind.Thinking);
+            hud.menu.Refresh();
+            Expect("there is a card for it, which costs 5 stone", !hud.menu.ShowsLock(BuildingKind.Thinking) && hud.menu.ShowsPrice(BuildingKind.Thinking) && Buildings.Of(BuildingKind.Thinking).Costs == "5 stone" && game.Goal().Contains("thinking stone"));
             press.onClick.Invoke();
             var stoneAt = game.buildings.Room(BuildingKind.Thinking).Value;
             game.view.LookAt(stoneAt, 25f);
@@ -80,9 +81,9 @@ namespace Spork.EditorTools
             Expect("half built it can't be used", !page.IsOpen && hud.toastText.text.Contains("isn't finished"));
             v.GiveJob(v.members[1], Job.Builder);
             Until(90f, () => stone.Built);
-            Expect("the builders finish it, and its button makes room", stone.Built && !press.gameObject.activeSelf == (game.home.buildings.Count == 1));
-            game.Step(0.2f);
-            Expect("one is enough", !press.gameObject.activeSelf && !game.buildings.Fits(BuildingKind.Thinking, RoomFor(game, BuildingKind.Hut).Value, out string enough) && enough == "One thinking stone is enough.");
+            Expect("the builders finish it", stone.Built && game.home.buildings.Count == 1);
+            hud.menu.Refresh();
+            Expect("one is enough", hud.menu.Words(BuildingKind.Thinking).EndsWith("Built") && !hud.menu.ShowsPrice(BuildingKind.Thinking) && !game.buildings.Fits(BuildingKind.Thinking, RoomFor(game, BuildingKind.Hut).Value, out string enough) && enough == "One thinking stone is enough.");
             Set(Good.Stone, 5);
 
             // Opening the page.
@@ -174,9 +175,12 @@ namespace Spork.EditorTools
             // What each does, one at a time from here on.
             game = OpenTribeStage();
             RaiseStone(game);
+            // (The huts for work stand already: what each of them is for is in CheckWorkHuts.)
+            RaiseHuts(game);
             v = game.home; hud = game.hud; stone = v.stone; page = game.ideas;
             Run(0.5f);
-            Expect("nobody can build a garden or a bridge before thinking of it", !hud.buildButton[2].gameObject.activeSelf && !hud.buildButton[3].gameObject.activeSelf && !game.buildings.Fits(BuildingKind.Garden, RoomFor(game, BuildingKind.Hut).Value, out _));
+            bool Locked(BuildingKind kind) { hud.menu.Refresh(); return hud.menu.ShowsLock(kind); }
+            Expect("nobody can build a garden or a bridge before thinking of it", Locked(BuildingKind.Garden) && Locked(BuildingKind.Bridge) && !game.buildings.Fits(BuildingKind.Garden, RoomFor(game, BuildingKind.Hut).Value, out _));
             Worksite First(Work w) => game.sites.Nearest(w, v.members[1], out _);
             int meat = v.Carries(First(Work.Hunt)), wood = v.Carries(First(Work.Wood));
             Learn(Idea.Cooking);
@@ -248,26 +252,22 @@ namespace Spork.EditorTools
             Run(0.5f);
             Expect($"fishing: now fish swim off the shore ({Swimming()} places)", Swimming() >= 6 && First(Work.Fish) != null);
             Noon();
-            AllGet(Job.Gatherer);
-            foreach (var s in game.sites.all) if (s.work == Work.Fruit) s.skipUntil = 1e9f;
-            foreach (var s in game.sites.all) if (s.work == Work.Fruit) s.taken = null;
-            Set(Good.Shell, 50);
+            AllGet(Job.Fisher);
             Set(Good.Food, 10);
             bool dry = true, fished = false;
-            Until(120f, () => { foreach (var m in v.members) { fished |= m.site?.work == Work.Fish && m.task == Member.Task.Doing; dry &= Island.Depth(m.Position.x, m.Position.z) <= Island.WadeDepth + 0.05f; } return v.Count(Good.Food) > 14; });
-            Expect("gatherers catch them from the shore and bring them home", fished && dry && v.Count(Good.Food) > 14);
-            foreach (var s in game.sites.all) s.skipUntil = 0f;
+            Until(120f, () => { foreach (var m in v.members) { fished |= m.site?.work == Work.Fish && m.task == Member.Task.Doing; dry &= Island.Depth(m.Position.x, m.Position.z) <= Island.WadeDepth + 0.05f; } return v.Count(Good.Fish) > 5; });
+            Expect("fishers catch them from the shore and bring them home", fished && dry && v.Count(Good.Fish) > 5);
             stone.found.Clear();
 
             // A garden.
             Learn(Idea.Garden);
             AllGet(Job.None);
             Run(0.5f);
-            Expect("garden: now it can be built, and the bridge still can't", hud.buildButton[2].gameObject.activeSelf && !hud.buildButton[3].gameObject.activeSelf);
+            Expect("garden: now it can be built, and the bridge still can't", !Locked(BuildingKind.Garden) && Locked(BuildingKind.Bridge));
             Fill();
             var room = RoomFor(game, BuildingKind.Garden);
             var garden = game.buildings.Place(BuildingKind.Garden, room.Value);
-            Expect("it costs 5 wood and 10 food", garden != null && v.Count(Good.Wood) == 45 && v.Count(Good.Food) == 90);
+            Expect("it costs 5 wood and 10 food", garden != null && v.Count(Good.Wood) == 45 && v.Count(Good.Food) == 140);
             game.buildings.Raise(garden, 999f);
             v.Finished(garden);
             Run(13f);
@@ -335,7 +335,7 @@ namespace Spork.EditorTools
             Learn(Idea.Bridge);
             Fill();
             Run(0.5f);
-            hud.buildButton[3].onClick.Invoke();
+            hud.menu.Of((BuildingKind)3).onClick.Invoke();
             Run(2f);
             var lake = new Vector3(Island.LakeSpot.x, Island.LakeY, Island.LakeSpot.y);
             Expect("bridge: its button takes you to the lake", game.buildings.placing == BuildingKind.Bridge && Flat(game.view.focus, lake) < 2f);
@@ -364,6 +364,21 @@ namespace Spork.EditorTools
             Expect($"and one really walks over it ({crossed:0} s, {high - Island.LakeY:0.0} m above the water)", crossed < 90f && high < 50f && high > Island.LakeY + 0.4f);
 
             Debug.Log("[Spork] ideas check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
+        /// The huts for work, all three or only these, without anybody having thought of anything.
+        static void RaiseHuts(TribeStageGame game, params BuildingKind[] kinds)
+        {
+            var found = game.home.stone.found;
+            foreach (var kind in kinds.Length > 0 ? kinds : new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing })
+            {
+                var had = found.ToList();
+                found.UnionWith(Ideas.In(kind));
+                var at = RoomFor(game, kind).Value;
+                found.Clear();
+                found.UnionWith(had);
+                game.home.Finished(game.buildings.Put(kind, at, at, 1f), false);
+            }
         }
 
         static Vector3? BridgeSpot(TribeStageGame g)
@@ -436,6 +451,7 @@ namespace Spork.EditorTools
             try
             {
                 RaiseStone(game);
+                RaiseHuts(game);
                 Run(5f);
                 v.stone.Begin(Thing.Fruit, Thing.Wood);
                 Run(14f);
@@ -477,6 +493,7 @@ namespace Spork.EditorTools
                 Shot("83f-garden.png", game.hud.Canvas);
                 var spot = game.sites.all.First(s => s.work == Work.Fish);
                 var who = v.members.First(m => m.job == Job.Gatherer);
+                v.GiveJob(who, Job.Fisher);
                 who.transform.position = spot.stand.Value;
                 who.OrderWork(spot, spot.stand.Value);
                 Look(spot.at, 11f);

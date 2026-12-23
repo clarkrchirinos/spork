@@ -73,11 +73,12 @@ namespace Spork.EditorTools
                 var clawed = CreatureDesign.Starter();
                 clawed.Add("horn", 0.93f, 0f, 1.2f);
                 Expect("parts to fight with make a member stronger", CreatureStats.From(clawed).Attack > worker.stats.Attack);
+                RaiseHuts(game, BuildingKind.Hunting);
                 v.stone.found.Add(Idea.Spears);
                 Expect("spears: half as hard again", Near(worker.Hit, plain * 1.5f));
                 v.stone.found.Remove(Idea.Spears);
                 int fruit = v.Count(Good.Fruit), meat = v.Count(Good.Meat);
-                v.Pay((Good.Fruit, fruit), (Good.Meat, meat));
+                v.Pay((Good.Fruit, fruit), (Good.Meat, meat), (Good.Fish, v.Count(Good.Fish)));
                 Expect("without food: half as hard", Near(worker.Hit, plain * 0.5f));
                 v.Put(Good.Fruit, 40);
 
@@ -375,6 +376,7 @@ namespace Spork.EditorTools
                 // A raid that is stopped.
                 while (v.members.Count < 10) game.Join(v, v.Chief.body.design, Job.Guard);
                 foreach (var m in v.members) { v.GiveJob(m, Job.Guard); m.Order(m.Position); m.state = Member.State.Working; m.health = 1f; }
+                RaiseHuts(game, BuildingKind.Hunting);
                 v.stone.found.Add(Idea.Spears);
                 Food(40);
                 game.day.time = 0.05f;
@@ -454,14 +456,17 @@ namespace Spork.EditorTools
                 game.strangers.peaceful = true;
                 void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
                 float Until(float most, System.Func<bool> done) { float t = 0f; while (t < most && !done()) { game.Step(dt); t += dt; } return t; }
-                var press = game.hud.buildButton[(int)BuildingKind.Wall];
+                var hud = game.hud;
+                var press = game.hud.menu.Of(BuildingKind.Wall);
                 foreach (var kind in new[] { BuildingKind.Hut, BuildingKind.Store }) { var at = RoomFor(game, kind).Value; v.Finished(game.buildings.Put(kind, at, at, 1f), false); }
                 Run(0.3f);
-                Expect("no wall before that has been thought of", !press.gameObject.activeSelf);
+                hud.menu.Refresh();
+                Expect("no wall before that has been thought of", hud.menu.ShowsLock(BuildingKind.Wall));
                 v.stone.found.Add(Idea.Wall);
                 v.Put(Good.Stone, 45);
                 Run(0.3f);
-                Expect("then its button is there", press.gameObject.activeSelf);
+                hud.menu.Refresh();
+                Expect("then its card opens up", !hud.menu.ShowsLock(BuildingKind.Wall));
                 press.onClick.Invoke();
                 game.buildings.Point(new Vector2(300f, 300f));
                 Expect("wherever one points, it goes round the village", game.buildings.placing == BuildingKind.Wall && game.buildings.fits && game.buildings.shadowAt == v.at);
@@ -661,6 +666,7 @@ namespace Spork.EditorTools
                 var hut = RoomFor(game, BuildingKind.Hut).Value;
                 v.Finished(game.buildings.Put(BuildingKind.Hut, hut, hut, 1f), false);
                 RaiseStone(game);
+                RaiseHuts(game);
                 v.stone.found.UnionWith(new[] { Idea.Spears, Idea.Shields, Idea.Drums, Idea.Wall });
                 v.Put(Good.Stone, 40);
                 for (int i = 0; i < 6; i++) game.Join(v, v.Chief.body.design, i % 2 == 0 ? Job.Guard : Job.Hunter);

@@ -6,7 +6,8 @@ using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    public enum Job { None, Gatherer, Hunter, Builder, Guard }
+    /// (Saved by number: only ever add new ones at the end.)
+    public enum Job { None, Gatherer, Hunter, Builder, Guard, Fisher }
 
     /// A village: its fire and the members who live there. Yours, or one of the strangers'.
     /// Yours has goods, buildings, eggs and real work; the others only stroll about.

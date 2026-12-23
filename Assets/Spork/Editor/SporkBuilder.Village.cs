@@ -57,6 +57,7 @@ namespace Spork.EditorTools
 
             Expect("it starts with 20 food (some of it meat), 5 stone, 5 shells, 5 beds, room for 50, and wood for a hut", v.Count(Good.Food) == 20 && v.Count(Good.Meat) == 6 && v.Has(Buildings.Of(BuildingKind.Hut).Price) && v.Count(Good.Stone) == 5 && v.Count(Good.Shell) == 5 && v.Beds == 5 && v.Limit == 50);
             foreach (Work w in System.Enum.GetValues(typeof(Work)))
+                // (The fish have their own check, with a hut to fish from.)
                 if (w < Work.Build) Expect($"there is something for {w} within reach of the village", game.sites.Nearest(w, v.members[1], out _) != null);
 
             // Every job, one after the other: everyone does it until something has come in.
@@ -84,7 +85,7 @@ namespace Spork.EditorTools
             Expect("and other wild ones come in its place", game.prey.All(p => !p.Gone));
 
             // What they wear, on some very different bodies.
-            var names = new Dictionary<Job, string> { [Job.Gatherer] = "basket", [Job.Hunter] = "stick", [Job.Builder] = "hammer", [Job.Guard] = "shield" };
+            var names = new Dictionary<Job, string> { [Job.Gatherer] = "basket", [Job.Hunter] = "stick", [Job.Builder] = "hammer", [Job.Guard] = "shield", [Job.Fisher] = "rod" };
             foreach (var design in new[] { CreatureDesign.Starter(), SpeciesLibrary.All[0].design, SpeciesLibrary.All[SpeciesLibrary.All.Count - 1].design })
             {
                 var m = game.Join(v, design, Job.None);
@@ -122,20 +123,26 @@ namespace Spork.EditorTools
             hud.jobButton[(Job.Hunter, 1)].onClick.Invoke();
             Expect("- takes a job away, and + gives that one another", v.CountOf(Job.Guard) == 0 && v.CountOf(Job.Hunter) == 1 && v.Chief.job == Job.None);
 
-            // An egg needs a bed; a hut gives four.
+            // An egg needs 10 food and no bed; a hut gives four, and eggs hatch faster then.
             Noon();
-            Set(Good.Food, 30);
+            Set(Good.Food, 9);
             hud.eggButton.onClick.Invoke();
-            Expect("no egg without a free bed", v.eggs.Count == 0 && v.Count(Good.Food) == 30 && hud.toastText.text.Contains("bed"));
+            Expect("no egg for 9 food", v.eggs.Count == 0 && v.Count(Good.Food) == 9 && hud.toastText.text.Contains("10 food"));
+            Set(Good.Food, 10);
+            hud.eggButton.onClick.Invoke();
+            Expect("with 10 food an egg can be laid, though every bed is taken", !v.FreeBed && v.eggs.Count == 1 && v.Count(Good.Food) == 0 && v.eggs[0].left == Village.EggTime);
+            Object.DestroyImmediate(v.eggs[0].model.gameObject);
+            v.eggs.Clear();
+            Set(Good.Food, 30);
             Set(Good.Wood, 11);
-            hud.buildButton[0].onClick.Invoke();
+            hud.menu.Of((BuildingKind)0).onClick.Invoke();
             Expect("no hut without enough wood", !game.buildings.placing.HasValue && hud.toastText.text.Contains("12 wood"));
             Set(Good.Wood, 12);
-            hud.buildButton[0].onClick.Invoke();
+            hud.menu.Of((BuildingKind)0).onClick.Invoke();
             Expect("with enough, its shadow follows the pointer", game.buildings.placing == BuildingKind.Hut);
             game.Escape();
             Expect("Esc puts it away and costs nothing", !game.buildings.placing.HasValue && !game.Paused && v.Count(Good.Wood) == 12);
-            hud.buildButton[0].onClick.Invoke();
+            hud.menu.Of((BuildingKind)0).onClick.Invoke();
             void PointAt(Vector3 p)
             {
                 game.view.LookAt(p, 25f);
@@ -156,9 +163,9 @@ namespace Spork.EditorTools
             Expect($"the builder builds it by itself ({built:0} s), and then there are 9 beds", hut.Done && v.Beds == 9 && !game.sites.all.Contains(hut.site));
             Set(Good.Food, 30);
             hud.eggButton.onClick.Invoke();
-            Expect("now an egg can be laid, for 10 food", v.eggs.Count == 1 && v.Count(Good.Food) == 20);
-            Run(Village.EggTime - 1f);
-            Expect("it takes 40 seconds", v.members.Count == 5);
+            Expect("another egg, for 10 food", v.eggs.Count == 1 && v.Count(Good.Food) == 20);
+            Run(Village.EggTime * 0.5f - 1f);
+            Expect("with a free bed it takes 20 seconds, half as long", v.members.Count == 5);
             Run(2f);
             var young = v.members[v.members.Count - 1];
             Expect("then a small one hatches, too young to work", v.members.Count == 6 && v.eggs.Count == 0 && young.grown < 0.1f && young.size < 0.6f && v.CountOf(Job.None) == 0 && !v.Change(Job.Guard, 1));
@@ -170,7 +177,7 @@ namespace Spork.EditorTools
             Set(Good.Wood, 80);
             Expect("without a store there is room for 50", v.Count(Good.Wood) == 50);
             Set(Good.Stone, 5);
-            hud.buildButton[1].onClick.Invoke();
+            hud.menu.Of((BuildingKind)1).onClick.Invoke();
             PointAt(RoomFor(game, BuildingKind.Store).Value);
             Expect("a store costs 10 wood and 5 stone", game.buildings.Drop() && v.Count(Good.Wood) == 40 && v.Count(Good.Stone) == 0);
             var store = v.buildings[1];
@@ -229,10 +236,12 @@ namespace Spork.EditorTools
             Run(20f);
             Expect("in the morning they go to work", v.members.Count(m => m.task != Member.Task.None) >= 3);
 
-            // Food is fruit and meat together, taken from whichever there is more of.
-            Set(Good.Fruit, 9); Set(Good.Meat, 4);
+            // Food is fruit, meat and fish together, taken from whichever there is most of.
+            Set(Good.Fruit, 9); Set(Good.Meat, 4); Set(Good.Fish, 0);
             Expect("fruit and meat both count as food", v.Count(Good.Food) == 13 && v.Pay((Good.Food, 9)) && v.Count(Good.Fruit) == 2 && v.Count(Good.Meat) == 2 && !v.Pay((Good.Food, 5)) && v.Count(Good.Food) == 4);
-            Expect("each kind has its own picture and number on the screen", Enumerable.Range(0, Village.Kinds).Select(i => UI.Pictures.Of((Good)i)).Distinct().Count() == 6 && hud.goodText.All(t => t != null));
+            Set(Good.Fish, 5);
+            Expect("and so does fish", v.Count(Good.Food) == 9 && v.Pay((Good.Food, 3)) && v.Count(Good.Fish) == 2 && v.Count(Good.Food) == 6);
+            Expect("each kind has its own picture and number on the screen", Enumerable.Range(0, Village.Kinds).Select(i => UI.Pictures.Of((Good)i)).Distinct().Count() == 7 && hud.goodText.All(t => t != null));
 
             // Eating.
             AllGet(Job.None);

@@ -50,14 +50,21 @@ namespace Spork.TribeStage
     /// along z.
     public static class StrangerHuts
     {
-        public const float Radius = 2.3f;
-        static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f),
+        public const float Radius = 2.9f;
+        /// Every hut has a shed at its side (x > 0). The middle of the two together is this far from the middle of the hut.
+        const float Aside = 0.6f, HomeAside = 0.7f;
+        static void Middle(Transform root, float aside) { foreach (Transform t in root) t.localPosition += Vector3.left * aside; }
+
+        /// Where the goods lie under the shed of your hut: four next to each other, two deep. (Seen from the hut.)
+        public static Vector3 HomeShed(int i) => new Vector3((i < 4 ? 3.08f : 2.4f) - HomeAside, 0f, (i % 4 - 1.5f) * 0.72f);
+        public static readonly Vector3 HomeShedMiddle = new Vector3(2.75f - HomeAside, 0f, 0f);
+        internal static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f),
             Horn = new Color(0.5f, 0.52f, 0.58f), Plank = new Color(0.66f, 0.47f, 0.33f), Reed = new Color(0.72f, 0.56f, 0.34f);
 
-        static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
+        internal static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
         /// A stick from one place to another, and a bent one through many places.
-        static void Stick(MeshKit.Builder b, Vector3 from, Vector3 to, float r0, float r1) => MeshKit.Cone(b, Matrix4x4.TRS(from, Quaternion.LookRotation(to - from), Vector3.one), 6, r0, (to - from).magnitude, r1);
-        static void Bent(MeshKit.Builder b, int n, float r, System.Func<float, Vector3> at)
+        internal static void Stick(MeshKit.Builder b, Vector3 from, Vector3 to, float r0, float r1) => MeshKit.Cone(b, Matrix4x4.TRS(from, Quaternion.LookRotation(to - from), Vector3.one), 6, r0, (to - from).magnitude, r1);
+        internal static void Bent(MeshKit.Builder b, int n, float r, System.Func<float, Vector3> at)
         {
             for (int i = 0; i < n; i++)
             {
@@ -67,7 +74,7 @@ namespace Spork.TribeStage
         }
 
         /// A wall that bends: a sheet through rows of points, seen from both sides.
-        static void Sheet(MeshKit.Builder b, int n, int k, System.Func<float, float, Vector3> at)
+        internal static void Sheet(MeshKit.Builder b, int n, int k, System.Func<float, float, Vector3> at)
         {
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < k; j++)
@@ -77,11 +84,11 @@ namespace Spork.TribeStage
                 }
         }
 
-        static Vector3 Round(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
-        const float Front = Mathf.PI * 0.5f, Whole = Mathf.PI * 2f;
+        internal static Vector3 Round(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+        internal const float Front = Mathf.PI * 0.5f, Whole = Mathf.PI * 2f;
 
         /// The way in: black by day, and it glows at night.
-        static void Door(Transform root, string key, System.Action<MeshKit.Builder> build)
+        internal static void Door(Transform root, string key, System.Action<MeshKit.Builder> build)
         {
             Village.Piece(root, "door", MeshKit.Cached(key + " door", build), CellAssets.glow, HutLife.DoorDay);
             var life = root.gameObject.AddComponent<HutLife>();
@@ -91,7 +98,7 @@ namespace Spork.TribeStage
 
         /// A skirt of reeds, as thatched roofs are made of: ragged below, tucked in above. Several of them, one over the other, make
         /// a roof. (at: a place on the roof from how far round, how far up, and how far off it.)
-        static void Reeds(MeshKit.Builder b, int n, float from, float to, System.Func<float, float, float, Vector3> at)
+        internal static void Reeds(MeshKit.Builder b, int n, float from, float to, System.Func<float, float, float, Vector3> at)
         {
             Sheet(b, n, 2, (u, v) =>
             {
@@ -101,7 +108,7 @@ namespace Spork.TribeStage
             });
         }
 
-        static readonly Color Thatch = new Color(0.74f, 0.58f, 0.36f), DarkThatch = new Color(0.62f, 0.46f, 0.28f);
+        internal static readonly Color Thatch = new Color(0.74f, 0.58f, 0.36f), DarkThatch = new Color(0.62f, 0.46f, 0.28f);
 
         /// Your own: a wall of logs with hides behind, under a wide, round roof of reeds. One layer of them is dyed in your colour.
         public static void HomeHut(Transform root, Color colour)
@@ -129,6 +136,45 @@ namespace Spork.TribeStage
             Piece("dyed", colour, b => Layer(b, 0.22f, 0.5f));
             Piece("hem", Tan, b => { Bent(b, 12, 0.07f, t => Roof(t * Whole, 0.93f, 0.06f)); Bent(b, 12, 0.06f, t => Roof(t * Whole, 0.98f, 0.05f)); });
             Door(root, key, b => Sheet(b, 4, 4, (u, v) => Round(Front + (u * 2f - 1f) * Mathf.Lerp(0.31f, 0.14f, v * v), 1.84f, v * 1.68f)));
+            // The shed leans on it: planks that slope down from under the roof, on logs.
+            Vector3 Shed(float out_, float z) => new Vector3(Mathf.Lerp(1.95f, 3.75f, out_), Mathf.Lerp(1.82f, 1.22f, out_), z);
+            Piece("shed planks", new Color(0.55f, 0.36f, 0.21f), b =>
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    float z = -1.4f + i * 0.4f, uneven = 0.04f * Mathf.Sin(i * 2.7f);
+                    MeshKit.Cone(b, Matrix4x4.TRS(Shed(0f, z), Quaternion.LookRotation(Shed(1f + uneven, z) - Shed(0f, z)), new Vector3(1f, 0.32f, 1f)), 6, 0.225f, 1.9f + uneven, 0.225f);
+                }
+            });
+            Piece("shed logs", Log, b =>
+            {
+                foreach (float z in new[] { -1.35f, 1.35f })
+                {
+                    Stick(b, new Vector3(3.58f, -0.45f, z), new Vector3(3.52f, 1.24f, z), 0.13f, 0.11f);
+                    Stick(b, new Vector3(1.75f, -0.45f, z), new Vector3(1.8f, 1.78f, z), 0.12f, 0.1f);
+                    Stick(b, Shed(-0.05f, z) + Vector3.down * 0.1f, Shed(0.97f, z) + Vector3.down * 0.1f, 0.075f, 0.075f);
+                }
+                Stick(b, new Vector3(3.54f, 1.17f, -1.55f), new Vector3(3.54f, 1.17f, 1.55f), 0.09f, 0.09f);
+            });
+            Middle(root, HomeAside);
+        }
+
+        /// Clay jars, in the shed of a hut where no goods lie.
+        public static Transform Jars(Transform root)
+        {
+            var jars = new GameObject("jars").transform;
+            jars.SetParent(root, false);
+            Village.Piece(jars, "jars", MeshKit.Cached("shed jars", b =>
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    var p = HomeShed(i < 3 ? i : i + 2) + Vector3.forward * (i % 2 * 0.12f);
+                    float s = 0.85f + 0.12f * (i * 2 % 3);
+                    MeshKit.Sphere(b, MeshKit.TRS(p + Vector3.up * 0.24f * s, Vector3.zero, new Vector3(0.24f, 0.27f, 0.24f) * s), 10, 7);
+                    MeshKit.Cone(b, Up(p.x, 0.44f * s, p.z), 10, 0.13f * s, 0.12f * s, 0.17f * s);
+                }
+            }), CellAssets.part, new Color(0.76f, 0.42f, 0.28f));
+            return jars;
         }
 
         /// The small hut of the thinking stone: a low round wall that is open in front, under a roof of reeds that rises to a high
@@ -333,7 +379,78 @@ namespace Spork.TribeStage
                     life.dangles.Add(hang);
                 }
             }
+            Shed(shape, root, Piece, colour);
+            Middle(root, Aside);
             return root;
+        }
+
+        /// The shed at the side of a strangers' hut, made the way the hut is, and some of their things under it.
+        static void Shed(int shape, Transform root, System.Action<string, Color, System.Action<MeshKit.Builder>> piece, Color colour)
+        {
+            if (shape == 0)
+            {
+                // A little tunnel of bent logs and hides, with a painted panel on top.
+                Vector3 On(float t, float out_, float off) { float a = t * Mathf.PI; return new Vector3(Mathf.Lerp(1.7f, 3.3f, out_), Mathf.Pow(Mathf.Max(0f, Mathf.Sin(a)), 0.75f) * (Mathf.Lerp(1.55f, 1.35f, out_) + off) - 0.05f, -Mathf.Cos(a) * (1.25f + off)); }
+                piece("shed hides", Hide, b => Sheet(b, 14, 2, (u, v) => On(u, v, 0f)));
+                piece("shed panel", colour, b => Sheet(b, 6, 2, (u, v) => On(Mathf.Lerp(0.3f, 0.7f, u), v, 0.02f)));
+                piece("shed logs", Log, b =>
+                {
+                    foreach (float o in new[] { 0.45f, 1f }) Bent(b, 14, 0.09f, t => On(t, o, 0.03f));
+                    foreach (float t in new[] { 0.3f, 0.7f }) Stick(b, On(t, 0f, 0.03f), On(t, 1.03f, 0.03f), 0.06f, 0.06f);
+                });
+            }
+            else if (shape == 1)
+            {
+                // A hide pulled tight from the tent to the points of two grey tusks that stand in the ground.
+                Vector3 On(float u, float v, float off)
+                {
+                    float side = u * 2f - 1f, sag = Mathf.Sin(v * Mathf.PI) * 0.16f + (1f - side * side) * v * 0.2f;
+                    return new Vector3(Mathf.Lerp(1.05f, 3.25f, v) - (1f - side * side) * v * 0.3f, Mathf.Lerp(1.95f, 1.45f, v) - sag + off, side * Mathf.Lerp(0.85f, 1.3f, v) - 0.3f * (1f - v));
+                }
+                piece("shed hide", Hide, b => Sheet(b, 8, 8, (u, v) => On(u, v, 0f)));
+                piece("shed bands", colour, b => { foreach (float from in new[] { 0.42f, 0.74f }) foreach (float off in new[] { 0.03f, -0.03f }) Sheet(b, 8, 1, (u, v) => On(u, from + v * 0.11f, off)); });
+                piece("shed tusks", Horn, b =>
+                {
+                    foreach (float s in new[] { -1f, 1f })
+                        for (int i = 0; i < 7; i++)
+                        {
+                            Vector3 At(float t) => new Vector3(3.1f + 0.35f * Mathf.Sin(t * 2.6f), -0.3f + 2.1f * t, s * 1.3f);
+                            Stick(b, At(i / 7f), At((i + 1.05f) / 7f), Mathf.Lerp(0.15f, 0.02f, i / 7f), Mathf.Lerp(0.15f, 0.02f, (i + 1f) / 7f));
+                        }
+                });
+            }
+            else if (shape == 2)
+            {
+                // The ribs of the house go on over its side, with cloth on them and a painted pole along the edge.
+                Vector3 On(float t, float z, float off) => new Vector3(Mathf.Lerp(1f, 3.1f, t), 1.78f - 0.62f * t * t + off, z);
+                piece("shed cloth", Hide, b => Sheet(b, 2, 8, (u, v) => On(v, Mathf.Lerp(-1.4f, 1.4f, u), 0f)));
+                piece("shed ribs", Log, b =>
+                {
+                    foreach (float z in new[] { -1.4f, 0f, 1.4f }) Bent(b, 8, 0.09f, t => On(t, z, 0.03f));
+                    foreach (float z in new[] { -1.4f, 1.4f }) Stick(b, new Vector3(3.12f, -0.4f, z), On(1f, z, 0f), 0.13f, 0.11f);
+                });
+                piece("shed edge", colour, b => Stick(b, On(1f, -1.62f, 0.04f), On(1f, 1.62f, 0.04f), 0.13f, 0.13f));
+                piece("shed horns", Horn, b => { foreach (float s in new[] { -1f, 1f }) Stick(b, On(1f, s * 1.6f, 0.04f), On(1f, s * 1.75f, 0.45f), 0.12f, 0.03f); });
+            }
+            else
+            {
+                // A reed roof of its own on four thin legs, low enough to reach in under the house.
+                const float x = 2.45f;
+                piece("shed legs", Log, b => { for (int i = 0; i < 4; i++) { float a = (i + 0.5f) * Mathf.PI * 0.5f; Stick(b, new Vector3(x, 0f, 0f) + Round(a, 1.2f, -0.4f), new Vector3(x, 0f, 0f) + Round(a, 0.95f, 1.3f), 0.09f, 0.075f); } });
+                piece("shed roof", Reed, b => { MeshKit.Cone(b, Up(x, 1.24f, 0f), 12, 1.28f, 0.42f, 0.55f); MeshKit.Cone(b, Up(x, 1.56f, 0f), 12, 0.7f, 0.75f, 0.03f); });
+                piece("shed trim", colour, b => MeshKit.Cone(b, Up(x, 1.12f, 0f), 12, 1.33f, 0.17f, 1.3f));
+            }
+            // What lies there, a bit different at each.
+            Good[] things = shape == 0 ? new[] { Good.Fruit, Good.Wood, Good.Shell } : shape == 1 ? new[] { Good.Meat, Good.Hide, Good.Stone } : shape == 2 ? new[] { Good.Wood, Good.Stone, Good.Meat } : new[] { Good.Fish, Good.Shell, Good.Fruit };
+            for (int i = 0; i < things.Length; i++)
+            {
+                var heap = new GameObject("shed goods").transform;
+                heap.SetParent(root, false);
+                heap.localPosition = new Vector3(2.55f, 0f, (i - 1) * 0.72f);
+                heap.localRotation = Quaternion.Euler(0f, 90f, 0f);
+                heap.localScale = Vector3.one * 0.55f;
+                Village.Piece(heap, "heap", JobWear.GoodMesh(things[i], 2 + (i + shape) % 3), CellAssets.part, JobWear.GoodColor(things[i]));
+            }
         }
 
         /// How high its deck is above the water, and the places on it: the chief in front, everyone round the mast.

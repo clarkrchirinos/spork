@@ -14,11 +14,15 @@ namespace Spork.EditorTools
     /// The tribe stage: the tribe maker's check and pictures, and running all the stage's checks (the others are in TribeView).
     public static partial class SporkBuilder
     {
+        static readonly System.Action[] TribeChecksA = { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckWorkHuts, CheckSheds, CheckFirstFire, CheckTribeSave };
+        static readonly System.Action[] TribeChecksB = { CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeSpeed,
+            RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews, RenderFightPreviews, RenderWorkHutPreviews, RenderShedPreviews };
+
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).
-        public static void CheckTribe()
-        {
-            RunChecks(new System.Action[] { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckFirstFire, CheckTribeSave, CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeSpeed, RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews, RenderFightPreviews });
-        }
+        public static void CheckTribe() => RunChecks(TribeChecksA.Concat(TribeChecksB).ToArray());
+        /// The same in two halves, for two copies of the project side by side.
+        public static void CheckTribeA() => RunChecks(TribeChecksA);
+        public static void CheckTribeB() => RunChecks(TribeChecksB);
 
         /// Check: the code word opens the tribe maker; New, Edit and Delete (asks twice) work; the name, mood, likes and hut
         /// are set with the real buttons, and everything comes back from the file; picking four for a game is fair, never

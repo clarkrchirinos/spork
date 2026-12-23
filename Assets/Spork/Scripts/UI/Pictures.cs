@@ -73,6 +73,7 @@ namespace Spork.UI
         }
 
         public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
+        public static Sprite Egg => Make("egg", p => p.Line(Bone, 50f, 40f, 32f, 50f, 64f, 22f).Dot(Color.white, 38f, 58f, 7f).Dot(Tan, 58f, 66f, 6f).Dot(Tan, 66f, 40f, 7f).Dot(Tan, 42f, 28f, 6f).Dot(Tan, 32f, 42f, 4f).Dot(Tan, 52f, 48f, 4f));
         /// A hut going up, and somebody nobody can find.
         public static Sprite Hut => Make("hut", p => p.Line(Pale, 32f, 24f, 12f, 68f, 24f, 12f).Line(Pale, 32f, 36f, 12f, 68f, 36f, 12f).Line(Straw, 20f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 80f, 50f, 7f, 50f, 84f, 6f).Line(Straw, 34f, 54f, 8f, 66f, 54f, 8f).Line(Straw, 50f, 58f, 12f, 50f, 70f, 8f).Line(Dark, 50f, 18f, 8f, 50f, 32f, 8f));
         /// A fist (beaten, or raiders), an arrow pointing up, and somebody charging.
@@ -80,7 +81,13 @@ namespace Spork.UI
         public static Sprite Arrow => Make("arrow", p => p.Line(Color.white, 50f, 60f, 34f, 50f, 88f, 3f).Line(Color.white, 26f, 38f, 12f, 50f, 82f, 7f).Line(Color.white, 74f, 38f, 12f, 50f, 82f, 7f));
         public static Sprite Charge => Make("charge", p => { for (int i = 0; i < 3; i++) p.Line(i == 2 ? Yellow : Orange, 16f + i * 24f, 80f, 7f, 38f + i * 24f, 50f, 8f).Line(i == 2 ? Yellow : Orange, 38f + i * 24f, 50f, 8f, 16f + i * 24f, 20f, 7f); });
         public static Sprite Lost => Make("lost", p => p.Line(Orange, 32f, 70f, 7f, 42f, 84f, 7f).Line(Orange, 42f, 84f, 7f, 60f, 84f, 7f).Line(Orange, 60f, 84f, 7f, 70f, 70f, 7f).Line(Orange, 70f, 70f, 7f, 66f, 58f, 7f).Line(Orange, 66f, 58f, 7f, 50f, 46f, 7f).Line(Orange, 50f, 46f, 7f, 50f, 34f, 7f).Dot(Orange, 50f, 15f, 9f));
-        public static Sprite Of(Good g) => Of(g switch { Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, Good.Shell => Thing.Shell, Good.Meat => Thing.Meat, Good.Hide => Thing.Hide, _ => Thing.Fruit });
+        static Sprite FishPicture => Make("good fish", p =>
+        {
+            p.Line(Orange, 66f, 50f, 6f, 90f, 72f, 9f).Line(Orange, 66f, 50f, 6f, 90f, 28f, 9f).Line(Orange, 32f, 50f, 24f, 62f, 50f, 12f).Line(Orange, 40f, 68f, 8f, 54f, 80f, 4f);
+            p.Line(Yellow, 24f, 40f, 9f, 52f, 40f, 6f).Line(Dark, 46f, 38f, 2f, 48f, 62f, 2f).Dot(Color.white, 26f, 57f, 7.5f).Dot(Dark, 25f, 57f, 4f);
+        });
+
+        public static Sprite Of(Good g) => g == Good.Fish ? FishPicture : Of(g switch { Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, Good.Shell => Thing.Shell, Good.Meat => Thing.Meat, Good.Hide => Thing.Hide, _ => Thing.Fruit });
 
         /// Two marks for a silly pair: a puff of soot with stars for eyes.
         public static Sprite Oops => Make("oops", p =>

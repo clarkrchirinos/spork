@@ -33,7 +33,7 @@ namespace Spork.TribeStage
         {
             I(Idea.Cooking, Thing.Meat, Thing.Fire, "Meat, roasted over the fire.", "Hunters bring twice as much meat.", "Dinner could be so much better."),
             I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Thin twigs woven into something to put fruit in.", "Everyone carries twice as much.", "Something to carry more fruit with."),
-            I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "Gatherers also fish from the shore.", "There is food in the water too. If only we had a hook!"),
+            I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "You can have fishers, who catch fish in the sea.", "There is food in the water too. If only we had a hook!"),
             I(Idea.Garden, Thing.Fruit, Thing.Fruit, "Put fruit in the ground and more fruit comes up.", "You can build gardens, where food grows.", "What if fruit grew next to the huts?"),
             I(Idea.Spears, Thing.Wood, Thing.Stone, "A sharp stone on a long stick.", "Everyone hits half as hard again.", "Something long with a sharp end."),
             I(Idea.Slings, Thing.Hide, Thing.Stone, "A strap of hide flings a stone a long way.", "Hunters and guards hit from far away.", "Swing it round and let go!"),
@@ -64,6 +64,19 @@ namespace Spork.TribeStage
             (Thing.Fire, Thing.Fire, "More fire! Something smells a little burnt."),
             (Thing.Fire, Thing.Hide, "Phew, what a stink! Everyone moves to the other side of the village."),
         };
+
+        /// The hut an idea belongs in, if it is about gathering, hunting or fishing. (Its thing is kept there, and only helps
+        /// once that hut stands.)
+        public static BuildingKind? HutOf(Idea idea) => idea switch
+        {
+            Idea.Baskets => BuildingKind.Gathering, Idea.Garden => BuildingKind.Gathering,
+            Idea.Spears => BuildingKind.Hunting, Idea.Slings => BuildingKind.Hunting, Idea.Cooking => BuildingKind.Hunting,
+            Idea.Fishing => BuildingKind.Fishing,
+            _ => null,
+        };
+
+        /// The ideas that belong in a hut.
+        public static IEnumerable<Idea> In(BuildingKind hut) => All.Where(i => HutOf(i.idea) == hut).Select(i => i.idea);
 
         static bool Same(Thing a, Thing b, Thing x, Thing y) => a == x && b == y || a == y && b == x;
 
@@ -205,7 +218,7 @@ namespace Spork.TribeStage
                 Puff(new Color(1.7f, 1.3f, 0.4f), CellAssets.glow, 22, 3.2f);
                 game.home.Learned(idea);
                 var info = Ideas.Of(idea);
-                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.how + " " + info.does + (info.later ? " (It has no use yet.)" : ""), 8f);
+                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.how + " " + info.does + (info.later ? " (It has no use yet.)" : Ideas.HutOf(idea) is BuildingKind hut && !game.home.Stands(hut) ? " Build a " + Buildings.Of(hut).name.ToLowerInvariant() + " for it!" : ""), 8f);
                 game.hud.Think(who, UI.Pictures.Of(idea));
             }
             else

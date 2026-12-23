@@ -22,7 +22,7 @@ namespace Spork.TribeStage
         public const int Pays = 15;
         public const float PayEvery = 180f, YoungEvery = 120f;
         /// What lies in a tribe's own stores (fruit, wood, stone, shells, meat, hides).
-        public static readonly int[] Stores = { 15, 15, 10, 10, 10, 5 };
+        public static readonly int[] Stores = { 15, 15, 10, 10, 10, 5, 0 };
 
         /// Since the last raid by anybody.
         public float sinceRaid = 999f;
@@ -95,7 +95,7 @@ namespace Spork.TribeStage
         /// A raider is at your store: it takes as much food as it can hold.
         public void Grab(Member m)
         {
-            var good = game.home.Count(Good.Meat) > game.home.Count(Good.Fruit) ? Good.Meat : Good.Fruit;
+            var good = game.home.MostFood;
             int much = Mathf.Min(RaidTakes, game.home.Count(good));
             if (much <= 0 || !game.home.Pay((good, much))) return;
             m.carrying = good;
@@ -125,7 +125,7 @@ namespace Spork.TribeStage
             game.look.puffs.Burst(young.Position, 0.3f, 10, 1.4f, 0.8f, 0.3f, new Color(1f, 0.95f, 0.8f, 0.8f));
         }
 
-        static readonly Good[] Payment = { Good.Fruit, Good.Wood, Good.Stone, Good.Shell, Good.Meat, Good.Hide };
+        static readonly Good[] Payment = { Good.Fruit, Good.Wood, Good.Stone, Good.Shell, Good.Meat, Good.Hide, Good.Fish };
 
         void StepPaying(StrangerTribe t, float dt)
         {

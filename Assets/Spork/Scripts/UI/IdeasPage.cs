@@ -31,7 +31,7 @@ namespace Spork.UI
         Image ghost;
         Idea shown;
 
-        static readonly Color Hidden = new Color(0.01f, 0.07f, 0.08f, 1f);
+        static readonly Color Hidden = new Color(0.08f, 0.045f, 0.03f, 1f);
 
         /// Tells when the pointer comes over something, and when it is dragged off.
         class Touch : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
@@ -125,7 +125,7 @@ namespace Spork.UI
             for (int i = 0; i < Ideas.All.Length; i++)
             {
                 var info = Ideas.All[i];
-                var box = UiKit.Box(root, "idea " + info.idea, UiKit.Well, UiKit.Round);
+                var box = UiKit.Box(root, "idea " + info.idea, UiKit.Well, UiKit.Raised);
                 Put(box, 560f + i % 5 * 124f, 82f + i / 5 * 158f, 116f, 148f);
                 ideaPicture[info.idea] = Picture(box.transform, Pictures.Of(info.idea), 0f);
                 ideaPicture[info.idea].rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-48f, -106f), new Vector2(48f, -10f));
@@ -223,7 +223,7 @@ namespace Spork.UI
             {
                 bool has = stone.found.Contains(info.idea);
                 ideaPicture[info.idea].color = has ? Color.white : Hidden;
-                ideaPicture[info.idea].transform.parent.GetComponent<Image>().color = has ? UiKit.ButtonBg : new Color(0.09f, 0.24f, 0.26f);
+                ideaPicture[info.idea].transform.parent.GetComponent<Image>().color = has ? UiKit.ButtonBg : new Color(0.24f, 0.15f, 0.1f);
                 ideaName[info.idea].text = has ? Ideas.Name(info.idea) : "?";
             }
         }

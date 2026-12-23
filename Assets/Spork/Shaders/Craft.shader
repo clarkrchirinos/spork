@@ -1,0 +1,210 @@
+// What the tribes make things of. _Kind says what this piece is: 0 painted, 1 wood, 2 reeds, 3 cloth and hides, 4 stone, 5 amber.
+// TEXCOORD3 = which way the wood grows (none: down the slope). Pieces are darker near the ground, where they get dirty.
+Shader "Spork/Craft"
+{
+    Properties
+    {
+        [MainColor] _BaseColor ("Colour", Color) = (1, 1, 1, 1)
+        _Kind ("What it is made of", Float) = 0
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" "RenderPipeline"="UniversalPipeline" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            half4 _BaseColor;
+            float _Kind;
+        CBUFFER_END
+        ENDHLSL
+
+        Pass
+        {
+            Name "Craft"
+            Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fog
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Land.hlsl"
+            #include "FireLight.hlsl"
+            #include "Space.hlsl"
+
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float3 grain : TEXCOORD3; };
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 world : TEXCOORD0;
+                float3 normal : TEXCOORD1;
+                float4 own : TEXCOORD2;     // the place on the piece itself, and fog
+                float3 ownNormal : TEXCOORD3;
+                float3 grain : TEXCOORD4;
+            };
+
+            Varyings vert(Attributes v)
+            {
+                Varyings o;
+                o.world = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.world);
+                o.normal = TransformObjectToWorldNormal(v.normalOS);
+                o.own = float4(v.positionOS.xyz, ComputeFogFactor(o.positionCS.z));
+                o.ownNormal = v.normalOS;
+                o.grain = v.grain;
+                return o;
+            }
+
+            // Stretched along one way, thin across it.
+            float Strands(float3 p, float3 way, float thin, float along) { float a = dot(p, way); return SpaceNoise((p - way * a) * thin + way * a * along); }
+
+            // Leans the light as if the surface had these ups and downs.
+            float3 Relief(float3 n, float3 w, float h, float deep)
+            {
+                float3 dx = ddx(w), dy = ddy(w), r1 = cross(dy, n), r2 = cross(n, dx);
+                float det = dot(dx, r1);
+                float3 g = sign(det) * (ddx(h) * r1 + ddy(h) * r2);
+                return normalize(max(abs(det), 1e-9) * n - g * deep);
+            }
+
+            half4 frag(Varyings i) : SV_Target
+            {
+                float3 n = normalize(i.normal), w = i.world, p = i.own.xyz, v = GetWorldSpaceNormalizeViewDir(w);
+                half3 c = _BaseColor.rgb;
+                float far = distance(w, _WorldSpaceCameraPos), near = saturate(1.25 - far / 48), fine = saturate(1.2 - far / 22);
+                float3 up = normalize(TransformWorldToObjectDir(float3(0, 1, 0), false));
+                float3 m = normalize(i.ownNormal), slope = up - m * dot(up, m);
+                slope = length(slope) > 0.05 ? normalize(slope) : float3(1, 0, 0);
+                float3 grain = dot(i.grain, i.grain) > 0.1 ? normalize(i.grain) : slope;
+                half wrap = 0, gleam = 0.05;
+                float h = 0;
+                int kind = (int)(_Kind + 0.5);
+                if (kind == 1)
+                {
+                    float rough = Strands(p, grain, 24, 1.5), broad = Strands(p, grain, 7, 0.7), thin = Strands(p + 5, grain, 70, 2.5);
+                    c *= lerp(1, 0.86 + broad * 0.52 + rough * 0.5, 0.35 + 0.65 * near) * (1 + (thin - 0.5) * 0.3 * fine);
+                    c *= 1 - 0.45 * smoothstep(0.32, 0.16, rough) * near;
+                    c *= lerp(half3(0.94, 0.98, 1.08), half3(1.08, 1.02, 0.92), broad);
+                    h = rough * 0.022 * near;
+                }
+                else if (kind == 2)
+                {
+                    float straw = Strands(p, slope, 30, 1.4), bunch = Strands(p, slope, 8, 0.5), thin = Strands(p + 9, slope, 85, 2);
+                    c *= lerp(1, 0.68 + straw * 0.62 + bunch * 0.44, 0.3 + 0.7 * near) * (1 + (thin - 0.5) * 0.35 * fine);
+                    c *= lerp(half3(0.92, 0.96, 1.02), half3(1.1, 1.03, 0.9), bunch);
+                    h = straw * 0.035 * near;
+                    wrap = 0.18; gleam = 0.03;
+                }
+                else if (kind == 3)
+                {
+                    // Sewn hides and rough cloth: soft stains, threads both ways, and creases.
+                    float stain = SpaceNoise(p * 1.7 + 3) * 0.6 + SpaceNoise(p * 4.3) * 0.4;
+                    float3 across = normalize(cross(up + 1e-3, m));
+                    float threads = Strands(p, across, 62, 6) + Strands(p, slope, 62, 6);
+                    float crease = Strands(p, slope, 5.5, 0.8);
+                    c *= 0.96 + stain * 0.36;
+                    c *= 1 + (threads - 1) * 0.3 * fine;
+                    c *= lerp(half3(1.05, 0.97, 0.88), 1, saturate(stain * 1.6));
+                    h = (crease * 0.05 + threads * 0.003 * fine) * near;
+                    wrap = 0.3; gleam = 0.02;
+                }
+                else if (kind == 4)
+                {
+                    float lumps = SpaceCloud(p * 2.6, 3), speck = SpaceNoise(p * 27), crack = SpaceCracks(p * 1.9 + 4);
+                    c *= 0.86 + lumps * 0.66 + (speck - 0.5) * 0.3 * near;
+                    c *= 1 - 0.4 * smoothstep(0.06, 0.015, crack) * near;
+                    // Lighter where the sky reaches.
+                    c *= lerp(0.86, 1.14, saturate(n.y * 0.6 + 0.4));
+                    h = (lumps * 0.07 + speck * 0.006 * fine) * near;
+                    gleam = 0.05;
+                }
+                else if (kind == 5)
+                {
+                    c *= 0.75 + 0.5 * SpaceNoise(p * 14);
+                    gleam = 0.9;
+                }
+                else
+                {
+                    c *= 0.9 + 0.2 * SpaceNoise(p * 9) + (SpaceNoise(p * 34) - 0.5) * 0.12 * fine;
+                    gleam = 0.12;
+                }
+                if (h > 0) n = Relief(n, w, h, 0.8);
+
+                // Dust and damp near the ground.
+                float above = w.y - LandHeight(w.xz);
+                if (_SporkLand.w > 0.5 && above > -1.2)
+                    c *= lerp(half3(0.58, 0.47, 0.42), 1, smoothstep(-0.05, 0.6, above + (SpaceNoise(w * 3.1) - 0.5) * 0.35));
+
+                Light sun = GetMainLight(TransformWorldToShadowCoord(w));
+                half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
+                half3 around = SampleSH(n);
+                #if defined(_SCREEN_SPACE_OCCLUSION)
+                    AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                    around *= ao.indirectAmbientOcclusion;
+                    shade *= ao.directAmbientOcclusion;
+                #endif
+                half lit = saturate((dot(n, sun.direction) + wrap) / (1 + wrap));
+                half edge = pow(1 - saturate(dot(n, v)), 4);
+                half3 o = c * (sun.color * lit * shade + around + FireLight(w, n));
+                o += around * edge * 0.16 * (0.4 + c);
+                o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 28) * gleam * shade;
+                // Amber glows from inside: more where you look straight into it.
+                if (kind == 5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
+                return half4(MixFog(o, i.own.w), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            float3 _LightDirection;
+            float4 vert(float4 pos : POSITION, float3 nrm : NORMAL) : SV_POSITION
+            {
+                float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(pos.xyz), TransformObjectToWorldNormal(nrm), _LightDirection));
+                #if UNITY_REVERSED_Z
+                    p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                    p.z = max(p.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return p;
+            }
+            half4 frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 vert(float4 pos : POSITION) : SV_POSITION { return TransformObjectToHClip(pos.xyz); }
+            half4 frag(float4 p : SV_POSITION) : SV_Target { return p.z; }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
+            V vert(float4 pos : POSITION, float3 nrm : NORMAL) { V o; o.pos = TransformObjectToHClip(pos.xyz); o.n = TransformObjectToWorldNormal(nrm); return o; }
+            half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
+    }
+}

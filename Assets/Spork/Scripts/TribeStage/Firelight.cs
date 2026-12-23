@@ -33,7 +33,27 @@ namespace Spork.TribeStage
             Shader.SetGlobalColor("_SporkFireColor", Colour.linear * (Mathf.Lerp(0.15f, 2.2f, night) * k));
         }
 
-        public static void Dark() => Shader.SetGlobalColor("_SporkFireColor", Color.clear);
+        public static void Dark()
+        {
+            Shader.SetGlobalColor("_SporkFireColor", Color.clear);
+            Shader.SetGlobalInteger(LampCountId, 0);
+        }
+
+        /// The most small lights there can be at once.
+        public const int MostLamps = 12;
+        static readonly Vector4[] lamps = new Vector4[MostLamps];
+        static readonly int LampsId = Shader.PropertyToID("_SporkLamps"), LampCountId = Shader.PropertyToID("_SporkLampCount"), LampColorId = Shader.PropertyToID("_SporkLampColor");
+
+        /// The small lights of the night (where, and how far each reaches): the first few of them light everything near them.
+        public static void Lamps(List<Vector4> all, float night)
+        {
+            int n = night > 0.02f ? Mathf.Min(all.Count, MostLamps) : 0;
+            for (int i = 0; i < n; i++) lamps[i] = all[i];
+            Shader.SetGlobalInteger(LampCountId, n);
+            if (n == 0) return;
+            Shader.SetGlobalVectorArray(LampsId, lamps);
+            Shader.SetGlobalColor(LampColorId, Colour.linear * (1.5f * night));
+        }
 
         /// Flames as big as a campfire's (scale them for others).
         public static Transform Flames(Transform parent)

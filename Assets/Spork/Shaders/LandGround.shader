@@ -83,7 +83,7 @@ Shader "Spork/LandGround"
                 float2 p = w.xz;
                 half grass = saturate(kind.x), rock = saturate(kind.y), sand = saturate(1 - grass - rock);
                 float broad = SeaCloud(p * 0.055), clump = SeaCloud(p * 0.42 + 9);
-                half3 g = c * (1 + (broad - 0.5) * 0.55 + (clump - 0.5) * 0.6 * mid);
+                half3 g = c * LandMood(p) * (1 + (broad - 0.5) * 0.55 + (clump - 0.5) * 0.6 * mid);
                 g *= lerp(half3(0.95, 0.95, 1.06), half3(1.07, 1.02, 0.93), saturate(broad * 1.6 - 0.3));
                 if (near > 0 && grass > 0.01)
                 {
@@ -108,7 +108,21 @@ Shader "Spork/LandGround"
                     float grain = SpaceNoise(w * 2.3) * 0.6 + SpaceNoise(w * 6.1) * 0.4;
                     r *= 0.72 + layer * 0.42 + (grain - 0.4) * 0.45;
                 }
-                return g * grass + s * sand + r * rock;
+                half3 all = g * grass + s * sand + r * rock;
+                half worn = LandWorn(p) * (1 - sand * 0.85);
+                if (worn > 0.01)
+                {
+                    // Trodden earth: patches, small stones, and grass still coming through at its edge.
+                    float patch = SeaCloud(p * 0.8 + 50), crumbs = SeaNoise(p * 17);
+                    half3 earth = lerp(half3(0.2, 0.105, 0.06), half3(0.4, 0.245, 0.145), saturate(patch * 1.5 - 0.25));
+                    earth *= 1 + (crumbs - 0.5) * 0.34 * near + (SeaNoise(p * 6) - 0.5) * 0.24 * mid;
+                    float2 q = p * 3.3, id = floor(q), at = q - id - 0.3 - 0.4 * float2(SeaHash(id), SeaHash(id + 40));
+                    float pebble = SeaHash(id + 9) > 0.93 ? smoothstep(1, 0.7, length(at * float2(1, 1.5)) / (0.07 + 0.12 * SeaHash(id + 31))) * mid : 0;
+                    earth = lerp(earth, half3(0.27, 0.2, 0.17) * (0.6 + 0.8 * SeaHash(id + 80)), pebble);
+                    n = normalize(n + float3(at.x, 0, at.y) * pebble * 3 + (float3(crumbs, 1, SeaNoise(p * 17 + 60)) - float3(0.5, 1, 0.5)) * 0.3 * near * worn);
+                    all = lerp(all, lerp(earth, c, 0.08), worn);
+                }
+                return all;
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -131,6 +145,14 @@ Shader "Spork/LandGround"
                 {
                     float grain = SpaceNoise(w * float3(3.1, i.kind.x > 0.01 ? 0.7 : 3.1, 3.1)) * 0.6 + SpaceNoise(w * float3(9, i.kind.x > 0.01 ? 1.6 : 9, 9)) * 0.4;
                     c *= 0.74 + grain * 0.6;
+                    if (i.kind.x < 0.01)
+                    {
+                        // Rocks: worn round at the edges by the light, cracks, darker feet, and a little of the ground's colour on top.
+                        float lumps = SpaceCloud(w * 0.9, 3), crack = SpaceCracks(w * 0.55 + 4);
+                        n = normalize(n + (float3(SpaceNoise(w * 1.7), SpaceNoise(w * 1.7 + 20), SpaceNoise(w * 1.7 + 40)) - 0.5) * 0.55);
+                        c *= (0.78 + lumps * 0.5) * (1 - 0.45 * smoothstep(0.05, 0.012, crack)) * lerp(0.6, 1.08, smoothstep(0, 1.3, w.y - LandHeight(w.xz)));
+                        c = lerp(c, LandColor(w.xz).rgb * 0.9, 0.45 * smoothstep(0.62, 0.9, n.y + (lumps - 0.5) * 0.5));
+                    }
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);

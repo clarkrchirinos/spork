@@ -49,6 +49,8 @@ namespace Spork.EditorTools
             Look("LandPuff", "LandPuff");
             Look("LandFire", "LandFire");
             Look("LandGrass", "LandGrass").SetFloat("_Box", LandLook.Box);
+            Look("LandFlower", "LandFlower").SetFloat("_Box", LandLook.Box);
+            Look("Craft", "Craft");
             var motes = Look("LandMotes", "SeaDust");
             motes.SetColor("_BaseColor", new Color(1f, 0.97f, 0.88f, 0.5f));
             motes.SetVector("_Box", new Vector4(26f, 12f, 26f, 0f));
@@ -156,6 +158,7 @@ namespace Spork.EditorTools
         [MenuItem("Spork/Check Tribe Feel")]
         public static void CheckTribeFeel()
         {
+            CheckTribeLook();
             int fails = 0;
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             const float dt = 1f / 30f;
@@ -167,7 +170,8 @@ namespace Spork.EditorTools
             view.Snap();
             Run(2f);
             Expect("the campfire smokes and sparks", look.puffs.Count > 3);
-            Expect("nothing tall grows by the fire and the hut", Shader.GetGlobalVectorArray("_SporkTreads").Take(Shader.GetGlobalInteger("_SporkTreadCount")).Any(t => t.w == 1f && ((Vector2)t - new Vector2(game.home.at.x, game.home.at.z)).magnitude < 0.1f));
+            // (The grass goes by the picture of the worn earth now.)
+            Expect("nothing tall grows by the fire", Shader.GetGlobalFloat("_SporkWornOn") == 1f && Enumerable.Range(0, 12).All(i => look.WornAt(game.home.at + new Vector3(Mathf.Cos(i * 0.52f), 0f, Mathf.Sin(i * 0.52f)) * 3.5f) > 0.9f));
 
             // The zoom.
             var spot = game.home.at + new Vector3(8f, 0f, 6f);

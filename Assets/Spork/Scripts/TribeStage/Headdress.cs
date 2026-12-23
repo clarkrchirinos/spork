@@ -9,7 +9,7 @@ namespace Spork.TribeStage
     public static class Headdress
     {
         const float Along = 0.79f;
-        static readonly Color Gold = new Color(1f, 0.74f, 0.24f), Cream = new Color(1f, 0.95f, 0.84f), Glow = new Color(1.7f, 0.75f, 0.2f);
+        static readonly Color Gold = new Color(1f, 0.74f, 0.24f), Cream = new Color(1f, 0.95f, 0.84f), Glow = new Color(1f, 0.52f, 0.12f);
 
         public static Transform Put(CreatureBody b, Color tribe)
         {
@@ -27,17 +27,17 @@ namespace Spork.TribeStage
                 for (int a = -110; a < 110; a += 10)
                 {
                     Vector3 p = On(along, a, 0.01f), q = On(along, a + 10, 0.01f);
-                    MeshKit.Cone(m, Matrix4x4.TRS(p, Quaternion.LookRotation(q - p), Vector3.one), 6, thick * s, (q - p).magnitude * 1.12f, thick * s);
+                    MeshKit.Cone(m, Matrix4x4.TRS(p, Quaternion.LookRotation(q - p), Vector3.one), 10, thick * s, (q - p).magnitude * 1.12f, thick * s);
                 }
             }
             Piece("band", Gold, m => { Band(m, Along + 0.018f, 0.032f); Band(m, Along - 0.018f, 0.032f); });
             Piece("weave", tribe, m => Band(m, Along, 0.04f));
             Piece("beads", Cream, m =>
             {
-                for (int a = -100; a <= 100; a += 20) MeshKit.Sphere(m, Matrix4x4.TRS(On(Along, a, 0.055f), Quaternion.identity, Vector3.one * 0.036f * s), 7, 5);
+                for (int a = -100; a <= 100; a += 20) MeshKit.Sphere(m, Matrix4x4.TRS(On(Along, a, 0.055f), Quaternion.identity, Vector3.one * 0.036f * s), 11, 8);
                 // Strings hanging down on both sides.
                 foreach (int side in new[] { -1, 1 })
-                    for (int i = 0; i < 3; i++) MeshKit.Sphere(m, Matrix4x4.TRS(On(Along, side * 104f, 0.08f) + Vector3.down * (0.05f + i * 0.07f) * s, Quaternion.identity, Vector3.one * (0.036f - i * 0.004f) * s), 7, 5);
+                    for (int i = 0; i < 3; i++) MeshKit.Sphere(m, Matrix4x4.TRS(On(Along, side * 104f, 0.08f) + Vector3.down * (0.05f + i * 0.07f) * s, Quaternion.identity, Vector3.one * (0.036f - i * 0.004f) * s), 11, 8);
             });
 
             // Where frond or petal number i of a row stands, and how: fanned out like the sun, leaning back a little.
@@ -55,7 +55,7 @@ namespace Spork.TribeStage
             void Tall(System.Action<Matrix4x4, float> each) => Row(each, 5, 30f, 0.95f, 0.3f);
             void Short(System.Action<Matrix4x4, float> each) => Row(each, 9, 17f, 0.34f, 0.1f);
             Piece("fronds", tribe, m => Tall((at, l) => Frond(m, at, l, false)));
-            Piece("seeds", Glow, m => Tall((at, l) => Frond(m, at, l, true)), CellAssets.glow);
+            Piece("seeds", Glow, m => Tall((at, l) => Frond(m, at, l, true)));
             Piece("petals", Gold, m => Short((at, l) => Petal(m, at, l, 0.1f, 0f, 0.6f)));
             Piece("petal tips", Cream, m => Short((at, l) => Petal(m, at, l, 0.1f, 0.6f, 1f)));
 
@@ -63,8 +63,8 @@ namespace Spork.TribeStage
             var front = b.Surface(Along + 0.03f, 0f, out var up);
             var out_ = (up + ahead * 0.6f).normalized;
             var seat = Matrix4x4.TRS(front + out_ * 0.05f * s, Quaternion.FromToRotation(Vector3.up, out_), Vector3.one * s);
-            Piece("setting", Gold, m => { for (int i = 0; i < 10; i++) MeshKit.Sphere(m, seat * MeshKit.TRS(new Vector3(Mathf.Cos(i * 0.628f), 0f, Mathf.Sin(i * 0.628f)) * 0.095f, Vector3.zero, Vector3.one * 0.032f), 6, 4); });
-            Piece("glowing stone", Glow, m => MeshKit.Crystal(m, seat * MeshKit.TRS(new Vector3(0f, 0.03f, 0f), new Vector3(0f, 45f, 0f), new Vector3(0.085f, 0.1f, 0.085f))), CellAssets.glow);
+            Piece("setting", Gold, m => { for (int i = 0; i < 10; i++) MeshKit.Sphere(m, seat * MeshKit.TRS(new Vector3(Mathf.Cos(i * 0.628f), 0f, Mathf.Sin(i * 0.628f)) * 0.095f, Vector3.zero, Vector3.one * 0.032f), 10, 7); });
+            Piece("glowing stone", Glow, m => MeshKit.Crystal(m, seat * MeshKit.TRS(new Vector3(0f, 0.03f, 0f), new Vector3(0f, 45f, 0f), new Vector3(0.085f, 0.1f, 0.085f))));
             return root;
         }
 
@@ -81,13 +81,13 @@ namespace Spork.TribeStage
                 else lean += 2f;
                 var way = Quaternion.Euler(lean, 0f, 0f) * Vector3.up;
                 float thick = Mathf.Lerp(0.05f, 0.026f, i / (float)(straight + curl));
-                if (!seed) MeshKit.Cone(m, at * Matrix4x4.TRS(p, Quaternion.LookRotation(way), Vector3.one), 6, thick, step * 1.1f, thick * 0.94f);
+                if (!seed) MeshKit.Cone(m, at * Matrix4x4.TRS(p, Quaternion.LookRotation(way), Vector3.one), 9, thick, step * 1.1f, thick * 0.94f);
                 if (!seed && i > 0 && i < straight + 3)
                     foreach (float side in new[] { -1f, 1f })
-                        MeshKit.Sphere(m, at * Matrix4x4.TRS(p, Quaternion.Euler(lean, 0f, 0f) * Quaternion.Euler(0f, 0f, side * -52f), Vector3.one) * MeshKit.TRS(new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.035f, 0.085f - i * 0.004f, 0.014f)), 6, 5);
+                        MeshKit.Sphere(m, at * Matrix4x4.TRS(p, Quaternion.Euler(lean, 0f, 0f) * Quaternion.Euler(0f, 0f, side * -52f), Vector3.one) * MeshKit.TRS(new Vector3(0f, 0.085f, 0f), Vector3.zero, new Vector3(0.035f, 0.085f - i * 0.004f, 0.014f)), 9, 8);
                 p += way * step;
                 // (The middle of the curl.)
-                if (seed && i == straight + 3) MeshKit.Sphere(m, at * MeshKit.TRS(p + Quaternion.Euler(lean + 90f, 0f, 0f) * Vector3.up * step * 1.1f, Vector3.zero, Vector3.one * 0.075f), 9, 6);
+                if (seed && i == straight + 3) MeshKit.Sphere(m, at * MeshKit.TRS(p + Quaternion.Euler(lean + 90f, 0f, 0f) * Vector3.up * step * 1.1f, Vector3.zero, Vector3.one * 0.075f), 14, 9);
             }
         }
 

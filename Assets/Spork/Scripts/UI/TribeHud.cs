@@ -142,7 +142,12 @@ namespace Spork.UI
 
             var goal = Box(root, "Goal", Vector2.one, new Vector2(-396f, -106f), new Vector2(-16f, -16f));
             Line(goal.transform, "What next?", 16, UiKit.Accent, 16f, 7f, 340f, 22f, TextAnchor.MiddleLeft, FontStyle.Bold);
-            goalText = Line(goal.transform, "", 18, UiKit.Ink, 16f, 30f, 350f, 52f, TextAnchor.UpperLeft);
+            goalText = Line(goal.transform, "", 18, UiKit.Ink, 16f, 30f, 350f, 50f, TextAnchor.UpperLeft);
+            // (Three lines get a little smaller to fit.)
+            goalText.resizeTextForBestFit = true;
+            goalText.resizeTextMinSize = 13;
+            goalText.resizeTextMaxSize = 18;
+            goalText.verticalOverflow = VerticalWrapMode.Truncate;
 
             bar = UiKit.Rect("Build", root);
             bar.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-218f, 16f), new Vector2(218f, 88f));
@@ -277,7 +282,8 @@ namespace Spork.UI
             Canvas = UiKit.MakeCanvas(gameObject, 10);
             var root = Canvas.transform;
 
-            var keys = UiKit.Box(root, "Keys", new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.72f), UiKit.Round);
+            var keys = UiKit.Box(root, "Keys", UiKit.Panel, UiKit.Round);
+            keys.color = new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.85f);
             keys.raycastTarget = false;
             keys.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), new Vector2(386f, 228f));
             keysText = UiKit.Label(keys.transform, Keys, 16, UiKit.Ink);
@@ -287,7 +293,7 @@ namespace Spork.UI
             keysBox = keys.rectTransform;
             ShowKeys(true, false);
 
-            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 260f, 24, out pickedText);
+            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 320f, 22, out pickedText);
             toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -196f, 370f, 22, out toastText);
             toastBox.gameObject.SetActive(false);
             PopIn.On(toastBox);
@@ -311,6 +317,12 @@ namespace Spork.UI
             bar.raycastTarget = false;
             bar.rectTransform.Place(anchor, anchor, new Vector2(-half, y), new Vector2(half, y + 60f));
             text = UiKit.Label(bar.transform, "", size, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            text.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f));
+            // (Two long lines get a little smaller rather than touch the edge.)
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 15;
+            text.resizeTextMaxSize = size;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
             return bar;
         }
 

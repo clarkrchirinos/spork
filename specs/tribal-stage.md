@@ -269,6 +269,9 @@ The user draws roughs in `Assets/Spork/Art/Tribe/`. Claude makes a clean copy be
 
 Purple grass stays as it is.
 
+- **What things are made of** (built, see `plans/tribe-look.md`): `Craft.cs` draws every piece as wood, reeds, cloth, stone or amber, going by its name. A new piece needs its name in that list, or it is plain.
+- **Villages**: worn earth round fires, huts and paths, two torches at every hut that burn at night, and a woven mat by the fire for each member. The screen is carved wood in this stage only.
+
 ## Sound
 
 Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3 each, and the user picks. Nothing is wired in before that.

@@ -15,14 +15,18 @@ namespace Spork.UI
         public static float LowHealthGlow(float health, float time) =>
             health > LowHealth || health <= 0f ? 0f : 0.07f + 0.05f * Mathf.Sin(time * 4f);
 
-        public static readonly Color Panel = new Color(0.04f, 0.17f, 0.19f, 0.92f);
-        public static readonly Color Well = new Color(0.02f, 0.09f, 0.1f, 1f);
-        public static readonly Color Ink = new Color(0.93f, 0.99f, 0.97f);
-        public static readonly Color Muted = new Color(0.6f, 0.78f, 0.76f);
+        /// While this is there (the tribe stage), everything is made of carved wood in warm colours.
+        public static Object tribe;
+        static bool Wooden => tribe != null;
+
+        public static Color Panel => Wooden ? new Color(0.36f, 0.235f, 0.155f, 0.96f) : new Color(0.04f, 0.17f, 0.19f, 0.92f);
+        public static Color Well => Wooden ? new Color(0.13f, 0.08f, 0.055f, 1f) : new Color(0.02f, 0.09f, 0.1f, 1f);
+        public static Color Ink => Wooden ? new Color(1f, 0.96f, 0.87f) : new Color(0.93f, 0.99f, 0.97f);
+        public static Color Muted => Wooden ? new Color(0.88f, 0.76f, 0.6f) : new Color(0.6f, 0.78f, 0.76f);
         public static readonly Color Accent = new Color(1f, 0.71f, 0.18f);
         public static readonly Color AccentInk = new Color(0.2f, 0.1f, 0.02f);
         public static readonly Color FillColor = new Color(0.42f, 0.92f, 0.62f);
-        public static readonly Color ButtonBg = new Color(0.12f, 0.34f, 0.36f, 1f);
+        public static Color ButtonBg => Wooden ? new Color(0.56f, 0.32f, 0.165f, 1f) : new Color(0.12f, 0.34f, 0.36f, 1f);
 
         static Font font;
         static Sprite round, circle;
@@ -94,7 +98,8 @@ namespace Spork.UI
         }
 
         /// shade: the colour at a point this many dots in from the edge, and this far up (0..1). None: plain white.
-        static Sprite MakeRound(int size, int radius, System.Func<float, float, Color> shade = null)
+        /// wood: the same, but told how far across it is too. border: how much at the edge never stretches (none: the radius).
+        static Sprite MakeRound(int size, int radius, System.Func<float, float, Color> shade = null, System.Func<float, float, float, Color> wood = null, float border = 0f)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
@@ -112,10 +117,10 @@ namespace Spork.UI
                     float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(cx, cy));
                     float a = Mathf.Clamp01(radius - d + 0.5f);
                     var c = Color.white;
-                    if (shade != null)
+                    if (shade != null || wood != null)
                     {
                         float inside = Mathf.Min(radius - d, Mathf.Min(Mathf.Min(x + 0.5f, size - x - 0.5f), Mathf.Min(y + 0.5f, size - y - 0.5f)));
-                        c = shade(inside, (y + 0.5f) / size);
+                        c = shade != null ? shade(inside, (y + 0.5f) / size) : wood(inside, (x + 0.5f) / size, (y + 0.5f) / size);
                     }
                     c.a *= a;
                     px[y * size + x] = c;
@@ -123,7 +128,7 @@ namespace Spork.UI
             }
             tex.SetPixels32(px);
             tex.Apply();
-            float border = Mathf.Min(radius, size / 2f - 1f);
+            if (border <= 0f) border = Mathf.Min(radius, size / 2f - 1f);
             var s = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
             s.hideFlags = HideFlags.DontSave;
             return s;
@@ -186,8 +191,44 @@ namespace Spork.UI
             img.type = sprite != null ? Image.Type.Sliced : Image.Type.Simple;
             img.color = color;
             // Panels have a thin bright edge on top and a soft shadow, so they stand off from the picture behind.
-            if (sprite != null && sprite == round && color == Panel) Edge(img);
+            if (sprite != null && sprite == round && color == Panel)
+            {
+                if (Wooden) { img.sprite = Plank; img.type = Image.Type.Tiled; }
+                Edge(img);
+            }
             return img;
+        }
+
+        static Sprite plank, woodButton;
+
+        /// Noise that comes round again after so many steps both ways.
+        static float Loop(float x, float y, int nx, int ny)
+        {
+            float H(int a, int b) { float s = Mathf.Sin(((a % nx + nx) % nx) * 127.1f + ((b % ny + ny) % ny) * 311.7f) * 43758.55f; return s - Mathf.Floor(s); }
+            int i = Mathf.FloorToInt(x), j = Mathf.FloorToInt(y);
+            float u = Mathf.SmoothStep(0f, 1f, x - i), v = Mathf.SmoothStep(0f, 1f, y - j);
+            return Mathf.Lerp(Mathf.Lerp(H(i, j), H(i + 1, j), u), Mathf.Lerp(H(i, j + 1), H(i + 1, j + 1), u), v);
+        }
+
+        /// A board with a carved frame round it. The middle repeats, so its grain is as fine on a big panel as on a small one.
+        static Sprite Plank => plank != null ? plank : (plank = MakeWood(256, 20, 24f));
+
+        static Sprite MakeWood(int size, int radius, float border)
+        {
+            float inner = size - 2f * border;
+            var s = MakeRound(size, radius, null, (d, x, y) =>
+            {
+                float px = (x * size - border) / inner, py = (y * size - border) / inner;
+                float grain = Loop(px * 4f, py * 52f, 4, 52) * 0.6f + Loop(px * 7f, py * 104f, 7, 104) * 0.4f;
+                float v = 0.52f + 0.12f * grain + 0.07f * Loop(px * 2f, py * 9f, 2, 9);
+                // The frame: a dark rim, a round light edge, and a groove inside it.
+                float frame = 0.86f + 0.12f * grain + 0.12f * (y - 0.5f);
+                float k = Mathf.Clamp01(8.5f - d);
+                v = Mathf.Lerp(v, frame, k);
+                v *= 1f - 0.45f * Mathf.Clamp01(2.4f - d) - 0.42f * Mathf.Clamp01(1f - Mathf.Abs(d - 9.6f) / 1.7f);
+                return new Color(v, v, v, 1f);
+            }, border);
+            return s;
         }
 
         static Sprite edge, raised;
@@ -195,7 +236,7 @@ namespace Spork.UI
         static Sprite EdgeSprite => edge != null ? edge : (edge = MakeRound(64, 18, (d, y) =>
             new Color(1f, 1f, 1f, Mathf.Clamp01(1.7f - Mathf.Abs(d - 1.3f)) * Mathf.Lerp(0.06f, 0.3f, y) + 0.035f * Mathf.SmoothStep(0f, 1f, y))));
         /// A button that stands up a little: lighter toward the top, with a dark lip along the bottom.
-        public static Sprite Raised => raised != null ? raised : (raised = MakeRound(64, 18, (d, y) =>
+        public static Sprite Raised => Wooden ? WoodButton : raised != null ? raised : (raised = MakeRound(64, 18, (d, y) =>
         {
             float v = Mathf.Lerp(0.8f, 0.93f, y);
             if (y > 0.5f) v = Mathf.Lerp(v, 1f, Mathf.Clamp01(2.6f - d) * 0.9f);
@@ -203,12 +244,26 @@ namespace Spork.UI
             return new Color(v, v, v, 1f);
         }));
 
+        /// A thick wooden button: the light falls on its top edge, and it has a dark lip below.
+        static Sprite WoodButton => woodButton != null ? woodButton : (woodButton = MakeRound(64, 16, null, (d, x, y) =>
+        {
+            float grain = Loop(x * 2f, y * 15f, 2, 15);
+            float v = Mathf.Lerp(0.72f, 0.88f, y) + 0.09f * (grain - 0.5f);
+            if (y > 0.5f) v = Mathf.Lerp(v, 1f, Mathf.Clamp01(1f - Mathf.Abs(d - 2.6f) / 1.8f) * 0.85f);
+            else v = Mathf.Lerp(v, 0.42f, Mathf.Clamp01(5f - d) * Mathf.InverseLerp(0.5f, 0.12f, y));
+            v = Mathf.Lerp(v, 0.3f, Mathf.Clamp01(1.5f - d));
+            return new Color(v, v, v, 1f);
+        }));
+
         static void Edge(Image panel)
         {
-            var e = Rect("edge", panel.transform).Fill().gameObject.AddComponent<Image>();
-            e.sprite = EdgeSprite;
-            e.type = Image.Type.Sliced;
-            e.raycastTarget = false;
+            if (!Wooden)
+            {
+                var e = Rect("edge", panel.transform).Fill().gameObject.AddComponent<Image>();
+                e.sprite = EdgeSprite;
+                e.type = Image.Type.Sliced;
+                e.raycastTarget = false;
+            }
             var s = panel.gameObject.AddComponent<Shadow>();
             s.effectColor = new Color(0f, 0.02f, 0.05f, 0.28f);
             s.effectDistance = new Vector2(0f, -4f);

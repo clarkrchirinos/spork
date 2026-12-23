@@ -33,7 +33,7 @@ Shader "Spork/LandGrass"
             float4 _SporkView;  // the middle of the square (x, z), and how high the grass is now (0..1)
 
             struct Attributes { float4 pos : POSITION; float4 at : TEXCOORD0; };
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; half3 lamps : TEXCOORD4; };
 
             Varyings vert(Attributes v)
             {
@@ -46,6 +46,7 @@ Shader "Spork/LandGrass"
                 // Longer in some places and shorter in others.
                 float patch = 0.55 + 0.75 * SeaNoise(p * 0.16 + 4);
                 float tall = lerp(_Tall.x, _Tall.y, v.at.z * v.at.z) * patch * edge * smoothstep(0.45, 0.95, g.a) * _SporkView.z;
+                if (_SporkWornOn > 0.5) tall *= 1 - LandWorn(p);
                 float2 press = 0;
                 float crush = 0;
                 for (int i = 0; i < _SporkTreadCount; i++)
@@ -73,7 +74,8 @@ Shader "Spork/LandGrass"
                 o.world = world;
                 o.pos = TransformWorldToHClip(world);
                 o.up = t;
-                o.color = g.rgb * lerp(0.66, 1.42, t) * (0.86 + 0.3 * v.at.w);
+                o.lamps = FireLight(world, float3(0, 1, 0));
+                o.color = g.rgb * LandMood(p) * lerp(0.6, 1.42, t) * (0.86 + 0.3 * v.at.w);
                 o.color = lerp(o.color, o.color * half3(1.12, 1.05, 0.98) + 0.025, t);
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;
@@ -86,7 +88,7 @@ Shader "Spork/LandGrass"
                 half shade = sun.shadowAttenuation * LandClouds(i.world.xz);
                 float3 v = GetWorldSpaceNormalizeViewDir(i.world);
                 half through = pow(saturate(dot(-v, sun.direction)), 4) * i.up;
-                half3 light = sun.color * shade * (saturate(sun.direction.y) * 0.8 + 0.2 + through * 0.9) + SampleSH(up) + FireLight(i.world, up);
+                half3 light = sun.color * shade * (saturate(sun.direction.y) * 0.8 + 0.2 + through * 0.9) + SampleSH(up) + i.lamps;
                 return half4(MixFog(i.color * light, i.fog), 1);
             }
             ENDHLSL

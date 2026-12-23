@@ -26,7 +26,7 @@ namespace Spork.UI
         public StrangerTribe Open { get; private set; }
         float clock;
 
-        static readonly Color Full = new Color(1f, 0.36f, 0.45f), Empty = new Color(0.02f, 0.09f, 0.1f, 0.85f);
+        static readonly Color Full = new Color(1f, 0.36f, 0.45f), Empty = new Color(0.12f, 0.07f, 0.05f, 0.9f);
 
         public Button SignOf(int i) => signs[i].button;
         public bool WishShowing(int i) => signs[i].wish.gameObject.activeSelf;

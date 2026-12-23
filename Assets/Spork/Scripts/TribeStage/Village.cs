@@ -99,6 +99,7 @@ namespace Spork.TribeStage
 
         public static void Piece(Transform parent, string name, Mesh mesh, Material mat, Color c)
         {
+            if (mat == CellAssets.part) { Craft.Piece(parent, name, mesh, c); return; }
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;

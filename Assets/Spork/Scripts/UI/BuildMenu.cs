@@ -30,7 +30,7 @@ namespace Spork.UI
             ("Big ideas", new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall }),
         };
         const float Wide = 300f, High = 118f, Gap = 10f, Top = 92f;
-        static readonly Color Sky = new Color(0.35f, 0.62f, 0.68f), Dark = new Color(0.07f, 0.2f, 0.22f), Short = new Color(1f, 0.5f, 0.43f), Hidden = new Color(0f, 0.03f, 0.05f, 0.75f);
+        static readonly Color Sky = new Color(0.35f, 0.62f, 0.68f), Dark = new Color(0.3f, 0.19f, 0.12f), Short = new Color(1f, 0.5f, 0.43f), Hidden = new Color(0f, 0.03f, 0.05f, 0.75f);
 
         readonly TribeStageGame game;
         readonly RectTransform root;
@@ -62,7 +62,7 @@ namespace Spork.UI
             game = g;
             float wide = 3 * Wide + 4 * Gap + 12f, high = Top + 3 * (High + Gap) + 8f;
             var panel = UiKit.Box(canvas, "Build menu", UiKit.Panel, UiKit.Round);
-            panel.color = new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 0.97f);
+            panel.color = new Color(UiKit.Panel.r, UiKit.Panel.g, UiKit.Panel.b, 1f);
             root = panel.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-wide * 0.5f, 100f), new Vector2(wide * 0.5f, 100f + high));
             Put(UiKit.Label(root, "What shall we build?", 24, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold), 18f, 10f, 500f, 36f);
             var close = UiKit.Btn(root, "Close", "X", 20, UiKit.ButtonBg, UiKit.Ink, Close);
@@ -169,8 +169,8 @@ namespace Spork.UI
                 bool enough = v.Has(info.Price);
                 foreach (var (good, much, text) in c.costs) text.color = v.Count(good) >= much ? UiKit.Ink : Short;
                 c.padlock.enabled = locked != null;
-                c.well.color = locked != null ? new Color(0.06f, 0.14f, 0.16f) : Sky;
-                c.picture.color = locked != null ? new Color(0.1f, 0.2f, 0.22f) : Color.white;
+                c.well.color = locked != null ? new Color(0.16f, 0.1f, 0.07f) : Sky;
+                c.picture.color = locked != null ? new Color(0.27f, 0.18f, 0.13f) : Color.white;
                 c.button.image.color = locked != null || full || !enough ? Dark : UiKit.ButtonBg;
                 foreach (var (idea, image) in c.things) image.color = v.Knows(idea) ? Color.white : Hidden;
             }

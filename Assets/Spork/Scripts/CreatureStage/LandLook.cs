@@ -100,6 +100,7 @@ namespace Spork.CreatureStage
             var look = new GameObject("Land look").AddComponent<LandLook>();
             look.cam = camera;
             Tell();
+            Shader.SetGlobalFloat(WornOnId, 0f);
             look.puffs = new GameObject("Puffs").AddComponent<Puffs>();
             look.puffs.transform.SetParent(look.transform, false);
             look.puffs.Init(camera);
@@ -166,8 +167,116 @@ namespace Spork.CreatureStage
             grade.sharedProfile = p;
         }
 
+        // ---------- Worn earth ----------
+
+        /// How many points the picture of the worn earth has a side.
+        const int WornSide = 1024;
+        static readonly int WornId = Shader.PropertyToID("_SporkWorn"), WornOnId = Shader.PropertyToID("_SporkWornOn");
+        Texture2D wornPicture;
+        byte[] worn;
+
+        /// No earth is worn any more. Then call Wear and WearPath, and WearDone.
+        public void WearNone()
+        {
+            if (worn == null) worn = new byte[WornSide * WornSide];
+            else System.Array.Clear(worn, 0, worn.Length);
+        }
+
+        /// Feet have worn the grass away here: all of it in the middle, less toward the edge.
+        public void Wear(Vector3 at, float radius, float much = 1f) => WearPath(at, at, radius, much);
+
+        /// The same along a way from one place to another.
+        public void WearPath(Vector3 from, Vector3 to, float half, float much = 1f)
+        {
+            const float gap = 2f * Island.Extent / WornSide;
+            int Cell(float x) => Mathf.Clamp((int)((x + Island.Extent) / gap), 0, WornSide - 1);
+            Vector2 a = new Vector2(from.x, from.z), d = new Vector2(to.x, to.z) - a;
+            float reach = half * 1.35f;
+            for (int j = Cell(Mathf.Min(from.z, to.z) - reach); j <= Cell(Mathf.Max(from.z, to.z) + reach); j++)
+                for (int i = Cell(Mathf.Min(from.x, to.x) - reach); i <= Cell(Mathf.Max(from.x, to.x) + reach); i++)
+                {
+                    var p = new Vector2((i + 0.5f) * gap - Island.Extent, (j + 0.5f) * gap - Island.Extent) - a;
+                    float along = d.sqrMagnitude > 0f ? Mathf.Clamp01(Vector2.Dot(p, d) / d.sqrMagnitude) : 0f;
+                    float k = Mathf.InverseLerp(reach, half * 0.65f, (p - d * along).magnitude) * much;
+                    worn[j * WornSide + i] = (byte)Mathf.Max(worn[j * WornSide + i], (int)(k * 255f));
+                }
+        }
+
+        public void WearDone()
+        {
+            if (wornPicture == null) wornPicture = new Texture2D(WornSide, WornSide, TextureFormat.R8, false, true) { name = "worn earth", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            wornPicture.SetPixelData(worn, 0);
+            wornPicture.Apply(false);
+            Shader.SetGlobalTexture(WornId, wornPicture);
+            Shader.SetGlobalFloat(WornOnId, 1f);
+        }
+
+        /// How worn the earth is at a place, 0..1 (for the checks).
+        public float WornAt(Vector3 p)
+        {
+            if (worn == null) return 0f;
+            int Cell(float x) => Mathf.Clamp((int)((x + Island.Extent) / (2f * Island.Extent) * WornSide), 0, WornSide - 1);
+            return worn[Cell(p.z) * WornSide + Cell(p.x)] / 255f;
+        }
+
+        // ---------- Flowers ----------
+
+        const int Flowers = 2600;
+        Transform flowers;
+
+        /// Flowers grow in patches in the thick grass.
+        public void PlantFlowers()
+        {
+            var mesh = MeshKit.CachedMesh("landFlowers", () =>
+            {
+                var rnd = new System.Random(31);
+                float R() => (float)rnd.NextDouble();
+                var v = new List<Vector3>();
+                var at = new List<Vector4>();
+                var part = new List<Vector2>();
+                var t = new List<int>();
+                for (int i = 0; i < Flowers; i++)
+                {
+                    var place = new Vector4(R(), R(), R(), R());
+                    int from = v.Count;
+                    void Tri(float kind, Vector3 a, Vector3 b, Vector3 c)
+                    {
+                        t.Add(v.Count); t.Add(v.Count + 1); t.Add(v.Count + 2);
+                        v.Add(a); v.Add(b); v.Add(c);
+                        for (int k = 0; k < 3; k++) { at.Add(place); part.Add(new Vector2(kind, 0f)); }
+                    }
+                    Tri(0f, new Vector3(-1f, 0f, 0f), new Vector3(1f, 0f, 0f), new Vector3(0f, 1f, 0f));
+                    for (int k = 0; k < 5; k++)
+                    {
+                        Vector3 On(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+                        float a0 = k * Mathf.PI * 0.4f;
+                        Tri(1f, new Vector3(0f, 1f, 0f), On(a0 - 0.5f, 0.42f, 1.1f), On(a0 + 0.5f, 0.42f, 1.1f));
+                        Tri(1f, On(a0 - 0.5f, 0.42f, 1.1f), On(a0, 0.62f, 1.06f), On(a0 + 0.5f, 0.42f, 1.1f));
+                    }
+                    Tri(2f, new Vector3(-0.15f, 1.16f, -0.12f), new Vector3(0.17f, 1.16f, -0.08f), new Vector3(0f, 1.16f, 0.18f));
+                    Tri(2f, new Vector3(-0.15f, 1.17f, 0.1f), new Vector3(0.15f, 1.17f, 0.1f), new Vector3(0f, 1.17f, -0.17f));
+                }
+                var m = new Mesh { indexFormat = IndexFormat.UInt32 };
+                m.SetVertices(v);
+                m.SetUVs(0, at);
+                m.SetUVs(1, part);
+                m.SetTriangles(t, 0);
+                m.bounds = new Bounds(Vector3.zero, new Vector3(Box, 80f, Box));
+                return m;
+            });
+            var go = new GameObject("flowers");
+            go.transform.SetParent(grass, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r2 = go.AddComponent<MeshRenderer>();
+            r2.sharedMaterial = Sea.Look("LandFlower");
+            r2.shadowCastingMode = ShadowCastingMode.Off;
+            flowers = go.transform;
+        }
+
         void OnDestroy()
         {
+            Shader.SetGlobalFloat(WornOnId, 0f);
+            if (wornPicture != null) CellAssets.Kill(wornPicture);
             if (grade != null) CellAssets.Kill(grade.sharedProfile);
             Shader.SetGlobalInteger(TreadCountId, 0);
         }

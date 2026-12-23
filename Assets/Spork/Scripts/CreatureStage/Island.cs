@@ -711,7 +711,8 @@ namespace Spork.CreatureStage
                 var p = new Vector2(x, z);
                 float r = 1f + (float)rnd.NextDouble() * (area == Area.Hills ? 2.6f : 1.4f);
                 if (!Free(p, r + 2f)) continue;
-                var mesh = MeshKit.Cached("islandRock" + made % 8, b => MeshKit.Sphere(b, Matrix4x4.identity, 8, 6, 0.28f, made % 8 + 3));
+                var mesh = MeshKit.Cached("islandRock" + made % 8, b => MeshKit.Sphere(b, Matrix4x4.identity, 11, 8, 0.12f, made % 8 + 3));
+                MeshKit.Smooth(mesh, 50f);
                 var go = Piece(transform, "rock", mesh, Color.Lerp(RockColor, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
                 float h = r * (0.6f + (float)rnd.NextDouble() * 0.5f);
                 go.position = new Vector3(x, y + h * 0.25f, z);

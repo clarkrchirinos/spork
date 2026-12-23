@@ -104,6 +104,7 @@ namespace Spork.TribeStage
         public void BuildWorld(int map)
         {
             Island.Use(map);
+            UI.UiKit.tribe = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
@@ -119,6 +120,7 @@ namespace Spork.TribeStage
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
             look = LandLook.Make(camera);
+            look.PlantFlowers();
             sites = new GameObject("Worksites").AddComponent<Worksites>();
             sites.Init(island, finder, at);
             buildings = new GameObject("Buildings").AddComponent<Buildings>();
@@ -402,6 +404,85 @@ namespace Spork.TribeStage
             hud.Step(dt, orders, view.Cam);
         }
 
+        readonly List<Vector4> lamps = new List<Vector4>();
+        int wornFor = -1;
+
+        /// The small lights of the night: every torch, and the fires that don't light up the whole village; nearest first.
+        void Lights(float night)
+        {
+            lamps.Clear();
+            if (night > 0.02f)
+            {
+                void Hut(Transform hut)
+                {
+                    if (hut == null || !hut.TryGetComponent<HutLife>(out var life)) return;
+                    // (One light in front of the door for both torches.)
+                    if (life.torches.Count == 2 && life.torches[0].gameObject.activeSelf) lamps.Add(Lamp((life.torches[0].position + life.torches[1].position) * 0.5f + hut.forward * 0.5f, 7.5f));
+                    else if (life.lamp != null) lamps.Add(Lamp(life.lamp.transform.position, 6f));
+                }
+                Vector4 Lamp(Vector3 at, float reach) => new Vector4(at.x, at.y, at.z, reach * (1f + 0.05f * Mathf.Sin(clock * 9f + at.x)));
+                if (home != null) foreach (var b in home.buildings) if (b.Done) Hut(b.model);
+                var lit = strangers.NearestFire(view.focus, home != null ? home.at : view.focus);
+                foreach (var t in strangers.tribes)
+                {
+                    if (t.village == null || !t.village.HasFire) continue;
+                    if (t.models != null) foreach (var m in t.models) Hut(m);
+                    if ((t.at - lit).sqrMagnitude > 1f) lamps.Add(Lamp(t.at + Vector3.up * 2f, 16f));
+                }
+                if (home != null && home.HasFire && (home.at - lit).sqrMagnitude > 1f) lamps.Add(Lamp(home.at + Vector3.up * 2f, 16f));
+                var f = view.focus;
+                float Far(Vector4 l) => (l.x - f.x) * (l.x - f.x) + (l.z - f.z) * (l.z - f.z);
+                if (lamps.Count > Firelight.MostLamps) lamps.Sort((a, b) => Far(a).CompareTo(Far(b)));
+            }
+            Firelight.Lamps(lamps, night);
+        }
+
+        /// Bare earth round the fires and huts, and trodden ways between them. (Painted anew when something was built.)
+        void WearEarth()
+        {
+            int now = 1;
+            void Count(Vector3 at) => now = now * 31 + Mathf.RoundToInt(at.x * 7f + at.z * 13f);
+            if (home != null && home.HasFire) { Count(home.at); foreach (var b in home.buildings) if (b.Done) Count(b.at); }
+            foreach (var t in strangers.tribes) if (t.village != null && t.village.HasFire) { Count(t.at); foreach (var h in t.huts) Count(h); }
+            if (now == wornFor) return;
+            wornFor = now;
+            look.WearNone();
+            void Way(Vector3 from, Vector3 to)
+            {
+                // (Not quite straight.)
+                var side = Vector3.Cross(Vector3.up, to - from) * 0.09f * Mathf.Sin(to.x * 3f + to.z);
+                var mid = (from + to) * 0.5f + side;
+                look.WearPath(from, mid, 1.25f, 0.9f);
+                look.WearPath(mid, to, 1.25f, 0.9f);
+            }
+            if (home != null && home.HasFire)
+            {
+                look.Wear(home.at, 7.4f);
+                foreach (var b in home.buildings)
+                {
+                    if (!b.Done) continue;
+                    if (b.kind == BuildingKind.Wall)
+                    {
+                        // Out through the gates.
+                        var wall = Buildings.WallOf(b);
+                        foreach (float g in wall.gates) Way(home.at, home.at + new Vector3(Mathf.Cos(g), 0f, Mathf.Sin(g)) * (wall.radius + 3f));
+                        continue;
+                    }
+                    if (b.kind != BuildingKind.Bridge) look.Wear(b.at, Buildings.Of(b.kind).radius + 0.9f);
+                    if (b.kind != BuildingKind.Bridge) Way(home.at, b.at);
+                }
+            }
+            foreach (var t in strangers.tribes)
+            {
+                if (t.village == null || !t.village.HasFire) continue;
+                look.Wear(t.at, 7f);
+                foreach (var h in t.huts) { look.Wear(h, StrangerHuts.Radius + 0.9f); Way(t.at, h); }
+                // The way up from the shore, where they came from.
+                Way(t.at, t.landing);
+            }
+            look.WearDone();
+        }
+
         /// Trodden grass, dust under feet, smoke over the fires. The villages have only short grass.
         void StepLook(float dt, bool waiting)
         {
@@ -416,17 +497,17 @@ namespace Spork.TribeStage
             if (orders.MarkAt.HasValue) look.Tread(orders.MarkAt.Value, 2f);
             if (home != null)
             {
-                look.Keep(home.at, 7.5f);
-                foreach (var b in home.buildings) if (b.kind != BuildingKind.Bridge) look.Keep(b.at, Buildings.Of(b.kind).radius + 0.9f);
+                foreach (var b in home.buildings) if (b.kind != BuildingKind.Bridge && !b.Done) look.Keep(b.at, Buildings.Of(b.kind).radius + 0.9f);
                 look.Fire(home.at, home.HasFire ? home.burning : 0f, night, dt);
             }
             foreach (var t in strangers.tribes)
             {
                 if (t.village == null || !t.village.HasFire) continue;
-                look.Keep(t.at, 6f);
-                foreach (var h in t.huts) look.Keep(h, 3.4f);
+
                 look.Fire(t.at, 1f, night, dt);
             }
+            WearEarth();
+            Lights(night);
             look.Step(dt, mode == Mode.FirstFire ? home.at : view.focus, LandLook.GrassFrom(far));
         }
 
@@ -711,7 +792,7 @@ namespace Spork.TribeStage
         {
             if (Keyboard.current != null) Keyboard.current.onTextInput -= OnTyped;
             if (shadowsBefore > 0f) SetShadows(shadowsBefore);
-            Shader.SetGlobalColor("_SporkFireColor", Color.clear);
+            Firelight.Dark();
             MainMenu.FreeMouse();
         }
     }

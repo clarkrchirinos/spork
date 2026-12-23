@@ -190,6 +190,7 @@ namespace Spork.CreatureStage
             Spork.Cell.Sea.Sunlight(0f, -100f, 1f);
             // (Nor is there a tribe's fire yet.)
             Shader.SetGlobalColor("_SporkFireColor", Color.clear);
+            Shader.SetGlobalInteger("_SporkLampCount", 0);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.7f, 0.78f, 0.9f);
             RenderSettings.ambientEquatorColor = new Color(0.58f, 0.55f, 0.6f);

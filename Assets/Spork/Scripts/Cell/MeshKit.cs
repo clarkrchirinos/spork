@@ -10,12 +10,26 @@ namespace Spork.Cell
         {
             readonly List<Vector3> verts = new List<Vector3>();
             readonly List<int> tris = new List<int>();
+            /// Which way each corner's wood grows (only when something with a length was made), and the way for what comes next.
+            List<Vector3> grains;
+            Vector3 grain;
+            public Vector3 Grain
+            {
+                set
+                {
+                    grain = value;
+                    if (grains != null || value == Vector3.zero) return;
+                    grains = new List<Vector3>(verts.Count + 256);
+                    for (int i = 0; i < verts.Count; i++) grains.Add(Vector3.zero);
+                }
+            }
 
             public void Tri(Vector3 a, Vector3 b, Vector3 c)
             {
                 int i = verts.Count;
                 verts.Add(a); verts.Add(b); verts.Add(c);
                 tris.Add(i); tris.Add(i + 1); tris.Add(i + 2);
+                if (grains != null) { grains.Add(grain); grains.Add(grain); grains.Add(grain); }
             }
 
             /// Adds a triangle facing away from <paramref name="inside"/>.
@@ -31,6 +45,7 @@ namespace Spork.Cell
                 var m = new Mesh { name = name };
                 m.SetVertices(verts);
                 m.SetTriangles(tris, 0);
+                if (grains != null) m.SetUVs(3, grains);
                 m.RecalculateNormals();
                 m.RecalculateBounds();
                 return m;
@@ -73,6 +88,8 @@ namespace Spork.Cell
             var inside = xf.MultiplyPoint3x4(new Vector3(0f, 0f, h * 0.4f));
             var bc = xf.MultiplyPoint3x4(Vector3.zero);
             var tc = xf.MultiplyPoint3x4(new Vector3(0f, 0f, h));
+            // (Something long and thin, like a log or a stick.)
+            if (h > r0 * 2.5f) b.Grain = (tc - bc).normalized;
             for (int i = 0; i < sides; i++)
             {
                 float a0 = 2f * Mathf.PI * i / sides, a1 = 2f * Mathf.PI * (i + 1) / sides;
@@ -92,6 +109,7 @@ namespace Spork.Cell
                     b.TriOut(q0, q1, tc, inside);
                 }
             }
+            b.Grain = Vector3.zero;
         }
 
         /// Eight-faced crystal with radius 1 along each axis.
@@ -111,6 +129,43 @@ namespace Spork.Cell
         }
 
         static readonly Dictionary<string, Mesh> cache = new Dictionary<string, Mesh>();
+
+        static readonly HashSet<Mesh> smoothed = new HashSet<Mesh>();
+
+        /// Rounds the light off over every corner flatter than this (degrees); sharper ones stay sharp. Once for every mesh.
+        public static void Smooth(Mesh mesh, float corner)
+        {
+            if (!smoothed.Add(mesh)) return;
+            if (smoothed.Count > 600) smoothed.RemoveWhere(m => m == null);
+            var at = mesh.vertices;
+            var tris = mesh.triangles;
+            var face = new Vector3[at.Length];
+            for (int i = 0; i < tris.Length; i += 3)
+            {
+                // (As long as the triangle is big: big ones count for more.)
+                var n = Vector3.Cross(at[tris[i + 1]] - at[tris[i]], at[tris[i + 2]] - at[tris[i]]);
+                face[tris[i]] = face[tris[i + 1]] = face[tris[i + 2]] = n;
+            }
+            var next = new int[at.Length];
+            var first = new Dictionary<Vector3Int, int>(at.Length / 3);
+            for (int i = 0; i < at.Length; i++)
+            {
+                var key = Vector3Int.RoundToInt(at[i] * 2000f);
+                next[i] = first.TryGetValue(key, out int before) ? before : -1;
+                first[key] = i;
+            }
+            float flat = Mathf.Cos(corner * Mathf.Deg2Rad);
+            var normals = new Vector3[at.Length];
+            foreach (int start in first.Values)
+                for (int i = start; i >= 0; i = next[i])
+                {
+                    var own = face[i].normalized;
+                    var sum = Vector3.zero;
+                    for (int j = start; j >= 0; j = next[j]) if (Vector3.Dot(own, face[j].normalized) > flat) sum += face[j];
+                    normals[i] = sum.sqrMagnitude > 0f ? sum.normalized : Vector3.up;
+                }
+            mesh.normals = normals;
+        }
 
         /// Returns a cached mesh made some other way, building it the first time it's asked for.
         public static Mesh CachedMesh(string key, System.Func<Mesh> build)

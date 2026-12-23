@@ -11,7 +11,7 @@ namespace Spork.TribeStage
     /// (The way in is at the front, z > 0.)
     public static class WorkHuts
     {
-        static readonly Color Straw = new Color(0.9f, 0.7f, 0.36f), DarkStraw = new Color(0.68f, 0.48f, 0.24f), Leaf = new Color(0.36f, 0.66f, 0.42f), PaleLeaf = new Color(0.52f, 0.76f, 0.42f),
+        internal static readonly Color Straw = new Color(0.9f, 0.7f, 0.36f), DarkStraw = new Color(0.68f, 0.48f, 0.24f), Leaf = new Color(0.36f, 0.66f, 0.42f), PaleLeaf = new Color(0.52f, 0.76f, 0.42f),
             Fruit = new Color(0.9f, 0.24f, 0.2f), Bone = new Color(0.97f, 0.93f, 0.82f), Skin = new Color(0.85f, 0.6f, 0.36f), DarkSkin = new Color(0.58f, 0.36f, 0.22f),
             Plank = new Color(0.66f, 0.47f, 0.33f), Board = new Color(0.45f, 0.5f, 0.52f), DarkBoard = new Color(0.36f, 0.41f, 0.45f), Net = new Color(0.88f, 0.84f, 0.7f), Fish = new Color(1f, 0.6f, 0.25f);
 
@@ -62,7 +62,7 @@ namespace Spork.TribeStage
             Piece("high leaves", PaleLeaf, b => Leaves(b, 7, 0.5f, 2.2f, 3.2f, 1.75f));
             Piece("fruit", Fruit, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 3.42f, 0f), Vector3.zero, new Vector3(0.4f, 0.38f, 0.4f)), 14, 9));
             Piece("stalk", Island.Bark, b => Stick(b, new Vector3(0f, 3.75f, 0f), new Vector3(0.1f, 4.1f, 0f), 0.06f, 0.04f));
-            Door(root, key, b => Sheet(b, 6, 4, (u, v) => { float y = v * 1.42f; return Round(Front + (u * 2f - 1f) * 0.36f * Mathf.Sqrt(1f - v * v * 0.92f), Wide(y) + 0.19f, y); }));
+            Door(root, key, b => Sheet(b, 6, 4, (u, v) => { float y = v * 1.42f; return Round(Front + (u * 2f - 1f) * 0.36f * Mathf.Sqrt(1f - v * v * 0.92f), Wide(y) + 0.19f, y); }), 0.72f, 2.75f);
         }
 
         /// A long tent of hides over crossed poles, with two big horns over the way in.

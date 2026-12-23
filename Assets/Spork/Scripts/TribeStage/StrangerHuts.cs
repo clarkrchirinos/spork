@@ -14,7 +14,9 @@ namespace Spork.TribeStage
         public Color dark = DoorDay;
         public Light lamp;
         public readonly List<Transform> dangles = new List<Transform>();
-        public static readonly Color DoorDay = new Color(0.07f, 0.05f, 0.05f), DoorNight = new Color(1.6f, 0.78f, 0.2f);
+        /// The flames of the torches by the door, which burn at night.
+        public readonly List<Transform> torches = new List<Transform>();
+        public static readonly Color DoorDay = new Color(0.07f, 0.05f, 0.05f), DoorNight = new Color(1.4f, 0.56f, 0.12f);
         static MaterialPropertyBlock block;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         public Color DoorNow { get; private set; }
@@ -36,6 +38,7 @@ namespace Spork.TribeStage
                 lamp.enabled = night > 0.02f;
                 lamp.intensity = 9f * night * (1f + 0.08f * Mathf.Sin(clock * 7.1f + own));
             }
+            foreach (var t in torches) Firelight.Flicker(t, clock + own, night * 0.36f);
             for (int i = 0; i < dangles.Count; i++)
             {
                 // Gusts that come and go, all from the same side.
@@ -58,7 +61,7 @@ namespace Spork.TribeStage
         /// Where the goods lie under the shed of your hut: four next to each other, two deep. (Seen from the hut.)
         public static Vector3 HomeShed(int i) => new Vector3((i < 4 ? 3.08f : 2.4f) - HomeAside, 0f, (i % 4 - 1.5f) * 0.72f);
         public static readonly Vector3 HomeShedMiddle = new Vector3(2.75f - HomeAside, 0f, 0f);
-        internal static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f),
+        internal static readonly Color Log = new Color(0.41f, 0.27f, 0.18f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f),
             Horn = new Color(0.5f, 0.52f, 0.58f), Plank = new Color(0.66f, 0.47f, 0.33f), Reed = new Color(0.72f, 0.56f, 0.34f);
 
         internal static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
@@ -88,12 +91,36 @@ namespace Spork.TribeStage
         internal const float Front = Mathf.PI * 0.5f, Whole = Mathf.PI * 2f;
 
         /// The way in: black by day, and it glows at night.
-        internal static void Door(Transform root, string key, System.Action<MeshKit.Builder> build)
+        /// torchX, torchZ: where its torches stand, to the side and in front.
+        internal static void Door(Transform root, string key, System.Action<MeshKit.Builder> build, float torchX = 1.18f, float torchZ = 2.42f)
         {
             Village.Piece(root, "door", MeshKit.Cached(key + " door", build), CellAssets.glow, HutLife.DoorDay);
             var life = root.gameObject.AddComponent<HutLife>();
             life.door = root.GetChild(root.childCount - 1).GetComponent<Renderer>();
+            Torches(root, life, torchX, torchZ);
             life.Set(0f, 0f);
+        }
+
+        /// How high a torch is.
+        public const float TorchTop = 1.62f;
+
+        /// A torch on each side of the way in: a pole with a bundle of reeds tied to it.
+        static void Torches(Transform root, HutLife life, float x, float z)
+        {
+            string key = "torches " + x + " " + z;
+            void Both(System.Action<Vector3> one) { one(new Vector3(-x, 0f, z)); one(new Vector3(x, 0f, z)); }
+            Village.Piece(root, "torch poles", MeshKit.Cached(key + " poles", b => Both(p => Stick(b, p + Vector3.down * 0.4f, p + Vector3.up * (TorchTop - 0.1f), 0.065f, 0.05f))), CellAssets.part, Log);
+            Village.Piece(root, "torch reeds", MeshKit.Cached(key + " reeds", b => Both(p =>
+            {
+                MeshKit.Cone(b, Up(p.x, TorchTop - 0.34f, p.z), 9, 0.07f, 0.34f, 0.15f);
+                MeshKit.Cone(b, Up(p.x, TorchTop - 0.25f, p.z), 9, 0.125f, 0.07f, 0.135f);
+            })), CellAssets.part, DarkThatch);
+            Both(p =>
+            {
+                var f = Firelight.Flames(root);
+                f.localPosition = p + Vector3.up * (TorchTop - 0.06f);
+                life.torches.Add(f);
+            });
         }
 
         /// A skirt of reeds, as thatched roofs are made of: ragged below, tucked in above. Several of them, one over the other, make

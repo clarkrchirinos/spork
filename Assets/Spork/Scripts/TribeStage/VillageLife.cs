@@ -135,6 +135,36 @@ namespace Spork.TribeStage
             if (n > 0) Piece(paths, "stones", b.Build("paths"), CellAssets.part, Color.Lerp(Island.RockColor, Color.white, 0.25f));
         }
 
+        Transform mats;
+        int matsFor;
+
+        /// A round woven mat by the fire for each member, where it sits in the evening. Every other ring is in the tribe's colour.
+        public void LayMats()
+        {
+            if (!HasFire || members.Count == matsFor) return;
+            matsFor = members.Count;
+            if (mats != null)
+            {
+                foreach (var f in mats.GetComponentsInChildren<MeshFilter>()) CellAssets.Kill(f.sharedMesh);
+                CellAssets.Kill(mats.gameObject);
+            }
+            mats = new GameObject("mats").transform;
+            mats.SetParent(transform, false);
+            MeshKit.Builder straw = new MeshKit.Builder(), dyed = new MeshKit.Builder();
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (!Seat(members[i], out var p)) continue;
+                p.y = Island.Height(p.x, p.z);
+                var on = Matrix4x4.TRS(p - at, Quaternion.FromToRotation(Vector3.up, Island.Normal(p.x, p.z)) * Quaternion.Euler(-90f, i * 40f, 0f), Vector3.one);
+                float wide = 0.62f + 0.05f * (i % 3);
+                for (int ring = 0; ring < 4; ring++) MeshKit.Cone(ring % 2 == 0 ? dyed : straw, on, 18, wide * (1f - ring * 0.23f), 0.03f + ring * 0.008f, wide * (0.97f - ring * 0.23f));
+            }
+            Piece(mats, "mats", straw.Build("straw mats"), CellAssets.part, StrangerHuts.Thatch);
+            Piece(mats, "mats", dyed.Build("dyed mats"), CellAssets.part, Color.Lerp(Colour, StrangerHuts.Thatch, 0.25f));
+            // (They lie flat: no shadow.)
+            foreach (var r in mats.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
         class Flying { public Transform t; public Vector3 from, to; public float age; }
         readonly List<Flying> flying = new List<Flying>();
 
@@ -462,6 +492,7 @@ namespace Spork.TribeStage
             FireLight(dt);
             stone.Step(dt);
             StepFlying(dt);
+            LayMats();
             foreach (var b in buildings) if (b.kind == BuildingKind.Garden && b.Done) game.buildings.Grow(b, dt);
             eaten += members.Count * dt / EatTime;
             while (eaten >= 1f)

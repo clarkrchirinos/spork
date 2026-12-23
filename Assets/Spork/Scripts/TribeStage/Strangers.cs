@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Spork.TribeStage
 {
-    /// How things stand with a tribe from over the sea. (The last four come with the fights and the feast.)
+    /// How things stand with a tribe from over the sea. (Friend comes with the feast.)
     public enum Standing { AtSea, Sailing, Settling, Stranger, Friend, PaysYou, Left, JoinedYou }
     /// What a tribe can ask of you.
     public enum Ask { None, Bring, Lost, Help }
@@ -47,6 +47,17 @@ namespace Spork.TribeStage
         /// Until it asks for something; how long ago it landed; how long its hearts have been full.
         public float wait, landed, full;
 
+        /// Until they have calmed down after an attack; until they raid you; until they pay; until a young one hatches.
+        public float angry, raidIn = -1f, payIn, eggIn = Strangers.YoungEvery;
+        /// What they took from you (in the order of Good), how each member was when the game was saved, and the chief's rest.
+        public int[] stores = new int[Village.Kinds];
+        public List<float> healths = new List<float>(), growns = new List<float>();
+        public float resting;
+
+        /// The raid under way: how many set off, how many of them died, and how much food got away.
+        [NonSerialized] public int raid, raidLost, took;
+        /// The chief is on its knees, and waits for what you decide.
+        [NonSerialized] public bool begging;
         [NonSerialized] public Village village;
         [NonSerialized] public Transform raft;
         [NonSerialized] public float clock, nextFollow;
@@ -58,7 +69,13 @@ namespace Spork.TribeStage
         [NonSerialized] public Sprite face;
 
         public Standing Standing => (Standing)standing;
-        public bool Here => standing >= (int)Standing.Stranger;
+        /// They live on the island (and haven't left it, or joined you).
+        public bool Here => Standing == Standing.Stranger || Standing == Standing.Friend || Standing == Standing.PaysYou;
+        /// It is decided for good how things are between you.
+        public bool Settled => standing > (int)Standing.Stranger;
+        public bool Angry => angry > 0f;
+        public bool Raiding => raid > 0;
+        public bool CanBeAttacked => Standing == Standing.Stranger && village != null;
         public bool Full => hearts >= Strangers.Hearts;
         public string Name => entry.name;
         public Member Lost => favour.Ask == Ask.Lost && village != null && favour.lost >= 0 && favour.lost < village.members.Count ? village.members[favour.lost] : null;
@@ -66,7 +83,7 @@ namespace Spork.TribeStage
 
     /// The four strange tribes: they come over the sea on rafts, one after the other, and settle on the beaches. Favours, ideas
     /// they like and a gift win their hearts.
-    public class Strangers : MonoBehaviour
+    public partial class Strangers : MonoBehaviour
     {
         public const int Hearts = 4, FirstPeople = 5, GiftShells = 10, Helpers = 3, MostHuts = 5;
         /// The first raft; the next one this long after the last landed, or this long after its hearts were full.
@@ -213,15 +230,16 @@ namespace Spork.TribeStage
             at.y = Island.SeaY;
         }
 
-        void Settle(StrangerTribe t)
+        void Settle(StrangerTribe t, int people)
         {
             t.village = game.NewVillage(t.Name, t.at, false);
             t.village.guests = game;
+            t.village.tribe = t;
             t.village.colour = t.colour;
             t.models = new List<Transform>();
             t.carries = new List<Worksite>();
-            for (int i = 0; i < t.people; i++) game.Join(t.village, t.entry.design, i == 0 ? Job.None : (Job)(1 + (i - 1) % 4), i == 0).seed += 131 * (tribes.IndexOf(t) + 1);
-            t.face = Face(t.village.Chief.body, t.Colour);
+            for (int i = 0; i < people; i++) game.Join(t.village, t.entry.design, i == 0 ? Job.None : (Job)(1 + (i - 1) % 4), i == 0).seed += 131 * (tribes.IndexOf(t) + 1);
+            t.face = Face(t.entry.design, t.Colour);
         }
 
         void PutRaft(StrangerTribe t, float k)
@@ -242,7 +260,7 @@ namespace Spork.TribeStage
         {
             t.standing = (int)Standing.Sailing;
             t.clock = 0f;
-            Settle(t);
+            Settle(t, t.people);
             PutRaft(t, 0f);
             foreach (var m in t.village.members) m.Board(true);
             Aboard(t);
@@ -290,13 +308,14 @@ namespace Spork.TribeStage
         bool Due()
         {
             var last = Newest;
-            return last == null ? clock >= FirstRaft : last.Here && (last.landed >= NextRaft || last.full >= AfterFull);
+            return last == null ? clock >= FirstRaft : (last.Here || last.Settled) && (last.landed >= NextRaft || last.full >= AfterFull);
         }
 
         public void Step(float dt)
         {
             if (off || dt <= 0f) return;
             clock += dt;
+            sinceRaid += dt;
             if (Next != null && Due()) SetSail(Next);
             bool look = clock >= nextLook;
             if (look) nextLook = clock + 1f;
@@ -313,10 +332,17 @@ namespace Spork.TribeStage
                     continue;
                 }
                 t.landed += dt;
+                if (t.Full || t.Settled) t.full += dt;
+                if (t.Standing == Standing.Left) { StepLeaving(t); continue; }
+                if (t.village == null) continue;
                 PutRaft(t, 1f);
                 t.village.Flicker(dt);
                 if (t.Standing == Standing.Settling) { StepSettling(t, dt); continue; }
-                if (t.Full) t.full += dt;
+                StepYoung(t, dt);
+                if (t.Standing == Standing.PaysYou) { StepPaying(t, dt); continue; }
+                if (t.Standing == Standing.Stranger) StepRaid(t, dt);
+                // (Nobody asks a favour of somebody who has just hit them.)
+                if (t.Angry) { t.angry -= dt; continue; }
                 if (look) LookAtIdeas(t);
                 StepFavour(t, dt);
             }
@@ -374,12 +400,14 @@ namespace Spork.TribeStage
             var f = t.favour = new Favour { left = AskFor };
             if (ask == Ask.Lost)
             {
-                for (int tries = 0; tries < 300 && f.lost < 0; tries++)
+                // (Never one that is on its way to you, or not grown up.)
+                var may = Enumerable.Range(1, t.village.members.Count - 1).Where(i => t.village.members[i].CanFight && t.village.members[i].trip == Member.Trip.None).ToList();
+                for (int tries = 0; may.Count > 0 && tries < 300 && f.lost < 0; tries++)
                 {
                     float a = R() * Mathf.PI * 2f, r = 40f + R() * 70f;
                     var p = Ground(t.at.x + Mathf.Cos(a) * r, t.at.z + Mathf.Sin(a) * r);
                     if (Island.Out(p.x, p.z) > 0.9f || Flat(p, game.home.at) < 30f || !Clear(p, 1.5f) || !game.finder.Snap(p, 2f, out var spot)) continue;
-                    f.lost = 1 + rnd.Next(t.village.members.Count - 1);
+                    f.lost = may[rnd.Next(may.Count)];
                     f.at = spot;
                 }
                 if (f.lost < 0) ask = Ask.Bring;
@@ -442,7 +470,7 @@ namespace Spork.TribeStage
         public bool Carrying(StrangerTribe t, bool gift) => t.carries != null && t.carries.Exists(c => c.gift == gift);
 
         /// Members who can be sent now: those who are picked first, then the nearest, rather ones without a job.
-        List<Member> Free(Vector3 to, int most) => game.home.members.Where(m => m.grown >= 1f && m.load == 0 && !(m.state == Member.State.Ordered && m.task != Member.Task.None))
+        List<Member> Free(Vector3 to, int most) => game.home.members.Where(m => m.CanFight && m.state != Member.State.Fighting && m.load == 0 && !(m.state == Member.State.Ordered && m.task != Member.Task.None))
             .OrderBy(m => (game.orders.picked.Contains(m) ? 0f : m.chief ? 3000f : m.job == Job.None ? 1000f : 2000f) + Flat(m.Position, to) * 0.5f).Take(most).ToList();
 
         /// Somebody sets off with what they asked for, or with the gift. If not, says why.
@@ -451,7 +479,8 @@ namespace Spork.TribeStage
             why = null;
             var good = gift ? Good.Shell : t.favour.Good;
             int much = gift ? GiftShells : t.favour.much;
-            if (Carrying(t, gift)) why = "Somebody is on the way there already.";
+            if (t.Angry || t.Settled) why = "They don't want anything from you now.";
+            else if (Carrying(t, gift)) why = "Somebody is on the way there already.";
             else if (gift && (t.gifted || !game.home.Knows(Idea.Gifts))) why = "Not now.";
             else if (!gift && t.favour.Ask != Ask.Bring) why = "They don't ask for that any more.";
             else if (!game.home.Has((good, much))) why = "You have " + game.home.Count(good) + " " + Name(good) + ". They want " + much + ".";
@@ -476,6 +505,7 @@ namespace Spork.TribeStage
             var t = s.tribe;
             s.done = true;
             t.carries.Remove(s);
+            if (t.Angry || t.Settled) { game.home.Put(s.good, s.much); return; }
             if (s.gift) { t.gifted = true; Heart(t, "What a lovely gift!"); return; }
             if (t.favour.Ask != Ask.Bring || t.favour.Good != s.good) { game.home.Put(s.good, s.much); return; }
             End(t);
@@ -585,6 +615,8 @@ namespace Spork.TribeStage
         /// What could be done for them next, or null.
         public string Goal()
         {
+            var foe = tribes.Find(o => o.Raiding);
+            if (foe != null) return "The " + foe.Name + " are raiding you! Pick your fighters, then click a raider.";
             var t = tribes.Find(o => o.Here && o.favour.Ask != Ask.None);
             if (t == null) return null;
             return t.favour.Ask switch
@@ -599,10 +631,11 @@ namespace Spork.TribeStage
         public void LevelUp()
         {
             var last = Newest;
-            if (last != null && !last.Here) return;
-            if (last != null && !last.Full)
+            if (last != null && !last.Here && !last.Settled) return;
+            if (last != null && !last.Full && !last.Settled)
             {
                 last.hearts = Hearts;
+                last.angry = 0f;
                 End(last);
                 game.hud.Toast("All four hearts! The " + last.Name + " love your tribe.", 6f);
             }
@@ -612,12 +645,12 @@ namespace Spork.TribeStage
         // ---------- The chief's face ----------
 
         /// A little picture of a chief, taken by daylight out of everybody's sight.
-        Sprite Face(CreatureBody like, Color colour)
+        Sprite Face(CreatureDesign like, Color colour)
         {
             var stand = new GameObject("portrait");
             stand.transform.position = new Vector3(0f, -400f, 0f);
             var body = stand.AddComponent<CreatureBody>();
-            body.Build(like.design);
+            body.Build(like);
             Headdress.Put(body, colour);
             body.Animate(1.5f);
             var cam = new GameObject("portrait camera").AddComponent<Camera>();
@@ -657,10 +690,25 @@ namespace Spork.TribeStage
         public void SaveTo(TribeSave s)
         {
             s.sinceStart = clock;
+            s.sinceRaid = sinceRaid;
             foreach (var t in tribes)
             {
                 t.spots.Clear();
-                if (t.village != null && t.Standing != Standing.Sailing) foreach (var m in t.village.members) t.spots.Add(m.Position);
+                t.healths.Clear();
+                t.growns.Clear();
+                t.resting = t.village != null && t.village.Chief is Member chief && chief.Beaten ? Mathf.Max(1f, chief.resting) : 0f;
+                if (t.village == null || t.Standing == Standing.Sailing || !t.Here && t.Standing != Standing.Settling) continue;
+                foreach (var m in t.village.members)
+                {
+                    if (!m.Fit && !m.Beaten) continue;
+                    // (A raid under way starts again a little later, from home. What was taken is still in your store.)
+                    bool away = m.trip != Member.Trip.None && t.village.Seat(m, out _);
+                    t.spots.Add(away && t.village.Seat(m, out var seat) ? seat : m.Position);
+                    t.healths.Add(m.health);
+                    t.growns.Add(m.grown);
+                    if (m.Raiding && m.load > 0) s.goods[(int)m.carrying] += m.load;
+                }
+                if (t.Raiding) t.raidIn = 45f;
             }
             s.strangers = tribes;
             foreach (Good g in Enum.GetValues(typeof(Good))) s.goods[(int)(g == Good.Food ? Good.Fruit : g)] += OnTheWay(g);
@@ -670,6 +718,7 @@ namespace Spork.TribeStage
         {
             rnd = new System.Random(unchecked(Island.Map + (int)s.sinceStart));
             clock = s.sinceStart;
+            sinceRaid = s.sinceRaid;
             tribes = s.strangers;
             Colours();
             foreach (var t in tribes)
@@ -677,11 +726,18 @@ namespace Spork.TribeStage
                 // (One that was still on the water sets sail again.)
                 if (t.Standing == Standing.Sailing) t.standing = (int)Standing.AtSea;
                 if (t.Standing == Standing.AtSea) continue;
-                Settle(t);
+                if (t.Standing == Standing.Left || t.Standing == Standing.JoinedYou) { t.face = Face(t.entry.design, t.Colour); continue; }
+                Settle(t, t.spots.Count > 0 ? t.spots.Count : t.people);
                 PutRaft(t, 1f);
                 t.village.LightFire();
                 foreach (var h in t.huts) t.models.Add(PutHut(t, h));
-                for (int i = 0; i < t.village.members.Count && i < t.spots.Count; i++) t.village.members[i].transform.position = t.village.members[i].goal = t.spots[i];
+                for (int i = 0; i < t.village.members.Count && i < t.spots.Count; i++)                {
+                    var m = t.village.members[i];
+                    m.transform.position = m.goal = t.spots[i];
+                    if (i < t.healths.Count) m.health = t.healths[i];
+                    if (i < t.growns.Count && t.growns[i] < 1f) m.Grow(t.growns[i]);
+                }
+                if (t.resting > 0f) t.village.Chief.Rest(t.resting);
                 if (t.Standing == Standing.Settling) { t.standing = (int)Standing.Stranger; t.wait = 20f; }
                 if (t.favour.Ask != Ask.None) StartFavour(t);
             }

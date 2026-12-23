@@ -11,7 +11,7 @@ namespace Spork.CreatureStage
         /// How long a whole day and night takes (seconds), and the time (0..1) it is when the stage starts.
         public const float DayLength = 780f, StartAt = 0.05f;
         /// The time of the golden evening, and the middle of the night.
-        public const float SunsetAt = 0.58f, MidnightAt = 0.76f;
+        public const float SunsetAt = 0.58f, MidnightAt = 0.76f, DawnAt = 0.93f;
         public const int Fireflies = 26;
         public static readonly Color FireflyColor = new Color(1.5f, 1.6f, 0.6f);
 

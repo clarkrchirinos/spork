@@ -62,7 +62,7 @@ namespace Spork.TribeStage
         public bool Knows(Idea idea) => stone != null && stone.found.Contains(idea);
 
         /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
-        public int Carries(Worksite s) => s.Brings * (s.work == Work.Hunt && Knows(Idea.Cooking) ? 2 : 1) * (Knows(Idea.Baskets) ? 2 : 1);
+        public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (s.work == Work.Hunt && Knows(Idea.Cooking) ? 2 : 1) * (Knows(Idea.Baskets) ? 2 : 1);
 
         /// The hides that come along with a hunter's meat.
         public int Hides(Worksite s) => s.work == Work.Hunt ? Knows(Idea.Baskets) ? 4 : 2 : 0;
@@ -258,6 +258,8 @@ namespace Spork.TribeStage
                 if (!room && (w != Work.Hunt || Count(Good.Hide) >= Limit)) return null;
                 return game.sites.Nearest(w, m, out p);
             }
+            // Whatever was dropped in a fight goes back to the store first (when there is no fight any more).
+            if (m.job != Job.Guard && !game.fights.Danger && (site = game.sites.Nearest(Work.Dropped, m, out spot)) != null) return true;
             switch (m.job)
             {
                 case Job.Gatherer:
@@ -351,12 +353,25 @@ namespace Spork.TribeStage
                 finder.bridges.Add(new WayFinder.Strip { a = b.at, b = b.far, width = Buildings.BridgeWidth });
                 finder.Changed((b.at + b.far) * 0.5f, (b.far - b.at).magnitude * 0.5f + 3f);
             }
+            else if (b.kind == BuildingKind.Wall)
+            {
+                var wall = Buildings.WallOf(b);
+                finder.walls.AddRange(wall.Strips());
+                finder.Changed(at, wall.radius + 3f);
+                // Whoever stands right where it is steps inside.
+                foreach (var m in game.everyone)
+                {
+                    var d = new Vector3(m.Position.x - at.x, 0f, m.Position.z - at.z);
+                    if (!m.aboard && Mathf.Abs(d.magnitude - wall.radius) < VillageWall.Thick + m.Radius && finder.Snap(at + d.normalized * (wall.radius - 2.5f), 5f, out var p)) m.transform.position = p;
+                }
+            }
             if (tell) game.hud.Toast(b.kind switch
             {
                 BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds.",
                 BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
                 BuildingKind.Thinking => "The thinking stone is ready. Click it, and try two things together!",
                 BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
+                BuildingKind.Wall => "The wall is ready! Raiders have to come through a gate now.",
                 _ => "The bridge is ready: straight over the lake!",
             }, 5f);
         }

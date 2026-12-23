@@ -19,7 +19,7 @@ namespace Spork.TribeStage
             public Thing a, b;
             /// How the two things make it, what it does, and a hint for while it isn't found.
             public string how, does, hint;
-            /// It only gets a use with a later piece of the stage (the fights, and your own rafts).
+            /// It only gets a use with a later piece of the stage (your own rafts).
             public bool later;
         }
 
@@ -35,13 +35,13 @@ namespace Spork.TribeStage
             I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Thin twigs woven into something to put fruit in.", "Everyone carries twice as much.", "Something to carry more fruit with."),
             I(Idea.Fishing, Thing.Wood, Thing.Shell, "A long stick with a hook cut from a shell.", "Gatherers also fish from the shore.", "There is food in the water too. If only we had a hook!"),
             I(Idea.Garden, Thing.Fruit, Thing.Fruit, "Put fruit in the ground and more fruit comes up.", "You can build gardens, where food grows.", "What if fruit grew next to the huts?"),
-            I(Idea.Spears, Thing.Wood, Thing.Stone, "A sharp stone on a long stick.", "Hunters need fewer hits.", "Something long with a sharp end."),
-            I(Idea.Slings, Thing.Hide, Thing.Stone, "A strap of hide flings a stone a long way.", "Hunters hit from far away.", "Swing it round and let go!"),
-            I(Idea.Shields, Thing.Hide, Thing.Hide, "One thick hide on top of another.", "Guards will be harder to hurt.", "Something tough to hide behind.", true),
-            I(Idea.Wall, Thing.Stone, Thing.Stone, "Stone upon stone upon stone.", "You will be able to wall in your village.", "Nobody would just walk in any more.", true),
-            I(Idea.Drums, Thing.Hide, Thing.Shell, "Hide pulled tight over a big hollow shell.", "Your war cry will last longer.", "Boom! Boom! Boom!", true),
+            I(Idea.Spears, Thing.Wood, Thing.Stone, "A sharp stone on a long stick.", "Everyone hits half as hard again.", "Something long with a sharp end."),
+            I(Idea.Slings, Thing.Hide, Thing.Stone, "A strap of hide flings a stone a long way.", "Hunters and guards hit from far away.", "Swing it round and let go!"),
+            I(Idea.Shields, Thing.Hide, Thing.Hide, "One thick hide on top of another.", "Guards are harder to hurt, and in a fight you can call: Shields up!", "Something tough to hide behind."),
+            I(Idea.Wall, Thing.Stone, Thing.Stone, "Stone upon stone upon stone.", "You can build a wall round your village.", "Nobody would just walk in any more."),
+            I(Idea.Drums, Thing.Hide, Thing.Shell, "Hide pulled tight over a big hollow shell.", "Your war cry lasts twice as long.", "Boom! Boom! Boom!"),
             I(Idea.FacePaint, Thing.Fruit, Thing.Shell, "Red juice, mixed in a shell.", "Your tribe wears its own colours.", "Berry juice never comes off. Hmm..."),
-            I(Idea.FireDance, Thing.Wood, Thing.Fire, "More wood, a bigger fire, and round it they go.", "They dance round the fire at night.", "The fire could be bigger. Much bigger!"),
+            I(Idea.FireDance, Thing.Wood, Thing.Fire, "More wood, a bigger fire, and round it they go.", "They dance round the fire at night, and heal faster there.", "The fire could be bigger. Much bigger!"),
             I(Idea.Gifts, Thing.Shell, Thing.Shell, "Pretty shells, strung together.", "You can send a gift of shells to other tribes.", "Something pretty for somebody else."),
             I(Idea.Paths, Thing.Stone, Thing.Shell, "Flat stones, with crushed shells between them.", "Walking near the village is faster.", "It is so bumpy round the village."),
             I(Idea.Bridge, Thing.Wood, Thing.Wood, "Log after log, all the way across.", "You can build a bridge over the lake.", "The long way round the lake takes ages."),

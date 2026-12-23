@@ -43,6 +43,8 @@ namespace Spork.EditorTools
             int fails = 0;
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             var game = OpenTribeStage();
+            // (Raids have their own check.)
+            game.strangers.peaceful = true;
             var v = game.home;
             var hud = game.hud;
             const float dt = 1f / 30f;

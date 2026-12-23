@@ -73,9 +73,35 @@ namespace Spork.TribeStage
         /// A wall or a bridge was built or broken here.
         public void Changed(Vector3 at, float radius)
         {
+            MeasureWalls();
             int Clamp(float v) => Mathf.Clamp(Mathf.RoundToInt((v + Island.Extent) / Half), 0, hn - 1);
             float r = radius + Grid;
             Look(Clamp(at.x - r), Clamp(at.x + r), Clamp(at.z - r), Clamp(at.z + r));
+        }
+
+        /// How near to home the nearest wall is and how far off the furthest: walls are mostly a ring, so nearly everywhere one
+        /// look at the distance is enough to know that there is none.
+        float wallNear = float.MaxValue, wallFar;
+
+        void MeasureWalls()
+        {
+            wallNear = float.MaxValue;
+            wallFar = 0f;
+            foreach (var w in walls)
+            {
+                float room = w.width * 0.5f + Clearance;
+                wallNear = Mathf.Min(wallNear, ToStrip(w, home.x, home.z, out _) - room);
+                foreach (var e in new[] { w.a, w.b }) wallFar = Mathf.Max(wallFar, new Vector2(e.x - home.x, e.z - home.z).magnitude + room);
+            }
+        }
+
+        bool InWall(float x, float z)
+        {
+            if (walls.Count == 0) return false;
+            float d = (x - home.x) * (x - home.x) + (z - home.z) * (z - home.z);
+            if (wallNear > 0f && d < wallNear * wallNear || d > wallFar * wallFar) return false;
+            foreach (var w in walls) if (ToStrip(w, x, z, out _) < w.width * 0.5f + Clearance) return true;
+            return false;
         }
 
         /// Looks at the ground again in part of the grid (counted in half squares).
@@ -233,13 +259,19 @@ namespace Spork.TribeStage
         /// Can somebody stand here: not in deep water, a trunk, a rock or a wall?
         public bool Stands(Vector3 p)
         {
-            foreach (var w in walls) if (ToStrip(w, p.x, p.z, out _) < w.width * 0.5f + Clearance) return false;
+            if (InWall(p.x, p.z)) return false;
             if (bridges.Count > 0 && OnBridge(p.x, p.z, out _)) return true;
             return island.Walkable(p, Clearance);
         }
 
         public bool CrossesWall(Vector3 from, Vector3 to)
         {
+            if (walls.Count == 0) return false;
+            float a2 = (from.x - home.x) * (from.x - home.x) + (from.z - home.z) * (from.z - home.z), b2 = (to.x - home.x) * (to.x - home.x) + (to.z - home.z) * (to.z - home.z);
+            // Both inside the ring; or both so far out that the ring isn't between them.
+            if (wallNear > 0f && Mathf.Max(a2, b2) < wallNear * wallNear) return false;
+            float reach = wallFar + new Vector2(to.x - from.x, to.z - from.z).magnitude;
+            if (Mathf.Min(a2, b2) > reach * reach) return false;
             foreach (var w in walls)
             {
                 float Side(Vector3 a, Vector3 b, Vector3 p) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
@@ -288,7 +320,7 @@ namespace Spork.TribeStage
         /// Stands, with the height already known.
         bool Stands(Vector3 p, float y)
         {
-            foreach (var w in walls) if (ToStrip(w, p.x, p.z, out _) < w.width * 0.5f + Clearance) return false;
+            if (InWall(p.x, p.z)) return false;
             if (bridges.Count > 0 && OnBridge(p.x, p.z, out _)) return true;
             return Island.WaterY(p.x, p.z) - y <= Island.WadeDepth && !island.InObstacle(p, Clearance, out _);
         }

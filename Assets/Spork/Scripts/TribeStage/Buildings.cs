@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Spork.TribeStage
 {
     /// (Saved by number: only ever add new ones at the end.)
-    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking }
+    public enum BuildingKind { Hut, Store, Garden, Bridge, Thinking, Wall }
 
     /// A building of a village: paid for when it is placed, then built up by the builders.
     public class Building
@@ -24,6 +24,8 @@ namespace Spork.TribeStage
         public int plantLevel = -1;
         /// A bridge: its two ends (`at` is the one it is built from).
         public Vector3 far;
+        /// A wall's gates (its `far` is a spot on the ring).
+        public List<float> gates;
         public bool Done => progress >= 1f;
         /// Seconds since it was finished, while it still springs (below 0: not finished just now), and since the last dust.
         public float spring = -1f, dust;
@@ -53,7 +55,13 @@ namespace Spork.TribeStage
             new Info { name = "Garden", does = "food grows in it", wood = 5, food = 10, most = 2, radius = 2.3f, time = 18f, idea = Idea.Garden },
             new Info { name = "Bridge", does = "over the lake", wood = 25, most = 1, radius = 1.5f, time = 45f, idea = Idea.Bridge },
             new Info { name = "Thinking stone", does = "to find ideas", stone = 5, most = 1, radius = ThinkingStone.Radius, time = 15f },
+            // (A ring round everything: how wide it is depends on the village.)
+            new Info { name = "Wall", does = "round the village", stone = 20, most = 1, radius = 0f, time = 50f, idea = Idea.Wall },
         };
+
+        /// The ring a wall is, or is going to be.
+        public static VillageWall WallOf(Building b) => new VillageWall { at = b.at, radius = new Vector2(b.far.x - b.at.x, b.far.z - b.at.z).magnitude, gates = b.gates };
+        VillageWall planned;
         /// How much can grow in a garden before it is picked, and how long each takes.
         public const float GardenFull = 12f, GrowTime = 12f;
         /// A bridge's width, how far above the water its ends are at least, and how long its model is before it is stretched.
@@ -117,11 +125,16 @@ namespace Spork.TribeStage
             if (info.idea != Idea.None && !v.Knows(info.idea)) { why = "Nobody has thought of that yet."; return false; }
             if (v.buildings.FindAll(o => o.kind == kind).Count >= info.most) { why = Enough(kind); return false; }
             if (kind == BuildingKind.Bridge) return BridgeFits(at, out why);
+            if (kind == BuildingKind.Wall)
+            {
+                why = (planned ??= VillageWall.Plan(v)) == null ? "The ground round your village is too rough for a wall." : null;
+                return why == null;
+            }
             float r = info.radius, d = new Vector2(at.x - v.at.x, at.z - v.at.z).magnitude;
             why = null;
             if (d < Nearest) why = "Too close to the fire.";
             else if (d > Farthest) why = "Too far from the fire.";
-
+            else if (v.buildings.Find(b => b.kind == BuildingKind.Wall) is Building wall && Mathf.Abs(WallOf(wall).radius - d) < r + 1.8f) why = "Too close to the wall.";
             else if (v.buildings.Exists(b => new Vector2(b.at.x - at.x, b.at.z - at.z).magnitude < r + Of(b.kind).radius + Alley)) why = "Leave some room between buildings.";
             else if (game.island.InObstacle(new Vector3(at.x, Island.Height(at.x, at.z), at.z), r + 0.5f, out _)) why = "Something is in the way.";
             else
@@ -157,6 +170,12 @@ namespace Spork.TribeStage
         public Building Place(BuildingKind kind, Vector3 at)
         {
             if (!Fits(kind, at, out _) || !game.home.Pay(Of(kind).Price)) return null;
+            if (kind == BuildingKind.Wall)
+            {
+                var ring = planned;
+                planned = null;
+                return Put(kind, ring.at, ring.at + Vector3.forward * ring.radius, 0f, ring.gates);
+            }
             at.y = Island.Height(at.x, at.z);
             var far = at;
             if (kind == BuildingKind.Bridge) Across(at, out at, out far);
@@ -164,19 +183,30 @@ namespace Spork.TribeStage
         }
 
         /// It stands there, built this far (a new one, or one from a saved game).
-        public Building Put(BuildingKind kind, Vector3 at, Vector3 far, float progress)
+        public Building Put(BuildingKind kind, Vector3 at, Vector3 far, float progress, List<float> gates = null)
         {
             var v = game.home;
             var info = Of(kind);
             bool bridge = kind == BuildingKind.Bridge;
-            var b = new Building { kind = kind, at = at, far = far, progress = progress };
-            b.model = Model(kind, v.transform, v.Colour);
-            b.model.SetPositionAndRotation(at, bridge ? Quaternion.LookRotation(far - at) : Facing(kind, at));
+            var b = new Building { kind = kind, at = at, far = far, progress = progress, gates = gates };
+            bool wall = kind == BuildingKind.Wall;
+            b.model = wall ? WallModel(WallOf(b), v.transform, v.Colour) : Model(kind, v.transform, v.Colour);
+            b.model.SetPositionAndRotation(at, wall ? Quaternion.identity : bridge ? Quaternion.LookRotation(far - at) : Facing(kind, at));
             b.site = new Worksite { work = Work.Build, building = b, at = at, radius = info.radius, middle = at + Vector3.up * 1.2f, size = info.radius };
+            if (wall)
+            {
+                // (Builders stand all along it. For the pointer it is the bit by the first gate.)
+                var ring = WallOf(b);
+                b.site.radius = ring.radius;
+                b.site.size = 3f;
+                float g = gates[0] + 6f / ring.radius;
+                b.site.middle = at + new Vector3(Mathf.Cos(g), 0f, Mathf.Sin(g)) * ring.radius;
+                b.site.middle.y = Island.Height(b.site.middle.x, b.site.middle.z) + 0.6f;
+            }
             v.buildings.Add(b);
             game.sites.all.Insert(0, b.site);
             Show(b);
-            if (bridge) return b;
+            if (bridge || wall) return b;
             game.island.obstacles.Add(new Island.Obstacle { at = new Vector2(at.x, at.z), radius = info.radius, top = at.y + 4f, foot = at.y, model = b.model });
             game.finder.Changed(at, info.radius + 2f);
             // Whoever stood there steps aside.
@@ -207,7 +237,7 @@ namespace Spork.TribeStage
             Show(b);
             var puffs = game.look.puffs;
             float r = Of(b.kind).radius;
-            if (b.Done && b.kind != BuildingKind.Bridge)
+            if (b.Done && b.kind != BuildingKind.Bridge && b.kind != BuildingKind.Wall)
             {
                 // Done! It springs up, and dust rolls off all round.
                 b.spring = 0f;
@@ -217,6 +247,7 @@ namespace Spork.TribeStage
             {
                 b.dust = 0f;
                 float a = puffs.R(0f, 6.28f);
+                if (b.kind == BuildingKind.Wall) r = WallOf(b).radius;
                 var at = b.kind == BuildingKind.Bridge ? Vector3.Lerp(b.at, b.far, b.progress) + Vector3.up : b.at + new Vector3(Mathf.Cos(a), 0.2f, Mathf.Sin(a)) * r;
                 puffs.Add(at, new Vector3(puffs.R(-0.4f, 0.4f), 0.8f, puffs.R(-0.4f, 0.4f)), 0.9f, 0.2f, 0.65f, LandLook.Dust(b.at, 0.38f));
             }
@@ -245,6 +276,8 @@ namespace Spork.TribeStage
             float k = Mathf.SmoothStep(0f, 1f, b.progress);
             // (A bridge gets longer instead, from one shore to the other.)
             if (b.kind == BuildingKind.Bridge) { b.model.localScale = new Vector3(1f, 1f, Mathf.Lerp(0.05f, 1f, b.progress) * (b.far - b.at).magnitude / BridgeModel); return; }
+            // (A wall only gets higher.)
+            if (b.kind == BuildingKind.Wall) { b.model.localScale = new Vector3(1f, Mathf.Lerp(0.35f, 1f, k), 1f); return; }
             b.model.localScale = new Vector3(Mathf.Lerp(0.85f, 1f, k), Mathf.Lerp(0.1f, 1f, k), Mathf.Lerp(0.85f, 1f, k));
         }
 
@@ -280,7 +313,9 @@ namespace Spork.TribeStage
         {
             Cancel();
             placing = kind;
-            shadow = Model(kind, transform, Color.white);
+            planned = null;
+            if (kind == BuildingKind.Wall) planned = VillageWall.Plan(game.home);
+            shadow = kind == BuildingKind.Wall ? WallModel(planned ?? new VillageWall { at = game.home.at, radius = VillageWall.Nearest }, transform, Color.white) : Model(kind, transform, Color.white);
             shadowParts.AddRange(shadow.GetComponentsInChildren<Renderer>());
             foreach (var r in shadowParts) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
             shadow.gameObject.SetActive(false);
@@ -300,6 +335,8 @@ namespace Spork.TribeStage
         {
             if (!placing.HasValue) return;
             bool on = LandCamera.GroundUnder(game.view.Cam.ScreenPointToRay(screen), out shadowAt);
+            // (A wall goes round the village wherever one points.)
+            if (placing == BuildingKind.Wall) { on = true; shadowAt = game.home.at; }
             fits = on && Fits(placing.Value, shadowAt, out _);
             if (placing == BuildingKind.Bridge)
             {
@@ -310,6 +347,7 @@ namespace Spork.TribeStage
                     shadow.localScale = new Vector3(1f, 1f, (b - a).magnitude / BridgeModel);
                 }
             }
+            else if (placing == BuildingKind.Wall) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Quaternion.identity);
             else if (on) shadow.SetPositionAndRotation(shadowAt + Vector3.up * 0.05f, Facing(placing.Value, shadowAt));
             shadow.gameObject.SetActive(on);
             if (!on) return;
@@ -329,6 +367,14 @@ namespace Spork.TribeStage
         }
 
         // ---------- Models ----------
+
+        static Transform WallModel(VillageWall ring, Transform parent, Color colour)
+        {
+            var root = new GameObject("wall").transform;
+            root.SetParent(parent, false);
+            ring.Model(root, colour);
+            return root;
+        }
 
         static readonly Color Leaves = new Color(0.86f, 0.66f, 0.34f);
 

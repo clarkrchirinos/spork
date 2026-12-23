@@ -23,8 +23,8 @@ namespace Spork.TribeStage
         public Material waterMaterial;
         public Material groundMaterial;
 
-        /// The night of the first fire, or playing. (More are added with the later pieces.)
-        public enum Mode { Playing, FirstFire }
+        /// Playing, the night of the first fire, or everybody is beaten. (More are added with the later pieces.)
+        public enum Mode { Playing, FirstFire, Fallen }
         public Mode mode;
         public FirstFire firstFire;
         /// What is left of the creature's DNA, kept for the stage after this one.
@@ -44,6 +44,7 @@ namespace Spork.TribeStage
         public DayCycle day;
         public LandLook look;
         public Strangers strangers;
+        public Fights fights;
         /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
         public readonly List<Member> prey = new List<Member>();
         public const int Herds = 4, HerdSize = 3;
@@ -58,6 +59,8 @@ namespace Spork.TribeStage
         public const string CrowdCode = "crowd";
         /// Typing this brings the next raft at once, or fills the newest tribe's hearts (for testing).
         public const string LevelCode = "lvlup";
+        /// Typing this has the strangers nearest to you raid you at once (for testing).
+        public const string RaidCode = "trouble";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -122,6 +125,8 @@ namespace Spork.TribeStage
             buildings.Init(this);
             strangers = new GameObject("Strangers").AddComponent<Strangers>();
             strangers.Init(this);
+            fights = new GameObject("Fights").AddComponent<Fights>();
+            fights.Init(this);
             hud = new GameObject("HUD").AddComponent<TribeHud>();
             hud.Build(this);
             orders = new GameObject("Orders").AddComponent<Orders>();
@@ -151,12 +156,24 @@ namespace Spork.TribeStage
             return m;
         }
 
+        /// Takes a village and everybody in it off the island.
+        public void RemoveVillage(Village v)
+        {
+            villages.Remove(v);
+            everyone.RemoveAll(m => m.village == v);
+            order.Clear();
+            nextSort = 0f;
+            CellAssets.Kill(v.gameObject);
+        }
+
+        /// What a new tribe has: fruit, wood (enough for the first hut), stone, shells, meat.
+        static int[] FirstGoods => new[] { 14, Buildings.Of(BuildingKind.Hut).wood, 5, 5, 6, 0 };
+
         /// A new tribe by its fire: the chief and four others, and the friends that came along. fire: it starts with the night
         /// of the first fire, and nobody has a job yet; otherwise it is morning and they are at work.
         public void Begin(CreatureDesign creature, List<SpeciesEntry> friends = null, bool fire = false)
         {
-            // Fruit, wood (enough for the first hut), stone, shells, meat.
-            NewHome(14, Buildings.Of(BuildingKind.Hut).wood, 5, 5, 6);
+            NewHome(FirstGoods);
             Join(home, creature, Job.None, true);
             foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
             BringPack(friends);
@@ -190,12 +207,15 @@ namespace Spork.TribeStage
         /// Save (pause menu): the tribe, its village and what it knows, its creature, island and pack, and the time of day.
         public bool Save()
         {
-            // (Until the first morning, the save from the hilltop is the one to go back to.)
-            if (mode == Mode.FirstFire) return false;
+            // (Until the first morning, the save from the hilltop is the one to go back to; and a tribe that fell isn't kept.)
+            if (mode != Mode.Playing) return false;
             var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
             var t = s.tribe = new TribeSave { time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
             home.SaveTo(t);
             strangers.SaveTo(t);
+            t.graves.AddRange(fights.graves);
+            // (What lies on the ground after a fight is in the store when the game is opened again.)
+            foreach (var site in sites.all) if (site.work == Work.Dropped) t.goods[(int)site.good] = Mathf.Min(home.Limit, t.goods[(int)site.good] + site.much);
             t.pack.AddRange(packKinds);
             return SaveGame.Write(s);
         }
@@ -212,12 +232,60 @@ namespace Spork.TribeStage
             WildHerds();
             if (t.version < 1) strangers.Begin(Random.Range(1, 1000000));
             else strangers.Restore(t);
+            foreach (var g in t.graves) fights.Put(g);
             day.time = t.time;
             view.LookAt(t.focus, t.distance);
             view.wantYaw = t.turn;
             view.Snap();
             Step(0f);
-            hud.Toast("Welcome back! " + creature.name + "'s tribe carries on where you saved.", 5f);
+            if (t.dreamt) hud.fight.Wake();
+            else hud.Toast("Welcome back! " + creature.name + "'s tribe carries on where you saved.", 5f);
+        }
+
+        // ---------- The end of a tribe, and the dream ----------
+
+        public const float FallenFor = 5.5f;
+        float fallen;
+        SaveData morning;
+
+        /// Your chief is beaten and nobody else is left. The screen darkens; then it is the first morning again, on the same
+        /// island and with the same creature. That is what is saved, right away.
+        public void Fall()
+        {
+            if (mode != Mode.Playing) return;
+            mode = Mode.Fallen;
+            fallen = 0f;
+            orders.Drop();
+            orders.LetGo();
+            buildings.Cancel();
+            hud.strangers.Close();
+            morning = FirstMorning();
+            if (AutoSave.On) SaveGame.Write(morning);
+        }
+
+        SaveData FirstMorning()
+        {
+            var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.Chief.body.design.Clone(), dna = dna };
+            var t = s.tribe = new TribeSave { version = TribeSave.Now, dreamt = true, time = DayCycle.DawnAt, focus = home.at, distance = TribeCamera.StartDistance, goods = FirstGoods, strangers = strangers.AsNew() };
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 2.4f;
+                var spot = home.at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (Village.FireRing * 0.8f);
+                if (!finder.Snap(spot, 6f, out spot)) spot = home.at;
+                t.members.Add(new TribeSave.SavedMember { chief = i == 0, at = spot, yaw = 90f - a * Mathf.Rad2Deg + 180f });
+            }
+            t.pack.AddRange(packKinds);
+            return s;
+        }
+
+        void StepFallen(float dt)
+        {
+            fallen += dt;
+            hud.fight.ShowFallen(fallen / 2.5f);
+            if (fallen < FallenFor || morning == null) return;
+            var s = morning;
+            morning = null;
+            MainMenu.Load(SaveGame.Open(s));
         }
 
         /// Saves the game by itself now and then.
@@ -304,7 +372,7 @@ namespace Spork.TribeStage
             return home.at;
         }
 
-        public bool Paused => pause != null && pause.IsOpen || ideas != null && ideas.IsOpen;
+        public bool Paused => pause != null && pause.IsOpen || ideas != null && ideas.IsOpen || hud != null && hud.fight != null && hud.fight.Choosing;
 
         public void Step(float dt)
         {
@@ -325,6 +393,8 @@ namespace Spork.TribeStage
             // (Before the fire burns, the others wait in the dark.)
             bool waiting = mode == Mode.FirstFire && firstFire.phase < FirstFire.Phase.Flare;
             foreach (var m in everyone) if (!m.Gone && !(waiting && !m.chief)) m.Step(dt, Seen(m));
+            if (mode == Mode.Fallen) StepFallen(dt);
+            if (mode == Mode.Playing) fights.Step(dt);
             if (dt > 0f) PushApart();
             StepLook(dt, waiting);
             if (mode == Mode.FirstFire) return;
@@ -367,7 +437,7 @@ namespace Spork.TribeStage
         {
             for (int k = 0; k < WaysPerStep; k++)
             {
-                var m = home != null ? home.members.Find(o => o.WantsWay && o.state == Member.State.Ordered) : null;
+                var m = home != null ? home.members.Find(o => o.WantsWay && (o.state == Member.State.Ordered || o.state == Member.State.Fighting)) : null;
                 for (int i = 0; m == null && i < everyone.Count; i++)
                 {
                     nextWay = (nextWay + 1) % everyone.Count;
@@ -410,7 +480,8 @@ namespace Spork.TribeStage
                     if (b.Gone || b.aboard) continue;
                     var d = b.Position - p;
                     d.y = 0f;
-                    float min = (a.Radius + b.Radius) * 0.75f, sq = d.sqrMagnitude;
+                    // (In a fight they stand further apart, so they go all round the one they are after.)
+                    float min = (a.Radius + b.Radius) * (a.state == Member.State.Fighting && b.state == Member.State.Fighting ? 1.25f : 0.75f), sq = d.sqrMagnitude;
                     if (sq >= min * min) continue;
                     float m = Mathf.Sqrt(sq);
                     // (Two at the very same spot: any way will do.)
@@ -433,6 +504,7 @@ namespace Spork.TribeStage
             int huts = v.buildings.FindAll(b => b.kind == BuildingKind.Hut).Count, jobless = v.CountOf(Job.None), food = v.Count(Good.Food);
             var hut = Buildings.Of(BuildingKind.Hut);
             var store = Buildings.Of(BuildingKind.Store);
+            if (strangers.tribes.Exists(t => t.Raiding)) return strangers.Goal();
             if (v.Hungry || food < 5) return "Food is running out! Send someone to a fruit tree, or make more gatherers.";
             if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. Press + next to one on the left.";
             var site = v.buildings.Find(b => !b.Done);
@@ -453,7 +525,7 @@ namespace Spork.TribeStage
             if (!full && huts > 0 && v.eggs.Count == 0 && food >= Village.EggFood && v.members.Count < 9) return "There are free beds. Lay an egg!";
             if (!v.buildings.Exists(b => b.kind == BuildingKind.Store))
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
-            foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge })
+            foreach (var kind in new[] { BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
                 if (v.Knows(Buildings.Of(kind).idea) && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
             if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";
             if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
@@ -481,9 +553,23 @@ namespace Spork.TribeStage
             }
             orders.LetGo();
             buildings.Begin(kind);
+            if (kind == BuildingKind.Wall)
+            {
+                view.LookAt(home.at, 62f);
+                hud.Toast("The wall goes round your whole village. Click to build it there.", 6f);
+                return;
+            }
             if (kind != BuildingKind.Bridge) return;
             view.LookAt(new Vector3(Island.LakeSpot.x, 0f, Island.LakeSpot.y), 80f);
             hud.Toast("Move the pointer round the lake to turn the bridge, then click. (F goes back home.)", 7f);
+        }
+
+        /// One of the tricks: everyone picked does it.
+        public void PressTrick(Trick t)
+        {
+            if (Paused || mode != Mode.Playing || !hud.fight.TricksShowing) return;
+            if (!fights.Known(t)) hud.Toast("Nobody has thought of shields yet. Try things on the thinking stone.", 3f);
+            else fights.Use(t);
         }
 
         /// The thinking stone was clicked, or the Ideas button or I pressed.
@@ -523,8 +609,8 @@ namespace Spork.TribeStage
         /// Esc: stops placing a building; lets go of whoever is picked; with nobody picked, the pause panel.
         public void Escape()
         {
-            // (Holding any key skips the first fire.)
-            if (mode == Mode.FirstFire) return;
+            // (Holding any key skips the first fire. A chief on its knees needs an answer.)
+            if (mode != Mode.Playing || hud.fight.Choosing) return;
             if (pause.IsOpen) pause.Escape();
             else if (ideas.IsOpen) ideas.Close();
             else if (buildings.placing.HasValue) buildings.Cancel();
@@ -556,6 +642,9 @@ namespace Spork.TribeStage
                 if (kb.eKey.isPressed) view.Turn(-TribeCamera.TurnRate * dt);
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
                 if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
+                if (kb.digit1Key.wasPressedThisFrame) PressTrick(Trick.WarCry);
+                if (kb.digit2Key.wasPressedThisFrame) PressTrick(Trick.ShieldsUp);
+                if (kb.digit3Key.wasPressedThisFrame) PressTrick(Trick.Charge);
             }
             if (mouse != null && Application.isFocused)
             {
@@ -582,6 +671,12 @@ namespace Spork.TribeStage
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
             if (typed.EndsWith(LevelCode)) { typed = ""; strangers.LevelUp(); return; }
+            if (typed.EndsWith(RaidCode))
+            {
+                typed = "";
+                if (!strangers.tribes.Exists(strangers.StartRaid)) hud.Toast("Nobody can raid you now. (Type " + LevelCode + " to bring strangers.)", 4f);
+                return;
+            }
             if (!typed.EndsWith(CrowdCode)) return;
             typed = "";
             StandInCrowd();

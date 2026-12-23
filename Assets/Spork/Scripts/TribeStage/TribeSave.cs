@@ -16,7 +16,11 @@ namespace Spork.TribeStage
         {
             public bool chief;
             public int job, carrying, load, hides;
-            public float grown = 1f, yaw;
+            public float grown = 1f, yaw, health = 1f;
+            /// A beaten chief: how long until it is well.
+            public float resting;
+            /// A chief that joined from another tribe: what it looks like (empty for everybody else).
+            public string looks = "";
             public Vector3 at;
         }
 
@@ -26,6 +30,7 @@ namespace Spork.TribeStage
             public int kind;
             public Vector3 at, far;
             public float progress, crop;
+            public List<float> gates = new List<float>();
         }
 
         [Serializable]
@@ -40,7 +45,10 @@ namespace Spork.TribeStage
         public const int Now = 1;
         /// The strange tribes, and how long this game has been going.
         public List<StrangerTribe> strangers = new List<StrangerTribe>();
-        public float sinceStart;
+        public float sinceStart, sinceRaid = 999f;
+        public List<Fights.Grave> graves = new List<Fights.Grave>();
+        /// The last tribe fell, and this is the morning after the dream. (Not in the file.)
+        [NonSerialized] public bool dreamt;
         /// The time of day, and how far it is to the next meal.
         public float time, eaten;
         /// In the order of Good. (Older saves have only the first four; all their food counts as fruit.)
@@ -65,12 +73,13 @@ namespace Spork.TribeStage
             s.version = TribeSave.Now;
             s.eaten = eaten;
             s.goods = goods.ToArray();
-            foreach (var m in members)
+            foreach (var m in members.Where(m => m.state != Member.State.Dead))
                 s.members.Add(new TribeSave.SavedMember
                 {
-                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f
+                    chief = m.chief, job = (int)m.job, carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f,
+                    health = m.health, resting = m.Beaten ? Mathf.Max(1f, m.resting) : 0f, looks = m.strong ? JsonUtility.ToJson(m.body.design) : ""
                 });
-            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop });
+            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop, gates = b.gates ?? new List<float>() });
             foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
             s.ideas.AddRange(stone.found.Select(i => (int)i));
             foreach (var (a, b) in stone.tried) { s.tried.Add((int)a); s.tried.Add((int)b); }
@@ -84,10 +93,14 @@ namespace Spork.TribeStage
             eaten = s.eaten;
             foreach (var k in s.members)
             {
-                var m = game.Join(this, creature, (Job)k.job, k.chief);
+                bool other = !string.IsNullOrEmpty(k.looks);
+                var m = game.Join(this, other ? JsonUtility.FromJson<CreatureDesign>(k.looks) : creature, (Job)k.job, k.chief, other ? Member.ChiefSize : 1f);
+                m.strong = other;
+                m.health = k.health;
                 m.transform.SetPositionAndRotation(k.at, Quaternion.Euler(0f, k.yaw, 0f));
                 m.goal = k.at;
                 if (k.grown < 1f) m.Grow(k.grown);
+                if (k.resting > 0f) m.Rest(k.resting);
                 if (k.load <= 0) continue;
                 m.carrying = (Good)k.carrying;
                 m.load = k.load;
@@ -96,7 +109,7 @@ namespace Spork.TribeStage
             }
             foreach (var k in s.buildings)
             {
-                var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress);
+                var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress, k.gates);
                 if (b.Done) Finished(b, false);
                 b.crop = k.crop;
             }

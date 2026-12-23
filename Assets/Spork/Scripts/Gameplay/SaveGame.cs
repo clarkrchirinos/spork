@@ -113,6 +113,13 @@ namespace Spork.Gameplay
             return pending?.stage;
         }
 
+        /// Marks this for the stage that opens next, without reading a file. Returns the scene to open.
+        public static string Open(SaveData d)
+        {
+            pending = d;
+            return d.stage;
+        }
+
         /// Takes the save waiting for this stage (once), or null.
         public static SaveData TakePending(string stage)
         {

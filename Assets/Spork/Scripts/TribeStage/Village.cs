@@ -13,6 +13,8 @@ namespace Spork.TribeStage
     public partial class Village : MonoBehaviour
     {
         public string title;
+        /// The strangers whose village it is (null: yours, the pack's or a herd's).
+        public StrangerTribe tribe;
         public Vector3 at;
         public readonly List<Member> members = new List<Member>();
         public WayFinder finder;

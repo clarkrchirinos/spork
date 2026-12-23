@@ -112,7 +112,7 @@ Set with − and + in the panel on the left. Members without a job sit by the fi
 | Store | 10 wood, 5 stone | Room for 100 of each instead of 50 |
 | Feast ground | 10 wood, 10 stone | Needed for feasts |
 | Garden (idea) | 5 wood, 10 food | Food by itself, slowly |
-| Wall (idea) | 20 stone | Raiders must break through or go to the gate |
+| Wall (idea) | 20 stone | A ring round the village with two gates; raiders have to go round to a gate |
 | Bridge (idea) | 25 wood | A short way over the lake |
 | Raft landing (idea) | 20 wood | Groups can sail to any other beach landing |
 
@@ -181,7 +181,7 @@ Clicking a tribe's village shows its card: mood, hearts, what it wants now, and 
 The choice is drawn when you send the invitation and is saved, so reloading doesn't change it.
 
 #### Fighting
-- Pick a group, right-click an enemy or a village (or press **Attack** on its card). They fight by themselves. Right-click the ground to call them back.
+- Pick a group, click a village and press **Attack** on its card twice. Once a tribe is angry or raiding, a click on one of them is enough. They fight by themselves. Click the ground to call them back.
 - How strong a member is comes from your creature's attack parts, its job and your ideas.
 - **Tricks**, each with its own waiting time:
   - **War cry:** the group hits half as hard again for 8 seconds. Ready after 40.
@@ -189,7 +189,7 @@ The choice is drawn when you send the invitation and is saved, so reloading does
   - **Charge:** they run at the target, and the first hit counts triple and knocks it back. Ready after 30.
 - **A beaten member dies.** It falls, fades away and leaves a small stone with a flower at that spot for a day. This also happens to members beaten by wild creatures or the giant.
 - **A hurt member** that isn't fighting heals slowly, faster by the fire.
-- **A beaten chief** limps home and heals in its hut for 90 seconds. It can't be hit or sent anywhere until it is well.
+- **A beaten chief** limps home and heals by the fire for 90 seconds. It can't be hit or sent anywhere until it is well.
 - **Another tribe's chief begs for mercy** when it is healing and the rest of its tribe is dead. The fight stops, a card shows it kneeling, and **you choose**:
 
 | Choice | What happens |
@@ -360,7 +360,7 @@ public bool Has(Idea idea);
 
 // TribeStage/Member.cs
 public bool chief;
-public enum State { Working, Ordered, Fighting, Limping, Healing, Dead }   // only a chief limps and heals
+public enum State { Working, Ordered, Fighting, Limping, Healing, Dead, Away }   // only a chief limps and heals
 
 // TribeStage/Village.cs
 public bool Fallen { get; }   // the chief is limping or healing (or there is none) and nobody else is alive

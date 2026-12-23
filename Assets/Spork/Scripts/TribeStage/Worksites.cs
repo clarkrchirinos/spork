@@ -7,7 +7,7 @@ namespace Spork.TribeStage
 {
     /// What lies in a village's stores. (Food, the last, is not a heap of its own: it is fruit or meat, whichever there is more of.)
     public enum Good { Fruit, Wood, Stone, Shell, Meat, Hide, Food }
-    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build, Fish, Garden, Think, Bring, Lead, Help }
+    public enum Work { Fruit, Shell, Wood, Stone, Hunt, Build, Fish, Garden, Think, Bring, Lead, Help, Dropped }
 
     /// One thing a member can work at: a tree, a rock, a bush, a shell, a wild creature, or a building going up.
     public class Worksite
@@ -58,10 +58,10 @@ namespace Spork.TribeStage
 
         public bool Free(Member m) => work == Work.Build || work == Work.Hunt || work == Work.Help || taken == null || taken == m;
 
-        public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, Work.Hunt => Good.Meat, Work.Fish => Good.Meat, _ => Good.Fruit };
+        public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, Work.Hunt => Good.Meat, Work.Fish => Good.Meat, Work.Dropped => good, _ => Good.Fruit };
         /// How long the work takes (seconds; buildings have their own), and how much it brings.
-        public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, Work.Fish => 5f, Work.Garden => 2f, _ => 1f };
-        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, Work.Think => 0, _ => 3 };
+        public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, Work.Fish => 5f, Work.Garden => 2f, Work.Dropped => 0.6f, _ => 1f };
+        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, Work.Think => 0, Work.Dropped => much, _ => 3 };
 
         public string Words => work switch
         {
@@ -75,6 +75,7 @@ namespace Spork.TribeStage
             Work.Think => "tinker with it",
             Work.Lead => "lead it home",
             Work.Help => "help them build",
+            Work.Dropped => "bring it home",
             _ => "help build",
         };
     }
@@ -206,7 +207,7 @@ namespace Spork.TribeStage
                 if (there) s.fish.localRotation = Quaternion.Euler(0f, clock * 70f + s.at.x * 20f, 0f);
             }
             foreach (var s in all)
-                if (s.shell != null && s.shell.gameObject.activeSelf != clock >= s.bareUntil) s.shell.gameObject.SetActive(clock >= s.bareUntil);
+                if (s.work == Work.Shell && s.shell.gameObject.activeSelf != clock >= s.bareUntil) s.shell.gameObject.SetActive(clock >= s.bareUntil);
         }
 
         /// The place where a member stands to work at something. False if it can't get there.
@@ -268,6 +269,11 @@ namespace Spork.TribeStage
                     s.bareUntil = clock + ShellBack;
                     s.shell.gameObject.SetActive(false);
                     return most;
+                case Work.Dropped:
+                    all.Remove(s);
+                    if (s.shell != null) CellAssets.Kill(s.shell.gameObject);
+                    s.shell = null;
+                    return s.much;
                 case Work.Fish:
                     s.bareUntil = clock + FishBack;
                     s.fish.gameObject.SetActive(false);

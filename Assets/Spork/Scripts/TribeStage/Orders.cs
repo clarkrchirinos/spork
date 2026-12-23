@@ -16,6 +16,8 @@ namespace Spork.TribeStage
         public Rect? box;
         /// What the pointer is on that whoever is picked could work at (null: nothing).
         public Worksite hover;
+        /// The enemy the pointer is on (with somebody picked).
+        public Member hoverFoe;
         TribeStageGame game;
         Vector2 pressedAt;
         bool pressed;
@@ -51,6 +53,8 @@ namespace Spork.TribeStage
             float bestD = float.MaxValue;
             foreach (var m in game.home.members)
             {
+                // (A chief that is getting well is left in peace.)
+                if (!m.Fit) continue;
                 var p = cam.WorldToScreenPoint(m.Middle);
                 if (p.z <= 0f) continue;
                 float wide = (cam.WorldToScreenPoint(m.Middle + cam.transform.right * Mathf.Max(m.Radius, m.Height * 0.5f)) - p).magnitude;
@@ -93,6 +97,18 @@ namespace Spork.TribeStage
             }
             if (m == null)
             {
+                var ray = game.view.Cam.ScreenPointToRay(screen);
+                // An enemy, or the village of a tribe that is angry already: they go for it.
+                if (picked.Count > 0)
+                {
+                    var foe = game.fights.Under(ray);
+                    var angry = foe != null ? foe.village.tribe : game.strangers.Under(ray);
+                    if (angry != null && (foe != null || angry.Angry) && game.fights.Attack(angry, foe) > 0)
+                    {
+                        Mark(foe != null ? foe.Position : angry.at);
+                        return;
+                    }
+                }
                 if (OnStone(screen)) { game.OpenIdeas(); return; }
                 var site = picked.Count > 0 ? WorkAt(screen) : null;
                 var tribe = site?.tribe == null ? game.strangers.Under(game.view.Cam.ScreenPointToRay(screen)) : null;
@@ -103,7 +119,7 @@ namespace Spork.TribeStage
             picked.Clear();
             if (!twice || m.chief) { picked.Add(m); return; }
             foreach (var o in game.home.members)
-                if (!o.chief && o.job == m.job && InView(o)) picked.Add(o);
+                if (!o.chief && o.Fit && o.job == m.job && InView(o)) picked.Add(o);
         }
 
         bool InView(Member m)
@@ -119,7 +135,7 @@ namespace Spork.TribeStage
             foreach (var m in game.home.members)
             {
                 var p = game.view.Cam.WorldToScreenPoint(m.Middle);
-                if (p.z > 0f && r.Contains((Vector2)p) && !picked.Contains(m)) picked.Add(m);
+                if (p.z > 0f && r.Contains((Vector2)p) && m.Fit && !picked.Contains(m)) picked.Add(m);
             }
         }
 
@@ -192,6 +208,7 @@ namespace Spork.TribeStage
         {
             var at = mouse.position.ReadValue();
             hover = null;
+            hoverFoe = null;
             ReadRight(mouse.rightButton.wasPressedThisFrame && !overUi, mouse.rightButton.isPressed, at);
             overStone = !overUi && !pressed && !game.buildings.placing.HasValue && OnStone(at);
             if (game.buildings.placing.HasValue)
@@ -204,7 +221,7 @@ namespace Spork.TribeStage
                 return;
             }
             bool add = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
-            if (picked.Count > 0 && !overUi && !pressed) hover = WorkAt(at);
+            if (picked.Count > 0 && !overUi && !pressed && (hoverFoe = game.fights.Under(game.view.Cam.ScreenPointToRay(at))) == null) hover = WorkAt(at);
             if (mouse.leftButton.wasPressedThisFrame && !overUi) { pressed = true; pressedAt = at; }
             if (pressed)
             {

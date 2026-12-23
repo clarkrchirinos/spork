@@ -35,6 +35,7 @@ namespace Spork.EditorTools
                 var game = OpenTribeStage();
                 var v = game.home;
                 var all = game.strangers;
+                all.peaceful = true;
                 var hud = game.hud;
                 void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
                 float Until(float most, System.Func<bool> done) { float t = 0f; while (t < most && !done()) { game.Step(dt); t += dt; } return t; }

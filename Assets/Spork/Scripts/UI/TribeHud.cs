@@ -23,7 +23,7 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the right button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -43,7 +43,7 @@ namespace Spork.UI
             keysChosen |= chosen;
             KeysOpen = open;
             keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
-            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 252f) : new Vector2(120f, 62f));
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 276f) : new Vector2(120f, 62f));
         }
         public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
@@ -51,6 +51,7 @@ namespace Spork.UI
         public readonly Button[] buildButton = new Button[Buildings.Kinds.Length];
         public Button ideasButton;
         public StrangerHud strangers;
+        public FightHud fight;
         Text ideasText;
         RectTransform bar;
         int barShows = -1;
@@ -252,6 +253,11 @@ namespace Spork.UI
                 at = game.buildings.shadowAt + Vector3.up * 4.2f;
                 words = game.buildings.fits ? "Click: build it here" : game.buildings.Fits(game.buildings.placing.Value, game.buildings.shadowAt, out string why) ? null : why;
             }
+            else if (orders.hoverFoe != null)
+            {
+                at = orders.hoverFoe.Middle;
+                words = orders.hoverFoe.Raiding ? "Click: stop this raider" : "Click: attack them";
+            }
             else if (orders.overStone)
             {
                 at = v.stone.site.middle;
@@ -292,6 +298,7 @@ namespace Spork.UI
 
             BuildVillage(root);
             strangers = new StrangerHud(game, root);
+            fight = new FightHud(game, root);
 
             var b = UiKit.Box(root, "Box", new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 0.2f));
             b.raycastTarget = false;
@@ -355,6 +362,9 @@ namespace Spork.UI
             StepVillage(orders, cam);
             StepThought(cam);
             strangers.Step(dt, cam);
+            fight.Step(dt, cam);
+            // (In a fight the tricks lie where the buildings are.)
+            if (bar.gameObject.activeSelf == fight.TricksShowing) bar.gameObject.SetActive(!fight.TricksShowing);
             box.gameObject.SetActive(orders.box.HasValue);
             if (orders.box.HasValue) At(box, orders.box.Value.min, orders.box.Value.max);
             while (dots.Count < orders.picked.Count)

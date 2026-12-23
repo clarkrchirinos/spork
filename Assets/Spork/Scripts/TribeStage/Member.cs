@@ -8,9 +8,10 @@ namespace Spork.TribeStage
 {
     /// One member of a tribe: it goes about its job, and walks where it is sent. A member that was sent somewhere stays
     /// there a little while and then goes back to its job; the chief has no job and stays.
-    public class Member : MonoBehaviour
+    public partial class Member : MonoBehaviour
     {
-        public enum State { Working, Ordered }
+        /// (Only a chief limps and heals. Away: a stranger on a trip to your village.)
+        public enum State { Working, Ordered, Fighting, Limping, Healing, Dead, Away }
         /// How far it is with a piece of work: on the way there, at it, or bringing home what it got.
         public enum Task { None, Going, Doing, Carrying }
 
@@ -138,6 +139,8 @@ namespace Spork.TribeStage
         public void Order(Vector3 to)
         {
             Leave();
+            foe = null;
+            assault = null;
             state = State.Ordered;
             restUntil = float.MaxValue;
             GoTo(to);
@@ -147,6 +150,8 @@ namespace Spork.TribeStage
         public void OrderWork(Worksite s, Vector3 spot)
         {
             Begin(s, spot);
+            foe = null;
+            assault = null;
             state = State.Ordered;
         }
 
@@ -155,7 +160,7 @@ namespace Spork.TribeStage
         {
             wear.Carry(null);
             if (load > 0) wear.Carry(carrying);
-            if (state == State.Ordered || task == Task.Carrying) return;
+            if (state != State.Working || task == Task.Carrying) return;
             Leave();
             Stop();
             restUntil = clock + 0.3f;
@@ -452,8 +457,14 @@ namespace Spork.TribeStage
                 return;
             }
             hold -= dt;
-            if (task != Task.None) StepTask(dt);
+            if (state == State.Dead) return;
+            StepHealth(dt);
+            if (state == State.Fighting) StepFight(dt);
+            else if (Beaten) StepBeaten(dt);
+            else if (state == State.Away) StepTrip(dt);
+            else if (task != Task.None) StepTask(dt);
             else if (!Walking) StepIdle(dt);
+            if (state == State.Dead) return;
             StepWalk(dt);
             if (village.game != null) Dance(dt);
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
@@ -509,6 +520,8 @@ namespace Spork.TribeStage
 
         void StepWalk(float dt)
         {
+            // (A blow shoves it a little.)
+            if (knock.sqrMagnitude > 0.04f) transform.position = StepTo(Position, Position + knock * dt);
             var from = Position;
             var wish = Vector3.zero;
             if (!WantsWay && corner < way.Count && hold <= 0f && !WaitsForLost)
@@ -518,7 +531,7 @@ namespace Spork.TribeStage
                 bool last = corner == way.Count - 1;
                 if (d.magnitude < (last ? ArriveGap : CornerGap)) { corner++; stuck = 0f; }
                 // (Slowing down for the last bit, so it doesn't run past.)
-                else wish = d.normalized * Mathf.Min(Speed * Pace * village.PathPace(from) * (state == State.Ordered ? 1f : task != Task.None ? WorkWalk : StrollPace), last ? d.magnitude * 3f + 0.4f : 99f);
+                else wish = d.normalized * Mathf.Min(Speed * Pace * village.PathPace(from) * Haste, last ? d.magnitude * 3f + 0.4f : 99f);
             }
             velocity = Vector3.Lerp(velocity, wish, 1f - Mathf.Exp(-7f * dt));
             if (wish == Vector3.zero && velocity.sqrMagnitude < 0.01f) velocity = Vector3.zero;

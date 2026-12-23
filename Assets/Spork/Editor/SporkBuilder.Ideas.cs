@@ -168,7 +168,7 @@ namespace Spork.EditorTools
             Expect("trying everything finds all 15 and crosses off 13", stone.found.Count == 15 && stone.tried.Count == 13);
             game.OpenIdeas();
             page.Show(Idea.Rafts);
-            Expect("the ones that have no use yet say so", page.about.text.Contains("no use yet") && Ideas.All.Count(x => x.later) == 4);
+            Expect("the ones that have no use yet say so", page.about.text.Contains("no use yet") && Ideas.All.Where(x => x.later).Select(x => x.idea).SequenceEqual(new[] { Idea.Rafts }));
             page.Close();
 
             // What each does, one at a time from here on.

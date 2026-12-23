@@ -151,7 +151,7 @@ namespace Spork.TribeStage
         }
 
         /// What everybody knows the village by: tall enough to be seen over the roof.
-        static Transform Landmark(Transform hut, int style, Color colour)
+        public static Transform Landmark(Transform hut, int style, Color colour)
         {
             var root = new GameObject("landmark").transform;
             root.SetParent(hut, false);

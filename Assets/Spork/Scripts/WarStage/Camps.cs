@@ -8,9 +8,53 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// One camp of the gun lovers: two huts, a fire, low walls, a flag, a workbench, and those who live there.
+    /// Finds free places round the middle of a camp or town.
+    public class Plot
+    {
+        readonly WarStageGame g;
+        readonly Vector3 at;
+        /// The direction to your home, from which the places are counted.
+        public readonly float home;
+        public readonly List<(Vector3 at, float room)> used = new List<(Vector3, float)>();
+
+        public Plot(WarStageGame game, Vector3 middle, float room)
+        {
+            g = game;
+            at = middle;
+            home = Quaternion.LookRotation(Vector3.ProjectOnPlane(g.startAt - at, Vector3.up)).eulerAngles.y;
+            used.Add((at, room));
+        }
+
+        /// A free place this far from the middle, first in this direction.
+        public Vector3? Room(float turn, float far, float room, float level = 1.8f)
+        {
+            for (int k = 0; k < 48; k++)
+            {
+                var p = g.Ground(at + Quaternion.Euler(0f, home + turn + (k % 24 + 1) / 2 * (k % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (far + k / 24 * 1.6f));
+                if (!g.Free(p, room) || g.finder.InWall(p.x, p.z) || Mathf.Abs(p.y - at.y) >= level || used.Exists(u => Vector3.ProjectOnPlane(u.at - p, Vector3.up).magnitude <= u.room + room)) continue;
+                used.Add((p, room));
+                return p;
+            }
+            return null;
+        }
+    }
+
+    /// One camp of the gun lovers: two huts, a fire, low walls, a flag, a workbench, and those who live there. (The town's guards, the raiders that attack it and your squad
+    /// are such a group too.)
     public class Camp
     {
+        public Side side = Side.Raiders;
+        public CreatureDesign looks;
+        public int style;
+        public Color colour;
+        /// How far from here they go after somebody. Is it an attack on the town?
+        public float leash = 42f;
+        public bool raid;
+        /// You shot one of them.
+        public System.Action<Soldier> onShot;
+        /// What happens when one is beaten: false if it doesn't fall over.
+        public System.Func<Soldier, bool> onFall;
+        public bool Falls(Soldier s) => onFall == null || onFall(s);
         public Camps camps;
         public int index;
         public Vector3 at, flagAt, benchAt;
@@ -25,7 +69,7 @@ namespace Spork.WarStage
         bool told;
         Color shown;
 
-        public int Up => soldiers.Count(s => s.Standing && s.mood != Soldier.Mood.Flee);
+        public int Up => soldiers.Count(s => s.Able);
         /// Nobody is left who fights.
         public bool Empty => Up == 0;
         public bool Fighting => soldiers.Exists(s => s.Fighting);
@@ -38,18 +82,24 @@ namespace Spork.WarStage
             float away = Vector3.ProjectOnPlane(you - at, Vector3.up).magnitude;
             if (!taken && away < 130f)
                 foreach (var s in soldiers) s.Step(dt);
-            if (!taken && Empty && !told) { told = true; camps.News("The camp is empty. Raise your flag!"); }
-            raised = Mathf.MoveTowards(raised, taken ? 1f : 0f, dt / 1.6f);
-            Flag(camps.clock);
-            if (away < 90f) Firelight.Flicker(flames, camps.clock + index, 0.62f);
+            if (side == Side.Raiders && !raid && !taken && Empty && !told) { told = true; camps.News("The camp is empty. Raise your flag!"); }
+            Wave(dt);
+            if (flames != null && away < 90f) Firelight.Flicker(flames, camps.clock + index, 0.62f);
             if (away < 40f) foreach (var s in soldiers) if (s.Standing) g.look.Tread(s.at, 0.6f);
+        }
+
+        /// The flag moves in the wind, and changes when it is yours.
+        public void Wave(float dt)
+        {
+            raised = Mathf.MoveTowards(raised, taken ? 1f : 0f, dt / 1.6f);
+            if (cloth != null) Flag(camps.clock);
         }
 
         void Flag(float clock)
         {
             // The old one comes down, yours goes up.
             float k = raised < 0.5f ? 1f - raised * 2f : raised * 2f - 1f;
-            var want = raised < 0.5f ? camps.game.RaiderColour : camps.game.Colour;
+            var want = raised < 0.5f ? colour : camps.game.Colour;
             if (want != shown) { shown = want; foreach (var r in cloth.GetComponentsInChildren<Renderer>()) if (r.name == "cloth") PowderHut.Paint(r, want); }
             cloth.localPosition = new Vector3(0f, Mathf.Lerp(1.1f, Camps.PoleHigh - 0.95f, Mathf.SmoothStep(0f, 1f, k)), 0f);
             cloth.localRotation = Quaternion.Euler(0f, 38f + 7f * Mathf.Sin(clock * 1.7f + index), 3f * Mathf.Sin(clock * 2.3f));
@@ -80,26 +130,68 @@ namespace Spork.WarStage
         public readonly List<Camp> all = new List<Camp>();
         public float clock;
         public int Taken => all.Count(c => c.taken);
-        public bool Fighting => all.Exists(c => c.Fighting);
+        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || town != null && (town.raid != null || town.hostile);
+        public Town town;
+        public Squad squad;
         public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).SelectMany(c => c.soldiers);
+        /// Everybody your shots can hit: not your own squad, nor people without guns.
+        public IEnumerable<Soldier> Hittable => town == null ? Soldiers : Soldiers.Concat(town.Armed);
+
+        /// Whom this one fights now.
+        public IEnumerable<IFoe> FoesOf(Soldier s)
+        {
+            if (game.fallen > 0f) yield break;
+            switch (s.Side)
+            {
+                case Side.Raiders:
+                    if (game.player.Able) yield return game.player;
+                    foreach (var m in squad.members) if (m.soldier.Able) yield return m.soldier;
+                    if (s.camp.raid) foreach (var o in town.post.soldiers) if (o.Able && !o.leader) yield return o;
+                    break;
+                case Side.Town:
+                    if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
+                    if (!town.hostile) break;
+                    if (game.player.Able) yield return game.player;
+                    foreach (var m in squad.members) if (m.soldier.Able) yield return m.soldier;
+                    break;
+                default:
+                    // They hold their fire until somebody fights, you shoot, or you say so.
+                    foreach (var c in all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
+                    if (town == null) break;
+                    if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
+                    if (town.hostile) foreach (var o in town.post.soldiers) if (o.Able) yield return o;
+                    break;
+            }
+        }
+
+        /// One of your squad stops fighting: you are far off.
+        public bool CalledOff(Soldier s) => squad.order == Squad.Order.Follow && s.Away > 48f;
+
+        public IEnumerable<Vector3> CoversNear(Vector3 p)
+        {
+            foreach (var c in all) if (Flat(c.at - p).magnitude < 45f) foreach (var w in c.covers) yield return w;
+            if (town != null && Flat(town.at - p).magnitude < 50f) foreach (var w in town.post.covers) yield return w;
+        }
         /// The camp whose flag you can raise now.
-        public Camp AtFlag => all.Find(c => !c.taken && c.Empty && Flat(c.flagAt - game.player.transform.position).magnitude < 2.6f);
+        public Camp AtFlag => all.Find(c => !c.taken && c.Empty && Flat(c.flagAt - game.player.transform.position).magnitude < 2.6f) ?? (town != null && town.GivesUp && Flat(town.post.flagAt - game.player.transform.position).magnitude < 2.6f ? town.post : null);
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
-        public void News(string words) => game.hud?.events.Add(words);
+        public void News(string words, bool bad = false) => game.hud?.events.Add(words, 5f, bad);
 
         public Camps(WarStageGame g)
         {
             game = g;
-            var spots = Places(g);
+            var spots = Places(g, out var where);
             for (int i = 0; i < spots.Count; i++) all.Add(Make(i, spots[i]));
+            if (where is Vector3 w) town = new Town(this, w);
+            squad = new Squad(this);
         }
 
         // ---------- Finding the places ----------
 
         /// Three level places with room, far from the village and from each other, where one can walk to: always the same on the
         /// same island.
-        static List<Vector3> Places(WarStageGame g)
+        static List<Vector3> Places(WarStageGame g, out Vector3? town)
         {
             var can = new List<(Vector3 at, float bad, float far)>();
             var trees = g.island.obstacles;
@@ -139,37 +231,80 @@ namespace Spork.WarStage
                     }
                     if (got) break;
                 }
+            // The town needs more room.
+            town = null;
+            float Wide(Vector3 p)
+            {
+                float bad = 0f;
+                for (int k = 0; k < 16; k++)
+                {
+                    var q = g.Ground(p + Quaternion.Euler(0f, k * 22.5f, 0f) * Vector3.forward * (k % 2 == 0 ? 12f : 15f));
+                    bad += Mathf.Abs(q.y - p.y) * 1.2f + (Island.Depth(q.x, q.z) > -0.2f ? 7f : 0f);
+                }
+                foreach (var o in trees) { float d = new Vector2(o.at.x - p.x, o.at.y - p.z).magnitude; if (d < 14f) bad += 1.5f; }
+                return bad;
+            }
+            foreach (float apart in new[] { 80f, 60f, 45f })
+            {
+                foreach (var c in can.Where(c => found.All(f => Flat(f - c.at).magnitude > apart)).OrderBy(c => c.bad + Mathf.Abs(c.far - 125f) * 0.1f).Take(60).OrderBy(c => c.bad + Wide(c.at)).Take(6))
+                    if (g.finder.Find(g.startAt, c.at, way) && g.finder.Find(c.at, g.startAt, way)) { town = c.at; break; }
+                if (town != null) break;
+            }
             return found;
         }
 
         // ---------- Building one ----------
 
-        static void Part(Transform parent, string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(parent, name, MeshKit.Cached("camp " + name, build), CellAssets.part, c);
+        public static void Part(Transform parent, string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(parent, name, MeshKit.Cached("camp " + name, build), CellAssets.part, c);
 
         Camp Make(int i, Vector3 at)
         {
             var g = game;
-            var c = new Camp { camps = this, index = i, at = at, gifts = Gifts[i], taken = g.data.war.camps.Contains(i) };
+            var raiders = g.data.war.raiders;
+            var c = new Camp { camps = this, looks = raiders.design, style = Mathf.Clamp(raiders.hut, 0, 3), colour = g.RaiderColour, index = i, at = at, gifts = Gifts[i], taken = g.data.war.camps.Contains(i) };
             c.raised = c.taken ? 1f : 0f;
             c.root = new GameObject("camp " + i).transform;
             c.root.SetParent(g.transform, false);
             c.root.position = at;
             var dice = new System.Random(Island.Map * 7 + i);
-            var used = new List<(Vector3 at, float room)> { (at, 1.6f) };
-            float home = Quaternion.LookRotation(Flat(g.startAt - at)).eulerAngles.y;
-
-            // A free place this far from the fire, first in this direction.
-            Vector3? Room(float turn, float far, float room, bool any = false)
-            {
-                for (int k = 0; k < 48; k++)
+            var plot = new Plot(g, at, 1.6f);
+            Fire(c);
+            foreach (float turn in new[] { 150f, 215f })
+                if (plot.Room(turn, 6.4f, StrangerHuts.Radius) is Vector3 p)
                 {
-                    var p = g.Ground(at + Quaternion.Euler(0f, home + turn + (k % 24 + 1) / 2 * (k % 2 == 0 ? 15f : -15f), 0f) * Vector3.forward * (far + k / 24 * 1.6f));
-                    if (g.Free(p, room) && !g.finder.InWall(p.x, p.z) && Mathf.Abs(p.y - at.y) < (any ? 3f : 1.8f) && used.All(u => Flat(u.at - p).magnitude > u.room + room)) { used.Add((p, room)); return p; }
+                    var hut = StrangerHuts.Hut(c.style, c.root, c.colour);
+                    hut.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(at - p)));
+                    Block(p, StrangerHuts.Radius, 4f);
                 }
-                return null;
-            }
+            Flag(c, plot.Room(35f, 2.7f, 0.3f) ?? at + Vector3.right * 2.2f);
+            Bench(c, plot.Room(-70f, 4.2f, 1f) ?? at + Vector3.left * 4f);
+            for (int k = 0; k < 7; k++)
+                if (plot.Room(k * 51f + dice.Next(-10, 10), k % 2 == 0 ? 8.6f : 15f, 1.25f, 3f) is Vector3 p) LowWall(c, p);
+            g.finder.Changed(at, 20f);
 
-            int shape = Mathf.Clamp(g.data.war.raiders.hut, 0, 3);
+            // Those who live here.
+            if (!c.taken)
+                for (int k = 0; k < Guns[i].Length; k++) Settle(c, Guns[i][k], plot.Room(k * 137f, 3.4f + k % 3 * 1.3f, 0.6f) ?? at, k == 0);
+            Tidy(plot);
+            c.Step(0f, at + Vector3.right * 200f);
+            return c;
+        }
+
+        /// Somebody new in this group.
+        public Soldier Settle(Camp c, GunType gun, Vector3 p, bool leader)
+        {
+            if (!game.finder.Stands(p)) game.finder.Snap(p, 6f, out p);
+            var s = new GameObject(c.side.ToString().ToLowerInvariant()).AddComponent<Soldier>();
+            s.transform.SetParent(c.root, false);
+            s.Init(game, c, gun, p, leader);
+            c.soldiers.Add(s);
+            return s;
+        }
+
+        public void Tidy(Plot plot) { foreach (var u in plot.used) keep.Add((u.at, u.room + 0.3f)); }
+
+        public void Fire(Camp c)
+        {
             var firePit = new GameObject("fire").transform;
             firePit.SetParent(c.root, false);
             Part(firePit, "stones", new Color(0.58f, 0.56f, 0.62f), b =>
@@ -178,16 +313,12 @@ namespace Spork.WarStage
             });
             Part(firePit, "logs", StrangerHuts.Log, b => { for (int k = 0; k < 4; k++) StrangerHuts.Stick(b, Round(k / 4f, 0.5f) + Vector3.up * 0.05f, Round(k / 4f + 0.5f, 0.1f) + Vector3.up * 0.42f, 0.08f, 0.06f); });
             c.flames = Firelight.Flames(firePit);
-            Block(at, 0.75f, 0.5f);
-            foreach (float turn in new[] { 150f, 215f })
-                if (Room(turn, 6.4f, StrangerHuts.Radius) is Vector3 p)
-                {
-                    var hut = StrangerHuts.Hut(shape, c.root, g.RaiderColour);
-                    hut.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(at - p)));
-                    Block(p, StrangerHuts.Radius, 4f);
-                }
+            Block(c.at, 0.75f, 0.5f);
+        }
 
-            c.flagAt = Room(35f, 2.7f, 0.3f) ?? at + Vector3.right * 2.2f;
+        public void Flag(Camp c, Vector3 p)
+        {
+            c.flagAt = p;
             var pole = new GameObject("flag").transform;
             pole.SetParent(c.root, false);
             pole.position = c.flagAt;
@@ -195,22 +326,26 @@ namespace Spork.WarStage
             Block(c.flagAt, 0.12f, 4f);
             c.cloth = new GameObject("cloth holder").transform;
             c.cloth.SetParent(pole, false);
-            Part(c.cloth, "cloth", g.RaiderColour, b => StrangerHuts.Sheet(b, 14, 8, (u, v) => new Vector3(0.05f + u * 1.55f, Mathf.Lerp(-0.5f, 0.5f, v) * (1f - 0.35f * u), 0.09f * Mathf.Sin(u * 7f) * u)));
+            Cloth(c.cloth, c.colour);
+        }
 
-            var bench = Room(-70f, 4.2f, 1f) ?? at + Vector3.left * 4f;
+        public static void Cloth(Transform t, Color colour) => Part(t, "cloth", colour, b => StrangerHuts.Sheet(b, 14, 8, (u, v) => new Vector3(0.05f + u * 1.55f, Mathf.Lerp(-0.5f, 0.5f, v) * (1f - 0.35f * u), 0.09f * Mathf.Sin(u * 7f) * u)));
+
+        public void Bench(Camp c, Vector3 bench)
+        {
             c.benchAt = bench;
-            c.bench = GunBody.Bench(c.root, g.RaiderColour);
-            c.bench.SetPositionAndRotation(bench, Quaternion.LookRotation(Vector3.Cross(Vector3.up, Flat(at - bench))));
+            c.bench = GunBody.Bench(c.root, c.colour);
+            c.bench.SetPositionAndRotation(bench, Quaternion.LookRotation(Vector3.Cross(Vector3.up, Flat(c.at - bench))));
             foreach (float s in new[] { -0.45f, 0.45f }) Block(c.bench.TransformPoint(0f, 0f, s), 0.45f, 0.85f);
+        }
 
-            // Low walls all round: hidden when you duck, over the top when you stand. Some further out, for whoever comes.
-            float high = Mathf.Clamp(g.player.tall * 0.72f, 0.85f, 1.35f);
-            for (int k = 0; k < 7; k++)
-                if (Room(k * 51f + dice.Next(-10, 10), k % 2 == 0 ? 8.6f : 15f, 1.25f, true) is Vector3 p)
-                {
+        /// A low wall: hidden behind it when you duck, over the top when you stand.
+        public void LowWall(Camp c, Vector3 p)
+        {
+                    float high = Mathf.Clamp(game.player.tall * 0.72f, 0.85f, 1.35f);
                     var w = new GameObject("low wall").transform;
                     w.SetParent(c.root, false);
-                    w.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(p - at)));
+                    w.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(p - c.at)));
                     w.localScale = new Vector3(1f, high, 1f);
                     Part(w, "logs wall", StrangerHuts.Log, b =>
                     {
@@ -220,23 +355,6 @@ namespace Spork.WarStage
                     Part(w, "cord wall", StrangerHuts.Thatch, b => { foreach (float s in new[] { -0.8f, 0.8f }) StrangerHuts.Bent(b, 20, 0.025f, t => new Vector3(s, 0.86f, 0f) + new Vector3(0f, Mathf.Cos(t * StrangerHuts.Whole) * 0.06f, Mathf.Sin(t * StrangerHuts.Whole) * 0.24f)); });
                     foreach (float s in new[] { -0.78f, -0.26f, 0.26f, 0.78f }) Block(w.TransformPoint(s, 0f, 0f), 0.34f, high);
                     c.covers.Add(p);
-                }
-            g.finder.Changed(at, 20f);
-
-            // Those who live here.
-            if (!c.taken)
-                for (int k = 0; k < Guns[i].Length; k++)
-                {
-                    var p = Room(k * 137f, 3.4f + k % 3 * 1.3f, 0.6f) ?? at;
-                    if (!g.finder.Stands(p)) g.finder.Snap(p, 6f, out p);
-                    var s = new GameObject("raider").AddComponent<Soldier>();
-                    s.transform.SetParent(c.root, false);
-                    s.Init(g, c, Guns[i][k], p, k == 0);
-                    c.soldiers.Add(s);
-                }
-            foreach (var u in used) keep.Add((u.at, u.room + 0.3f));
-            c.Step(0f, at + Vector3.right * 200f);
-            return c;
         }
 
         /// Where no tall grass grows.
@@ -249,7 +367,7 @@ namespace Spork.WarStage
         }
 
         static Vector3 Round(float k, float r) => new Vector3(Mathf.Cos(k * StrangerHuts.Whole) * r, 0f, Mathf.Sin(k * StrangerHuts.Whole) * r);
-        void Block(Vector3 p, float radius, float high)
+        public void Block(Vector3 p, float radius, float high)
         {
             p = game.Ground(p);
             game.island.obstacles.Add(new Island.Obstacle { at = new Vector2(p.x, p.z), radius = radius, top = p.y + high, foot = p.y });
@@ -259,6 +377,7 @@ namespace Spork.WarStage
         public void Wear(LandLook look)
         {
             foreach (var c in all) { look.Wear(c.at, 6.5f); look.Wear(c.benchAt, 1.8f); }
+            town?.Wear(look);
         }
 
         // ---------- Every moment ----------
@@ -267,14 +386,18 @@ namespace Spork.WarStage
         {
             clock += dt;
             foreach (var c in all) c.Step(dt, game.player.transform.position);
+            town?.Step(dt);
+            squad.Step(dt);
         }
 
-        /// Never more than three shoot at once.
-        public bool MayShoot(Soldier s) => s.Shooting || Soldiers.Count(o => o.Shooting) < MostAtOnce;
+        /// Never more than three shoot at you at once.
+        public bool MayShoot(Soldier s) => s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
 
         /// Your shot: heard as far as your gun is loud; and whoever it flies past notices in any case.
         public void Heard(Vector3 from, Vector3 to, float loud)
         {
+            squad.loose = 5f;
+            town?.Heard(from, loud);
             foreach (var s in Soldiers)
             {
                 if (!s.Standing) continue;
@@ -289,19 +412,28 @@ namespace Spork.WarStage
         public void Take(Camp c)
         {
             if (c.taken) return;
+            if (c.side == Side.Town) { town.Beaten(); return; }
             c.taken = true;
             var war = game.data.war;
             war.camps.Add(c.index);
             News("The camp is yours!");
-            var names = new List<string>();
-            foreach (var id in c.gifts)
-                if (!war.gunParts.Contains(id)) { war.gunParts.Add(id); names.Add(GunParts.Get(id).name); }
-            if (names.Count > 0) News($"New gun parts: {string.Join(" and ", names).ToLowerInvariant()}. Try them at the workbench here.");
+            Give(c.gifts);
+            squad.New();
+            town?.Thin();
             if (Taken == all.Count) News("All the camps on your island are yours!");
             game.Save();
         }
 
+        /// New gun parts.
+        public void Give(string[] parts)
+        {
+            var names = new List<string>();
+            foreach (var id in parts)
+                if (!game.data.war.gunParts.Contains(id)) { game.data.war.gunParts.Add(id); names.Add(GunParts.Get(id).name); }
+            if (names.Count > 0) News($"New gun parts: {string.Join(" and ", names).ToLowerInvariant()}. Try them at the workbench here.");
+        }
+
         /// You were beaten: the camps you haven't taken are as they were.
-        public void Again() { foreach (var c in all) c.Again(); }
+        public void Again() { foreach (var c in all) c.Again(); town?.Again(); }
     }
 }

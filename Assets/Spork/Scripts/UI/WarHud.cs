@@ -32,6 +32,7 @@ namespace Spork.UI
         {
             ("walk", "<b>W A S D</b>  walk"), ("shoot", "<b>Left click</b>  shoot"), ("aim", "<b>Hold right click</b>  aim"), ("reload", "<b>R</b>  reload"),
             ("run", "<b>Shift</b>  run"), ("jump", "<b>Space</b>  jump"), ("duck", "<b>Hold C</b>  duck"),
+            ("hide", "<b>H</b>  put your gun away"), ("squad", "<b>Tab</b>  squad: stay or follow"),
         };
 
         public void Build(WarStageGame g)
@@ -77,6 +78,8 @@ namespace Spork.UI
 
             MakeStrip();
             MakeHealth();
+            MakeSquad();
+            MakeTalk();
             var box = UiKit.Box(canvas.transform, "Keys", new Color(0.1f, 0.05f, 0.08f, 0.6f), UiKit.Round);
             box.raycastTarget = false;
             tipBox = box.rectTransform;
@@ -132,6 +135,12 @@ namespace Spork.UI
             }
             Mark(game.Colour, false);
             foreach (var c in game.camps.all) Mark(game.RaiderColour, true);
+            if (game.camps.town != null)
+            {
+                Mark(game.camps.town.post.colour, false).transform.parent.name = "town";
+                // Where the raiders are, when they attack it.
+                Mark(new Color(1f, 0.55f, 0.2f), true).transform.parent.name = "raid";
+            }
             away = UiKit.Label(canvas.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter);
             away.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-150f, -72f), new Vector2(150f, -48f));
             away.raycastTarget = false;
@@ -143,19 +152,23 @@ namespace Spork.UI
             var p = game.player;
             float nearest = 9f;
             away.text = "";
+            var town = game.camps.town;
             for (int i = 0; i < marks.Count; i++)
             {
-                var camp = i == 0 ? null : game.camps.all[i - 1];
-                var to = Vector3.ProjectOnPlane((camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
+                var camp = i == 0 || i > game.camps.all.Count ? null : game.camps.all[i - 1];
+                bool isTown = i == game.camps.all.Count + 1, isRaid = i > game.camps.all.Count + 1;
+                if (isRaid && town.raid == null) { marks[i].gameObject.SetActive(false); continue; }
+                var to = Vector3.ProjectOnPlane((isRaid ? town.RaidAt : isTown ? town.at : camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
                 float off = to.sqrMagnitude < 1f ? 0f : Mathf.DeltaAngle(p.yaw, Quaternion.LookRotation(to).eulerAngles.y);
                 bool on = Mathf.Abs(off) < StripAngle && to.magnitude > 12f;
                 if (marks[i].gameObject.activeSelf != on) marks[i].gameObject.SetActive(on);
                 if (!on) continue;
                 marks[i].anchoredPosition = new Vector2(off / StripAngle * StripHalf, 0f);
+                if (isTown) markImages[i].color = town.IsBeaten ? game.Colour : town.post.colour;
                 if (camp != null) markImages[i].color = camp.taken ? game.Colour : game.RaiderColour;
                 if (Mathf.Abs(off) >= nearest) continue;
                 nearest = Mathf.Abs(off);
-                away.text = (camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
+                away.text = (isRaid ? "Raiders" : isTown ? (town.IsBeaten ? "Your town" : "Town") : camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
             }
         }
 
@@ -229,16 +242,117 @@ namespace Spork.UI
             }
         }
 
+        // ---------- Your squad ----------
+
+        /// A dot for each of them at the bottom left: orange when it is hurt, empty when it is at home; and what they do now.
+        public readonly List<Image> dots = new List<Image>();
+        public Text doing;
+
+        void MakeSquad()
+        {
+            for (int i = 0; i < Squad.Most; i++)
+            {
+                var d = UiKit.Box(canvas.transform, "mate", Color.white, UiKit.Round);
+                d.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(36f + i * 22f, 64f), new Vector2(50f + i * 22f, 78f));
+                d.raycastTarget = false;
+                d.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.6f);
+                dots.Add(d);
+            }
+            doing = UiKit.Label(canvas.transform, "", 16, UiKit.Ink, TextAnchor.MiddleLeft);
+            doing.raycastTarget = false;
+            doing.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+        }
+
+        void ShowSquad()
+        {
+            var squad = game.camps.squad;
+            for (int i = 0; i < dots.Count; i++)
+            {
+                bool on = i < squad.members.Count;
+                if (dots[i].gameObject.activeSelf != on) dots[i].gameObject.SetActive(on);
+                if (!on) continue;
+                var m = squad.members[i];
+                var c = m.mate.town && game.camps.town != null ? game.camps.town.post.colour : game.Colour;
+                dots[i].color = m.home ? new Color(0.1f, 0.05f, 0.08f, 0.6f) : m.soldier.limping || m.soldier.health < m.soldier.most * 0.4f ? new Color(1f, 0.55f, 0.2f) : c;
+            }
+            doing.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(42f + squad.members.Count * 22f, 58f), new Vector2(260f + squad.members.Count * 22f, 84f));
+            doing.text = squad.members.TrueForAll(m => m.home) ? "" : squad.order == Squad.Order.Stay ? "staying" : squad.order == Squad.Order.Attack ? "attacking" : "";
+        }
+
+        // ---------- Somebody talks to you ----------
+
+        RectTransform talk;
+        Text who, words;
+        readonly List<string> lines = new List<string>();
+        System.Action then;
+        public bool Talking => lines.Count > 0;
+        public string Saying => Talking ? lines[0] : "";
+
+        void MakeTalk()
+        {
+            var box = UiKit.Box(canvas.transform, "Talk", new Color(0.1f, 0.05f, 0.08f, 0.86f), UiKit.Round);
+            box.raycastTarget = false;
+            talk = box.rectTransform;
+            talk.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-330f, 110f), new Vector2(330f, 250f));
+            who = UiKit.Label(talk, "", 17, UiKit.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
+            who.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(22f, -40f), new Vector2(-22f, -12f));
+            words = UiKit.Label(talk, "", 20, UiKit.Ink, TextAnchor.UpperLeft);
+            words.horizontalOverflow = HorizontalWrapMode.Wrap;
+            words.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(22f, 28f), new Vector2(-22f, -40f));
+            var on = UiKit.Label(talk, "<b>E</b>  go on", 16, UiKit.Ink, TextAnchor.LowerRight);
+            on.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(22f, 8f), new Vector2(-18f, 32f));
+            foreach (var t in talk.GetComponentsInChildren<Text>()) t.raycastTarget = false;
+            talk.gameObject.SetActive(false);
+        }
+
+        /// These lines, one after the other (E goes on), and what happens after the last one.
+        public void Talk(string name, List<string> say, System.Action after)
+        {
+            lines.Clear();
+            lines.AddRange(say);
+            then = after;
+            who.text = name;
+            Lines();
+        }
+
+        void Lines()
+        {
+            talk.gameObject.SetActive(Talking);
+            words.text = Saying;
+        }
+
+        public void Next()
+        {
+            if (!Talking) return;
+            lines.RemoveAt(0);
+            Lines();
+            if (Talking) return;
+            var t = then;
+            then = null;
+            t?.Invoke();
+        }
+
+        /// The talk is broken off.
+        public void Quiet()
+        {
+            lines.Clear();
+            then = null;
+            Lines();
+        }
+
         /// Dark, and slowly light again.
         public void Dark() => dark = 1f;
 
         public float TipsBottom => tips.Count == 0 ? -20f : -20f - Tall;
-        float Tall => tips.Count * 27f + 16f;
+        /// (Never more than seven at once; the next one comes when one has been used.)
+        const int MostTips = 7;
+        float Tall => Mathf.Min(MostTips, tips.Count) * 27f + 16f;
 
         void LayTips()
         {
             tipBox.gameObject.SetActive(tips.Count > 0);
             tipBox.Place(Vector2.up, Vector2.up, new Vector2(16f, -16f - Tall), new Vector2(256f, -16f));
+            for (int i = 0; i < tips.Count; i++) tips[i].text.gameObject.SetActive(i < MostTips);
             for (int i = 0; i < tips.Count; i++) tips[i].text.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(14f, -8f - (i + 1) * 27f), new Vector2(-8f, -8f - i * 27f));
         }
 
@@ -252,6 +366,18 @@ namespace Spork.UI
             LayTips();
         }
 
+        /// What E does here.
+        string Prompt()
+        {
+            var camps = game.camps;
+            if (Talking || game.fallen > 0f) return "";
+            if (camps.AtFlag != null) return "<b>E</b>  raise your flag";
+            if (camps.town != null && camps.town.CanTalk) return "<b>E</b>  talk";
+            if (camps.town != null && camps.town.AtDrum) return "<b>E</b>  take the drum";
+            if (game.AtBench) return "<b>E</b>  change your gun";
+            return camps.squad.AtHand is Squad.Member m ? $"<b>E</b>  give {m.mate.name} another gun" : "";
+        }
+
         /// A hit, and how hard it was.
         public void Struck(float hard) { struck = 0f; damage.text = Mathf.RoundToInt(hard).ToString(); }
 
@@ -260,23 +386,27 @@ namespace Spork.UI
             var p = game.player;
             var s = game.shooting;
             struck += dt;
-            dark = game.fallen > 0f ? Mathf.Clamp01(game.fallen / WarStageGame.DarkFor * 1.25f) : Mathf.MoveTowards(dark, 0f, dt / 1.2f);
+            float road = game.fallen - WarStageGame.DarkFor;
+            dark = game.Carried ? Mathf.Max(1f - road / 0.7f, (road - Squad.CarryFor + 0.8f) / 0.6f) : game.fallen > 0f ? Mathf.Clamp01(game.fallen / WarStageGame.DarkFor * 1.25f) : Mathf.MoveTowards(dark, 0f, dt / 1.2f);
             ShowStrip();
             ShowHealth();
+            ShowSquad();
             fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, dark));
             // The four lines stand as far apart as the shots can stray.
             float gap = 7f + 450f * Mathf.Tan(s.Spread * Mathf.Deg2Rad) / Mathf.Tan(game.cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
             for (int i = 0; i < 4; i++) ticks[i].anchoredPosition = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.right * gap;
             for (int i = 0; i < 4; i++) ticks[i].gameObject.SetActive(p.aimed < 0.5f);
-            crossGroup.alpha = p.Running || s.Reloading ? 0.35f : 1f;
+            crossGroup.alpha = p.gunAway || game.fallen > 0f ? 0f : p.Running || s.Reloading ? 0.35f : 1f;
             damage.color = new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, Mathf.Clamp01(2.2f - struck / 0.5f));
-            prompt.text = game.camps.AtFlag != null ? "<b>E</b>  raise your flag" : game.AtBench ? "<b>E</b>  change your gun" : "";
+            prompt.text = Prompt();
             mark.alpha = Mathf.Clamp01(1.6f - struck / 0.18f);
-            shots.text = s.Reloading ? "Reloading" : s.left + " / " + s.n.shots;
+            shots.text = p.gunAway ? "<b>H</b>  take out your gun" : s.Reloading ? "Reloading" : s.left + " / " + s.n.shots;
             // (The targets only matter at home.)
             bool home = Vector3.ProjectOnPlane(p.transform.position - game.startAt, Vector3.up).magnitude < 45f;
-            targets.text = home ? $"Targets hit: {game.TargetsHit} of {game.Targets.Count}" : $"Camps taken: {game.camps.Taken} of {game.camps.all.Count}";
-            shots.color = s.left <= s.n.shots / 4 && !s.Reloading ? UiKit.Accent : UiKit.Ink;
+            string todo = game.camps.town?.ToDo ?? "";
+            targets.text = todo != "" ? todo : home ? $"Targets hit: {game.TargetsHit} of {game.Targets.Count}" : $"Camps taken: {game.camps.Taken} of {game.camps.all.Count}";
+            shots.fontSize = p.gunAway ? 18 : 30;
+            shots.color = p.gunAway ? UiKit.Ink : s.left <= s.n.shots / 4 && !s.Reloading ? UiKit.Accent : UiKit.Ink;
 
             if (p.Speed > 1f) Used("walk");
             if (p.Running && p.Speed > p.TopSpeed) Used("run");
@@ -285,6 +415,8 @@ namespace Spork.UI
             if (p.aimed > 0.9f) Used("aim");
             if (s.fired > 0) Used("shoot");
             if (s.Reloading) Used("reload");
+            if (p.gunAway) Used("hide");
+            if (game.camps.squad.order != Squad.Order.Follow || game.camps.squad.members.Count == 0) Used("squad");
             events.Step(dt, TipsBottom - 6f);
         }
     }

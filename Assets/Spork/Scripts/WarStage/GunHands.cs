@@ -154,6 +154,11 @@ namespace Spork.WarStage
             bool blocked = Shooting.Solid(game, cam.position + cam.forward * 0.75f) || Shooting.Solid(game, cam.position + cam.forward * 0.45f);
             near = Mathf.MoveTowards(near, blocked ? 1f : 0f, dt * 5f);
 
+            // Put away: down and out of sight.
+            stowed = Mathf.MoveTowards(stowed, p.gunAway || game.fallen > 0f ? 1f : 0f, dt * 3.5f);
+            bool shows = stowed < 1f;
+            if (gun.gameObject.activeSelf != shows) { gun.gameObject.SetActive(shows); body.gameObject.SetActive(shows); }
+
             float kick = Mathf.Exp(-s.since * 11f), run = p.Running ? 1f : 0f, away = LeftAway;
             runs = Mathf.MoveTowards(runs, run, dt * 5f);
             float sway = Mathf.Clamp01(p.Speed / p.TopSpeed) * (1f - 0.85f * p.aimed);
@@ -161,6 +166,7 @@ namespace Spork.WarStage
             at += new Vector3(Mathf.Cos(p.Bob) * 0.012f, -Mathf.Abs(Mathf.Sin(p.Bob)) * 0.014f, 0f) * sway;
             at += Vector3.up * (0.004f * Mathf.Sin(clock * 1.7f) * (1f - p.aimed)) + new Vector3(0f, 0.012f, -0.075f) * kick;
             at += new Vector3(-0.03f, -0.05f, -0.03f) * runs + new Vector3(0.0f, -0.05f, -0.04f) * away + new Vector3(0f, -0.06f, -0.14f) * near;
+            at += new Vector3(0.05f, -0.55f, -0.12f) * Mathf.SmoothStep(0f, 1f, stowed);
             if (!p.grounded) at.y -= Mathf.Clamp(p.vy, -5f, 5f) * 0.006f;
             gun.localPosition = at;
             gun.localRotation = Quaternion.Euler(-swing.x - 11f * kick + 16f * runs - 16f * away - 55f * near, -swing.y - 22f * runs + 10f * away, -swing.y * 1.5f + 6f * runs + 14f * away);
@@ -175,7 +181,7 @@ namespace Spork.WarStage
             if (grip == Grip.Arms) for (int i = 0; i < 2; i++) Reach(i);
         }
 
-        float runs;
+        float runs, stowed;
 
         void Reach(int i)
         {

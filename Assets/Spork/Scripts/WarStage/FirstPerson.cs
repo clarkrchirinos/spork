@@ -8,7 +8,7 @@ namespace Spork.WarStage
 {
     /// The chief, seen from its own eyes: W/A/S/D walks, the mouse looks, Shift runs, C ducks, Space jumps (held in the air it
     /// glides, with wings). How fast it is and how high it jumps comes from its parts, as in the creature stage.
-    public class FirstPerson : MonoBehaviour
+    public class FirstPerson : MonoBehaviour, IFoe
     {
         public WarStageGame game;
         public CreatureStats stats;
@@ -17,7 +17,9 @@ namespace Spork.WarStage
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move, look;
-        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed;
+        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed, hidePressed, squadPressed;
+        /// Your gun is put away (H).
+        public bool gunAway;
 
         public float yaw, pitch;
         public Vector3 velocity;
@@ -37,6 +39,13 @@ namespace Spork.WarStage
         public float Clock => clock;
         /// The middle of its body, where others aim.
         public Vector3 Middle => transform.position + Vector3.up * (tall * Mathf.Lerp(0.62f, 0.34f, ducked));
+
+        public Vector3 Feet => transform.position;
+        float IFoe.Wide => 0.4f;
+        public bool Able => game.fallen <= 0f && health > 0f;
+        /// (Above 1 it runs.)
+        public float Haste => Speed / TopSpeed;
+        public float Low => ducked;
 
         /// Somebody hit you.
         public void Hurt(float damage, Vector3 from)
@@ -94,6 +103,8 @@ namespace Spork.WarStage
                 jumpPressed |= kb.spaceKey.wasPressedThisFrame;
                 usePressed |= kb.eKey.wasPressedThisFrame;
                 reloadPressed |= kb.rKey.wasPressedThisFrame;
+                hidePressed |= kb.hKey.wasPressedThisFrame;
+                squadPressed |= kb.tabKey.wasPressedThisFrame;
             }
             aimHeld = shootHeld = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
@@ -107,13 +118,17 @@ namespace Spork.WarStage
         public void LetGo()
         {
             move = look = Vector2.zero;
-            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = false;
+            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = hidePressed = squadPressed = false;
         }
 
         public void Step(float dt)
         {
             clock += dt;
             sinceHurt += dt;
+            // Put away, or out again; wanting to shoot takes it out too.
+            if (hidePressed) gunAway = !gunAway;
+            else if (gunAway && (shootPressed || aimHeld)) gunAway = shootPressed = false;
+            hidePressed = false;
             if (sinceHurt > HealsAfter && health > 0f) health = Mathf.Min(Most, health + HealsBy * dt);
             // (Aiming, the same hand turns the view less.)
             float turn = MouseTurn * game.cam.fieldOfView / Wide;
@@ -213,7 +228,10 @@ namespace Spork.WarStage
             float sway = grounded ? Mathf.Clamp01(Speed / TopSpeed) * (1f - 0.8f * aimed) : 0f;
             var at = Eye + Vector3.up * (Mathf.Abs(Mathf.Sin(bob)) * 0.035f * sway - dip) + Look * Vector3.right * (Mathf.Cos(bob) * 0.012f * sway);
             at.y = Mathf.Max(at.y, game.finder.GroundY(at.x, at.z) + 0.35f);
-            game.cam.transform.SetPositionAndRotation(at, Look);
+            // Beaten, you sink down on your side.
+            float down = game.fallen > 0f ? Mathf.SmoothStep(0f, 1f, game.fallen / 0.8f) : 0f;
+            at.y = Mathf.Lerp(at.y, game.finder.GroundY(at.x, at.z) + 0.35f, down);
+            game.cam.transform.SetPositionAndRotation(at, Look * Quaternion.Euler(-14f * down, 0f, 52f * down));
             float wide = Mathf.Lerp(Wide + (Running ? 5f : 0f), Mathf.Min(55f, AimWide / game.shooting.n.zoom), aimed);
             game.cam.fieldOfView = dt > 0f ? Mathf.Lerp(game.cam.fieldOfView, wide, 1f - Mathf.Exp(-12f * dt)) : wide;
         }

@@ -51,6 +51,8 @@ namespace Spork.WarStage
         /// Beaten: how long ago (0: you aren't). It gets dark, and you wake up at home.
         public float fallen;
         public const float DarkFor = 1.6f;
+        /// They carry you home now.
+        public bool Carried => fallen > DarkFor;
         public Color RaiderColour => TribeColours.All[Mathf.Clamp(data.war.raiderColour, 0, TribeColours.All.Length - 1)];
         public bool Making => maker != null && maker.IsOpen;
         /// The workbench outside, where you can change your gun.
@@ -97,6 +99,7 @@ namespace Spork.WarStage
             if (data.creature == null || data.creature.sections.Count == 0) data.creature = CreatureDesign.Starter();
             if (data.war == null || data.war.version == 0 || data.war.chief.sections.Count == 0) data.war = WarSave.Of(data.creature, TribeColours.For(data.creature));
             PickRaiders();
+            PickTown();
             BuildWorld();
             discovery = new GameObject("Discovery").AddComponent<Discovery>();
             discovery.Init(this);
@@ -117,6 +120,18 @@ namespace Spork.WarStage
             war.raiders = (worst != null ? worst.entry : TribeLibrary.Pick(1, new System.Random(data.map))[0]).Clone();
             if (string.IsNullOrEmpty(war.raiders.name)) war.raiders.name = "Raiders";
             war.raiderColour = worst != null && worst.colour >= 0 && worst.colour != war.colour ? worst.colour : TribeColours.For(war.raiders.design, new[] { war.colour });
+        }
+
+        /// The weak town belongs to the tribe you got on with best; without any, to another one of the library.
+        void PickTown()
+        {
+            var war = data.war;
+            war.town ??= new Town.Save();
+            if (war.town.colour >= 0 && !string.IsNullOrEmpty(war.town.tribe.name)) return;
+            var best = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0 && s.entry.name != war.raiders.name).OrderByDescending(s => s.friends).ThenByDescending(s => s.hearts).FirstOrDefault();
+            war.town.tribe = best != null ? best.entry.Clone() : TribeLibrary.Pick(3, new System.Random(data.map + 77)).First(t => t.name != war.raiders.name);
+            if (string.IsNullOrEmpty(war.town.tribe.name)) war.town.tribe.name = "Quiet Ones";
+            war.town.colour = best != null && best.colour >= 0 && best.colour != war.colour && best.colour != war.raiderColour ? best.colour : TribeColours.For(war.town.tribe.design, new[] { war.colour, war.raiderColour });
         }
 
         void BuildWorld()
@@ -278,6 +293,8 @@ namespace Spork.WarStage
                 hands.gameObject.SetActive(true);
                 hands.SetGun(data.war.Gun);
                 shooting.SetGun(data.war.Gun);
+                player.gunAway = false;
+                camps.squad.Refresh();
                 player.Step(0f);
                 hands.Step(0f);
                 hud.events.Add($"You carry your {GunDesign.NameOf(data.war.Gun.type).ToLowerInvariant()} now.");
@@ -317,6 +334,7 @@ namespace Spork.WarStage
             hands.Step(0f);
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
             if (camps.Taken < camps.all.Count) hud.events.Add("Gun lovers have camps on your island. The marks at the top show where.", 14f);
+            if (camps.town != null && data.war.town.state == 0 && data.war.town.step == 0) hud.events.Add($"The {camps.town.Name} have a town here too. They hate guns: press H to put yours away, and talk to their chief.", 18f);
         }
 
         /// The workbench stands near the start, behind you or at your side.
@@ -341,22 +359,29 @@ namespace Spork.WarStage
         }
 
         /// At a workbench of yours, and nobody is after you.
-        public bool AtBench => Walking && fallen <= 0f && !camps.Fighting && (Near(bench.position) || camps.all.Exists(c => c.taken && Near(c.benchAt)));
-        bool Near(Vector3 p) => Vector3.ProjectOnPlane(p - player.transform.position, Vector3.up).magnitude < 2.4f;
+        public bool AtBench => Walking && fallen <= 0f && !camps.Fighting && (Near(bench.position) || NearBench(2.4f));
+        bool Near(Vector3 p, float far = 2.4f) => Vector3.ProjectOnPlane(p - player.transform.position, Vector3.up).magnitude < far;
+        /// One of your workbenches is this near: at home, in a camp you took, or in the town when it is yours or your friend.
+        public bool NearBench(float far) => Near(bench.position, far) || camps.all.Exists(c => c.taken && Near(c.benchAt, far)) || camps.town != null && data.war.town.state != 0 && Near(camps.town.post.benchAt, far);
 
         /// Beaten: it gets dark.
         public void Fallen()
         {
             if (fallen > 0f) return;
             fallen = 1e-4f;
+            hud.Quiet();
+            camps.squad.PickUp();
             player.LetGo();
         }
 
         /// The next morning, at home. What you hadn't taken yet is as it was.
         void WakeUp()
         {
+            bool carried = camps.squad.carriers.Count > 0;
             fallen = 0f;
             camps.Again();
+            var gone = camps.squad.Arrive(new System.Random(Random.Range(0, int.MaxValue)));
+            player.gunAway = false;
             player.health = FirstPerson.Most;
             player.sinceHurt = 99f;
             player.blows.Clear();
@@ -366,7 +391,9 @@ namespace Spork.WarStage
             day.time = Morning;
             day.Apply();
             hud.Dark();
-            hud.events.Add("You were beaten, and wake up at home. Try another way, or another gun.", 10f);
+            hud.events.Add((carried ? "Your squad carried you" : "You were beaten") + ", and you wake up at home. Try another way, or another gun.", 10f);
+            if (gone.Count > 0) hud.events.Add((gone.Count == 1 ? gone[0] : string.Join(", ", gone.Take(gone.Count - 1)) + " and " + gone.Last()) + " didn't make it home. Take a camp, and somebody new will join you.", 14f, true);
+            Save();
         }
 
         bool Clear(Vector3 p) => Free(p, 0.9f) && !finder.InWall(p.x, p.z) && (p - fireAt).magnitude > 2.4f && !discovery.folk.Exists(f => (f.at - p).magnitude < 1.8f);
@@ -378,16 +405,20 @@ namespace Spork.WarStage
             {
                 fallen += dt;
                 player.LetGo();
-                if (fallen >= DarkFor) WakeUp();
+                if (fallen >= DarkFor + (camps.squad.carriers.Count > 0 ? Squad.CarryFor : 0f)) WakeUp();
             }
-            if (player.usePressed && camps.AtFlag is Camp flag) { player.usePressed = false; camps.Take(flag); }
-            if (player.usePressed && AtBench) { player.usePressed = false; OpenMaker(); return; }
+            // (While somebody talks to you, you stand still.)
+            if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = false; }
+            if (player.usePressed && Use()) return;
             player.usePressed = false;
+            if (player.squadPressed) camps.squad.Command();
+            player.squadPressed = false;
             day.Step(dt, player.transform.position);
             player.Step(dt);
             shooting.Step(dt);
             foreach (var t in Targets) t.Step(dt);
             camps.Step(dt);
+            if (Carried) camps.squad.Carry(fallen - DarkFor, dt);
             hands.Step(dt);
             discovery.Village(dt, player.transform.position);
             int hit = 0;
@@ -395,6 +426,19 @@ namespace Spork.WarStage
             if (hit != TargetsHit && hit == Targets.Count) hud.events.Add("You hit every target!");
             TargetsHit = hit;
             hud.Step(dt);
+        }
+
+        /// E: what there is to do where you are. True if you went to the workbench.
+        bool Use()
+        {
+            player.usePressed = false;
+            if (hud.Talking) hud.Next();
+            else if (camps.AtFlag is Camp flag) camps.Take(flag);
+            else if (camps.town != null && camps.town.CanTalk) { var (lines, then) = camps.town.Talk(); hud.Talk("Chief of the " + camps.town.Name, lines, then); }
+            else if (camps.town != null && camps.town.AtDrum) camps.town.TakeDrum();
+            else if (AtBench) { OpenMaker(); return true; }
+            else if (camps.squad.AtHand is Squad.Member m) camps.squad.Change(m);
+            return false;
         }
 
         /// How many different targets have been hit.
@@ -412,6 +456,12 @@ namespace Spork.WarStage
             }
             foreach (var f in discovery.folk) From(f.at, room + 0.45f);
             foreach (var c in camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
+            if (camps.town != null)
+            {
+                foreach (var s in camps.town.post.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
+                if (camps.town.raid != null) foreach (var s in camps.town.raid.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
+                foreach (var f in camps.town.folk) if (!f.hidden) From(f.at, room + 0.4f);
+            }
             foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);
             From(fireAt, room + 0.75f);
             return p;

@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -466,7 +466,7 @@ namespace Spork.EditorTools
                 Run(0.5f);
                 Expect("it leads outside, near the hut, in the morning", war.Walking && !show.canvas.gameObject.activeSelf && Vector3.Distance(p.transform.position, war.hutAt) < 9f && war.day.time < 0.1f);
                 Expect("the view is at the chief's eyes", Vector3.Distance(war.cam.transform.position, p.Eye) < 0.1f && p.tall > 1f && p.tall < 2.3f && Mathf.Abs(p.Eye.y - p.transform.position.y - p.tall) < 0.01f);
-                Expect("the screen lists the keys", war.hud.tips.Count == 7 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
+                Expect("the screen lists the keys", war.hud.tips.Count == 9 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
 
                 // ---------- Moving ----------
                 // (A long free stretch, so that nothing is in the way.)
@@ -629,6 +629,16 @@ namespace Spork.EditorTools
                 Expect("then it reloads by itself, and can't shoot meanwhile", s.Reloading && s.fired == fired + s.n.shots && war.hud.shots.text == "Reloading");
                 Run(s.n.reload);
                 Expect("and is full again", s.left == s.n.shots && war.hud.shots.text == $"{s.n.shots} / {s.n.shots}");
+                p.hidePressed = true;
+                Run(0.5f);
+                Expect("H puts the gun away", p.gunAway && !war.hands.gun.gameObject.activeSelf && war.hud.shots.text.Contains("take out"));
+                p.shootPressed = true;
+                Run(0.5f);
+                Expect("a click takes it out again without a shot", !p.gunAway && war.hands.gun.gameObject.activeSelf && s.left == s.n.shots);
+                p.squadPressed = true;
+                Run(0.1f);
+                p.squadPressed = true;
+                Run(0.1f);
                 Expect("the keys that were used are no longer listed", war.hud.tips.Count == 0);
 
                 // ---------- What stops a shot ----------

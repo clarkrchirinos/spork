@@ -63,6 +63,7 @@ namespace Spork.WarStage
         {
             var p = game.player;
             since += dt;
+            if (p.gunAway) { reload = 0f; p.shootPressed = p.reloadPressed = false; return; }
             if (Reloading)
             {
                 reload += dt;
@@ -128,11 +129,12 @@ namespace Spork.WarStage
         {
             const float step = 0.2f;
             var was = from;
+            var others = game.camps == null ? new List<Soldier>() : new List<Soldier>(game.camps.Hittable);
             for (float t = step; t <= reach; t += step)
             {
                 var p = from + way * t;
                 foreach (var target in game.Targets) if (target.Crossed(was, p, out at)) return target;
-                if (game.camps != null) foreach (var c in game.camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Crossed(was, p, out at)) return s;
+                foreach (var s in others) if (s.Crossed(was, p, out at)) return s;
                 if (Solid(game, p))
                 {
                     // (Look closer where it is between the last two steps.)

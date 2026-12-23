@@ -33,6 +33,13 @@ namespace Spork.WarStage
         /// The camps you have taken.
         public List<int> camps = new List<int>();
 
+        /// The weak town, and how things stand with it.
+        public Town.Save town = new Town.Save();
+        /// Those who come along with you, and those who never got home.
+        public bool squadMade;
+        public List<Squad.Mate> squad = new List<Squad.Mate>();
+        public List<string> lost = new List<string>();
+
         public GunDesign GunOf(GunType t)
         {
             while (guns.Count < 4) guns.Add(new GunDesign { type = (GunType)guns.Count, b = TribeColours.All[Mathf.Clamp(colour, 0, TribeColours.All.Length - 1)] });

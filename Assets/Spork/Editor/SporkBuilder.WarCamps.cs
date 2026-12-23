@@ -57,6 +57,8 @@ namespace Spork.EditorTools
                     Expect($"island {map}: three camps, {home:0} m or more from home and {apart:0} m apart, and one can walk there and back", all.Count == 3 && home > 55f && apart > 40f && all.All(c => war.finder.Find(war.startAt, c.at + Vector3.forward * 1.6f, way) && war.finder.Find(c.benchAt + Flat(c.at - c.benchAt).normalized * 1.6f, war.startAt, way)));
                     Expect($"island {map}: {string.Join(", ", all.Select(c => c.soldiers.Count))} in them, all on their feet, with {string.Join(", ", all.Select(c => c.covers.Count))} low walls", all.Select(c => c.soldiers.Count).SequenceEqual(new[] { 3, 4, 5 }) && all.All(c => c.covers.Count >= 4 && c.soldiers.All(s => war.finder.Stands(s.at))));
                 }
+                // (What you can do alone; the squad has its own check.)
+                war.camps.squad.StayHome();
                 var p = war.player;
                 var camps = war.camps;
                 var camp = camps.all[0];
@@ -211,6 +213,7 @@ namespace Spork.EditorTools
 
                 // Shotgun pellets that hit two.
                 war = OpenOutside(null, 0, null, GunType.Shotgun);
+                war.camps.squad.StayHome();
                 p = war.player; camps = war.camps; camp = camps.all[0];
                 Soldier s0 = camp.soldiers[1], s1 = camp.soldiers[2];
                 for (float y = 0f; y < 360f; y += 15f) { s0.yaw = y; if (StandBy(war, s0, 5f, 180f)) break; }
@@ -232,6 +235,7 @@ namespace Spork.EditorTools
                 data.war.guns[0] = GunDesign.Ready(GunType.Pistol, Color.white);
                 StageHandoff.StoreWar(data, false);
                 war = StartStage<WarStageGame>(WarScenePath);
+                war.camps.squad.StayHome();
                 p = war.player; camps = war.camps; camp = camps.all[0];
                 p.Stand(war.Ground(camp.flagAt + Vector3.forward * 1.2f), 0f);
                 Expect("while they are there the flag can't be raised", camps.AtFlag == null);
@@ -257,7 +261,7 @@ namespace Spork.EditorTools
                 watch.Restart();
                 war = OpenOutside();
                 Expect($"the whole stage with its camps is there in {watch.Elapsed.TotalSeconds:0.0} s", watch.Elapsed.TotalSeconds < 8.0);
-                Expect("the strip has a mark for home and each camp", war.hud.marks.Count == 4);
+                Expect("the strip has a mark for home, each camp, the town and its raiders", war.hud.marks.Count == 6);
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] camps check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
@@ -275,6 +279,7 @@ namespace Spork.EditorTools
             {
                 Random.InitState(5);
                 var war = OpenOutside();
+                war.camps.squad.StayHome();
                 int n = 0;
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 void Shoot(string what, bool hud = true)

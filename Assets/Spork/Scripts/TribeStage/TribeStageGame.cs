@@ -24,7 +24,7 @@ namespace Spork.TribeStage
         public Material groundMaterial;
 
         /// Playing, the night of the first fire, or everybody is beaten. (More are added with the later pieces.)
-        public enum Mode { Playing, FirstFire, Fallen }
+        public enum Mode { Playing, FirstFire, Fallen, Ending }
         public Mode mode;
         public FirstFire firstFire;
         /// What is left of the creature's DNA, kept for the stage after this one.
@@ -46,6 +46,7 @@ namespace Spork.TribeStage
         public Strangers strangers;
         public Fights fights;
         public FireParty party;
+        public TribeEnding ending;
         public TribeSounds sounds;
         /// The wild creatures that can be hunted: the shy and the calm ones.
         public readonly List<Member> prey = new List<Member>();
@@ -70,6 +71,8 @@ namespace Spork.TribeStage
         public const string FeastCode = "feast", TrapCode = "trick";
         /// Typing this sends a giant to your village at once (for testing).
         public const string GiantCode = "stomp";
+        /// Typing one of these settles all four tribes and starts that ending: all friends, none, or a mix (for testing).
+        public static readonly string[] EndingCodes = { "gather", "march", "watch" };
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -160,6 +163,8 @@ namespace Spork.TribeStage
             pause.onSave = Save;
             firstFire = new GameObject("First fire").AddComponent<FirstFire>();
             firstFire.Init(this);
+            ending = new GameObject("Ending").AddComponent<TribeEnding>();
+            ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
         }
 
@@ -230,9 +235,10 @@ namespace Spork.TribeStage
         public bool Save()
         {
             // (Until the first morning, the save from the hilltop is the one to go back to; and a tribe that fell isn't kept.)
-            if (mode != Mode.Playing) return false;
+            // (During the ending everybody is somewhere else. Once its card shows they are back.)
+            if (mode != Mode.Playing && !(mode == Mode.Ending && ending.CardShowing)) return false;
             var s = new SaveData { stage = SceneName, map = Island.Map, creature = home.members[0].body.design.Clone(), dna = dna };
-            var t = s.tribe = new TribeSave { lesson = hud.tutorial.Saved, time = day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
+            var t = s.tribe = new TribeSave { lesson = hud.tutorial.Saved, ended = ending.seen, time = mode == Mode.Ending ? DayCycle.DawnAt : day.time, focus = view.wantFocus, turn = view.wantYaw, distance = view.wantDistance };
             home.SaveTo(t);
             strangers.SaveTo(t);
             t.graves.AddRange(fights.graves);
@@ -260,6 +266,7 @@ namespace Spork.TribeStage
             if (t.giantIn > 0f) wild.next = t.giantIn;
             foreach (var g in t.graves) fights.Put(g);
             day.time = t.time;
+            ending.seen = t.ended;
             view.LookAt(t.focus, t.distance);
             view.wantYaw = t.turn;
             view.Snap();
@@ -362,7 +369,7 @@ namespace Spork.TribeStage
             float night = day.Night;
             void Live(Transform hut, float lit) { if (hut != null && hut.TryGetComponent<HutLife>(out var life)) life.Set(night * lit, clock); }
             if (home != null) foreach (var b in home.buildings) Live(b.model, b.Done ? 1f : 0f);
-            foreach (var t in strangers.tribes) if (t.models != null) foreach (var m in t.models) Live(m, 1f);
+            foreach (var t in strangers.tribes) if (t.models != null) foreach (var m in t.models) Live(m, ending.Dark(t.village) ? 0f : 1f);
         }
 
         bool crowded;
@@ -385,6 +392,7 @@ namespace Spork.TribeStage
             if (Paused) return;
             clock += dt;
             bool night = mode == Mode.FirstFire;
+            if (mode == Mode.Ending) { StepEnding(dt); return; }
             if (night) firstFire.Step(dt);
             else { view.Step(dt); day.Step(dt, view.focus); }
             sites.Step(dt, view.Cam);
@@ -395,6 +403,7 @@ namespace Spork.TribeStage
                 party.Step(dt);
                 wild.Step(dt);
                 shared.Step(dt);
+                ending.Watch(dt);
             }
             LiveHuts();
             trim.Step(dt);
@@ -416,6 +425,20 @@ namespace Spork.TribeStage
             hud.Step(dt, orders, view.Cam);
         }
 
+        /// In the ending only the scene moves.
+        void StepEnding(float dt)
+        {
+            ending.Step(dt);
+            if (mode != Mode.Ending) return;
+            LiveHuts();
+            trim.Step(dt);
+            GeometryUtility.CalculateFrustumPlanes(view.Cam, planes);
+            if (clock >= nextSort) { nextSort = clock + SortGap; SortNear(); }
+            sounds.Step(dt, false);
+            StepLook(dt, false);
+        }
+
+        readonly List<Vector3> carriedLights = new List<Vector3>();
         readonly List<Vector4> lamps = new List<Vector4>();
         int wornFor = -1;
 
@@ -435,10 +458,16 @@ namespace Spork.TribeStage
                 Vector4 Lamp(Vector3 at, float reach) => new Vector4(at.x, at.y, at.z, reach * (1f + 0.05f * Mathf.Sin(clock * 9f + at.x)));
                 if (home != null) foreach (var b in home.buildings) if (b.Done) Hut(b.model);
                 if (strangers.FeastFire is Vector3 feast) lamps.Add(Lamp(feast, 14f));
-                var lit = strangers.NearestFire(view.focus, home != null ? home.at : view.focus);
+                if (mode == Mode.Ending)
+                {
+                    carriedLights.Clear();
+                    ending.Lamps(carriedLights);
+                    foreach (var p in carriedLights) lamps.Add(Lamp(p, 6.5f));
+                }
+                var lit = mode == Mode.Ending ? ending.LightAt : strangers.NearestFire(view.focus, home != null ? home.at : view.focus);
                 foreach (var t in strangers.tribes)
                 {
-                    if (t.village == null || !t.village.HasFire) continue;
+                    if (t.village == null || !t.village.HasFire || ending.Dark(t.village)) continue;
                     if (t.models != null) foreach (var m in t.models) Hut(m);
                     if ((t.at - lit).sqrMagnitude > 1f) lamps.Add(Lamp(t.at + Vector3.up * 2f, 16f));
                 }
@@ -500,7 +529,7 @@ namespace Spork.TribeStage
         /// Trodden grass, dust under feet, smoke over the fires. The villages have only short grass.
         void StepLook(float dt, bool waiting)
         {
-            float night = day.Night, far = mode == Mode.FirstFire ? 0f : view.distance;
+            float night = day.Night, far = mode == Mode.FirstFire ? 0f : mode == Mode.Ending ? ending.Far : view.distance;
             // (Those nearest to the view come first: there is a limit.)
             foreach (var (_, m) in order)
             {
@@ -518,7 +547,7 @@ namespace Spork.TribeStage
             {
                 if (t.village == null || !t.village.HasFire) continue;
 
-                look.Fire(t.at, 1f, night, dt);
+                look.Fire(t.at, t.village.burning, night, dt);
             }
             WearEarth();
             Lights(night);
@@ -816,6 +845,14 @@ namespace Spork.TribeStage
                 return;
             }
             if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
+            for (int i = 0; i < EndingCodes.Length; i++)
+            {
+                if (!typed.EndsWith(EndingCodes[i])) continue;
+                typed = "";
+                strangers.SettleAll((TribeEnding.Kind)i);
+                ending.Begin((TribeEnding.Kind)i, true);
+                return;
+            }
             if (typed.EndsWith(FeastCode) || typed.EndsWith(TrapCode))
             {
                 strangers.TestFeast(typed.EndsWith(TrapCode));

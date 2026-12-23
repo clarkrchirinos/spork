@@ -55,6 +55,8 @@ namespace Spork.TribeStage
         public List<Fights.Grave> graves = new List<Fights.Grave>();
         /// How far the tutorial is (-1: it is over).
         public int lesson = -1;
+        /// The ending has been seen (it comes only once).
+        public bool ended;
         /// The last tribe fell, and this is the morning after the dream. (Not in the file.)
         [NonSerialized] public bool dreamt;
         /// The time of day, and how far it is to the next meal.

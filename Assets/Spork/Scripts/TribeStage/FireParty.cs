@@ -41,7 +41,7 @@ namespace Spork.TribeStage
             game = g;
             music = gameObject.AddComponent<CreatorMusic>();
             music.Build(MenuSounds.DanceTuneName, MenuSounds.DanceMusicBase);
-            music.isOpen = () => On && Danced > 0f && !game.Paused;
+            music.isOpen = () => (On && Danced > 0f || game.ending != null && game.ending.Dancing) && !game.Paused;
         }
 
         /// Is this one dancing? (Whoever is sent away or has to fight leaves the ring.)

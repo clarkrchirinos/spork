@@ -51,7 +51,7 @@ namespace Spork.TribeStage
     public static class StrangerHuts
     {
         public const float Radius = 2.3f;
-        static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f), Cloth = new Color(0.97f, 0.95f, 0.9f),
+        static readonly Color Log = new Color(0.33f, 0.21f, 0.14f), Pole = new Color(0.55f, 0.36f, 0.21f), Tan = new Color(0.78f, 0.6f, 0.36f), Hide = new Color(0.93f, 0.85f, 0.66f),
             Horn = new Color(0.5f, 0.52f, 0.58f), Plank = new Color(0.66f, 0.47f, 0.33f), Reed = new Color(0.72f, 0.56f, 0.34f);
 
         static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
@@ -89,14 +89,28 @@ namespace Spork.TribeStage
             life.Set(0f, 0f);
         }
 
-        /// Your own: a wall of logs with cloth behind, under a wide cloth roof with stripes in your colour.
+        /// A skirt of reeds, as thatched roofs are made of: ragged below, tucked in above. Several of them, one over the other, make
+        /// a roof. (at: a place on the roof from how far round, how far up, and how far off it.)
+        static void Reeds(MeshKit.Builder b, int n, float from, float to, System.Func<float, float, float, Vector3> at)
+        {
+            Sheet(b, n, 2, (u, v) =>
+            {
+                int i = Mathf.RoundToInt(u * n) % n;
+                float ragged = (i % 2 == 0 ? 0.03f : 0f) + 0.02f * Mathf.Sin(i * 2.4f);
+                return at(u, Mathf.Lerp(from + ragged, to, v), Mathf.Lerp(0.15f, 0.02f, v));
+            });
+        }
+
+        static readonly Color Thatch = new Color(0.74f, 0.58f, 0.36f), DarkThatch = new Color(0.62f, 0.46f, 0.28f);
+
+        /// Your own: a wall of logs with hides behind, under a wide, round roof of reeds. One layer of them is dyed in your colour.
         public static void HomeHut(Transform root, Color colour)
         {
             const string key = "home hut";
             void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached(key + " " + name, build), CellAssets.part, c);
-            float Wide(float t) => Mathf.Lerp(2.4f, 0.16f, t) - 0.32f * Mathf.Sin(Mathf.PI * t);
-            Vector3 Roof(float a, float t, float off) => Round(a, Wide(t) + off, 1.78f + 2.3f * t + off);
-            Piece("wall", Cloth, b => Sheet(b, 16, 1, (u, v) => Round(u * Whole, 1.78f, Mathf.Lerp(-0.4f, 2f, v))));
+            float Wide(float t) => Mathf.Lerp(2.5f, 0.2f, t) + 0.3f * Mathf.Sin(Mathf.PI * t);
+            Vector3 Roof(float a, float t, float off) => Round(a, Wide(t) + off, 1.62f + 2.05f * t + off * 0.6f);
+            Piece("wall", Hide, b => Sheet(b, 16, 1, (u, v) => Round(u * Whole, 1.78f, Mathf.Lerp(-0.4f, 2f, v))));
             Piece("logs", Log, b =>
             {
                 for (int i = 0; i < 14; i++)
@@ -106,25 +120,19 @@ namespace Spork.TribeStage
                     Stick(b, Round(a, 1.92f, -0.4f), Round(a, 1.86f, 1.95f), 0.13f, 0.11f);
                 }
                 Bent(b, 16, 0.12f, t => Round(t * Whole, 1.92f, 1.85f));
-                Stick(b, new Vector3(0f, 3.8f, 0f), new Vector3(0f, 5f, 0f), 0.12f, 0.1f);
+                // The ends of the poles inside stick out at the top, a bit crooked.
+                for (int i = 0; i < 4; i++) { float a = i * Whole / 4f + 0.5f; Stick(b, Round(a + Mathf.PI, 0.16f, 3.3f), Round(a, 0.34f, 4.35f + 0.12f * (i % 3)), 0.075f, 0.055f); }
             });
-            Piece("roof", Cloth, b => Sheet(b, 16, 5, (u, v) => Roof(u * Whole, v, 0f)));
-            Piece("hem", Tan, b =>
-            {
-                Bent(b, 16, 0.13f, t => Roof(t * Whole, 0f, 0f));
-                Bent(b, 8, 0.1f, t => Roof(t * Whole, 1f, 0f));
-                for (int i = 0; i < 4; i++) { float a = i * Whole / 4f + Whole / 8f; Bent(b, 5, 0.07f, t => Roof(a, t, 0f)); }
-            });
-            Piece("stripes", colour, b =>
-            {
-                for (int i = 0; i < 12; i++) Stripe(b, i * Whole / 12f);
-            });
-            void Stripe(MeshKit.Builder b, float a) => Sheet(b, 1, 6, (u, v) => { float t = 0.03f + v * 0.95f; return Roof(a + (u - 0.5f) * Mathf.Lerp(0.42f, 0.1f, t) / Mathf.Max(0.16f, Wide(t)), t, 0.035f); });
+            void Layer(MeshKit.Builder b, float from, float to) => Reeds(b, 40, from, to, (u, t, off) => Roof(u * Whole, t, off));
+            Piece("roof", Thatch, b => { Layer(b, 0f, 0.3f); Layer(b, 0.44f, 0.72f); });
+            Piece("dark reeds", DarkThatch, b => Layer(b, 0.66f, 1f));
+            Piece("dyed", colour, b => Layer(b, 0.22f, 0.5f));
+            Piece("hem", Tan, b => { Bent(b, 12, 0.07f, t => Roof(t * Whole, 0.93f, 0.06f)); Bent(b, 12, 0.06f, t => Roof(t * Whole, 0.98f, 0.05f)); });
             Door(root, key, b => Sheet(b, 4, 4, (u, v) => Round(Front + (u * 2f - 1f) * Mathf.Lerp(0.31f, 0.14f, v * v), 1.84f, v * 1.68f)));
         }
 
-        /// The small hut of the thinking stone: a low round wall that is open in front, under a striped cloth roof that rises to a
-        /// high peak over the way in, so that the stone can be seen from above. A lamp hangs in it, and a golden swirl stands on top.
+        /// The small hut of the thinking stone: a low round wall that is open in front, under a roof of reeds that rises to a high
+        /// peak over the way in, so that the stone can be seen from above. A lamp hangs in it, and a golden swirl stands on top.
         public static void StoneHut(Transform root, Color colour)
         {
             const string key = "stone hut";
@@ -138,8 +146,9 @@ namespace Spork.TribeStage
             {
                 float a = Turn(u), front = Mathf.Pow(Mathf.Abs(u * 2f - 1f), 3f);
                 var p = Vector3.Lerp(Round(a, 2.5f, 1.52f + 0.55f * front), peak, t);
-                p.y -= Mathf.Sin(t * Mathf.PI) * Mathf.Lerp(0.36f, 0.1f, front);
-                return p + Round(a, off, off);
+                // (Round like the other huts' roofs, but straight at the way in.)
+                p += Round(a, 0.3f, 0.12f) * (Mathf.Sin(t * Mathf.PI) * (1f - front));
+                return p + Round(a, off, off * 0.6f);
             }
             void Swirl(MeshKit.Builder b, float size, float thick, System.Func<float, float, Vector3> at)
             {
@@ -164,21 +173,19 @@ namespace Spork.TribeStage
             {
                 foreach (float x in new[] { -0.48f, 0.48f }) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, ThinkingStone.Top - 0.01f, 0f), Vector3.zero, new Vector3(0.38f, 0.035f, 0.38f)), 14, 4);
             });
-            Piece("wall", Hide, b => Sheet(b, 16, 2, (u, v) => Round(Turn(u), 1.93f, Mathf.Lerp(-0.2f, 1.66f + 0.4f * Mathf.Pow(Mathf.Abs(u * 2f - 1f), 3f), v))));
+            Piece("wall", Hide, b => Sheet(b, 16, 2, (u, v) => Round(Turn(u), 1.93f, Mathf.Lerp(-0.2f, 2.12f, v))));
             Piece("logs", Log, b =>
             {
-                for (int i = 0; i <= 8; i++) { float a = Turn(i / 8f); bool side = i == 0 || i == 8; Stick(b, Round(a, 2.02f, -0.4f), Round(a, 2.02f, side ? 2.36f : 1.6f), side ? 0.16f : 0.11f, side ? 0.13f : 0.1f); }
+                for (int i = 0; i <= 8; i++) { float a = Turn(i / 8f); bool side = i == 0 || i == 8; Stick(b, Round(a, 2.02f, -0.4f), Round(a, 2.02f, side ? 2.36f : 2f), side ? 0.16f : 0.11f, side ? 0.13f : 0.1f); }
                 // The bent poles that hold up the peak, and three more under the cloth.
                 foreach (float u in new[] { 0f, 1f }) Bent(b, 9, 0.1f, t => Roof(u, t, 0.01f));
                 foreach (float u in new[] { 0.25f, 0.5f, 0.75f }) Bent(b, 14, 0.05f, t => Roof(u, 0.03f + t * 0.95f, 0f) + Vector3.down * 0.17f);
                 Stick(b, peak + new Vector3(0f, -0.2f, 0f), peak + new Vector3(0f, 0.42f, 0f), 0.11f, 0.08f);
             });
-            Piece("roof", Cloth, b => Sheet(b, 20, 7, (u, v) => Roof(u, v, 0f)));
-            Piece("stripes", colour, b =>
-            {
-                for (int i = 0; i < 9; i++) { float mid = (i + 0.5f) / 9f; Sheet(b, 2, 7, (u, v) => Roof(mid + (u - 0.5f) * 0.056f, 0.02f + v * 0.95f, 0.04f)); }
-            });
-            Piece("hem", Tan, b => Bent(b, 20, 0.09f, t => Roof(t, 0f, 0f)));
+            void Layer(MeshKit.Builder b, float from, float to) => Reeds(b, 30, from, to, Roof);
+            Piece("roof", Thatch, b => { Layer(b, 0f, 0.3f); Layer(b, 0.44f, 0.72f); });
+            Piece("dark reeds", DarkThatch, b => Layer(b, 0.66f, 0.98f));
+            Piece("dyed", colour, b => Layer(b, 0.22f, 0.5f));
             Piece("gold", gold, b =>
             {
                 for (int i = 0; i < 12; i++) { float a = i * Mathf.PI / 6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.05f, 0.95f, Mathf.Sin(a) * 0.86f), Vector3.zero, Vector3.one * 0.06f), 6, 4); }
@@ -196,10 +203,17 @@ namespace Spork.TribeStage
                 life.dangles.Add(hang);
                 return hang;
             }
-            // Little flags along both edges of the roof, in front.
+            // A string of wooden beads and one painted one on each side of the way in.
             foreach (float u in new[] { 0f, 1f })
-                foreach (float t in new[] { 0.1f, 0.3f, 0.5f, 0.7f })
-                    Village.Piece(Hang("dangle", Roof(u, t, -0.05f)), "flag", MeshKit.Cached(key + " flag", b => MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(1f, 0.25f, 1f)), 4, 0.15f, 0.36f)), CellAssets.part, colour);
+            {
+                var hang = Hang("dangle", Roof(u, 0.03f, 0f));
+                Village.Piece(hang, "beads", MeshKit.Cached(key + " beads", b =>
+                {
+                    Stick(b, Vector3.zero, Vector3.down * 0.7f, 0.018f, 0.018f);
+                    foreach (float y in new[] { 0.3f, 0.45f }) MeshKit.Sphere(b, MeshKit.TRS(Vector3.down * y, Vector3.zero, Vector3.one * 0.07f), 6, 4);
+                }), CellAssets.part, Tan);
+                Village.Piece(hang, "bead", MeshKit.Cached(key + " bead", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.down * 0.68f, Vector3.zero, new Vector3(0.1f, 0.14f, 0.1f)), 7, 5)), CellAssets.part, colour);
+            }
             var lantern = Hang("lantern", peak + new Vector3(0f, -0.15f, -0.1f));
             Village.Piece(lantern, "cord", MeshKit.Cached(key + " cord", b => { Stick(b, Vector3.zero, Vector3.down * 0.34f, 0.025f, 0.025f); MeshKit.Cone(b, Up(0f, -0.42f, 0f), 8, 0.19f, 0.12f, 0.04f); MeshKit.Cone(b, Up(0f, -0.76f, 0f), 8, 0.1f, 0.07f, 0.14f); }), CellAssets.part, Log);
             Village.Piece(lantern, "door", MeshKit.Cached(key + " lamp", b => MeshKit.Sphere(b, MeshKit.TRS(Vector3.down * 0.56f, Vector3.zero, new Vector3(0.17f, 0.18f, 0.17f)), 10, 7)), CellAssets.glow, gold);

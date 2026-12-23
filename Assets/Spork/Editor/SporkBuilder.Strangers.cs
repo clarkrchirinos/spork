@@ -338,7 +338,7 @@ namespace Spork.EditorTools
                 var at = RoomFor(game, BuildingKind.Hut).Value;
                 var hut = game.buildings.Put(BuildingKind.Hut, at, at, 1f);
                 game.home.Finished(hut, false);
-                Expect("yours too: the hut and the chief", Same(Tint(hut.model, "stripes"), game.home.Colour) && Same(Tint(game.home.Chief.headdress, "fronds"), game.home.Colour));
+                Expect("yours too: the hut and the chief", Same(Tint(hut.model, "dyed"), game.home.Colour) && Same(Tint(game.home.Chief.headdress, "fronds"), game.home.Colour));
 
                 // Night and wind.
                 var stilts = all.tribes.Find(t => t.entry.hut == 3).models[0];

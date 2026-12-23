@@ -233,7 +233,7 @@ namespace Spork.EditorTools
             var v = game.home;
             var stone = v.stone;
             var hut = v.buildings.First(b => b.kind == BuildingKind.Thinking).model;
-            Expect("it has a wall, a roof and stripes in your colour", hut.Find("wall") != null && hut.Find("roof") != null && Same(Tint(hut, "stripes"), v.Colour));
+            Expect("it has a wall, a roof and dyed reeds in your colour", hut.Find("wall") != null && hut.Find("roof") != null && Same(Tint(hut, "dyed"), v.Colour));
 
             // Is anything of the hut between the view and what lies on the stone?
             var tris = hut.GetComponentsInChildren<MeshFilter>().SelectMany(f => { var p = f.sharedMesh.vertices; return f.sharedMesh.triangles.Select(i => f.transform.TransformPoint(p[i])); }).ToArray();

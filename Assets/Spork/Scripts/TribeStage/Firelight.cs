@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.Cell;
 using Spork.CreatureStage;
 using UnityEngine;
@@ -39,14 +40,47 @@ namespace Spork.TribeStage
         {
             var root = new GameObject("flames").transform;
             root.SetParent(parent, false);
-            void Flame(string name, float wide, float tall, Color c) => Village.Piece(root, name, MeshKit.Cached(name, b =>
-            {
-                for (int i = 0; i < 4; i++)
-                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(Mathf.Cos(i * 1.7f), 0f, Mathf.Sin(i * 1.7f)) * wide * 0.45f + Vector3.up * 0.25f, new Vector3(-90f + i * 5f, i * 40f, 0f), Vector3.one), 6, wide * 0.55f, tall * (1f - i * 0.14f));
-            }), CellAssets.glow, c);
-            Flame("fireOuter", 0.7f, 1.5f, new Color(1.5f, 0.55f, 0.12f));
-            Flame("fireInner", 0.42f, 1.75f, new Color(1.9f, 1.3f, 0.4f));
+            var go = new GameObject("fire");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = MeshKit.CachedMesh("fireCards", Cards);
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = Sea.Look("LandFire");
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
             return root;
+        }
+
+        /// Flat cards that the shader turns to the camera: the glow behind, a big flame between smaller ones, and sparks.
+        static Mesh Cards()
+        {
+            var at = new List<Vector3>();
+            var uv = new List<Vector4>();
+            var size = new List<Vector2>();
+            var tris = new List<int>();
+            void Card(Vector3 foot, int kind, float half, float tall, float seed)
+            {
+                int n = at.Count;
+                foreach (var (x, y) in new[] { (-1f, 0f), (-1f, 1f), (1f, 1f), (1f, 0f) })
+                {
+                    at.Add(foot);
+                    uv.Add(new Vector4(x, y, kind, seed));
+                    size.Add(new Vector2(half, tall));
+                }
+                tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
+            }
+            Card(new Vector3(0f, -1.3f, 0f), 1, 2.3f, 4.4f, 1f);
+            Card(new Vector3(-0.42f, 0.06f, 0.22f), 0, 0.62f, 1.45f, 3f);
+            Card(new Vector3(0.46f, 0.06f, 0.1f), 0, 0.58f, 1.3f, 7f);
+            Card(new Vector3(0f, 0.08f, 0f), 0, 0.98f, 2.25f, 5f);
+            Card(new Vector3(0.1f, 0.04f, -0.36f), 0, 0.5f, 0.95f, 11f);
+            Card(new Vector3(0f, 0.3f, 0f), 2, 1f, 3.6f, 13f);
+            var m = new Mesh();
+            m.SetVertices(at);
+            m.SetUVs(0, uv);
+            m.SetUVs(1, size);
+            m.SetTriangles(tris, 0);
+            m.bounds = new Bounds(new Vector3(0f, 1.2f, 0f), new Vector3(5f, 6f, 5f));
+            return m;
         }
 
         /// They flicker, and are this big (0: no flames).
@@ -54,7 +88,8 @@ namespace Spork.TribeStage
         {
             if (flames.gameObject.activeSelf != size > 0.01f) flames.gameObject.SetActive(size > 0.01f);
             flames.localScale = Vector3.one * size;
-            foreach (Transform t in flames) t.localScale = new Vector3(1f, 1f + 0.16f * Mathf.Sin(clock * (t.name == "fireOuter" ? 8f : 11f)), 1f);
+            // (The flames themselves move in the shader; this is the fire breathing.)
+            foreach (Transform t in flames) t.localScale = new Vector3(1f, 1f + 0.05f * Mathf.Sin(clock * 5f) + 0.04f * Mathf.Sin(clock * 8.3f), 1f);
         }
 
         /// A branch with one burning end. It lies along its z.

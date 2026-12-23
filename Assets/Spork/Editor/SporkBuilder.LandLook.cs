@@ -47,6 +47,7 @@ namespace Spork.EditorTools
             }
             Look("LandSky", "LandSky");
             Look("LandPuff", "LandPuff");
+            Look("LandFire", "LandFire");
             Look("LandGrass", "LandGrass").SetFloat("_Box", LandLook.Box);
             var motes = Look("LandMotes", "SeaDust");
             motes.SetColor("_BaseColor", new Color(1f, 0.97f, 0.88f, 0.5f));
@@ -63,7 +64,7 @@ namespace Spork.EditorTools
         {
             int fails = 0;
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
-            foreach (var name in new[] { "LandSky", "LandGrass", "LandMotes", "LandPuff" })
+            foreach (var name in new[] { "LandSky", "LandGrass", "LandMotes", "LandPuff", "LandFire" })
             {
                 var m = Sea.Look(name);
                 Expect($"the {name} look is there and its shader works", m != null && m.shader != null && m.shader.isSupported && !ShaderUtil.ShaderHasError(m.shader));

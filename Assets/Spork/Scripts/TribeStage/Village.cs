@@ -115,17 +115,36 @@ namespace Spork.TribeStage
             flames = Firelight.Flames(root);
             Piece(root, "stones", MeshKit.Cached("fireStones", b =>
             {
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 11; i++)
                 {
-                    float a = i * Mathf.PI * 2f / 9f;
-                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.15f, 0.1f, Mathf.Sin(a) * 1.15f), new Vector3(0f, i * 50f, 0f), new Vector3(0.34f, 0.26f, 0.28f)), 7, 5, 0.2f, i + 1);
+                    float a = i * Mathf.PI * 2f / 11f, s = 1f + 0.22f * Mathf.Sin(i * 2.3f);
+                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * 1.22f, 0.1f, Mathf.Sin(a) * 1.22f), new Vector3(i * 13f, i * 50f, 0f), new Vector3(0.34f, 0.25f, 0.27f) * s), 9, 6, 0.16f, i + 1);
                 }
             }), CellAssets.part, Island.RockColor);
-            Piece(root, "logs", MeshKit.Cached("fireLogs", b =>
+            // Ashes, and coals that glow between them.
+            Piece(root, "ashes", MeshKit.Cached("fireAshes", b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.02f, 0f), Vector3.zero, new Vector3(1.08f, 0.13f, 1.08f)), 16, 6, 0.08f, 5)), CellAssets.part, new Color(0.17f, 0.14f, 0.16f));
+            Piece(root, "coals", MeshKit.Cached("fireCoals", b =>
             {
-                for (int i = 0; i < 5; i++)
-                    MeshKit.Cone(b, Matrix4x4.Rotate(Quaternion.Euler(0f, i * 72f, 0f)) * MeshKit.TRS(new Vector3(0f, 0.08f, -0.85f), new Vector3(-38f, 0f, 0f), Vector3.one), 6, 0.13f, 1.15f, 0.09f);
-            }), CellAssets.part, Island.Bark);
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * 2.39996f, r = 0.2f * Mathf.Sqrt(i + 0.5f);
+                    MeshKit.Sphere(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * r, 0.14f - r * 0.05f, Mathf.Sin(a) * r), new Vector3(0f, i * 40f, 0f), new Vector3(0.12f, 0.07f, 0.1f) * (1f + 0.3f * Mathf.Sin(i * 1.9f))), 7, 4, 0.22f, i + 2);
+                }
+            }), CellAssets.glow, new Color(1.5f, 0.3f, 0.06f));
+            // Logs leaning together: bark, pale where they were cut, and black where they burn.
+            void Logs(string name, float from, float to, float fat, Color c) => Piece(root, name, MeshKit.Cached(name, b =>
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    float lean = -36f - 6f * (i % 3), wide = 0.14f + 0.02f * (i % 2);
+                    var log = Matrix4x4.Rotate(Quaternion.Euler(0f, i * 60f + 9f * (i % 2), 0f)) * MeshKit.TRS(new Vector3(0f, 0.12f, -0.92f), new Vector3(lean, 0f, 0f), Vector3.one);
+                    float Thick(float z) => Mathf.Lerp(wide, wide * 0.6f, z) * fat;
+                    MeshKit.Cone(b, log * Matrix4x4.Translate(Vector3.forward * from * 1.3f), 8, Thick(from), (to - from) * 1.3f, Thick(to));
+                }
+            }), CellAssets.part, c);
+            Logs("logs", 0f, 0.62f, 1f, Island.Bark);
+            Logs("cut ends", -0.012f, 0.012f, 0.84f, new Color(0.88f, 0.7f, 0.48f));
+            Logs("burnt ends", 0.56f, 1f, 1.05f, new Color(0.11f, 0.08f, 0.09f));
         }
 
     }

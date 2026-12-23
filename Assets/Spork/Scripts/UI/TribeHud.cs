@@ -372,6 +372,7 @@ namespace Spork.UI
             toastBox.gameObject.SetActive(false);
             PopIn.On(toastBox);
 
+            events = new EventList(root);
             BuildVillage(root);
             map = TribeMap.Make(game, root);
             strangers = new StrangerHud(game, root);
@@ -401,6 +402,10 @@ namespace Spork.UI
             text.verticalOverflow = VerticalWrapMode.Truncate;
             return bar;
         }
+
+        /// Something happened: small words on the left. (Toast answers what you just did, in the middle.)
+        public void Event(string text, float secs = 5f, bool bad = false) => events.Add(text, secs, bad);
+        public EventList events;
 
         public void Toast(string text, float secs = 4f)
         {
@@ -445,6 +450,8 @@ namespace Spork.UI
             if (ToastShowing && clock > toastUntil) toastBox.gameObject.SetActive(false);
             SetPicked(orders.picked);
             StepVillage(orders, cam);
+            // (Under the Tribe button, or under the jobs while those are open.)
+            events.Step(dt, (JobsOpen ? jobsBox : (RectTransform)tribeButton.transform).offsetMin.y - 14f);
             StepThought(cam);
             map.Step(dt);
             strangers.Step(dt, cam);

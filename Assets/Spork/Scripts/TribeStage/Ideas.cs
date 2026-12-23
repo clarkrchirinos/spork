@@ -218,14 +218,14 @@ namespace Spork.TribeStage
                 Puff(new Color(1.7f, 1.3f, 0.4f), CellAssets.glow, 22, 3.2f);
                 game.home.Learned(idea);
                 var info = Ideas.Of(idea);
-                game.hud.Toast("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.how + " " + info.does + (info.later ? " (It has no use yet.)" : Ideas.HutOf(idea) is BuildingKind hut && !game.home.Stands(hut) ? " Build a " + Buildings.Of(hut).name.ToLowerInvariant() + " for it!" : ""), 8f);
+                game.hud.Event("Idea: " + Ideas.Name(idea).ToLowerInvariant() + "! " + info.how + " " + info.does + (info.later ? " (It has no use yet.)" : Ideas.HutOf(idea) is BuildingKind hut && !game.home.Stands(hut) ? " Build a " + Buildings.Of(hut).name.ToLowerInvariant() + " for it!" : ""), 8f);
                 game.hud.Think(who, UI.Pictures.Of(idea));
             }
             else
             {
                 tried.Add(Pair(a, b));
                 Puff(new Color(0.13f, 0.12f, 0.15f), CellAssets.part, 26, 1.6f);
-                game.hud.Toast(Ideas.Joke(a, b), 7f);
+                game.hud.Event(Ideas.Joke(a, b), 7f);
                 game.hud.Think(who, UI.Pictures.Oops);
             }
             return true;

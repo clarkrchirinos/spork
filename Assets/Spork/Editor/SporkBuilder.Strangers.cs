@@ -54,7 +54,7 @@ namespace Spork.EditorTools
                 Expect("nothing comes before 4 minutes", all.Newest == null);
                 Wait(3f);
                 var a = all.tribes[0];
-                Expect("then there is a sail on the sea", a.Standing == Standing.Sailing && hud.toastText.text.Contains("sail") && a.raft != null && Island.Out(a.raft.position.x, a.raft.position.z) > 1.1f);
+                Expect("then there is a sail on the sea", a.Standing == Standing.Sailing && hud.events.Last.Contains("sail") && a.raft != null && Island.Out(a.raft.position.x, a.raft.position.z) > 1.1f);
                 Expect("they all stand on the raft, the chief in front with a headdress", a.village.members.Count == 5 && a.village.members.All(m => m.aboard && FlatGap(m.Position, a.raft.position) < 4.5f && m.Position.y > a.raft.position.y) && a.village.Chief.headdress != null);
                 Expect("their chief's face is on the sign", a.face != null && a.face.texture.GetPixels32().Select(c => (c.r >> 4, c.g >> 4, c.b >> 4)).Distinct().Count() > 12);
                 float far = FlatGap(a.raft.position, a.landing);
@@ -112,7 +112,7 @@ namespace Spork.EditorTools
                 hud.strangers.askButton.onClick.Invoke();
                 carrier = v.members.Find(m => m.task != Member.Task.None && m.site.work == Work.Bring);
                 float took = Until(200f, () => a.hearts == 1);
-                Expect($"brought there ({took:0} s), it gives a heart", a.hearts == 1 && a.favour.Ask == Ask.None && carrier.wear.Carried == null && v.Count(Good.Wood) == 40 - much && hud.toastText.text.Contains("1 of 4"));
+                Expect($"brought there ({took:0} s), it gives a heart", a.hearts == 1 && a.favour.Ask == Ask.None && carrier.wear.Carried == null && v.Count(Good.Wood) == 40 - much && hud.events.Last.Contains("1 of 4"));
                 Run(0.1f);
                 Expect("the sign shows it", hud.strangers.HeartsShowing(0) == 1);
                 Until(200f, () => carrier.state == Member.State.Working && FlatGap(carrier.Position, v.at) < 20f);
@@ -121,7 +121,7 @@ namespace Spork.EditorTools
                 // Left undone.
                 all.AskFrom(a, Ask.Bring, Good.Stone);
                 Wait(Strangers.AskFor + 1f);
-                Expect("a favour left for 5 minutes goes away, without a heart", a.favour.Ask == Ask.None && a.hearts == 1 && hud.toastText.text.Contains("gave up"));
+                Expect("a favour left for 5 minutes goes away, without a heart", a.favour.Ask == Ask.None && a.hearts == 1 && hud.events.Last.Contains("gave up"));
 
                 // Somebody lost.
                 game.day.time = 0.05f;

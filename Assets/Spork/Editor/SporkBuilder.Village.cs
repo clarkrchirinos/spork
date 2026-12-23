@@ -274,7 +274,7 @@ namespace Spork.EditorTools
             Set(Good.Food, 0);
             float hungry = Walk();
             Expect($"with no food they are half as fast ({fed:0.0} m, {hungry:0.0} m)", Mathf.Abs(hungry / fed - 0.5f) < 0.12f);
-            Expect("and the screen says so", hud.toastText.text.Contains("food is gone") && game.Goal().Contains("Food"));
+            Expect("and the screen says so", hud.events.Last.Contains("food is gone") && game.Goal().Contains("Food"));
 
             // Left alone for a whole day, a village lives on.
             var jobs = new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard, Job.Hunter };

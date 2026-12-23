@@ -243,7 +243,7 @@ namespace Spork.TribeStage
             transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
             state = chief && Mine ? State.Ordered : State.Working;
             restUntil = clock + 1f;
-            if (chief && Mine) Game.hud.Toast("Your chief is well again!", 5f);
+            if (chief && Mine) Game.hud.Event("Your chief is well again!", 5f);
         }
 
         void StepHealth(float dt)

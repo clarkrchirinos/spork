@@ -134,7 +134,7 @@ namespace Spork.EditorTools
             Expect("sent away, somebody else goes on", stone.site.taken != null && stone.site.taken != v.members[3] && stone.progress >= far);
             var tinkerer = stone.site.taken;
             Until(40f, () => !stone.lying.HasValue);
-            Expect("then the idea is found, and the screen says so", v.Knows(Idea.Baskets) && hud.toastText.text.Contains("Idea: baskets") && stone.Puffing);
+            Expect("then the idea is found, and the screen says so", v.Knows(Idea.Baskets) && hud.events.Last.Contains("Idea: baskets") && stone.Puffing);
             Run(0.5f);
             Expect("with its picture over the finder's head", hud.Thought == Pictures.Of(Idea.Baskets) && tinkerer.site != stone.site);
             Run(8f);
@@ -153,7 +153,7 @@ namespace Spork.EditorTools
             v.members[1].transform.position = OnGround(stone.at + new Vector3(2.5f, 0f, 0f));
             Expect("a silly pair can be tried once", stone.Begin(Thing.Meat, Thing.Fruit) && v.Count(Good.Fruit) == 8 && v.Count(Good.Meat) == 8);
             Until(40f, () => !stone.lying.HasValue);
-            Expect("it goes wrong in a funny way", hud.toastText.text == Ideas.Joke(Thing.Fruit, Thing.Meat) && stone.found.Count == 1);
+            Expect("it goes wrong in a funny way", hud.events.Last == Ideas.Joke(Thing.Fruit, Thing.Meat) && stone.found.Count == 1);
             Expect("and is crossed off, either way round", stone.Tried(Thing.Fruit, Thing.Meat) && !stone.Begin(Thing.Fruit, Thing.Meat) && !stone.Begin(Thing.Meat, Thing.Fruit));
             game.OpenIdeas();
             Expect("the page lists it", page.noGood.text.Contains("fruit + meat"));

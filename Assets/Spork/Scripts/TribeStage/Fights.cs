@@ -150,8 +150,8 @@ namespace Spork.TribeStage
         public void Beat(Member chief)
         {
             game.look.puffs.Burst(chief.Middle, 0.5f, 16, 2.6f, 0.8f, 0.4f, new Color(1f, 0.95f, 0.8f, 0.8f));
-            if (chief.Mine) game.hud.Toast("Your chief is beaten! It limps to the fire and needs a minute and a half to get well.", 7f);
-            else game.hud.Toast("The chief of the " + chief.village.title + " is beaten and limps home.", 5f);
+            if (chief.Mine) game.hud.Event("Your chief is beaten! It limps to the fire and needs a minute and a half to get well.", 7f, true);
+            else game.hud.Event("The chief of the " + chief.village.title + " is beaten and limps home.", 5f);
         }
 
         // ---------- The tricks ----------
@@ -263,7 +263,7 @@ namespace Spork.TribeStage
             game.orders.picked.Remove(m);
             m.transform.SetParent(transform, true);
             falling.Add(new Falling { t = m.transform, at = m.Position, turn = m.transform.rotation, scale = m.transform.localScale, height = m.Height });
-            if (mine) game.hud.Toast("One of your tribe has fallen. A stone and a flower mark the place.", 6f);
+            if (mine) game.hud.Event("One of your tribe has fallen. A stone and a flower mark the place.", 6f, true);
         }
 
         void StepFalling(float dt)

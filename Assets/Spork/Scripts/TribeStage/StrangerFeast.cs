@@ -69,7 +69,7 @@ namespace Spork.TribeStage
             t.feastClock = 0f;
             t.raidIn = RaidEvery;
             SetOff(t);
-            game.hud.Toast("The " + t.Name + " are coming to your feast! Watch them on their way. Does anything look odd?", 8f);
+            game.hud.Event("The " + t.Name + " are coming to your feast! Watch them on their way. Does anything look odd?", 8f);
             return true;
         }
 
@@ -185,7 +185,7 @@ namespace Spork.TribeStage
                     t.feast = (int)FeastPart.Eating;
                     t.feastClock = 0f;
                     if (!Hosting) Call();
-                    game.hud.Toast("The feast begins! Everybody eats, and then they dance.", 6f);
+                    game.hud.Event("The feast begins! Everybody eats, and then they dance.", 6f);
                     break;
                 case FeastPart.Eating:
                     if (!Hosting) Call();
@@ -214,7 +214,7 @@ namespace Spork.TribeStage
             t.feast = 0;
             game.home.Put(Good.Fruit, FeastFood);
             foreach (var m in Guests.Concat(t.village.members).Distinct().ToList()) m.LeaveFeast();
-            game.hud.Toast("The " + t.Name + " couldn't find the way to your feast. The food is back in your store.", 7f);
+            game.hud.Event("The " + t.Name + " couldn't find the way to your feast. The food is back in your store.", 7f);
         }
 
         /// Friends for good.
@@ -230,7 +230,7 @@ namespace Spork.TribeStage
                 m.LeaveFeast();
             }
             foreach (var m in game.home.members) if (Flat(m.Position, FeastAt) < 12f) game.hud.strangers.Love(m);
-            game.hud.Toast("What a feast! You and the " + t.Name + " are friends for good. They will bring you something now and then.", 9f);
+            game.hud.Event("What a feast! You and the " + t.Name + " are friends for good. They will bring you something now and then.", 9f);
             game.autoSave.Soon();
         }
 
@@ -243,6 +243,7 @@ namespace Spork.TribeStage
             t.full = 0f;
             t.angry = AngryTime;
             game.sounds.Betray(FeastAt);
+            game.hud.Event("The " + t.Name + " betrayed you at the feast!", 8f, true);
             game.hud.Toast("The dancing stops. It's a trap! Fight for your village!", 8f);
             var guests = Guests.Where(m => m.CanFight).ToList();
             foreach (var m in guests)
@@ -276,7 +277,7 @@ namespace Spork.TribeStage
                 m.LeaveFeast();
                 if (took.Count > 0) m.wear.Carry(took[n++ % took.Count]);
             }
-            game.hud.Toast("You lost the fight. The " + t.Name + " take half of everything you have, and go home.", 9f);
+            game.hud.Event("You lost the fight. The " + t.Name + " take half of everything you have, and go home.", 9f, true);
             game.autoSave.Soon();
         }
 

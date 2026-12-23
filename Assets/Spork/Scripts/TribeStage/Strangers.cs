@@ -270,7 +270,7 @@ namespace Spork.TribeStage
             PutRaft(t, 0f);
             foreach (var m in t.village.members) m.Board(true);
             Aboard(t);
-            game.hud.Toast("A sail on the sea! Strangers are coming. Click their sign at the top to see them.", 8f);
+            game.hud.Event("A sail on the sea! Strangers are coming. Click their sign at the top to see them.", 8f);
         }
 
         static void Aboard(StrangerTribe t)
@@ -304,7 +304,7 @@ namespace Spork.TribeStage
             v.burning = 1f;
             t.standing = (int)Standing.Stranger;
             t.wait = 20f;
-            game.hud.Toast("The " + t.Name + " have made a home on your island. Click their village to meet them.", 8f);
+            game.hud.Event("The " + t.Name + " have made a home on your island. Click their village to meet them.", 8f);
         }
 
         /// The first that hasn't come yet, or null.
@@ -362,7 +362,7 @@ namespace Spork.TribeStage
         {
             if (t.Full) return;
             t.hearts++;
-            game.hud.Toast(why + (t.Full ? " All four hearts! The " + t.Name + " love your tribe." : " A heart from the " + t.Name + ": " + t.hearts + " of " + Hearts + "."), 7f);
+            game.hud.Event(why + (t.Full ? " All four hearts! The " + t.Name + " love your tribe." : " A heart from the " + t.Name + ": " + t.hearts + " of " + Hearts + "."), 7f);
         }
 
         /// An idea of yours that they like wins a heart, once each.
@@ -397,7 +397,7 @@ namespace Spork.TribeStage
             if (f.Ask == Ask.Lost && leader != null) Follow(t, leader);
             bool busy = leader != null || f.Ask == Ask.Bring && Carrying(t, false) || f.Ask == Ask.Help && game.home.members.Exists(m => m.site == t.site);
             if (busy || (f.left -= dt) > 0f) return;
-            game.hud.Toast("The " + t.Name + " gave up waiting. They will ask for something else.", 5f);
+            game.hud.Event("The " + t.Name + " gave up waiting. They will ask for something else.", 5f, true);
             End(t);
         }
 
@@ -525,7 +525,7 @@ namespace Spork.TribeStage
         {
             if (!s.tribe.carries.Remove(s)) return;
             game.home.Put(s.good, s.much);
-            game.hud.Toast("They turned round. The " + Name(s.good) + (s.good == Good.Shell ? " are" : " is") + " back in your village.", 4f);
+            game.hud.Event("They turned round. The " + Name(s.good) + (s.good == Good.Shell ? " are" : " is") + " back in your village.", 4f);
         }
 
         /// What is on its way (it counts as yours in a saved game).
@@ -646,7 +646,7 @@ namespace Spork.TribeStage
                 last.hearts = Hearts;
                 last.angry = 0f;
                 End(last);
-                game.hud.Toast("All four hearts! The " + last.Name + " love your tribe.", 6f);
+                game.hud.Event("All four hearts! The " + last.Name + " love your tribe.", 6f);
             }
             else if (Next != null) SetSail(Next);
         }

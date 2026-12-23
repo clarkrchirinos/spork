@@ -42,7 +42,7 @@ namespace Spork.TribeStage
             {
                 End(t);
                 t.full = 0f;
-                game.hud.Toast("The " + t.Name + " are angry!" + (t.hearts > 0 ? " All their hearts are gone." : " Stand together!"), 5f);
+                game.hud.Event("The " + t.Name + " are angry!" + (t.hearts > 0 ? " All their hearts are gone." : " Stand together!"), 5f, true);
                 t.hearts = 0;
             }
             t.angry = AngryTime;
@@ -65,7 +65,7 @@ namespace Spork.TribeStage
             if (t.raid > 0)
             {
                 if (t.village.members.Exists(m => m.Raiding)) return;
-                game.hud.Toast(t.took > 0 ? "The raiders got away with " + t.took + " food." : t.raidLost == t.raid ? "You beat every one of the raiders!" : "The raiders ran home with nothing!", 6f);
+                game.hud.Event(t.took > 0 ? "The raiders got away with " + t.took + " food." : t.raidLost == t.raid ? "You beat every one of the raiders!" : "The raiders ran home with nothing!", 6f, true);
                 t.raid = 0;
                 return;
             }
@@ -144,7 +144,7 @@ namespace Spork.TribeStage
         public void Paid(Member m)
         {
             game.home.Put(m.carrying, m.load);
-            game.hud.Toast((m.village.tribe.Standing == Standing.Friend ? "Your friends, the " : "The ") + m.village.title + (m.village.tribe.Standing == Standing.Friend ? "," : "") + " bring you " + m.load + " " + Name(m.carrying) + ".", 5f);
+            game.hud.Event((m.village.tribe.Standing == Standing.Friend ? "Your friends, the " : "The ") + m.village.title + (m.village.tribe.Standing == Standing.Friend ? "," : "") + " bring you " + m.load + " " + Name(m.carrying) + ".", 5f);
         }
 
         // ---------- Mercy ----------
@@ -185,7 +185,7 @@ namespace Spork.TribeStage
                     t.payIn = PayEvery;
                     t.eggIn = YoungEvery;
                     chief.Well();
-                    game.hud.Toast("The " + t.Name + " stay, and bring you " + Pays + " of something every " + PayEvery / 60f + " minutes.", 8f);
+                    game.hud.Event("The " + t.Name + " stay, and bring you " + Pays + " of something every " + PayEvery / 60f + " minutes.", 8f);
                     break;
                 case Spoils.Leave:
                     t.standing = (int)Standing.Left;
@@ -194,7 +194,7 @@ namespace Spork.TribeStage
                     for (int i = 0; i < had.Length; i++) game.home.Put((Good)i, had[i]);
                     foreach (var m in v.members) { m.Well(); m.Board(true); }
                     TakeDown(t);
-                    game.hud.Toast("The " + t.Name + " sail away. Everything in their stores is yours!", 8f);
+                    game.hud.Event("The " + t.Name + " sail away. Everything in their stores is yours!", 8f);
                     break;
                 default:
                     t.standing = (int)Standing.JoinedYou;
@@ -206,7 +206,7 @@ namespace Spork.TribeStage
                     t.village = null;
                     if (t.raft != null) CellAssets.Kill(t.raft.gameObject);
                     t.raft = null;
-                    game.hud.Toast("The chief of the " + t.Name + " is one of your tribe now. Give it a job!", 8f);
+                    game.hud.Event("The chief of the " + t.Name + " is one of your tribe now. Give it a job!", 8f);
                     break;
             }
             game.autoSave.Soon();

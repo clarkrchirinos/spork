@@ -243,8 +243,8 @@ namespace Spork.EditorTools
                 v.Put(Good.Fruit, 40);
                 int had = Enumerable.Range(0, Village.Kinds).Where(i => i != (int)Good.Fruit).Sum(i => v.Count((Good)i));
                 foreach (var m in v.members) v.GiveJob(m, Job.None);
-                Until(150f, () => game.hud.toastText.text.Contains("Your friends"));
-                Expect("friends bring you something", game.hud.toastText.text.Contains("Your friends") && game.hud.toastText.text.Contains("10"));
+                Until(150f, () => game.hud.events.Last.Contains("Your friends"));
+                Expect("friends bring you something", game.hud.events.Last.Contains("Your friends") && game.hud.events.Last.Contains("10"));
 
                 // A trap, saved and loaded on the way.
                 (game, a) = OpenForFeast(true); v = game.home; all = game.strangers;
@@ -387,6 +387,9 @@ namespace Spork.EditorTools
                 // The screen with the jobs open, the goods' names and the keys.
                 Look(v.at, 32f);
                 Run(6f);
+                game.hud.Event("An egg hatched! The young one can work when it has grown up.");
+                game.hud.Event("One of your tribe has fallen. A stone and a flower mark the place.", 6f, true);
+                Run(0.2f);
                 Shot("94-screen.png");
                 game.hud.ShowJobs(true);
                 game.hud.ShowKeys(true);

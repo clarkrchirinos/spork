@@ -153,7 +153,7 @@ namespace Spork.EditorTools
                 int had = v.members.Count;
                 var spot = guard.Position;
                 Until(8f, () => !v.members.Contains(guard));
-                Expect("a beaten member dies: it is one fewer", v.members.Count == had - 1 && !game.everyone.Contains(guard) && !game.orders.picked.Contains(guard) && hud.toastText.text.Contains("fallen"));
+                Expect("a beaten member dies: it is one fewer", v.members.Count == had - 1 && !game.everyone.Contains(guard) && !game.orders.picked.Contains(guard) && hud.events.Last.Contains("fallen"));
                 Run(Fights.FallTime + 0.2f);
                 Expect("a stone with a flower marks the place", game.fights.graves.Count == 1 && FlatGap(game.fights.graves[0].at, spot) < 6f && guard == null);
                 Run(20f);
@@ -190,7 +190,7 @@ namespace Spork.EditorTools
                 float limp = Until(50f, () => chief.state == Member.State.Healing);
                 Expect($"it rests by the fire ({limp:0} s)", chief.state == Member.State.Healing && FlatGap(chief.Position, v.at) < 11f);
                 float rest = Until(120f, () => chief.Fit);
-                Expect($"and is well again after a minute and a half ({rest:0} s)", rest > 88f && rest < 92f && chief.health == 1f && hud.toastText.text.Contains("well again"));
+                Expect($"and is well again after a minute and a half ({rest:0} s)", rest > 88f && rest < 92f && chief.health == 1f && hud.events.Last.Contains("well again"));
 
                 // A real battle: ten against the first tribe.
                 while (v.members.Count < 11) game.Join(v, chief.body.design, v.members.Count % 2 == 0 ? Job.Guard : Job.Hunter);
@@ -370,7 +370,7 @@ namespace Spork.EditorTools
                 int gone = all.Raiders.Sum(m => m.load);
                 Expect($"each takes 6: {gone} fewer in your store", gone == n * 6 && v.Count(Good.Food) <= 40 - gone && v.Count(Good.Food) >= 38 - gone);
                 took = Until(200f, () => !a.Raiding);
-                Expect($"they run home with it ({took:0} s)", !a.Raiding && a.stores.Sum() == gone && hud.toastText.text.Contains("got away with " + gone) && !hud.fight.ArrowShowing);
+                Expect($"they run home with it ({took:0} s)", !a.Raiding && a.stores.Sum() == gone && hud.events.Last.Contains("got away with " + gone) && !hud.fight.ArrowShowing);
                 Expect("and live on as before", a.village.members.All(m => m.trip == Member.Trip.None && m.load == 0) && a.village.members.Count == a.people);
 
                 // A raid that is stopped.
@@ -386,6 +386,16 @@ namespace Spork.EditorTools
                 int horns = game.sounds.horns;
                 Expect("they come again", all.StartRaid(a));
                 Expect("the giant horn sounds, once", game.sounds.horn != null && game.sounds.horns == horns + 1);
+                game.Step(0.05f);
+                Expect("at full loudness, however far away you look", game.sounds.Hear(v.at) == 0f && game.sounds.speakers.Any(s => game.sounds.Plays(s) && s.source.clip == game.sounds.horn && Mathf.Abs(s.source.volume - TribeSounds.HornVolume * Spork.Menu.GameSettings.Effects) < 1e-4f));
+                Expect("and small words on the left say so", hud.events.Last.Contains("Raiders") && hud.events.Showing > 0);
+                for (int i = 0; i < 6; i++) hud.Event("News " + i + ", with so many words that they need more than one line on the left side of the screen.");
+                hud.Event("News 5, with so many words that they need more than one line on the left side of the screen.");
+                hud.events.Step(0.05f, -120f);
+                float folded = hud.events.LowestY;
+                Expect($"at most {EventList.Most} of them, the same one only once, and not down over the keys ({folded:0})", hud.events.Showing == EventList.Most && hud.events.Last.StartsWith("News 5") && folded > -420f && folded < -240f);
+                hud.events.Step(EventList.Least + 1f, -120f);
+                Expect("they go away by themselves", hud.events.Showing == 0);
                 a.begging = true;
                 Expect("no horn when they can't raid", !all.StartRaid(a) && game.sounds.horns == horns + 1);
                 a.begging = false;

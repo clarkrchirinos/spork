@@ -408,7 +408,7 @@ namespace Spork.TribeStage
             var m = game.Join(this, members[0].body.design, Job.None);
             if (finder.Snap(spot, 3f, out spot)) m.transform.position = m.goal = spot;
             m.Grow(0f);
-            game.hud.Toast("An egg hatched! The young one can work when it has grown up.", 5f);
+            game.hud.Event("An egg hatched! The young one can work when it has grown up.", 5f);
         }
 
         // ---------- Time passes ----------
@@ -443,7 +443,7 @@ namespace Spork.TribeStage
                     if (!m.aboard && Mathf.Abs(d.magnitude - wall.radius) < VillageWall.Thick + m.Radius && finder.Snap(at + d.normalized * (wall.radius - 2.5f), 5f, out var p)) m.transform.position = p;
                 }
             }
-            if (tell) game.hud.Toast(b.kind switch
+            if (tell) game.hud.Event(b.kind switch
             {
                 BuildingKind.Hut => "The hut is ready: " + HutBeds + " more beds, and eggs hatch faster with a free one." + (b == Home ? " Your goods lie under its shed." : ""),
                 BuildingKind.Gathering => "The gathering hut is ready! " + Kept(b.kind),
@@ -481,7 +481,7 @@ namespace Spork.TribeStage
                 eaten = 0f;
                 break;
             }
-            if (Hungry && !warned) game.hud.Toast("The food is gone! Everyone is slow and weak until there is more.", 6f);
+            if (Hungry && !warned) game.hud.Event("The food is gone! Everyone is slow and weak until there is more.", 6f, true);
             warned = Hungry;
             for (int i = eggs.Count - 1; i >= 0; i--)
             {
@@ -496,7 +496,7 @@ namespace Spork.TribeStage
             {
                 if (m.grown >= 1f) continue;
                 m.Grow(m.grown + dt / Member.GrowTime);
-                if (m.grown >= 1f) game.hud.Toast("A young one has grown up. Give it a job.", 6f);
+                if (m.grown >= 1f) game.hud.Event("A young one has grown up. Give it a job.", 6f);
             }
         }
 

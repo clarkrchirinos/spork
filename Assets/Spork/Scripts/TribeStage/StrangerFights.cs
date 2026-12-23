@@ -91,7 +91,8 @@ namespace Spork.TribeStage
             t.took = t.raidLost = 0;
             sinceRaid = 0f;
             t.raidIn = RaidEvery + R() * 240f + t.hearts * RaidPerHeart;
-            game.sounds.Raid(able[0].Position);
+            game.sounds.Raid();
+            game.hud.Event("Raiders from the " + t.Name + " are on their way!", 9f, true);
             game.hud.Toast("Raiders! " + n + " of the " + t.Name + " are coming for your food. Pick your fighters and click them!", 9f);
             return true;
         }

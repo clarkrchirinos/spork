@@ -9,7 +9,7 @@ namespace Spork.TribeStage
     /// while a building goes up, and four "Curious mumblers" when your members talk. At work: "Quick little saw" and "Wooden peg" in
     /// turn at the thinking stone, "Leafy rustle" for picking, "Spear" for fishing, and "Lapping water" under a raft at sea. What
     /// happens on the island is only heard with the camera close to it (also as the camera moves away meanwhile), and never piles
-    /// up. The fires crackle. (The song of the fire dance is not one of these: it is heard from everywhere, see FireParty.)
+    /// up. The fires crackle. Only the raid horn is heard from everywhere, like the song of the fire dance (see FireParty).
     public class TribeSounds : MonoBehaviour
     {
         public const string HornName = "Sounds/GiantHorn", BetrayName = "Sounds/DarkTurn", FireName = "Sounds/CampfireCrackle";
@@ -22,11 +22,11 @@ namespace Spork.TribeStage
         /// Somebody mumbles to itself about this often.
         public const float ChatLeast = 9f, ChatMost = 20f;
 
-        /// One sound that plays: where it comes from, how loud it is from close by, and until when.
+        /// One sound that plays: where it comes from (none: it is heard from anywhere), how loud it is from close by, and until when.
         public class Speaker
         {
             public AudioSource source;
-            public Vector3 at;
+            public Vector3? at;
             public float volume, until;
         }
         /// (They are used again and again.)
@@ -94,12 +94,12 @@ namespace Spork.TribeStage
             return clips;
         }
 
-        /// Raiders set off from there: heard by them, and at your fire.
-        public void Raid(Vector3 from) => Play(horn, HornVolume, Hear(game.home.at) > Hear(from) ? game.home.at : from, ref horns);
+        /// Raiders set off: a warning that is heard wherever the camera is.
+        public void Raid() => Play(horn, HornVolume, null, ref horns);
         public void Betray(Vector3 at) => Play(betray, BetrayVolume, at, ref betrayals);
 
         /// How well something there can be heard from where the camera is (0 to 1).
-        public float Hear(Vector3 at) => Mathf.InverseLerp(SilentFrom, FullWithin, Vector3.Distance(game.view.Cam.transform.position, at));
+        public float Hear(Vector3? at) => at.HasValue ? Mathf.InverseLerp(SilentFrom, FullWithin, Vector3.Distance(game.view.Cam.transform.position, at.Value)) : 1f;
 
         /// Somebody works on a building: poles and planks for the first half, the straw roof for the second.
         public void Building(Building b)
@@ -203,8 +203,8 @@ namespace Spork.TribeStage
             Speak(near[Random.Range(0, near.Count)], ChatVolume);
         }
 
-        /// Plays a sound that comes from there, if the camera is close enough to hear it.
-        void Play(AudioClip clip, float volume, Vector3 at, ref int count, float pitch = 1f)
+        /// Plays a sound that comes from there (or from everywhere), if the camera is close enough to hear it.
+        void Play(AudioClip clip, float volume, Vector3? at, ref int count, float pitch = 1f)
         {
             float loud = Hear(at);
             if (clip == null || loud <= 0f) return;

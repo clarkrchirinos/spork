@@ -380,7 +380,8 @@ namespace Spork.EditorTools
                 v.stone.found.Add(Idea.Spears);
                 Food(40);
                 game.day.time = 0.05f;
-                game.view.LookAt(v.at, 14f);
+                // (It is heard from anywhere: from the other end of the island, high up.)
+                game.view.LookAt(-v.at, TribeCamera.MaxDistance);
                 game.view.Snap();
                 int horns = game.sounds.horns;
                 Expect("they come again", all.StartRaid(a));

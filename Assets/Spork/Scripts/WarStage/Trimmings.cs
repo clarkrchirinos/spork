@@ -159,7 +159,7 @@ namespace Spork.WarStage
         }
 
         /// Everything of this for one camp or town, in the places that are free. Gives where the lanterns shine.
-        public static void Dress(Camps camps, Camp c, Plot plot, float out_, int lanterns, bool guns)
+        public static void Dress(Camps camps, Camp c, Plot plot, float out_, int lanterns, bool guns, bool stakes = true)
         {
             var g = camps.game;
             Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
@@ -179,7 +179,7 @@ namespace Spork.WarStage
             if (plot.Room(118f, out_ * 0.8f, 0.95f) is Vector3 b) { Barrels(c.root, b, To(b), c.colour); camps.Block(b, 0.85f, 1f); }
             if (plot.Room(-112f, out_ * 0.8f, 0.95f) is Vector3 k) { Crates(c.root, k, To(k), c.colour); camps.Block(k, 0.62f, 1.3f); }
             if (guns && plot.Room(-42f, out_ * 0.68f, 0.95f) is Vector3 r) { float y = To(r); Rack(c.root, r, y, c.colour); foreach (float s in new[] { -0.6f, 0f, 0.6f }) camps.Block(r + Quaternion.Euler(0f, y, 0f) * Vector3.right * s, 0.35f, 1.3f); }
-            foreach (float a in new[] { 62f, -78f, 150f, 214f })
+            if (stakes) foreach (float a in new[] { 62f, -78f, 150f, 214f })
                 if (plot.Room(a, out_ * 1.28f, 1.1f, 3f) is Vector3 s) { float y = To(s) + 180f; Stakes(c.root, s, y, c.colour); foreach (float x in new[] { -0.7f, 0f, 0.7f }) camps.Block(s + Quaternion.Euler(0f, y, 0f) * Vector3.right * x, 0.4f, 1.1f); }
         }
 

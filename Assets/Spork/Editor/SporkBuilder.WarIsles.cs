@@ -73,7 +73,7 @@ namespace Spork.EditorTools
                         var all = war.camps.all;
                         Expect($"game {map}, island {k}: {all.Count} camps with {string.Join(", ", all.Select(c => c.soldiers.Count))} in them, {all.Min(c => Flat(c.at - war.startAt).magnitude):0} m or more from the beach, and one can walk to each and back",
                             Island.Map == w.isles[k - 1].map && all.Count == 3 && all.All(c => c.soldiers.Count >= 4 && c.soldiers.All(s => war.finder.Stands(s.at)) && war.finder.Find(war.startAt, c.at + Vector3.forward * 1.6f, way) && war.finder.Find(c.benchAt + Flat(c.at - c.benchAt).normalized * 1.6f, war.boat.beach, way)));
-                        Expect($"game {map}, island {k}: no village, targets or town here; a workbench and the boat near where you stand", war.camps.town == null && war.Targets.Count == 0 && war.discovery == null && war.finder.Stands(war.startAt) && Flat(war.boat.beach - war.startAt).magnitude < 14f && Flat(war.bench.position - war.startAt).magnitude < 12f && war.squadThere());
+                        Expect($"game {map}, island {k}: a town, but no village or targets here; a workbench and the boat near where you stand", war.camps.town != null && war.camps.town.kind == k && war.Targets.Count == 0 && war.discovery == null && war.finder.Stands(war.startAt) && Flat(war.boat.beach - war.startAt).magnitude < 14f && Flat(war.bench.position - war.startAt).magnitude < 12f && war.squadThere());
                     }
                 }
                 Expect($"an island is there in {slowest:0.0} s at most", slowest < 6.0);

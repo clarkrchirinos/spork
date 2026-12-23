@@ -20,6 +20,8 @@ namespace Spork.WarStage
         /// You have been there; the camps you have taken there.
         public bool landed;
         public List<int> camps = new List<int>();
+        /// Its town, and how things stand with it.
+        public Town.Save town = new Town.Save();
     }
 
     /// The four islands of a game: yours (0), and three others: the tribe with the thick walls, the one with the big guns, and the

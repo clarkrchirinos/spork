@@ -9,9 +9,10 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// The weak town on your island: it hates guns. Come without yours and talk, do three things for it, and there is peace. Or
-    /// beat its few guards and its chief.
-    /// (The camps are of the same tribe: those who took up guns, and do not listen to the chief any more.)
+    /// The main town of an island. At home the weak one, that hates guns: come without yours and talk, do three things for it,
+    /// and there is peace; or beat its few guards and its chief. Over the sea the one with the thick walls (peace is possible there
+    /// too), the one with the big guns, and the one that is good at everything: those two only fight.
+    /// (The camps at home are of the same tribe: those who took up guns, and do not listen to the chief any more.)
     public class Town
     {
         /// What is saved of it.
@@ -32,8 +33,15 @@ namespace Spork.WarStage
         }
 
         public const float FearFar = 26f, FearFor = 7f, RaidFrom = 52f;
-        public const int MostGuards = 5, LeastGuards = 2;
-        public static readonly string[] PeaceGifts = { "shell", "flower" }, SpoilGifts = { "ember", "trumpet" };
+        /// For each of the four towns: how many guards there are at first, and when all camps are taken.
+        static readonly int[] MostGuards = { 5, 7, 6, 7 }, LeastGuards = { 2, 4, 3, 4 };
+        public static readonly string[][] Peaceful = { new[] { "shell", "flower" }, new[] { "cushion" }, new string[0], new string[0] }, Spoils = { new[] { "ember", "trumpet" }, new[] { "cushion" }, new[] { "twin" }, new[] { "horn", "stalks" } };
+        /// Who carries what (the chief first, then those on the towers).
+        static readonly GunType[][] Guns =
+        {
+            new[] { GunType.Pistol }, new[] { GunType.Pistol, GunType.Pistol, GunType.Pistol, GunType.Fast, GunType.Pistol },
+            new[] { GunType.Shotgun, GunType.Shotgun, GunType.Sniper, GunType.Shotgun }, new[] { GunType.Fast, GunType.Sniper, GunType.Pistol, GunType.Shotgun, GunType.Fast },
+        };
         static readonly GunType[] RaidGuns = { GunType.Pistol, GunType.Fast, GunType.Pistol, GunType.Shotgun };
 
         /// Somebody without a gun. Nobody can hit it.
@@ -49,6 +57,15 @@ namespace Spork.WarStage
 
         public readonly Camps camps;
         readonly WarStageGame game;
+        /// Which island's town it is (0: at home).
+        public readonly int kind;
+        /// These never talk, and shoot whenever they see you.
+        public bool Foes => kind >= 2;
+        /// They are fighting you now.
+        public bool Fights => hostile && (!Foes || post.Fighting);
+        public TownWall wall;
+        /// What the raiders took from them.
+        public string Thing => kind == 0 ? "drum" : "great shell horn";
         public readonly Save save;
         public readonly Vector3 at;
         /// The guards and the chief; and the raiders of the attack (null: there is none).
@@ -69,35 +86,57 @@ namespace Spork.WarStage
         float calm, wonFor;
 
         public string Name => save.tribe.name;
+        /// Whose the camps here are.
+        string Raiders => game.data.war.RaidersOf(kind).who.name;
         public bool Peace => save.state == 1;
         public bool IsBeaten => save.state == 2;
         public bool GivesUp => save.state == 0 && hostile && post.Empty;
         public IEnumerable<Soldier> Armed => (save.state == 0 && raid == null ? post.soldiers : Enumerable.Empty<Soldier>()).Concat(raid != null ? raid.soldiers : Enumerable.Empty<Soldier>());
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
         float Away => Flat(game.player.transform.position - at).magnitude;
-        public int GuardsNow => Mathf.Max(LeastGuards, MostGuards - camps.Taken);
+        public int GuardsNow => Mathf.Max(LeastGuards[kind], MostGuards[kind] - camps.Taken);
 
         public Town(Camps c, Vector3 where)
         {
             camps = c;
             game = c.game;
             at = where;
-            save = game.data.war.town;
+            kind = game.data.war.at;
+            save = game.data.war.TownOf(kind);
             Color colour = TribeColours.All[Mathf.Clamp(save.colour, 0, TribeColours.All.Length - 1)];
             var near = c.all.OrderBy(k => Flat(k.at - at).magnitude).ToList();
             nearest = near.FirstOrDefault();
             holder = near.Skip(1).FirstOrDefault() ?? nearest;
-            post = new Camp { camps = c, side = Side.Town, index = 9, at = at, looks = save.tribe.design, style = Mathf.Clamp(save.tribe.hut, 0, 3), colour = colour, taken = IsBeaten, raised = IsBeaten ? 1f : 0f, leash = 34f, gifts = SpoilGifts, onFall = Fell, onShot = s => Wronged() };
+            post = new Camp { camps = c, side = Side.Town, index = 9, at = at, looks = save.tribe.design, style = Mathf.Clamp(save.tribe.hut, 0, 3), colour = colour, taken = IsBeaten, raised = IsBeaten ? 1f : 0f, leash = kind switch { 0 => 34f, 1 => 36f, 2 => 70f, _ => 50f }, fights = (Fighter)kind, gifts = Spoils[kind], onFall = Fell, onShot = s => Wronged() };
             post.root = new GameObject("town").transform;
             post.root.SetParent(game.transform, false);
             post.root.position = at;
             Build();
+            hostile = Foes && save.state == 0;
         }
 
         void Build()
         {
             var plot = new Plot(game, at, 2f);
             camps.Fire(post);
+            if (kind == 1)
+            {
+                wall = new TownWall(game, at, plot.home, post.root, post.colour);
+                // (The way in stays free.)
+                foreach (float far in new[] { 4.5f, 8f, 11.5f, 15f }) plot.used.Add((game.Ground(at + wall.outwards * far), 1.7f));
+            }
+            if (kind == 2 && plot.Room(12f, 7.4f, 1.9f, 2.4f) is Vector3 big) TownWall.BigGun(camps, post.root, big, Quaternion.LookRotation(Flat(big - at)).eulerAngles.y, post.colour);
+            var towers = new List<Vector3>();
+            if (kind == 1)
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    // Beside the gate, close behind the wall.
+                    float a = wall.turn + s * 24f;
+                    var p = game.Ground(at + Quaternion.Euler(0f, a, 0f) * Vector3.forward * (TownWall.Radius - 2.4f));
+                    plot.used.Add((p, 2f));
+                    towers.Add(TownWall.Tower(camps, post.root, p, a, post.colour));
+                }
+            else if (kind == 3 && plot.Room(24f, 8.6f, 1.9f, 2.4f) is Vector3 l) towers.Add(TownWall.Tower(camps, post.root, l, Quaternion.LookRotation(Flat(l - at)).eulerAngles.y, post.colour));
             int huts = 0;
             // (Open on the side you come from.)
             foreach (float turn in new[] { 180f, 125f, 235f, 75f, 285f })
@@ -112,24 +151,33 @@ namespace Spork.WarStage
                 }
             camps.Flag(post, plot.Room(40f, 4.2f, 0.3f) ?? at + Vector3.right * 3f);
             camps.Bench(post, plot.Room(-60f, 5.2f, 1f) ?? at + Vector3.left * 5f);
-            foreach (float turn in new[] { -28f, 28f, 0f, 150f, 210f })
-                if (plot.Room(turn, turn == 0f ? 16f : Mathf.Abs(turn) < 90f ? 11.5f : 15f, 1.25f, 3f) is Vector3 p) camps.LowWall(post, p);
-            Trimmings.Dress(camps, post, plot, 11.5f, 5, false);
+            // (Those with the big guns want none; the best have them all round.)
+            foreach (float turn in kind == 2 ? new float[0] : kind == 1 ? new[] { -28f, 28f } : kind == 3 ? new[] { -28f, 28f, 0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f } : new[] { -28f, 28f, 0f, 150f, 210f })
+                if (plot.Room(turn, Mathf.Abs(turn) == 28f ? 11.5f : turn == 0f ? 16f : 15f, 1.25f, 3f) is Vector3 p) camps.LowWall(post, p);
+            Trimmings.Dress(camps, post, plot, 11.5f, 5, kind > 0, kind != 1);
             game.finder.Changed(at, 24f);
 
             var stand = plot.Room(170f, 3.4f, 0.7f) ?? game.Ground(at + Vector3.forward * 3f);
-            chief = camps.Settle(post, GunType.Pistol, stand, true);
-            chief.gunAway = true;
+            chief = camps.Settle(post, Guns[kind][0], stand, true);
+            chief.gunAway = !Foes || IsBeaten;
             Look(chief);
-            for (int k = 0; k < (IsBeaten ? 0 : GuardsNow); k++) Look(camps.Settle(post, GunType.Pistol, plot.Room(k % 2 == 0 ? -35f - 20f * k : 35f + 20f * k, 6.8f, 0.6f, 2.4f) ?? at, false));
+            for (int k = 0; k < (IsBeaten ? 0 : GuardsNow); k++)
+            {
+                var gun = Guns[kind].Length == 1 ? GunType.Pistol : Guns[kind][1 + k % (Guns[kind].Length - 1)];
+                if (k < towers.Count) { Look(camps.Settle(post, gun, towers[k], false, true)); continue; }
+                var s = camps.Settle(post, gun, plot.Room(k % 2 == 0 ? -35f - 20f * k : 35f + 20f * k, 6.8f, 0.6f, 2.4f) ?? at, false);
+                Look(s);
+                // Two of the clever ones go round behind you.
+                if (kind == 3 && k - towers.Count < 2) s.flank = (k - towers.Count) * 2 - 1;
+            }
             for (int k = 0; k < 5; k++)
                 if (plot.Room(k * 72f + 30f, 4.4f + k % 2 * 1.4f, 0.6f) is Vector3 p) folk.Add(Person(p, k));
             camps.Tidy(plot);
 
             drumAt = holder != null ? game.Ground(holder.benchAt + Flat(holder.at - holder.benchAt).normalized * 1.3f + Vector3.Cross(Vector3.up, Flat(holder.at - holder.benchAt)).normalized * 1.5f) : at;
-            drumThere = Drum(game.transform, post.colour);
+            drumThere = kind == 1 ? Horn(game.transform, post.colour) : Drum(game.transform, post.colour);
             drumThere.position = drumAt;
-            drumHere = Drum(post.root, post.colour);
+            drumHere = kind == 1 ? Horn(post.root, post.colour) : Drum(post.root, post.colour);
             drumHere.position = game.Ground(at + Flat(stand - at).normalized * 2.2f + Vector3.Cross(Vector3.up, Flat(stand - at)).normalized * 1.5f);
             // Yours below theirs, when there is peace.
             second = new GameObject("your flag").transform;
@@ -138,6 +186,7 @@ namespace Spork.WarStage
             second.localScale = Vector3.one * 0.85f;
             Camps.Cloth(second, game.Colour);
             ShowThings();
+            if (wall != null && save.state != 0) wall.Stand();
         }
 
         void Look(Soldier s) => s.PutAt(s.at, Quaternion.LookRotation(Flat(s.leader ? game.startAt - s.at : s.at - at)).eulerAngles.y);
@@ -151,6 +200,22 @@ namespace Spork.WarStage
             Camps.Part(t, "drum wood", StrangerHuts.Log, b => { MeshKit.Cone(b, Up(-0.1f), 20, 0.34f, 0.78f, 0.44f); });
             Camps.Part(t, "drum hide", new Color(0.95f, 0.86f, 0.7f), b => MeshKit.Cone(b, Up(0.66f), 20, 0.465f, 0.08f, 0.44f));
             Camps.Part(t, "drum painted band", colour, b => MeshKit.Cone(b, Up(0.22f), 20, 0.405f, 0.16f, 0.43f));
+            return t;
+        }
+
+        /// A horn made of a big shell, on two forked sticks.
+        static Transform Horn(Transform parent, Color colour)
+        {
+            var t = new GameObject("shell horn").transform;
+            t.SetParent(parent, false);
+            Vector3 On(float k) { float a = k * 13f, r = 0.36f * (1f - k) * (1f - k) + 0.02f; return new Vector3(Mathf.Cos(a) * r, 0.78f + Mathf.Sin(a) * r, -0.5f + 0.95f * k); }
+            Camps.Part(t, "horn stones", new Color(0.98f, 0.84f, 0.74f), b =>
+            {
+                StrangerHuts.Tube(b, 60, 14, k => On(k), k => Mathf.Lerp(0.3f, 0.02f, Mathf.Pow(k, 0.7f)));
+                StrangerHuts.Tube(b, 8, 18, k => new Vector3(0.34f - 0.05f * k, 0.8f + 0.12f * k, -0.45f - 0.4f * k), k => 0.24f + 0.2f * k * k);
+            });
+            Camps.Part(t, "horn sticks", StrangerHuts.Log, b => { foreach (float z in new[] { -0.35f, 0.3f }) { float y = z < 0f ? 0.5f : 0.7f; StrangerHuts.Stick(b, new Vector3(0f, -0.3f, z), new Vector3(0f, y - 0.15f, z), 0.06f, 0.05f); foreach (float s in new[] { -1f, 1f }) StrangerHuts.Stick(b, new Vector3(0f, y - 0.2f, z), new Vector3(s * 0.24f, y + 0.12f, z), 0.045f, 0.035f); } });
+            Camps.Part(t, "horn painted band", colour, b => StrangerHuts.Stick(b, new Vector3(0.32f, 0.84f, -0.55f), new Vector3(0.3f, 0.87f, -0.64f), 0.3f, 0.33f));
             return t;
         }
 
@@ -187,7 +252,7 @@ namespace Spork.WarStage
         /// One guard fewer for every camp you have taken.
         public void Thin()
         {
-            while (!hostile && post.soldiers.Count - 1 > GuardsNow)
+            while (!Fights && post.soldiers.Count - 1 > GuardsNow)
             {
                 var s = post.soldiers[post.soldiers.Count - 1];
                 post.soldiers.Remove(s);
@@ -213,7 +278,7 @@ namespace Spork.WarStage
         /// You (or your squad) hurt one of them. That is worse than frightening them.
         public void Wronged()
         {
-            if (save.state != 0) return;
+            if (save.state != 0 || Foes) return;
             Anger();
             if (wronged) return;
             wronged = true;
@@ -241,16 +306,69 @@ namespace Spork.WarStage
             camps.News($"The {Name} give up. The town is yours!");
             camps.Give(post.gifts);
             camps.squad.New();
-            camps.Disband();
+            if (kind == 0) camps.Disband();
             ShowThings();
+            AllDone();
             game.Save();
+        }
+
+        /// The last of the four towns.
+        void AllDone()
+        {
+            if (game.data.war.AllSettled) camps.News("All four islands are yours, or your friends. There is nobody left to fight!");
+        }
+
+        bool toldGate, toldShield, called;
+
+        /// You shot at the gate.
+        public void GateHit(bool big)
+        {
+            Wronged();
+            foreach (var s in post.soldiers) if (s.Able) s.Alarm(game.player.transform.position);
+            if (big || toldGate) return;
+            toldGate = true;
+            camps.News("The gate holds against small shots. A shotgun can break it.");
+        }
+
+        /// Your shot hit a shield.
+        public void ShieldHit(bool knocked)
+        {
+            if (toldShield || knocked) return;
+            toldShield = true;
+            camps.News("Shields stop your shots. Go round them, shoot while they reload, or use something heavy.");
+        }
+
+        /// The gate: open for friends, and for you without your gun.
+        void StepWall(float dt)
+        {
+            var p = game.player;
+            bool inside = wall.Inside(p.transform.position);
+            float near = Flat(wall.gate - p.transform.position).magnitude;
+            wall.wantOpen = save.state != 0 || raid != null || inside && (wall.wantOpen || !hostile) || !hostile && save.wrongs < 2 && p.gunAway && near < 17f;
+            wall.Step(dt);
+            if (hostile || save.state != 0 || raid != null || inside || p.gunAway || near > 24f || shut) { if (near > 40f) shut = false; return; }
+            shut = true;
+            camps.News(save.wrongs > 1 ? "The gate stays shut. Only a shotgun opens it now." : "The gate is shut. Press H to put your gun away, and they will open it.");
+        }
+        bool shut;
+
+        /// The best ones call those of the nearest camp that isn't yours.
+        void CallHelp()
+        {
+            if (kind != 3 || called || !post.Fighting) return;
+            called = true;
+            var c = camps.all.Where(k => !k.taken && !k.Empty && !k.Fighting).OrderBy(k => Flat(k.at - at).magnitude).FirstOrDefault();
+            if (c == null) return;
+            c.helping = true;
+            foreach (var s in c.soldiers) if (s.Able) s.Alarm(game.player.transform.position, true);
+            camps.News("They call for help! More of them are coming from a camp.", true);
         }
 
         /// A shot nearby.
         public void Heard(Vector3 from, float loud)
         {
             foreach (var f in folk) if (Flat(from - f.at).magnitude < 45f * loud && f.since > 2f) f.since = 0f;
-            if (save.state == 0 && raid == null && !hostile && Flat(from - at).magnitude < FearFar + 6f) fear += 3f;
+            if (save.state == 0 && raid == null && !hostile && Flat(from - at).magnitude < Fearful + 6f) fear += 3f;
         }
 
         /// You were beaten: they are well again, and calm.
@@ -258,17 +376,19 @@ namespace Spork.WarStage
         {
             StopRaid();
             Calm();
+            called = false;
             foreach (var f in folk) { f.hidden = false; f.at = f.home; f.body.gameObject.SetActive(true); }
         }
 
         void Calm()
         {
-            hostile = false;
+            hostile = Foes && save.state == 0;
             fear = calm = 0f;
+            if (wall != null && save.state == 0) wall.Mend();
             if (IsBeaten) return;
             post.Again();
             foreach (var s in post.soldiers) Look(s);
-            chief.gunAway = true;
+            chief.gunAway = !Foes;
             Thin();
         }
 
@@ -277,7 +397,7 @@ namespace Spork.WarStage
         public void StartRaid()
         {
             if (raid != null) return;
-            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 8, at = at, looks = post.looks, style = post.style, colour = Color.Lerp(post.colour, Color.black, 0.45f), leash = 95f, gifts = new string[0] };
+            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 8, at = at, looks = kind == 0 || camps.all.Count == 0 ? post.looks : camps.all[0].looks, style = kind == 0 || camps.all.Count == 0 ? post.style : camps.all[0].style, colour = kind == 0 ? Color.Lerp(post.colour, Color.black, 0.45f) : game.RaiderColour, leash = 95f, gifts = new string[0] };
             raid.root = new GameObject("raid").transform;
             raid.root.SetParent(game.transform, false);
             // From a side where one can walk, not out of the village, and not right behind you.
@@ -351,14 +471,25 @@ namespace Spork.WarStage
 
         // ---------- Every moment ----------
 
+        /// How near you come before they are afraid of your gun.
+        float Fearful => kind == 1 ? FearFar + 9f : FearFar;
+
         public void Step(float dt)
         {
             var p = game.player;
+            if (Foes && save.state == 0) CallHelp();
             if (!met && Away < 95f)
             {
                 met = true;
-                if (save.state == 0 && save.step == 0) camps.News($"This is the town of the {Name}. They hate guns: press H to put yours away, and talk to their chief.");
+                if (save.state == 0 && save.step == 0) camps.News(kind switch
+                {
+                    0 => $"This is the town of the {Name}. They hate guns: press H to put yours away, and talk to their chief.",
+                    1 => $"The {Name} live here, behind a thick wall.",
+                    2 => $"The town of the {Name}. One hit of their big guns takes half your health! Move when they glow.",
+                    _ => $"The town of the {Name}. They take cover, go round behind you and call for help. Take their camps first.",
+                });
             }
+            if (wall != null) StepWall(dt);
             if (raid != null) StepRaid(dt);
             if (save.state == 0) StepPeople(dt);
             else if (Away < 130f) foreach (var s in post.soldiers) s.Step(dt);
@@ -374,6 +505,7 @@ namespace Spork.WarStage
             foreach (var s in post.soldiers) if (Away < 130f) s.Step(dt);
             if (hostile)
             {
+                if (Foes && !post.Empty) return;
                 if (post.Empty) { if (!told) { told = true; camps.News($"The {Name} give up. Raise your flag!"); } return; }
                 // They calm down when you have gone and nobody looks for you any more.
                 calm = Away < 110f && post.soldiers.Any(s => s.Fighting) || Away < 45f ? 0f : calm + dt;
@@ -382,11 +514,11 @@ namespace Spork.WarStage
             }
             if (raid != null) { fear = 0f; return; }
             // Do they see your gun?
-            bool gun = !p.gunAway && p.Able && Away < FearFar;
+            bool gun = !p.gunAway && p.Able && Away < Fearful;
             bool seen = gun && post.soldiers.Exists(s => s.Able && Soldier.Clear(game, s.Eye, p.Eye));
             fear = seen || gun && fear > 0f ? fear + dt * (save.wrongs > 1 ? 4f : 1f) : Mathf.Max(0f, fear - dt * 3f);
-            if (fear > 0.3f && !warned) { warned = true; camps.News($"The {Name} are afraid of your gun. Press H to put it away.", true); }
-            if (Away > FearFar + 10f) warned = false;
+            if (fear > 0.3f && !warned && (wall == null || wall.Inside(p.transform.position))) { warned = true; camps.News($"The {Name} are afraid of your gun. Press H to put it away.", true); }
+            if (Away > Fearful + 10f) warned = false;
             foreach (var s in post.soldiers)
             {
                 if (fear > 0.6f && !s.leader && s.mood == Soldier.Mood.Calm) s.Wonder(p.transform.position);
@@ -407,7 +539,7 @@ namespace Spork.WarStage
             f.clock += dt;
             f.since += dt;
             var you = game.player.transform.position;
-            bool danger = raid != null || hostile && !post.Empty;
+            bool danger = raid != null || Fights && !post.Empty;
             float pace = 0f;
             var to = f.home;
             if (danger && !f.hidden && doors.Count > 0)
@@ -449,7 +581,7 @@ namespace Spork.WarStage
         // ---------- Talking ----------
 
         /// The chief, close by, and willing to talk.
-        public bool CanTalk => save.state != 2 && !hostile && raid == null && save.wrongs < 2 && Flat(chief.at - game.player.transform.position).magnitude < 4.5f;
+        public bool CanTalk => !Foes && save.state != 2 && !hostile && raid == null && save.wrongs < 2 && Flat(chief.at - game.player.transform.position).magnitude < 4.5f;
         /// The drum lies at your feet.
         public bool AtDrum => drumThere.gameObject.activeSelf && Flat(drumAt - game.player.transform.position).magnitude < 2.2f;
 
@@ -457,7 +589,7 @@ namespace Spork.WarStage
         {
             save.drum = true;
             ShowThings();
-            camps.News($"This is the big drum of the {Name}. Bring it back to them!");
+            camps.News($"This is the {(kind == 0 ? "big drum" : Thing)} of the {Name}. Bring it back to them!");
             game.Save();
         }
 
@@ -466,6 +598,7 @@ namespace Spork.WarStage
         {
             var say = new List<string>();
             void Next(int step) { save.step = step; ShowThings(); game.Save(); }
+            if (kind == 1) return TalkBehindWall(Next);
             if (Peace) return (new List<string> { "It is quiet here now, and the children sleep at night.", "Look after yourself. And after our two!" }, null);
             if (!game.player.gunAway) return (new List<string> { "Not with that thing in your hands! Put it away first." }, null);
             if (save.sorry)
@@ -503,6 +636,48 @@ namespace Spork.WarStage
             return (say, MakePeace);
         }
 
+        /// The chief of the town with the thick walls: the same three things, in its own words.
+        (List<string> lines, Action then) TalkBehindWall(Action<int> next)
+        {
+            var say = new List<string>();
+            void Horn()
+            {
+                say.Add("Our shell horn! We blow it when somebody comes over the sea. Now we can hear each other again.");
+                say.Add($"The {Raiders} are on their way here. Our wall is thick, but not that thick. Will you stand by us? Tell me when you are ready.");
+            }
+            if (Peace) return (new List<string> { "The gate is open. It has never been open for so long!", "Come in whenever you like. And look after our two." }, null);
+            if (!game.player.gunAway) return (new List<string> { "Put that away, or we close the gate." }, null);
+            if (save.sorry)
+            {
+                say.Add("You shot at our wall, and at us. Walls remember.");
+                say.Add($"But the {Raiders} are coming, and we could use somebody like you. Stand by us, and we will forget it.");
+                return (say, StartRaid);
+            }
+            if (save.step == 0) say.Add($"No gun in your hands? Then come in. We are the {Name}. Behind these logs nobody has hurt us yet.");
+            if (save.step <= 1)
+            {
+                if (nearest == null || nearest.taken)
+                {
+                    say.Add("The camp near our wall is gone! We can fetch water again.");
+                    if (save.drum) { Horn(); return (say, () => next(3)); }
+                    say.Add($"One more thing. The {Raiders} stole our great shell horn. It is in another of their camps. Will you bring it back?");
+                    return (say, () => next(2));
+                }
+                say.Add(save.step == 0 ? $"But the {Raiders} have a camp near us, and shoot at everybody who goes out for water. Take that camp, and we will trust you." : "They are still in the camp near us. Raise your flag there, and come back.");
+                return (say, () => next(1));
+            }
+            if (save.step == 2)
+            {
+                if (!save.drum) { say.Add("Our shell horn is still in one of their camps. Without it nobody hears when danger comes."); return (say, null); }
+                Horn();
+                return (say, () => next(3));
+            }
+            if (save.step == 3) { say.Add("You are ready? Then we open the gate, and stand before it together. Here they come!"); return (say, StartRaid); }
+            say.Add("You stood before our wall, not behind it. We won't forget that.");
+            say.Add("Let there be peace between us. Take something for your guns, and two of ours, if you have room for them.");
+            return (say, MakePeace);
+        }
+
         static void Drum(List<string> say)
         {
             say.Add("And that is our drum! Listen to that sound!");
@@ -516,15 +691,16 @@ namespace Spork.WarStage
             save.state = 1;
             save.step = 4;
             camps.News($"Peace with the {Name}!");
-            camps.Give(PeaceGifts);
+            camps.Give(Peaceful[kind]);
             camps.squad.Joined();
             camps.LayDown();
             ShowThings();
+            AllDone();
             game.Save();
         }
 
         /// What there is to do here (empty: nothing).
-        public string ToDo => save.state != 0 ? "" : raid != null ? "Beat the raiders" : GivesUp ? "Raise your flag in the town" : save.wrongs > 1 ? "" : save.sorry ? $"Say sorry to the chief of the {Name}"
-            : save.step switch { 0 => "", 1 => nearest.taken ? $"Tell the chief of the {Name}" : $"Take the camp near the {Name}", 2 => save.drum ? $"Bring the {Name} their drum" : $"Find the drum of the {Name}", 3 => $"Tell the chief when you are ready", _ => $"Talk to the chief of the {Name}" };
+        public string ToDo => save.state != 0 ? "" : raid != null ? "Beat the raiders" : GivesUp ? "Raise your flag in the town" : Foes ? "" : save.wrongs > 1 ? "" : save.sorry ? $"Say sorry to the chief of the {Name}"
+            : save.step switch { 0 => "", 1 => nearest.taken ? $"Tell the chief of the {Name}" : $"Take the camp near the {Name}", 2 => save.drum ? $"Bring the {Name} their {Thing}" : $"Find the {Thing} of the {Name}", 3 => $"Tell the chief when you are ready", _ => $"Talk to the chief of the {Name}" };
     }
 }

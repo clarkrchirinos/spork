@@ -28,6 +28,9 @@ namespace Spork.TribeStage
         /// The walls and bridges standing now. After changing them, call Changed.
         public readonly List<Strip> walls = new List<Strip>(), bridges = new List<Strip>();
 
+        /// How high the walls are, for shots.
+        public float wallHigh = VillageWall.High;
+
         readonly Island island;
         readonly Vector3 home;
         readonly int n, hn;

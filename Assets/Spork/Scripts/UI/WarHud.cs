@@ -389,7 +389,7 @@ namespace Spork.UI
             if (Talking || game.fallen > 0f || game.Sailing) return "";
             if (camps.AtFlag != null) return "<b>E</b>  raise your flag";
             if (camps.town != null && camps.town.CanTalk) return "<b>E</b>  talk";
-            if (camps.town != null && camps.town.AtDrum) return "<b>E</b>  take the drum";
+            if (camps.town != null && camps.town.AtDrum) return "<b>E</b>  take the " + camps.town.Thing;
             if (game.AtBench) return "<b>E</b>  change your gun";
             if (game.boat != null && game.boat.Beside && !camps.Fighting) return "<b>E</b>  sail to another island";
             return camps.squad.AtHand is Squad.Member m ? $"<b>E</b>  give {m.mate.name} another gun" : "";

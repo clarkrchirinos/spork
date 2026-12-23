@@ -105,6 +105,8 @@ namespace Spork.UI
             {
                 int won = war.CampsOf(i).Count;
                 camps[i].text = won == 0 && i > 0 && !war.isles[i - 1].landed ? "You haven't been there" : $"Camps taken: {won} of {Camps.Many}";
+                int state = war.TownOf(i).state;
+                if (state != 0) camps[i].text += state == 1 ? ".  Peace!" : ".  Yours!";
                 here[i].gameObject.SetActive(i == war.at);
                 sail[i].gameObject.SetActive(atBoat && i != war.at);
             }

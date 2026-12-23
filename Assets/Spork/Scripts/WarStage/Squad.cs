@@ -17,8 +17,9 @@ namespace Spork.WarStage
         {
             public string name = "";
             public int gun;
-            /// From the weak town (it looks like them).
+            /// From a town you made peace with (it looks like them), and on which island that is.
             public bool town;
+            public int isle;
         }
 
         public enum Order { Follow, Stay, Attack }
@@ -76,7 +77,11 @@ namespace Spork.WarStage
         Member Make(Mate mate)
         {
             var was = (group.looks, group.style, group.colour);
-            if (mate.town) (group.looks, group.style, group.colour) = (game.data.war.town.tribe.design, Mathf.Clamp(game.data.war.town.tribe.hut, 0, 3), game.TownColour);
+            if (mate.town)
+            {
+                var from = game.data.war.TownOf(mate.isle);
+                (group.looks, group.style, group.colour) = (from.tribe.design, Mathf.Clamp(from.tribe.hut, 0, 3), TribeColours.All[Mathf.Clamp(from.colour, 0, TribeColours.All.Length - 1)]);
+            }
             var s = new GameObject(mate.name).AddComponent<Soldier>();
             s.transform.SetParent(group.root, false);
             s.Init(game, group, GunFor((GunType)Mathf.Clamp(mate.gun, 0, 3)), game.startAt, false);
@@ -331,7 +336,7 @@ namespace Spork.WarStage
 
         Member Add(bool town)
         {
-            var mate = new Mate { name = FreeName(), town = town };
+            var mate = new Mate { name = FreeName(), town = town, isle = town ? game.data.war.at : 0 };
             Saved.Add(mate);
             var m = Make(mate);
             Posts();

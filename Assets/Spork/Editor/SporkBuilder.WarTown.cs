@@ -166,7 +166,7 @@ namespace Spork.EditorTools
                 StandByChief(war);
                 int mates = war.camps.squad.members.Count;
                 Expect("then there is peace", Listen(war).Contains("peace") && town.Peace);
-                Expect("two of them join you, two parts are yours, and their workbench too", war.camps.squad.members.Count == mates + 2 && Town.PeaceGifts.All(w2 => war.data.war.gunParts.Contains(w2)) && war.data.war.squad.Count(m => m.town) == 2 && Near(town.post.benchAt));
+                Expect("two of them join you, two parts are yours, and their workbench too", war.camps.squad.members.Count == mates + 2 && Town.Peaceful[0].All(w2 => war.data.war.gunParts.Contains(w2)) && war.data.war.squad.Count(m => m.town) == 2 && Near(town.post.benchAt));
                 bool Near(Vector3 b) { var was = p.transform.position; p.Stand(war.Ground(b + Flat(town.at - b).normalized * 1.5f), 0f); bool ok = war.AtBench; p.Stand(was, 0f); return ok; }
                 p.gunAway = false;
                 Run(9f);
@@ -231,8 +231,8 @@ namespace Spork.EditorTools
                 Expect("your flag can go up", war.camps.AtFlag == town.post && war.hud.prompt.text.Contains("raise your flag"));
                 p.usePressed = true;
                 Run(2.5f);
-                Expect("the town is yours, with two other parts", town.IsBeaten && town.post.raised == 1f && Town.SpoilGifts.All(war.data.war.gunParts.Contains) && !town.hostile && !war.camps.Fighting);
-                var gifts = Camps.Gifts.SelectMany(g => g).Concat(Town.PeaceGifts).Concat(Town.SpoilGifts).ToList();
+                Expect("the town is yours, with two other parts", town.IsBeaten && town.post.raised == 1f && Town.Spoils[0].All(war.data.war.gunParts.Contains) && !town.hostile && !war.camps.Fighting);
+                var gifts = Camps.Gifts.SelectMany(g => g).Concat(Town.Peaceful[0]).Concat(Town.Spoils[0]).ToList();
                 Expect("all parts to be found are different, and locked at first", gifts.Distinct().Count() == 10 && gifts.All(id => GunParts.Get(id) != null && !GunParts.Get(id).start));
 
                 // ---------- Saved ----------

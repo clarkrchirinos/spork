@@ -207,7 +207,7 @@ namespace Spork.WarStage
             var way = game.finder;
             float run = new Vector2(to.x - from.x, to.z - from.z).magnitude;
             p = to;
-            if (run < 1e-6f) return false;
+            if (run < 1e-6f || game.camps?.town?.wall != null && game.camps.town.wall.Blocks(from, to)) return false;
             if (way.OnBridge(to.x, to.z, out _))
             {
                 if (way.GroundY(to.x, to.z) - Mathf.Max(from.y, way.GroundY(from.x, from.z)) > 0.12f + run * Island.MaxClimb) return false;

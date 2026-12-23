@@ -52,6 +52,9 @@ namespace Spork.WarStage
         public bool raid;
         /// They have no guns but spears, and roam about: no camp, only a place.
         public bool spears;
+        /// How they fight; and whether they run to help their town now.
+        public Fighter fights;
+        public bool helping;
         /// You shot one of them.
         public System.Action<Soldier> onShot;
         /// What happens when one is beaten: false if it doesn't fall over.
@@ -110,7 +113,7 @@ namespace Spork.WarStage
         public void Again()
         {
             if (taken) return;
-            told = false;
+            told = helping = false;
             foreach (var s in soldiers) s.Again();
         }
     }
@@ -159,8 +162,8 @@ namespace Spork.WarStage
         /// Those with spears, alone or in pairs all over your island.
         public readonly List<Camp> roam = new List<Camp>();
         /// They leave you alone when there is peace with their town.
-        public bool Hunting => town != null && town.save.state == 0;
-        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || roam.Exists(c => c.Fighting) || town != null && (town.raid != null || town.hostile);
+        public bool Hunting => town != null && town.kind == 0 && town.save.state == 0;
+        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || roam.Exists(c => c.Fighting) || town != null && (town.raid != null || town.Fights);
         public Town town;
         public Squad squad;
         public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).Concat(Hunting ? roam : Enumerable.Empty<Camp>()).SelectMany(c => c.soldiers);
@@ -190,7 +193,7 @@ namespace Spork.WarStage
                     foreach (var c in Hunting ? all.Concat(roam) : all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
                     if (town == null) break;
                     if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
-                    if (town.hostile) foreach (var o in town.post.soldiers) if (o.Able) yield return o;
+                    if (town.hostile && (town.Fights || squad.Attacks(town.post) || squad.loose > 0f && Flat(town.at - game.player.transform.position).magnitude < 75f)) foreach (var o in town.post.soldiers) if (o.Able) yield return o;
                     break;
             }
         }
@@ -214,8 +217,8 @@ namespace Spork.WarStage
             game = g;
             var spots = Places(g, out var where);
             for (int i = 0; i < spots.Count; i++) all.Add(Make(i, spots[i]));
-            if (!g.Overseas && where is Vector3 w) town = new Town(this, w);
-            if (town != null && town.save.state != 2) Roam();
+            if (where is Vector3 w) town = new Town(this, w);
+            if (Hunting || town != null && town.kind == 0 && town.save.state == 1) Roam();
             squad = new Squad(this);
         }
 
@@ -374,11 +377,12 @@ namespace Spork.WarStage
         }
 
         /// Somebody new in this group.
-        public Soldier Settle(Camp c, GunType gun, Vector3 p, bool leader)
+        public Soldier Settle(Camp c, GunType gun, Vector3 p, bool leader, bool perch = false)
         {
-            if (!game.finder.Stands(p)) game.finder.Snap(p, 6f, out p);
+            if (!perch && !game.finder.Stands(p)) game.finder.Snap(p, 6f, out p);
             var s = new GameObject(c.side.ToString().ToLowerInvariant()).AddComponent<Soldier>();
             s.transform.SetParent(c.root, false);
+            s.perch = perch;
             s.Init(game, c, gun, p, leader);
             c.soldiers.Add(s);
             return s;
@@ -475,18 +479,19 @@ namespace Spork.WarStage
         }
 
         /// Never more than three shoot at you at once.
-        public bool MayShoot(Soldier s) => s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
+        /// (And only one with a big gun.)
+        public bool MayShoot(Soldier s) => s.camp.fights == Fighter.Big && !s.Shooting && Hittable.Any(o => o.Shooting) ? false : s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
 
         /// Your shot: heard as far as your gun is loud; and whoever it flies past notices in any case.
         public void Heard(Vector3 from, Vector3 to, float loud)
         {
             squad.loose = 5f;
             town?.Heard(from, loud);
-            foreach (var s in Soldiers)
+            foreach (var s in town != null && town.Foes ? Hittable : Soldiers)
             {
                 if (!s.Standing) continue;
                 var on = from + Vector3.ClampMagnitude(Mathf.Max(0f, Vector3.Dot(s.Middle - from, (to - from).normalized)) * (to - from).normalized, (to - from).magnitude);
-                if ((on - s.Middle).magnitude < 2.5f || Flat(from - s.at).magnitude < HearFar * loud) s.Wonder(from);
+                if ((on - s.Middle).magnitude < 2.5f || Flat(from - s.at).magnitude < HearFar * loud * (s.camp.fights == Fighter.Big ? 1.6f : 1f)) s.Wonder(from);
             }
         }
 

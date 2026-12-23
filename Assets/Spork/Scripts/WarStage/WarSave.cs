@@ -48,6 +48,17 @@ namespace Spork.WarStage
         public List<string> tell = new List<string>();
 
         public int MapOf(int island, int home) => island == 0 ? home : isles[island - 1].map;
+        /// The town of an island, with the tribe it belongs to.
+        public Town.Save TownOf(int island)
+        {
+            if (island == 0) return town;
+            var isle = isles[island - 1];
+            isle.town ??= new Town.Save();
+            (isle.town.tribe, isle.town.colour) = (isle.tribe, isle.colour);
+            return isle.town;
+        }
+        /// Every town is yours or your friend.
+        public bool AllSettled => town.state != 0 && isles.Count == Isles.Many - 1 && isles.TrueForAll(i => i.town != null && i.town.state != 0);
         public List<int> CampsOf(int island) => island == 0 ? camps : isles[island - 1].camps;
         /// Whose camps there are on an island: at home the weak town's own tribe; on the one with the thick walls those of the big guns bother them.
         public (TribeEntry who, int colour) RaidersOf(int island) => island == 0 ? (town.tribe, town.colour) : (isles[Mathf.Max(island, 2) - 1].tribe, isles[Mathf.Max(island, 2) - 1].colour);

@@ -135,6 +135,8 @@ namespace Spork.WarStage
                 var p = from + way * t;
                 foreach (var target in game.Targets) if (target.Crossed(was, p, out at)) return target;
                 foreach (var s in others) if (s.Crossed(was, p, out at)) return s;
+                var gate = game.camps?.town?.wall;
+                if (gate != null && gate.Crossed(was, p, out at)) return gate;
                 if (Solid(game, p))
                 {
                     // (Look closer where it is between the last two steps.)
@@ -154,7 +156,7 @@ namespace Spork.WarStage
         {
             if (p.y < Mathf.Max(game.finder.GroundY(p.x, p.z), Island.WaterY(p.x, p.z))) return true;
             if (game.island.InObstacle(p, 0f, out var o) && !(o.tree && p.y > o.crown + 1.5f)) return true;
-            return game.finder.walls.Count > 0 && p.y < Island.Height(p.x, p.z) + VillageWall.High && game.finder.InWall(p.x, p.z, 0f);
+            return game.finder.walls.Count > 0 && p.y < Island.Height(p.x, p.z) + game.finder.wallHigh && (game.finder.InWall(p.x, p.z, 0f) || game.camps?.town?.wall != null && game.camps.town.wall.Solid(p));
         }
     }
 }

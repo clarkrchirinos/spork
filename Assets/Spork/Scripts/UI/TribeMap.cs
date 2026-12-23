@@ -12,7 +12,7 @@ namespace Spork.UI
     public class TribeMap : MonoBehaviour, IPointerDownHandler, IDragHandler
     {
         /// How wide it is, how many dots its picture has, and how much sea is left round the island.
-        const float Wide = 208f, Rim = 5f, SeaRound = 1.1f;
+        const float Wide = 264f, Rim = 5f, SeaRound = 1.1f;
         const int Dots = 192;
         /// A click this near to a village (on the map) means the village.
         const float Near = 22f;

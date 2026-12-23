@@ -128,6 +128,7 @@ namespace Spork.TribeStage
                 who[i].FetchJob(game.finder.Snap(door, 4f, out var spot) ? spot : hut.at, job);
             }
             Mark(OnGround(hut.at + front * (Buildings.Of(hut.kind).radius + 0.9f)));
+            game.sounds.Speak(who[0]);
             game.hud.Toast(who.Count == 1 ? "One goes to the hut and becomes a " + name + "." : who.Count + " go to the hut and become " + name + "s.", 4f);
             return who.Count;
         }
@@ -178,6 +179,7 @@ namespace Spork.TribeStage
                 return;
             }
             picked.Clear();
+            game.sounds.Speak(m);
             if (!twice || m.chief) { picked.Add(m); return; }
             foreach (var o in game.home.members)
                 if (!o.chief && o.Fit && o.job == m.job && InView(o)) picked.Add(o);
@@ -198,6 +200,7 @@ namespace Spork.TribeStage
                 var p = game.view.Cam.WorldToScreenPoint(m.Middle);
                 if (p.z > 0f && r.Contains((Vector2)p) && m.Fit && !picked.Contains(m)) picked.Add(m);
             }
+            if (picked.Count > 0) game.sounds.Speak(picked[0]);
         }
 
         public void Drop() => picked.Clear();
@@ -242,7 +245,7 @@ namespace Spork.TribeStage
                 m.OrderWork(s, spot);
                 sent++;
             }
-            if (sent > 0) { this.sent++; Mark(new Vector3(at.x, Island.Height(at.x, at.z), at.z)); }
+            if (sent > 0) { this.sent++; Mark(new Vector3(at.x, Island.Height(at.x, at.z), at.z)); game.sounds.Speak(picked[0]); }
             return sent > 0;
         }
 
@@ -261,6 +264,7 @@ namespace Spork.TribeStage
             }
             Mark(at);
             sent++;
+            game.sounds.Speak(picked[0]);
             return true;
         }
 

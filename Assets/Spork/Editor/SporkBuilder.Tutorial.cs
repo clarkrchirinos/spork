@@ -200,6 +200,105 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] dances check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: footsteps while they walk, a mumble when they are picked or sent and now and then by themselves, poles and planks
+        /// for the first half of a building and the straw roof for the second; fainter far off, and never on top of each other.
+        [MenuItem("Spork/Check Tribe Sounds")]
+        public static void CheckTribeSounds()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var game = OpenTribeStage();
+            game.strangers.peaceful = true;
+            var v = game.home;
+            var s = game.sounds;
+            const float dt = 0.05f;
+            void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
+            foreach (var c in s.grass.Concat(s.poles).Concat(s.straw).Concat(s.mumbles))
+                Expect($"{(c != null ? c.name : "a sound")} is there, with real sound in it", c != null && Loudness(c) > 0.005f);
+
+            // Steps.
+            game.view.LookAt(v.at, 24f);
+            game.view.Snap();
+            foreach (var m in v.members) m.Order(m.Position);
+            // (They wait where they were sent only for a while, see Member.StayTime.)
+            Run(2f);
+            int before = s.footsteps;
+            Run(3f);
+            Expect("no footsteps when everybody stands still", s.footsteps == before);
+            game.orders.picked.AddRange(v.members);
+            int words = s.spoken;
+            Expect("they can be sent", game.orders.SendTo(v.at + new Vector3(0f, 0f, -12f)));
+            Expect("somebody answers when they are sent", s.spoken == words + 1);
+            before = s.footsteps;
+            Run(3f);
+            int steps = s.footsteps - before;
+            Expect($"footsteps while they walk, and not too many ({steps} in 3 s)", steps >= 4 && steps <= 3f / TribeSounds.StepGap + 1);
+
+            // Voices.
+            Run(4f);
+            words = s.spoken;
+            var one = v.members.First(m => !m.chief);
+            game.view.LookAt(one.Position, 14f);
+            game.view.Snap();
+            game.Step(dt);
+            words = s.spoken;
+            game.orders.Click(game.view.Cam.WorldToScreenPoint(one.Middle));
+            Expect("somebody speaks when you click it", game.orders.picked.Count == 1 && s.spoken == words + 1);
+            game.orders.SendTo(one.Position + Vector3.right * 3f);
+            Expect("but two never talk at once", s.spoken == words + 1);
+            var used = new System.Collections.Generic.HashSet<AudioClip>();
+            bool twice = false;
+            AudioClip last = null;
+            for (int i = 0; i < 60; i++)
+            {
+                for (float t = 0f; t < 4f; t += 0.5f) s.Step(0.5f);
+                words = s.spoken;
+                s.Speak(one);
+                if (s.spoken == words) continue;
+                used.Add(s.said);
+                twice |= s.said == last;
+                last = s.said;
+            }
+            Expect($"all four mumbles are used ({used.Count})", used.Count == 4);
+            Expect("never the same one twice running", !twice);
+            Expect("everybody's voice is a bit different, and the chief's is the lowest", v.members.Select(TribeSounds.VoiceOf).Distinct().Count() == v.members.Count && v.members.Where(m => !m.chief).All(m => TribeSounds.VoiceOf(m) > TribeSounds.VoiceOf(v.Chief)));
+            game.orders.Drop();
+            foreach (var m in v.members) if (!m.chief) m.Return();
+            foreach (var m in v.members) m.state = Member.State.Working;
+            words = s.spoken;
+            Run(60f);
+            int chats = s.spoken - words;
+            Expect($"they mumble to themselves now and then ({chats} times in a minute)", chats >= 2 && chats <= 7);
+
+            // Building.
+            v.Put(Good.Wood, 40);
+            var at = RoomFor(game, BuildingKind.Hut).Value;
+            var hut = game.buildings.Put(BuildingKind.Hut, at, at, 0f);
+            game.view.LookAt(at, 24f);
+            game.view.Snap();
+            game.Step(dt);
+            int p0 = s.polesPlayed, r0 = s.strawPlayed;
+            game.buildings.Raise(hut, dt);
+            Expect("poles and planks as soon as the building starts", s.polesPlayed == p0 + 1 && s.strawPlayed == r0);
+            float first = 0f;
+            while (hut.progress < 0.499f) { s.Step(dt); game.buildings.Raise(hut, dt); first += dt; }
+            int p1 = s.polesPlayed;
+            Expect($"only those in the first half, in rounds ({p1 - p0} in {first:0} s)", s.strawPlayed == r0 && p1 - p0 >= 2 && p1 - p0 <= 4);
+            while (!hut.Done) { s.Step(dt); game.buildings.Raise(hut, dt); }
+            Expect($"only the straw roof in the second half ({s.strawPlayed - r0} times)", s.polesPlayed == p1 && s.strawPlayed - r0 >= 2 && s.strawPlayed - r0 <= 4);
+            int all = s.polesPlayed + s.strawPlayed;
+            for (int i = 0; i < 200; i++) s.Step(dt);
+            Expect("then it is quiet", s.polesPlayed + s.strawPlayed == all);
+
+            // Far off.
+            float near = s.Hear(at);
+            game.view.LookAt(at, TribeCamera.MaxDistance);
+            game.view.Snap();
+            game.Step(dt);
+            Expect($"fainter the farther you are ({near:0.00} near, {s.Hear(at):0.00} from high up)", near > 0.7f && s.Hear(at) == 0f);
+            Debug.Log("[Spork] tribe sounds check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Check: a click on the fire brings everybody who can into a ring, they dance in step and go round; it ends by itself, by
         /// a second click and when there is trouble; whoever is sent away leaves; afterwards they work again. Pictures 97.
         [MenuItem("Spork/Check Fire Party")]

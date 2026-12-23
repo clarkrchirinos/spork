@@ -34,6 +34,8 @@ namespace Spork.TribeStage
         public bool Done => progress >= 1f;
         /// Seconds since it was finished, while it still springs (below 0: not finished just now), and since the last dust.
         public float spring = -1f, dust;
+        /// Which half of the building work has been heard (0: none yet).
+        public int halfHeard;
     }
 
     /// The kinds of buildings, where they fit, and their (simple, until there are drawings) models.
@@ -268,6 +270,7 @@ namespace Spork.TribeStage
         public bool Raise(Building b, float secs)
         {
             if (b.Done) return false;
+            game.sounds.Building(b);
             b.progress = Mathf.Min(1f, b.progress + secs / Of(b.kind).time);
             Show(b);
             var puffs = game.look.puffs;

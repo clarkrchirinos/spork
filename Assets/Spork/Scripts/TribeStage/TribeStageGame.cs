@@ -130,7 +130,7 @@ namespace Spork.TribeStage
             buildings = new GameObject("Buildings").AddComponent<Buildings>();
             buildings.Init(this);
             sounds = new GameObject("Tribe sounds").AddComponent<TribeSounds>();
-            sounds.Build();
+            sounds.Init(this);
             strangers = new GameObject("Strangers").AddComponent<Strangers>();
             strangers.Init(this);
             fights = new GameObject("Fights").AddComponent<Fights>();
@@ -410,7 +410,7 @@ namespace Spork.TribeStage
             bool waiting = mode == Mode.FirstFire && firstFire.phase < FirstFire.Phase.Flare;
             foreach (var m in everyone) if (!m.Gone && !(waiting && !m.chief)) m.Step(dt, Seen(m));
             if (mode == Mode.Fallen) StepFallen(dt);
-            if (mode == Mode.Playing) fights.Step(dt);
+            if (mode == Mode.Playing) { fights.Step(dt); sounds.Step(dt); }
             if (dt > 0f) PushApart();
             StepLook(dt, waiting);
             if (mode == Mode.FirstFire) return;

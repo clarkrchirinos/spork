@@ -72,6 +72,8 @@ namespace Spork.UI
             p.Line(Meat, x - 12f * s, y + 8f * s, 25f * s, x + 12f * s, y - 8f * s, 14f * s).Line(Color.Lerp(Meat, Color.white, 0.35f), x - 20f * s, y + 18f * s, 7f * s, x - 8f * s, y + 20f * s, 5f * s);
         }
 
+        /// Where the view looks: a wedge that opens upwards.
+        public static Sprite Wedge => Make("wedge", p => { for (float x = 16f; x <= 84f; x += 2f) p.Line(Color.white, 50f, 3f, 1.5f, x, 94f, 1.5f); });
         public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
         public static Sprite Egg => Make("egg", p => p.Line(Bone, 50f, 40f, 32f, 50f, 64f, 22f).Dot(Color.white, 38f, 58f, 7f).Dot(Tan, 58f, 66f, 6f).Dot(Tan, 66f, 40f, 7f).Dot(Tan, 42f, 28f, 6f).Dot(Tan, 32f, 42f, 4f).Dot(Tan, 52f, 48f, 4f));
         /// A hut going up, and somebody nobody can find.

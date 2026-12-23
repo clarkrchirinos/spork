@@ -249,7 +249,7 @@ The camera rises until the whole island is in view. Then the fade and a card: *"
 - Only what is needed now is shown; the rest folds away.
 - **Top left:** one slim row of goods, each from when there first is some; pointing at it shows their names. Under it the **Tribe** button (J): how many there are and who has no job. It opens the jobs panel, with beds and room. **Top middle:** a round sign with the chief's face for each tribe that has come: hearts, a heart badge (friends) or a fist (beaten). **Top right:** what to do next, in a small box.
 - **Bottom middle:** Egg, Build and (with a thinking stone) Ideas, or the tricks when a group is picked for a fight. **Bottom left:** H opens the list of keys, which is closed at first.
-- **Bottom right:** a small round map with villages, your members and any danger.
+- **Bottom right:** a small round map of the island, north always up: your village, and each tribe's face from when its raft can be seen (it blinks red when they are angry). A light wedge shows where you look; a click goes there; M hides it.
 - Pictures with few words. Colours and buttons from `UiKit`.
 - The game stands still while the ideas page, a choice card or the pause panel is open. A favour or a tribe's card doesn't stop it.
 

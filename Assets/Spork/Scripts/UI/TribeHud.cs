@@ -23,7 +23,7 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the right button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Jobs</b>  J\n<b>Build</b>  B, and R turns it\n<b>Give a job</b>  pick, then click a hut\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Jobs</b>  J\n<b>Map</b>  click it to go there, M hides it\n<b>Build</b>  B, and R turns it\n<b>Give a job</b>  pick, then click a hut\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -40,7 +40,7 @@ namespace Spork.UI
         {
             KeysOpen = open;
             keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
-            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 344f) : new Vector2(98f, 50f));
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 366f) : new Vector2(98f, 50f));
             keysText.rectTransform.Fill(open ? 14f : 6f);
             keysText.alignment = open ? TextAnchor.UpperLeft : TextAnchor.MiddleCenter;
         }
@@ -100,6 +100,7 @@ namespace Spork.UI
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
         public Button eggButton, menuButton;
         public BuildMenu menu;
+        public TribeMap map;
         Text menuText;
         public Button ideasButton;
         public StrangerHud strangers;
@@ -361,6 +362,7 @@ namespace Spork.UI
             PopIn.On(toastBox);
 
             BuildVillage(root);
+            map = TribeMap.Make(game, root);
             strangers = new StrangerHud(game, root);
             fight = new FightHud(game, root);
             menu = new BuildMenu(game, root);
@@ -432,6 +434,7 @@ namespace Spork.UI
             SetPicked(orders.picked);
             StepVillage(orders, cam);
             StepThought(cam);
+            map.Step(dt);
             strangers.Step(dt, cam);
             fight.Step(dt, cam);
             if (menu.IsOpen && fight.TricksShowing) menu.Close();

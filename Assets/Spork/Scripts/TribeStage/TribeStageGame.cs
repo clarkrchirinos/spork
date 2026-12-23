@@ -763,6 +763,7 @@ namespace Spork.TribeStage
                 if (kb.eKey.isPressed) view.Turn(-TribeCamera.TurnRate * dt);
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
                 if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
+                if (kb.mKey.wasPressedThisFrame) hud.map.Toggle();
                 if (kb.jKey.wasPressedThisFrame) hud.ShowJobs(!hud.JobsOpen);
                 if (kb.bKey.wasPressedThisFrame) hud.menu.Toggle();
                 TurnKey(kb.rKey.isPressed, kb.shiftKey.isPressed, dt);

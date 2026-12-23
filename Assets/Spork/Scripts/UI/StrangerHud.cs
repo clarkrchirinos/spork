@@ -93,7 +93,7 @@ namespace Spork.UI
         }
 
         /// A round picture of somebody's face.
-        static Image Round(Transform parent, float inset)
+        internal static Image Round(Transform parent, float inset)
         {
             var mask = UiKit.Box(parent, "round", Color.white, UiKit.Circle);
             mask.type = Image.Type.Simple;

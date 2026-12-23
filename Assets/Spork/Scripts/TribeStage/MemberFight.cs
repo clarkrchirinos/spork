@@ -357,6 +357,7 @@ namespace Spork.TribeStage
             job = Job.None;
             gameObject.name = "member";
             wear.Show(Job.None);
+            if (v.Dressed) Dress();
             if (v.Knows(Idea.FacePaint)) wear.Paint();
             Well();
             state = State.Ordered;

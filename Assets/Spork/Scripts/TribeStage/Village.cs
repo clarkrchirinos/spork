@@ -65,12 +65,17 @@ namespace Spork.TribeStage
             m.job = job;
             m.Init(this, design, chief ? size * Member.ChiefSize : size, number);
             if (chief && colour < 0) colour = TribeColours.For(design);
-            if (chief) m.headdress = Headdress.Put(m.body, Colour);
+            if (chief) m.headdress = Headdress.Put(m.body, Colour, Style);
+            if (Dressed) m.Dress();
             else m.wear.Show(job);
             if (Knows(Idea.FacePaint)) m.wear.Paint();
             members.Add(m);
             return m;
         }
+
+        /// Which clothes they wear: every kind of tribe has its own. (The pack and the wild ones wear none.)
+        public int Style => tribe != null ? tribe.entry.hut : TribeDress.Home;
+        public bool Dressed => tribe != null || game != null;
 
         /// Where a member with nothing else to do goes next.
         public bool Errand(Member m, int trip, out Vector3 to)

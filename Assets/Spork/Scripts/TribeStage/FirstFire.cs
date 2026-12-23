@@ -80,6 +80,7 @@ namespace Spork.TribeStage
         void Bare(bool on)
         {
             home.Chief.headdress.gameObject.SetActive(!on);
+            foreach (var m in home.members) if (m.dress != null) m.dress.gameObject.SetActive(!on);
             home.ShowHeaps(!on);
         }
 

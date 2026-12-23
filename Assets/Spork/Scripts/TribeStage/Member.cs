@@ -37,6 +37,15 @@ namespace Spork.TribeStage
         public JobWear wear;
         /// A chief's (null for the others).
         public Transform headdress;
+        /// The clothes of its tribe (null: it has none).
+        public Transform dress;
+
+        /// Puts on the clothes of the village it belongs to.
+        public void Dress()
+        {
+            if (dress != null) CellAssets.Kill(dress.gameObject);
+            dress = TribeDress.Put(body, village.Style, village.Colour);
+        }
         /// On a raft: it stands where it is put.
         public bool aboard;
         /// Lost: it stays where it is, unless somebody leads it.

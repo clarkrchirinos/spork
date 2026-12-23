@@ -302,6 +302,88 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] tribe wild check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Check: everybody of a tribe wears its colour in its tribe's own way, the pack and the wild ones nothing; each kind of
+        /// chief has another crown; clothes are changed when somebody joins another tribe; each village has a landmark, and flags
+        /// that never hang across the fire; the lanterns glow at night only; a village that goes takes it all along.
+        [MenuItem("Spork/Check Tribe Dress")]
+        public static void CheckTribeDress()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+            var made = TribeLibrary.All.ToList();
+            var block = new MaterialPropertyBlock();
+            Color ColourOf(Renderer r) { r.GetPropertyBlock(block); return block.GetColor("_BaseColor"); }
+            bool Wears(Transform on, Color c) => on != null && on.GetComponentsInChildren<MeshRenderer>(true).Any(r => ColourOf(r) is var k && Mathf.Abs(k.r - c.r) + Mathf.Abs(k.g - c.g) + Mathf.Abs(k.b - c.b) < 0.01f);
+            string Kind(Transform t) => string.Join(",", t.GetComponentsInChildren<MeshRenderer>(true).Select(r => r.name).Distinct().OrderBy(n => n));
+            SaveGame.pathOverride = TestSavePath(true);
+            try
+            {
+                TribeLibrary.UseForNow(TribeLibrary.StandIns());
+                var game = OpenTribeStage();
+                game.strangers.peaceful = true;
+                game.wild.next = 1e6f;
+                var v = game.home;
+                void Run(float secs) { for (float t = 0f; t < secs; t += 0.05f) game.Step(0.05f); }
+                var kinds = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Calm).Take(1).ToList();
+                typeof(TribeStageGame).GetMethod("BringPack", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(game, new object[] { kinds });
+                Expect("your tribe wears your colour", v.members.All(m => Wears(m.dress, v.Colour)));
+                Expect("the pack and the wild ones wear nothing", game.pack.members.All(m => m.dress == null) && game.wild.nests.All(n => n.village.members.All(m => m.dress == null)) && game.wild.giants.All(m => m.dress == null));
+                // (The next tribe comes once the one before it has all its hearts.)
+                var tribes = Enumerable.Range(0, 4).Select(i => { var t = Ashore(game, false); game.strangers.LevelUp(); return t; }).ToList();
+                Run(1.5f);
+                Expect("every stranger wears its tribe's colour", tribes.Distinct().Count() == 4 && tribes.All(t => t.village.members.All(m => Wears(m.dress, t.Colour))));
+                Expect("each of the five tribes has clothes of its own", tribes.Select(t => Kind(t.village.Chief.dress)).Append(Kind(v.Chief.dress)).Distinct().Count() == 5);
+                Expect("and a crown of its own", tribes.Select(t => Kind(t.village.Chief.headdress)).Append(Kind(v.Chief.headdress)).Distinct().Count() == 5);
+                Expect("those who look the same share the same shapes", tribes.All(t => t.village.members[1].dress.GetComponentsInChildren<MeshFilter>().Select(f => f.sharedMesh).SequenceEqual(t.village.members[2].dress.GetComponentsInChildren<MeshFilter>().Select(f => f.sharedMesh))));
+
+                // The clothes lie on the body, for any body.
+                bool fits = true;
+                foreach (var m in tribes.Select(t => t.village.members[1]).Append(v.members[1]))
+                    foreach (var f in m.dress.GetComponentsInChildren<MeshFilter>())
+                    {
+                        var skin = m.body.Skin;
+                        fits &= f.sharedMesh.vertexCount > 0 && f.sharedMesh.vertices.All(p => !float.IsNaN(p.x + p.y + p.z) && p.magnitude < skin.Length * 1.2f);
+                    }
+                Expect("they fit every body", fits);
+                Expect("and no crown has a broken shape", tribes.Select(t => t.village.Chief).Append(v.Chief).All(m => m.headdress.GetComponentsInChildren<MeshFilter>().All(f => f.sharedMesh.vertices.All(p => !float.IsNaN(p.x + p.y + p.z)))));
+
+                // Villages.
+                Expect("no landmark of yours without a hut", game.trim.MarksOf(v) == 0 && game.trim.LinesOf(v) == 0);
+                for (int i = 0; i < 3; i++) { var at = RoomFor(game, BuildingKind.Hut).Value; v.Finished(game.buildings.Put(BuildingKind.Hut, at, at, 1f), false); }
+                Run(1.5f);
+                Expect("every village has one landmark", tribes.All(t => game.trim.MarksOf(t.village) == 1) && game.trim.MarksOf(v) == 1);
+                Expect($"and flags between its huts ({string.Join(", ", tribes.Select(t => game.trim.LinesOf(t.village)))}; yours {game.trim.LinesOf(v)})", tribes.Count(t => game.trim.LinesOf(t.village) > 0) >= 2 && game.trim.LinesOf(v) > 0);
+                Expect("no string hangs over a fire", game.trim.transform.GetComponentsInChildren<MeshRenderer>().Where(r => r.name == "cord").All(r =>
+                {
+                    var ends = r.GetComponent<MeshFilter>().sharedMesh.vertices.Select(p => r.transform.TransformPoint(p)).ToList();
+                    return ends.All(p => tribes.Select(t => t.at).Append(v.at).All(fire => FlatGap(p, fire) > 2.5f));
+                }));
+                Expect("nothing in the villages has a broken shape", game.trim.GetComponentsInChildren<MeshFilter>(true).Concat(tribes.SelectMany(t => t.models).SelectMany(m => m.GetComponentsInChildren<MeshFilter>(true))).Select(f => f.sharedMesh).Where(m => m != null && m.isReadable).Distinct().All(m => m.vertices.All(p => !float.IsNaN(p.x + p.y + p.z))));
+                var lamp = game.trim.GetComponentsInChildren<MeshRenderer>().First(r => r.name == "lanterns");
+                game.day.time = 0.1f; game.Step(0.05f);
+                float day = ColourOf(lamp).r;
+                game.day.time = DayCycle.MidnightAt; game.Step(0.05f);
+                Expect($"the lanterns glow at night ({day:0.0}, {ColourOf(lamp).r:0.0})", day < 1.01f && ColourOf(lamp).r > 1.7f);
+
+                // A broken hut has no strings; and a chief that joins you puts on your clothes.
+                int strings = game.trim.LinesOf(v);
+                game.buildings.Break(v.buildings.Last(b => b.kind == BuildingKind.Hut));
+                Run(1.5f);
+                Expect("strings come down when a hut breaks", game.trim.LinesOf(v) < strings);
+                var gone = tribes[1].village;
+                var joins = gone.Chief;
+                joins.MoveTo(v);
+                Expect("whoever joins you wears your clothes", Wears(joins.dress, v.Colour) && Kind(joins.dress) == Kind(v.members[1].dress) && joins.headdress == null);
+                int left = game.trim.transform.childCount, had = game.trim.LinesOf(gone);
+                game.RemoveVillage(gone);
+                tribes[1].village = null;
+                Run(1.5f);
+                Expect("a village that goes takes its flags along", game.trim.transform.childCount == left - had);
+            }
+            finally { SaveGame.pathOverride = null; TribeLibrary.UseForNow(made); }
+            Debug.Log("[Spork] tribe dress check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
+        }
+
         /// Pictures: a path between friends, banners and collars, a fierce nest, and the giant.
         [MenuItem("Spork/Render Shared Island Previews")]
         public static void RenderSharedPreviews()

@@ -247,7 +247,7 @@ namespace Spork.TribeStage
             t.models = new List<Transform>();
             t.carries = new List<Worksite>();
             for (int i = 0; i < people; i++) game.Join(t.village, t.entry.design, i == 0 ? Job.None : (Job)(1 + (i - 1) % 4), i == 0).seed += 131 * (tribes.IndexOf(t) + 1);
-            t.face = Face(t.entry.design, t.Colour);
+            t.face = Face(t.entry.design, t.Colour, t.entry.hut);
         }
 
         void PutRaft(StrangerTribe t, float k)
@@ -663,13 +663,14 @@ namespace Spork.TribeStage
         // ---------- The chief's face ----------
 
         /// A little picture of a chief, taken by daylight out of everybody's sight.
-        Sprite Face(CreatureDesign like, Color colour)
+        Sprite Face(CreatureDesign like, Color colour, int style)
         {
             var stand = new GameObject("portrait");
             stand.transform.position = new Vector3(0f, -400f, 0f);
             var body = stand.AddComponent<CreatureBody>();
             body.Build(like);
-            Headdress.Put(body, colour);
+            Headdress.Put(body, colour, style);
+            TribeDress.Put(body, style, colour);
             body.Animate(1.5f);
             var head = body.Torso.TransformPoint(body.Surface(0.88f, 0f, out _)) + Vector3.up * 0.1f * body.PartSize;
             return Photo(stand, head + new Vector3(0.55f, 0.18f, 1f).normalized * (3.3f * body.PartSize), head);
@@ -754,7 +755,7 @@ namespace Spork.TribeStage
                 // (One that was still on the water sets sail again.)
                 if (t.Standing == Standing.Sailing) t.standing = (int)Standing.AtSea;
                 if (t.Standing == Standing.AtSea) continue;
-                if (t.Standing == Standing.Left || t.Standing == Standing.JoinedYou) { t.face = Face(t.entry.design, t.Colour); continue; }
+                if (t.Standing == Standing.Left || t.Standing == Standing.JoinedYou) { t.face = Face(t.entry.design, t.Colour, t.entry.hut); continue; }
                 Settle(t, t.spots.Count > 0 ? t.spots.Count : t.people);
                 PutRaft(t, 1f);
                 t.village.LightFire();

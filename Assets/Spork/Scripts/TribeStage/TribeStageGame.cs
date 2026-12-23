@@ -52,6 +52,7 @@ namespace Spork.TribeStage
         const int CrowdNests = 12;
         public TribeWild wild;
         public SharedIsland shared;
+        public VillageTrim trim;
         /// Your village, and everyone else's.
         public Village home;
         public readonly List<Village> villages = new List<Village>();
@@ -142,6 +143,8 @@ namespace Spork.TribeStage
             wild.Init(this);
             shared = new GameObject("Shared island").AddComponent<SharedIsland>();
             shared.Init(this);
+            trim = new GameObject("Flags").AddComponent<VillageTrim>();
+            trim.Init(this);
             fights = new GameObject("Fights").AddComponent<Fights>();
             fights.Init(this);
             party = new GameObject("Fire party").AddComponent<FireParty>();
@@ -394,6 +397,7 @@ namespace Spork.TribeStage
                 shared.Step(dt);
             }
             LiveHuts();
+            trim.Step(dt);
             buildings.Step(dt);
             wild.Return(dt);
             FindWays();

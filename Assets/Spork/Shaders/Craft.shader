@@ -1,4 +1,5 @@
-// What the tribes make things of. _Kind says what this piece is: 0 painted, 1 wood, 2 reeds, 3 cloth and hides, 4 stone, 5 amber.
+// What the tribes make things of. _Kind says what this piece is: 0 painted, 1 wood, 2 reeds, 3 cloth and hides, 4 stone, 5 amber,
+// 6 crystal.
 // TEXCOORD3 = which way the wood grows (none: down the slope). Pieces are darker near the ground, where they get dirty.
 Shader "Spork/Craft"
 {
@@ -78,7 +79,7 @@ Shader "Spork/Craft"
                 float3 m = normalize(i.ownNormal), slope = up - m * dot(up, m);
                 slope = length(slope) > 0.05 ? normalize(slope) : float3(1, 0, 0);
                 float3 grain = dot(i.grain, i.grain) > 0.1 ? normalize(i.grain) : slope;
-                half wrap = 0, gleam = 0.05;
+                half wrap = 0, gleam = 0.05, soft = 1;
                 float h = 0;
                 int kind = (int)(_Kind + 0.5);
                 if (kind == 1)
@@ -108,7 +109,7 @@ Shader "Spork/Craft"
                     c *= 1 + (threads - 1) * 0.3 * fine;
                     c *= lerp(half3(1.05, 0.97, 0.88), 1, saturate(stain * 1.6));
                     h = (crease * 0.05 + threads * 0.003 * fine) * near;
-                    wrap = 0.3; gleam = 0.02;
+                    wrap = 0.4; gleam = 0.02; soft = 1.2;
                 }
                 else if (kind == 4)
                 {
@@ -125,10 +126,17 @@ Shader "Spork/Craft"
                     c *= 0.75 + 0.5 * SpaceNoise(p * 14);
                     gleam = 0.9;
                 }
+                else if (kind == 6)
+                {
+                    // Clear crystal, with veins inside.
+                    c *= 0.7 + 0.6 * SpaceNoise(p * 6 + v * 0.6);
+                    gleam = 1.2;
+                }
                 else
                 {
+                    // Small bright things, that catch the light from all around.
                     c *= 0.9 + 0.2 * SpaceNoise(p * 9) + (SpaceNoise(p * 34) - 0.5) * 0.12 * fine;
-                    gleam = 0.12;
+                    wrap = 0.45; gleam = 0.16; soft = 1.5;
                 }
                 if (h > 0) n = Relief(n, w, h, 0.8);
 
@@ -139,7 +147,7 @@ Shader "Spork/Craft"
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
-                half3 around = SampleSH(n);
+                half3 around = SampleSH(n) * soft;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                     AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                     around *= ao.indirectAmbientOcclusion;
@@ -152,6 +160,7 @@ Shader "Spork/Craft"
                 o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 28) * gleam * shade;
                 // Amber glows from inside: more where you look straight into it.
                 if (kind == 5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
+                if (kind == 6) o += c * (0.22 + 0.5 * pow(saturate(dot(n, v)), 2));
                 return half4(MixFog(o, i.own.w), 1);
             }
             ENDHLSL

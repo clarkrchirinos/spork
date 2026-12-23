@@ -67,13 +67,44 @@ namespace Spork.TribeStage
         internal static Matrix4x4 Up(float x, float y, float z, float lean = 0f, float turn = 0f) => MeshKit.TRS(new Vector3(x, y, z), new Vector3(-90f + lean, turn, 0f), Vector3.one);
         /// A stick from one place to another, and a bent one through many places.
         internal static void Stick(MeshKit.Builder b, Vector3 from, Vector3 to, float r0, float r1) => MeshKit.Cone(b, Matrix4x4.TRS(from, Quaternion.LookRotation(to - from), Vector3.one), 6, r0, (to - from).magnitude, r1);
-        internal static void Bent(MeshKit.Builder b, int n, float r, System.Func<float, Vector3> at)
+        internal static void Bent(MeshKit.Builder b, int n, float r, System.Func<float, Vector3> at) => Tube(b, n, 9, at, t => r);
+
+        /// The same, round and smooth, and as thick as you like at each place.
+        internal static void Tube(MeshKit.Builder b, int n, int sides, System.Func<float, Vector3> at, System.Func<float, float> thick)
         {
+            var mid = new Vector3[n + 1];
+            for (int i = 0; i <= n; i++) mid[i] = at(i / (float)n);
+            bool closed = (mid[0] - mid[n]).sqrMagnitude < 1e-6f;
+            Vector3 Way(int i) => (closed && (i == 0 || i == n) ? mid[1] - mid[n - 1] : mid[Mathf.Min(n, i + 1)] - mid[Mathf.Max(0, i - 1)]).normalized;
+            var way = Way(0);
+            var side = Vector3.Cross(way, Mathf.Abs(way.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+            var ring = new Vector3[n + 1, sides];
+            for (int i = 0; i <= n; i++)
+            {
+                // (The ring goes along with every bend, without twisting.)
+                var next = Way(i);
+                side = Vector3.ProjectOnPlane(Quaternion.FromToRotation(way, next) * side, next).normalized;
+                way = next;
+                var up = Vector3.Cross(way, side);
+                float r = thick(i / (float)n);
+                for (int k = 0; k < sides; k++) { float a = k * Whole / sides; ring[i, k] = mid[i] + (side * Mathf.Cos(a) + up * Mathf.Sin(a)) * r; }
+            }
+            if (closed) for (int k = 0; k < sides; k++) ring[n, k] = ring[0, k];
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = at(i / (float)n), q = at((i + 1f) / n);
-                Stick(b, p, p + (q - p) * 1.06f, r, r);
+                b.Grain = (mid[i + 1] - mid[i]).normalized;
+                var inside = (mid[i] + mid[i + 1]) * 0.5f;
+                for (int k = 0; k < sides; k++)
+                {
+                    int l = (k + 1) % sides;
+                    b.TriOut(ring[i, k], ring[i, l], ring[i + 1, k], inside);
+                    b.TriOut(ring[i, l], ring[i + 1, l], ring[i + 1, k], inside);
+                    if (closed) continue;
+                    if (i == 0) b.TriOut(ring[0, k], ring[0, l], mid[0], inside);
+                    if (i == n - 1) b.TriOut(ring[n, k], ring[n, l], mid[n], inside);
+                }
             }
+            b.Grain = Vector3.zero;
         }
 
         /// A wall that bends: a sheet through rows of points, seen from both sides.
@@ -338,7 +369,7 @@ namespace Spork.TribeStage
                 {
                     Vector3 p = Mid(t0), q = Mid(t1);
                     var turn = Quaternion.LookRotation(Mid(t0 + 0.02f) - Mid(t0 - 0.02f));
-                    MeshKit.Cone(b, Matrix4x4.TRS(p, turn, Vector3.one), 12, Wide(t0) + more, (q - p).magnitude * 1.08f, Wide(t1) + more);
+                    MeshKit.Cone(b, Matrix4x4.TRS(p, turn, Vector3.one), 24, Wide(t0) + more, (q - p).magnitude * 1.08f, Wide(t1) + more);
                 }
                 Piece("hides", Hide, b => { for (int i = -3; i < 11; i++) Ring(b, i / 11f, (i + 1) / 11f, 0f); });
                 Piece("bands", colour, b => { foreach (float t in new[] { 0.22f, 0.42f, 0.62f, 0.8f }) Ring(b, t, t + 0.065f, 0.06f); });
@@ -369,7 +400,8 @@ namespace Spork.TribeStage
                 Piece("horns", Horn, b =>
                 {
                     MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.24f, 2.1f), Vector3.zero, new Vector3(0.34f, 0.2f, 0.2f)), 8, 5);
-                    foreach (float x in new[] { -1f, 1f }) { Stick(b, new Vector3(x * 0.1f, 2.22f, 2.1f), new Vector3(x * 0.92f, 2.85f, 2.15f), 0.17f, 0.15f); Stick(b, new Vector3(x * 0.92f, 2.8f, 2.15f), new Vector3(x * 0.88f, 3.4f, 2.15f), 0.16f, 0.12f); }
+                    // (One round bend, out and then up.)
+                    foreach (float x in new[] { -1f, 1f }) Tube(b, 14, 11, t => new Vector3(x * (0.05f + 0.92f * Mathf.Sin(Mathf.Min(1f, t * 1.35f) * Mathf.PI * 0.5f) - 0.06f * t * t), 2.2f + 1.22f * Mathf.Pow(t, 1.5f), 2.12f), t => Mathf.Lerp(0.185f, 0.12f, t));
                 });
                 Piece("ridge", colour, b =>
                 {
@@ -387,10 +419,10 @@ namespace Spork.TribeStage
                     foreach (float x in new[] { -0.32f, 0.32f }) Stick(b, new Vector3(x, -0.1f, 2.3f), new Vector3(x, 1.75f, 1.55f), 0.06f, 0.06f);
                     for (int i = 0; i < 5; i++) { float t = (i + 0.5f) / 5f; Stick(b, new Vector3(-0.32f, Mathf.Lerp(-0.1f, 1.75f, t), Mathf.Lerp(2.3f, 1.55f, t)), new Vector3(0.32f, Mathf.Lerp(-0.1f, 1.75f, t), Mathf.Lerp(2.3f, 1.55f, t)), 0.05f, 0.05f); }
                 });
-                Piece("floor", Plank, b => MeshKit.Cone(b, Up(0f, 1.55f, 0f), 12, 1.8f, 0.18f, 1.8f));
-                Piece("wall", Hide, b => MeshKit.Cone(b, Up(0f, 1.7f, 0f), 12, 1.3f, 1.2f, 1.4f));
-                Piece("roof", Reed, b => { MeshKit.Cone(b, Up(0f, 2.75f, 0f), 12, 2f, 1.1f, 0.85f); MeshKit.Cone(b, Up(0f, 3.5f, 0f), 12, 1.1f, 1.7f, 0.04f); });
-                Piece("trim", colour, b => MeshKit.Cone(b, Up(0f, 2.62f, 0f), 12, 2.07f, 0.24f, 2.03f));
+                Piece("floor", Plank, b => MeshKit.Cone(b, Up(0f, 1.55f, 0f), 28, 1.8f, 0.18f, 1.8f));
+                Piece("wall", Hide, b => MeshKit.Cone(b, Up(0f, 1.7f, 0f), 28, 1.3f, 1.2f, 1.4f));
+                Piece("roof", Reed, b => { MeshKit.Cone(b, Up(0f, 2.75f, 0f), 28, 2f, 1.1f, 0.85f); MeshKit.Cone(b, Up(0f, 3.5f, 0f), 28, 1.1f, 1.7f, 0.04f); });
+                Piece("trim", colour, b => MeshKit.Cone(b, Up(0f, 2.62f, 0f), 28, 2.07f, 0.24f, 2.03f));
                 Door(root, key, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 2.15f, 1.32f), Vector3.zero, new Vector3(0.45f, 0.55f, 0.14f)), 12, 8));
                 var life = root.GetComponent<HutLife>();
                 for (int i = 0; i < 10; i++)
@@ -407,6 +439,7 @@ namespace Spork.TribeStage
                 }
             }
             Shed(shape, root, Piece, colour);
+            VillageTrim.Yard(root, shape, colour);
             Middle(root, Aside);
             return root;
         }
@@ -439,11 +472,7 @@ namespace Spork.TribeStage
                 piece("shed tusks", Horn, b =>
                 {
                     foreach (float s in new[] { -1f, 1f })
-                        for (int i = 0; i < 7; i++)
-                        {
-                            Vector3 At(float t) => new Vector3(3.1f + 0.35f * Mathf.Sin(t * 2.6f), -0.3f + 2.1f * t, s * 1.3f);
-                            Stick(b, At(i / 7f), At((i + 1.05f) / 7f), Mathf.Lerp(0.15f, 0.02f, i / 7f), Mathf.Lerp(0.15f, 0.02f, (i + 1f) / 7f));
-                        }
+                        Tube(b, 12, 11, t => new Vector3(3.1f + 0.35f * Mathf.Sin(t * 2.6f), -0.3f + 2.1f * t, s * 1.3f), t => Mathf.Lerp(0.15f, 0.02f, t));
                 });
             }
             else if (shape == 2)
@@ -464,8 +493,8 @@ namespace Spork.TribeStage
                 // A reed roof of its own on four thin legs, low enough to reach in under the house.
                 const float x = 2.45f;
                 piece("shed legs", Log, b => { for (int i = 0; i < 4; i++) { float a = (i + 0.5f) * Mathf.PI * 0.5f; Stick(b, new Vector3(x, 0f, 0f) + Round(a, 1.2f, -0.4f), new Vector3(x, 0f, 0f) + Round(a, 0.95f, 1.3f), 0.09f, 0.075f); } });
-                piece("shed roof", Reed, b => { MeshKit.Cone(b, Up(x, 1.24f, 0f), 12, 1.28f, 0.42f, 0.55f); MeshKit.Cone(b, Up(x, 1.56f, 0f), 12, 0.7f, 0.75f, 0.03f); });
-                piece("shed trim", colour, b => MeshKit.Cone(b, Up(x, 1.12f, 0f), 12, 1.33f, 0.17f, 1.3f));
+                piece("shed roof", Reed, b => { MeshKit.Cone(b, Up(x, 1.24f, 0f), 28, 1.28f, 0.42f, 0.55f); MeshKit.Cone(b, Up(x, 1.56f, 0f), 28, 0.7f, 0.75f, 0.03f); });
+                piece("shed trim", colour, b => MeshKit.Cone(b, Up(x, 1.12f, 0f), 28, 1.33f, 0.17f, 1.3f));
             }
             // What lies there, a bit different at each.
             Good[] things = shape == 0 ? new[] { Good.Fruit, Good.Wood, Good.Shell } : shape == 1 ? new[] { Good.Meat, Good.Hide, Good.Stone } : shape == 2 ? new[] { Good.Wood, Good.Stone, Good.Meat } : new[] { Good.Fish, Good.Shell, Good.Fruit };

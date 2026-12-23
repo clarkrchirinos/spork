@@ -8,7 +8,7 @@ namespace Spork.TribeStage
     /// and round things are smooth.
     public static class Craft
     {
-        public enum Kind { Painted, Wood, Reeds, Cloth, Stone, Amber }
+        public enum Kind { Painted, Wood, Reeds, Cloth, Stone, Amber, Crystal }
 
         static readonly Dictionary<string, Kind> kinds = new Dictionary<string, Kind>();
         static readonly int KindId = Shader.PropertyToID("_Kind"), ColorId = Shader.PropertyToID("_BaseColor");
@@ -21,9 +21,10 @@ namespace Spork.TribeStage
             Are(Kind.Wood, "logs, log, shed logs, shed planks, shed boards, planks, posts, post, poles, pole, torch poles, legs, shed legs, ribs, shed ribs, mast, floor, boards, dark boards, under roof, gables, "
                 + "painted edge, carved fish, stalk, stick, sticks, wood, rake, spears, sling post, spit, rods, rod, drying line, shed edge, hammer handle, cut ends, burnt ends, rope, hem, cord, trim, shed trim, frame");
             Are(Kind.Reeds, "roof, dark reeds, dyed, torch reeds, light bands, dark bands, rim, baskets, basket, low leaves, high leaves, shed roof, shed reeds, band, weave, stick band, spear bands, net");
-            Are(Kind.Cloth, "wall, walls, panels, hides, hide, cloth, bands, patches, painted band, sail, dot, ridge, shed hide, shed hides, shed panel, shed bands, shed cloth, slings, tray, seedling tray, shed ridge, shield");
+            Are(Kind.Cloth, "wall, walls, panels, hides, hide, cloth, bands, patches, painted band, sail, dot, ridge, shed hide, shed hides, shed panel, shed bands, shed cloth, slings, mantle, stripe, tray, seedling tray, shed ridge, shield");
             Are(Kind.Amber, "seeds, glowing stone");
-            Are(Kind.Stone, "stones, stone, more stones, top stones, rock, hollows, spear points, stick point, hammer head, sling stones, jars, ashes, earth, spines, horns, shed horns, shed tusks");
+            Are(Kind.Crystal, "crystals");
+            Are(Kind.Stone, "stones, stone, more stones, top stones, rock, hollows, spear points, stick point, hammer head, sling stones, jars, ashes, earth, spines, horns, teeth, studs, slabs, shed horns, shed tusks");
         }
 
         /// What a piece with this name and colour is made of.

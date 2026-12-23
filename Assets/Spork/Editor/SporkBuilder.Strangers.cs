@@ -306,7 +306,7 @@ namespace Spork.EditorTools
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             SaveGame.pathOverride = TestSavePath(true);
             var made = TribeLibrary.All.ToList();
-            string[] coloured = { "panels", "bands", "ridge", "trim" };
+            string[] coloured = { "panels", "bands", "ridge", "trim" }, crowns = { "leaves", "painted horns", "painted band", "coral" };
             try
             {
                 float least = 99f;
@@ -335,7 +335,7 @@ namespace Spork.EditorTools
                     all.LevelUp();
                 }
                 Expect("every house of the strangers wears its tribe's colour", all.tribes.All(t => t.Here && t.models.Count >= 2 && t.models.All(m => Same(Tint(m, coloured[t.entry.hut]), t.Colour))));
-                Expect("so do the rafts and the chiefs", all.tribes.All(t => Same(Tint(t.raft, "sail"), t.Colour) && Same(Tint(t.village.Chief.headdress, "fronds"), t.Colour)));
+                Expect("so do the rafts and the chiefs", all.tribes.All(t => Same(Tint(t.raft, "sail"), t.Colour) && Same(Tint(t.village.Chief.headdress, crowns[t.entry.hut]), t.Colour)));
                 var at = RoomFor(game, BuildingKind.Hut).Value;
                 var hut = game.buildings.Put(BuildingKind.Hut, at, at, 1f);
                 game.home.Finished(hut, false);
@@ -419,11 +419,42 @@ namespace Spork.EditorTools
                 Render(cam, Path.Combine(outDir, file));
                 Render(cam, Path.Combine(outDir, file));
             }
+            // Four of a village next to each other, in the sun.
+            void Row(Village v, string file)
+            {
+                var sun = -Object.FindObjectsByType<Light>(FindObjectsSortMode.None).First(l => l.type == LightType.Directional).transform.forward;
+                sun.y = 0f;
+                sun = Quaternion.Euler(0f, 35f, 0f) * sun.normalized;
+                // (The strangers stand on the way up from the shore, where no huts are.)
+                if (v.tribe != null) sun = Vector3.ProjectOnPlane(v.tribe.landing - v.at, Vector3.up).normalized;
+                var side = Vector3.Cross(Vector3.up, sun);
+                float wide = v.members[1].Radius * 2.3f + 0.4f;
+                for (int i = 0; i < 4; i++)
+                {
+                    var p = v.at + sun * 7f + side * (i - 1.5f) * wide;
+                    v.members[i].transform.SetPositionAndRotation(OnGround(p), Quaternion.LookRotation(Quaternion.Euler(0f, 40f, 0f) * sun));
+                    v.members[i].body.Animate(0.01f);
+                }
+                var mid = OnGround(v.at + sun * 7f) + Vector3.up * v.members[1].Height * 0.6f;
+                cam.transform.position = mid + sun * wide * 2.9f + Vector3.up * wide * 1.3f;
+                cam.transform.LookAt(mid);
+                foreach (var m in v.members) m.far.Show(true);
+                Render(cam, Path.Combine(outDir, file));
+                Render(cam, Path.Combine(outDir, file));
+            }
+            void Low(Transform model, string file)
+            {
+                cam.transform.position = model.TransformPoint(new Vector3(4.2f, 4.2f, 10.5f));
+                cam.transform.LookAt(model.TransformPoint(new Vector3(0f, 2f, 0f)));
+                Render(cam, Path.Combine(outDir, file));
+                Render(cam, Path.Combine(outDir, file));
+            }
             try
             {
                 Run(1f);
                 Look(game.home.at, 12f);
                 Close(game.home.Chief, "84-headdress.png");
+                Row(game.home, "96a-members-yours.png");
                 var stone = RaiseStone(game);
                 Run(1f);
                 Look(stone.at, 11f);
@@ -448,6 +479,8 @@ namespace Spork.EditorTools
                     game.hud.strangers.Close();
                     Look(t.at, 12f);
                     Close(t.village.Chief, $"86{(char)('a' + i)}-chief-{t.Name.ToLowerInvariant()}.png");
+                    Row(t.village, $"96{(char)('b' + i)}-members-{t.Name.ToLowerInvariant()}.png");
+                    Low(t.models[0], $"96{(char)('f' + i)}-hut-{t.Name.ToLowerInvariant()}.png");
                     all.LevelUp();
                 }
                 var at = RoomFor(game, BuildingKind.Hut).Value;
@@ -457,6 +490,7 @@ namespace Spork.EditorTools
                 Run(0.5f);
                 Look(at, 20f);
                 Shot("87-your-hut.png");
+                Low(game.home.buildings.Last().model, "96j-hut-yours.png");
                 Look(all.homeRaft.position, 24f);
                 Shot("87b-your-raft.png");
                 game.day.time = DayCycle.MidnightAt;

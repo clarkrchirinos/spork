@@ -108,7 +108,7 @@ namespace Spork.TribeStage
             return s < 0.12f ? new Color(1f, 0.35f, 0.25f) : Color.HSVToRGB(Mathf.Repeat(h + 0.5f, 1f), 0.72f, 1f);
         }
 
-        /// Two rows of painted dots over the neck and shoulders, from one side to the other.
+        /// Two rows of painted dots over the hips, from one side to the other, behind the clothes.
         public void Paint()
         {
             if (paint != null) return;
@@ -117,7 +117,7 @@ namespace Spork.TribeStage
             paint.SetParent(b.Torso, false);
             Village.Piece(paint, "dots", MeshKit.Cached("paint " + JsonUtility.ToJson(b.design), k =>
             {
-                foreach (float along in new[] { 0.64f, 0.74f })
+                foreach (float along in new[] { 0.28f, 0.37f })
                     for (int i = -4; i <= 4; i++)
                     {
                         var p = b.Surface(along, i * 19f, out var up);

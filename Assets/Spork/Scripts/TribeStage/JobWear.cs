@@ -127,6 +127,31 @@ namespace Spork.TribeStage
             }), CellAssets.part, PaintColor(b.design.bodyColor));
         }
 
+        Transform collar;
+        Color collarOwn, collarOther;
+        public bool Bonded => collar != null;
+
+        /// A string of beads round the neck in the colours of two tribes who are friends.
+        public void Bond(Color own, Color other)
+        {
+            if (collar != null && own == collarOwn && other == collarOther) return;
+            if (collar != null) CellAssets.Kill(collar.gameObject);
+            (collarOwn, collarOther) = (own, other);
+            var b = member.body;
+            collar = new GameObject("collar").transform;
+            collar.SetParent(b.Torso, false);
+            const int beads = 16;
+            for (int side = 0; side < 2; side++)
+            {
+                int first = side;
+                Village.Piece(collar, "bead", MeshKit.Cached("collar " + side + JsonUtility.ToJson(b.design), k =>
+                {
+                    for (int i = first; i < beads; i += 2)
+                        MeshKit.Sphere(k, Matrix4x4.TRS(b.Surface(0.8f, i * 360f / beads, out var up) + up * 0.02f * b.PartSize, Quaternion.identity, Vector3.one * 0.075f * b.PartSize), 7, 5);
+                }), CellAssets.part, side == 0 ? own : other);
+            }
+        }
+
         public void Carry(Good? good)
         {
             if (good == Carried) return;

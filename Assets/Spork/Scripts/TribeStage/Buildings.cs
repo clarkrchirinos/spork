@@ -32,6 +32,10 @@ namespace Spork.TribeStage
         /// A wall's gates (its `far` is a spot on the ring).
         public List<float> gates;
         public bool Done => progress >= 1f;
+        /// It was broken: the wood it still takes before anybody can mend it.
+        public int owed;
+        /// How it stood before it was broken (null: it wasn't): until it is mended it leans over.
+        public Quaternion? upright;
         /// Seconds since it was finished, while it still springs (below 0: not finished just now), and since the last dust.
         public float spring = -1f, dust;
         /// Which half of the building work has been heard (0: none yet).
@@ -292,6 +296,30 @@ namespace Spork.TribeStage
             return b.Done;
         }
 
+        /// How much of a broken hut still stands.
+        public const float BrokenTo = 0.45f;
+
+        /// A giant broke it: it has to be mended, for half of what it cost.
+        public void Break(Building b)
+        {
+            if (!b.Done) return;
+            b.progress = BrokenTo;
+            b.owed = Of(b.kind).wood / 2;
+            b.spring = -1f;
+            b.halfHeard = 0;
+            Lean(b);
+            game.look.puffs.Burst(b.at, Of(b.kind).radius, 34, 3.2f, 1.4f, 0.9f, LandLook.Dust(b.at, 0.6f));
+            game.home.Broke(b);
+            game.hud.Event("The giant broke a hut! Your builders can mend it for " + b.owed + " wood.", 8f, true);
+        }
+
+        /// It stands there crooked from now on.
+        public static void Lean(Building b)
+        {
+            b.upright = b.model.rotation;
+            Show(b);
+        }
+
         const float SpringTime = 0.8f;
 
         /// Those finished just now spring up and settle.
@@ -312,6 +340,15 @@ namespace Spork.TribeStage
         static void Show(Building b)
         {
             float k = Mathf.SmoothStep(0f, 1f, b.progress);
+            if (b.upright is Quaternion up)
+            {
+                // (Sunk in on one side; it comes up straight again as it is mended.)
+                float left = Mathf.InverseLerp(1f, BrokenTo, b.progress);
+                b.model.rotation = up * Quaternion.Euler(-9f * left, 0f, 17f * left);
+                b.model.localScale = new Vector3(1f, Mathf.Lerp(1f, 0.62f, left), 1f);
+                if (b.Done) b.upright = null;
+                return;
+            }
             // (A bridge gets longer instead, from one shore to the other.)
             if (b.kind == BuildingKind.Bridge) { b.model.localScale = new Vector3(1f, 1f, Mathf.Lerp(0.05f, 1f, b.progress) * (b.far - b.at).magnitude / BridgeModel); return; }
             // (A wall only gets higher.)

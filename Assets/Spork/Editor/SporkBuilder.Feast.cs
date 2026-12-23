@@ -216,6 +216,8 @@ namespace Spork.EditorTools
                 var one = v.members.Find(m => m.job == Job.Guard) ?? v.members[1];
                 v.GiveJob(one, Job.Guard);
                 float walk = Until(200f, () => all.Part == FeastPart.Eating);
+                // (Whoever is fetching something from far away needs longer than this looks at them: they start from the village.)
+                foreach (var m in v.members) if (FlatGap(m.Position, v.at) > 20f) { m.Leave(); m.Stand(); Muster(game, v.at, m); }
                 Expect($"they walk there ({walk:0} s) and sit in a ring", walk < 200f && all.Guests.All(m => FlatGap(m.Position, all.FeastAt) < FeastGround.HostRing + 1.5f));
                 Run(0.1f);
                 Expect("the fire burns and every guest has a bowl", all.FeastFire.HasValue && all.BowlsShown == all.Guests.Count());

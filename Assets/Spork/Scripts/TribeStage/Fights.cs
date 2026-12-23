@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
 using Spork.Creature;
 using Spork.CreatureStage;
@@ -62,7 +63,10 @@ namespace Spork.TribeStage
         /// The next one to go for, or null if there is nobody near.
         public Member NextFoe(Member m)
         {
-            if (!m.Mine)
+            // A giant only minds those who hit it; the fierce ones whoever is near their nest.
+            if (m.Giant) return Nearest(game.wild.Yours.Where(o => o.foe == m), m.Position, TribeWild.GiantSight);
+            if (m.Wild) return Nearest(game.wild.Yours.Where(o => Flat(o.Position, m.village.at) < TribeWild.NestLeash), m.Position, Sight);
+            if (!m.Mine && !m.Ally)
             {
                 // Raiders only hit back. The others keep you away from their village.
                 if (m.Guest && game.strangers.Trap) return Nearest(game.home.members, m.Position, VillageSight);
@@ -81,7 +85,28 @@ namespace Spork.TribeStage
                     if (d < bestD && d < (t == m.assault ? VillageSight : o.Raiding ? RaidSight : Sight)) { bestD = d; best = o; }
                 }
             }
+            foreach (var o in game.wild.Threats)
+            {
+                float d = Flat(o.Position, m.Position);
+                if (o.Giant && !m.told && m.health < Member.Brave && m.foe != o) continue;
+                if (d < bestD && d < (o.Giant && (m.job == Job.Guard || m.Ally) ? RaidSight : Sight)) { bestD = d; best = o; }
+            }
             return best;
+        }
+
+        /// Everyone picked goes for this wild one: a fierce creature, or a giant. How many went.
+        public int Attack(Member wild)
+        {
+            int sent = 0;
+            foreach (var m in game.orders.picked)
+            {
+                if (!m.CanFight) continue;
+                m.EndFight();
+                m.Fight(wild);
+                m.told = true;
+                sent++;
+            }
+            return sent;
         }
 
         /// Everyone picked goes for this tribe (with nobody picked: your guards and hunters), this one of them first. How many went.
@@ -105,23 +130,25 @@ namespace Spork.TribeStage
             return sent;
         }
 
-        /// The enemy under the pointer: one of an angry tribe, or a raider. Null if there is none.
+        /// The enemy under the pointer: one of an angry tribe, a raider, or a fierce creature. Null if there is none.
         public Member Under(Ray ray)
         {
             float ground = LandCamera.GroundUnder(ray, out var hit) ? (hit - ray.origin).magnitude + 2f : 600f, best = float.MaxValue;
             Member found = null;
+            void Try(Member m)
+            {
+                float along = Vector3.Dot(m.Middle - ray.origin, ray.direction), r = Mathf.Max(m.Radius, m.Height * 0.5f) * 1.2f;
+                if (along <= 0f || along > ground + r || along - r >= best || (ray.GetPoint(along) - m.Middle).magnitude > Mathf.Max(r, along * 0.016f)) return;
+                best = along - r;
+                found = m;
+            }
             foreach (var t in game.strangers.tribes)
             {
                 if (t.village == null || t.begging) continue;
-                foreach (var m in t.village.members)
-                {
-                    if (!m.CanFight || !m.Raiding && !t.Angry) continue;
-                    float along = Vector3.Dot(m.Middle - ray.origin, ray.direction), r = Mathf.Max(m.Radius, m.Height * 0.5f) * 1.2f;
-                    if (along <= 0f || along > ground + r || along - r >= best || (ray.GetPoint(along) - m.Middle).magnitude > Mathf.Max(r, along * 0.016f)) continue;
-                    best = along - r;
-                    found = m;
-                }
+                foreach (var m in t.village.members) if (m.CanFight && (m.Raiding || t.Angry)) Try(m);
             }
+            foreach (var n in game.wild.nests) if (n.entry.kind == CreatureKind.Fierce) foreach (var m in n.village.members) if (m.CanFight) Try(m);
+            if (game.wild.GiantHere && game.wild.giant.CanFight) Try(game.wild.giant);
             return found;
         }
 
@@ -150,7 +177,8 @@ namespace Spork.TribeStage
         public void Beat(Member chief)
         {
             game.look.puffs.Burst(chief.Middle, 0.5f, 16, 2.6f, 0.8f, 0.4f, new Color(1f, 0.95f, 0.8f, 0.8f));
-            if (chief.Mine) game.hud.Event("Your chief is beaten! It limps to the fire and needs a minute and a half to get well.", 7f, true);
+            if (chief.Ally) game.hud.Event("Your friend the " + chief.body.design.name + " is hurt. It rests by the fire until it is well.", 6f, true);
+            else if (chief.Mine) game.hud.Event("Your chief is beaten! It limps to the fire and needs a minute and a half to get well.", 7f, true);
             else game.hud.Event("The chief of the " + chief.village.title + " is beaten and limps home.", 5f);
         }
 
@@ -161,7 +189,7 @@ namespace Spork.TribeStage
         public bool Known(Trick t) => t != Trick.ShieldsUp || game.home.Knows(Idea.Shields);
 
         /// Is there anybody to fight at all? (Then the tricks show when somebody is picked.)
-        public bool Danger => game.strangers.tribes.Exists(t => t.village != null && (t.Angry || t.Raiding));
+        public bool Danger => game.strangers.tribes.Exists(t => t.village != null && (t.Angry || t.Raiding)) || game.wild.Threats.Any();
 
         /// Everyone picked does this now. False if they can't.
         public bool Use(Trick t)
@@ -184,6 +212,7 @@ namespace Spork.TribeStage
                             var o = Nearest(s.Angry ? s.village.members : s.village.members.FindAll(x => x.Raiding), m.Position, near);
                             if (o != null) { foe = o; near = Flat(o.Position, m.Position); }
                         }
+                        foe = Nearest(game.wild.Threats, m.Position, near) ?? foe;
                     }
                     if (foe == null) continue;
                     m.Fight(foe);
@@ -306,6 +335,10 @@ namespace Spork.TribeStage
                 var foe = NextFoe(m);
                 if (foe != null) m.Fight(foe);
             }
+            // Your pack fights beside them.
+            if (game.pack != null)
+                foreach (var m in game.pack.members)
+                    if (m.state == Member.State.Working && m.CanFight && NextFoe(m) is Member foe && Flat(foe.Position, game.home.at) < RaidSight) m.Fight(foe);
             foreach (var t in game.strangers.tribes)
             {
                 if (t.village == null || !t.Angry || t.begging) continue;

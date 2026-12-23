@@ -222,6 +222,7 @@ namespace Spork.TribeStage
         {
             t.feast = 0;
             t.standing = (int)Standing.Friend;
+            t.friends = 0f;
             t.payIn = PayEvery;
             t.full = 0f;
             foreach (var m in t.village.members)
@@ -230,7 +231,7 @@ namespace Spork.TribeStage
                 m.LeaveFeast();
             }
             foreach (var m in game.home.members) if (Flat(m.Position, FeastAt) < 12f) game.hud.strangers.Love(m);
-            game.hud.Event("What a feast! You and the " + t.Name + " are friends for good. They will bring you something now and then.", 9f);
+            game.hud.Event("What a feast! You and the " + t.Name + " are friends for good. A path grows between your villages.", 9f);
             game.autoSave.Soon();
         }
 

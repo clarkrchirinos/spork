@@ -163,6 +163,7 @@ namespace Spork.TribeStage
                 if (picked.Count > 0)
                 {
                     var foe = game.fights.Under(ray);
+                    if (foe != null && foe.Wild) { if (game.fights.Attack(foe) > 0) Mark(foe.Position); return; }
                     var angry = foe != null ? foe.village.tribe : game.strangers.Under(ray);
                     if (angry != null && (foe != null || angry.Angry) && game.fights.Attack(angry, foe) > 0)
                     {

@@ -30,6 +30,8 @@ namespace Spork.TribeStage
             public int kind;
             public Vector3 at, far;
             public float progress, crop;
+            /// The wood it takes to mend it, if it is broken.
+            public int owed;
             /// Which way you turned it (degrees; below 0: it looks at the fire by itself).
             public float yaw = -1f;
             public List<float> gates = new List<float>();
@@ -48,6 +50,8 @@ namespace Spork.TribeStage
         /// The strange tribes, and how long this game has been going.
         public List<StrangerTribe> strangers = new List<StrangerTribe>();
         public float sinceStart, sinceRaid = 999f;
+        /// Until the next giant comes (0: an older save).
+        public float giantIn;
         public List<Fights.Grave> graves = new List<Fights.Grave>();
         /// How far the tutorial is (-1: it is over).
         public int lesson = -1;
@@ -83,7 +87,7 @@ namespace Spork.TribeStage
                     chief = m.chief, job = (int)(m.becoming ?? m.job), carrying = (int)m.carrying, load = m.load, hides = m.hides, grown = m.grown, at = m.Position, yaw = Mathf.Round(m.transform.eulerAngles.y * 10f) * 0.1f,
                     health = m.health, resting = m.Beaten ? Mathf.Max(1f, m.resting) : 0f, looks = m.strong ? JsonUtility.ToJson(m.body.design) : ""
                 });
-            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop, yaw = b.yaw ?? -1f, gates = b.gates ?? new List<float>() });
+            foreach (var b in buildings) s.buildings.Add(new TribeSave.SavedBuilding { kind = (int)b.kind, at = b.at, far = b.far, progress = b.progress, crop = b.crop, owed = b.owed, yaw = b.yaw ?? -1f, gates = b.gates ?? new List<float>() });
             foreach (var e in eggs) s.eggs.Add(new TribeSave.SavedEgg { at = e.model.position, left = e.left });
             s.ideas.AddRange(stone.found.Select(i => (int)i));
             foreach (var (a, b) in stone.tried) { s.tried.Add((int)a); s.tried.Add((int)b); }
@@ -116,6 +120,8 @@ namespace Spork.TribeStage
                 var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress, k.gates, k.yaw < 0f ? (float?)null : k.yaw);
                 if (b.Done) Finished(b, false);
                 b.crop = k.crop;
+                b.owed = k.owed;
+                if (b.owed > 0) Buildings.Lean(b);
             }
             // (It was there from the start then.)
             if (s.version < 1 && !stone.Built && game.buildings.Room(BuildingKind.Thinking) is Vector3 room)

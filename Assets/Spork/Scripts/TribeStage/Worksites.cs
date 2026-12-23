@@ -48,7 +48,7 @@ namespace Spork.TribeStage
             Work.Fruit => tree != null ? tree.ripe && tree.left > 0 : bush.left > 0,
             Work.Shell => clock >= bareUntil,
             Work.Hunt => prey != null && !prey.Gone,
-            Work.Build => building != null && !building.Done,
+            Work.Build => building != null && !building.Done && building.owed <= 0,
             Work.Fish => fish.gameObject.activeSelf,
             Work.Garden => building.crop >= Brings,
             Work.Think => stone.lying.HasValue,

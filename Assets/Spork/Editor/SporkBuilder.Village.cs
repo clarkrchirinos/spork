@@ -45,6 +45,8 @@ namespace Spork.EditorTools
             var game = OpenTribeStage();
             // (Raids have their own check.)
             game.strangers.peaceful = true;
+            // (Giants have a check of their own.)
+            game.wild.next = 1e6f;
             var v = game.home;
             var hud = game.hud;
             const float dt = 1f / 30f;

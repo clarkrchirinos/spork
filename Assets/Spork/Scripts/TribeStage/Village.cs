@@ -16,6 +16,8 @@ namespace Spork.TribeStage
         public string title;
         /// The strangers whose village it is (null: yours, the pack's or a herd's).
         public StrangerTribe tribe;
+        /// The wild creatures whose nest it is (null: it is no nest).
+        public SpeciesEntry wild;
         public Vector3 at;
         public readonly List<Member> members = new List<Member>();
         public WayFinder finder;

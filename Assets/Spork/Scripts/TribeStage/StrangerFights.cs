@@ -70,7 +70,7 @@ namespace Spork.TribeStage
                 return;
             }
             // (Nobody raids during a feast.)
-            if (Feasting != null) { t.raidIn = Mathf.Max(t.raidIn, 60f); return; }
+            if (Feasting != null || game.wild.GiantAtYou) { t.raidIn = Mathf.Max(t.raidIn, 60f); return; }
             if (t.raidIn < 0f) t.raidIn = Mathf.Max(60f, RaidAfter - t.landed) + R() * 150f;
             if (peaceful || t.Full || t.begging) { t.raidIn = Mathf.Max(t.raidIn, 60f); return; }
             // (Never below 0: that would mean it hasn't been chosen yet.)

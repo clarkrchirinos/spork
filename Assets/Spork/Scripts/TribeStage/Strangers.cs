@@ -46,6 +46,8 @@ namespace Spork.TribeStage
         public Favour favour = new Favour();
         /// Until it asks for something; how long ago it landed; how long its hearts have been full.
         public float wait, landed, full;
+        /// How long you have been friends.
+        public float friends;
 
         /// Until they have calmed down after an attack; until they raid you; until they pay; until a young one hatches.
         public float angry, raidIn = -1f, payIn, eggIn = Strangers.YoungEvery;
@@ -363,6 +365,13 @@ namespace Spork.TribeStage
             if (t.Full) return;
             t.hearts++;
             game.hud.Event(why + (t.Full ? " All four hearts! The " + t.Name + " love your tribe." : " A heart from the " + t.Name + ": " + t.hearts + " of " + Hearts + "."), 7f);
+        }
+
+        /// You drove the giant away from their village.
+        public void GiantGone(StrangerTribe t)
+        {
+            if (t.Standing == Standing.Stranger && !t.Angry && !t.Full) Heart(t, "You drove the giant off!");
+            else game.hud.Event("You drove the giant off! The " + t.Name + " are safe.", 7f);
         }
 
         /// An idea of yours that they like wins a heart, once each.

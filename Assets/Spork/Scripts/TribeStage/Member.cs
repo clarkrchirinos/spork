@@ -198,6 +198,7 @@ namespace Spork.TribeStage
         public void Leave()
         {
             becoming = null;
+            if (trip == Trip.Visit) { trip = Trip.None; returning = false; }
             var was = site;
             if (site != null && site.taken == this) site.taken = null;
             site = null;
@@ -377,6 +378,7 @@ namespace Spork.TribeStage
             float gap = Flat(Position, prey.Position), close = Radius + prey.Radius + 0.8f, reach = sling ? Mathf.Max(close, SlingReach) : close;
             chase += dt;
             if (chase > ChaseTime) { GiveUp(); return; }
+            if (gap > close) prey.Notice(this, gap);
             if (gap < reach)
             {
                 task = Task.Doing;
@@ -388,7 +390,7 @@ namespace Spork.TribeStage
                 if (workClock < StrikeTime) return;
                 workClock = 0f;
                 if (gap > close) village.Throw(Middle, prey.Middle);
-                if (!prey.Struck(village.Uses(Idea.Spears) ? SpearHit : 1f)) return;
+                if (!prey.Struck(village.Uses(Idea.Spears) ? SpearHit : 1f)) { if (gap <= close) prey.HitBack(this); return; }
                 if (gap <= close) { Got(village.Carries(site)); return; }
                 // Hit from far off: it has to go and get the meat.
                 fetch = new GameObject("meat").transform;
@@ -420,10 +422,19 @@ namespace Spork.TribeStage
         {
             struck += hard;
             if (struck < 2 + Mathf.RoundToInt(size)) return false;
+            GoAway();
+            return true;
+        }
+
+        /// It is caught or beaten; another one comes to its nest after a while.
+        public void GoAway()
+        {
+            Leave();
+            foe = null;
+            state = State.Working;
             Gone = true;
             goneFor = Worksites.PreyBack;
             gameObject.SetActive(false);
-            return true;
         }
 
         /// Another one comes to where the herd is.
@@ -432,6 +443,7 @@ namespace Spork.TribeStage
             Gone = false;
             struck = 0f;
             hold = 0f;
+            health = 1f;
             Stop();
             transform.position = goal = village.at;
             gameObject.SetActive(true);
@@ -478,6 +490,7 @@ namespace Spork.TribeStage
                 return;
             }
             hold -= dt;
+            fleeing -= dt;
             if (state == State.Dead) return;
             StepHealth(dt);
             if (state == State.Fighting) StepFight(dt);

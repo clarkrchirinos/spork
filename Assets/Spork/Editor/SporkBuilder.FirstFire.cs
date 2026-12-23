@@ -150,7 +150,7 @@ namespace Spork.EditorTools
                     v = game.home;
                     for (float t = 0f; t < after; t += dt) game.Step(dt);
                     for (float t = 0f; t < Spork.UI.HoldToSkip.Hold + 0.1f; t += dt) game.firstFire.Step(dt, true);
-                    good &= game.mode == TribeStageGame.Mode.Playing && v.HeapsShown && v.Chief.headdress.gameObject.activeSelf && v.burning == 1f && game.firstFire.branch == null && game.day.Night == 0f && game.hud.Canvas.enabled && game.everyone.Except(game.prey).All(m => From(m) < 10f);
+                    good &= game.mode == TribeStageGame.Mode.Playing && v.HeapsShown && v.Chief.headdress.gameObject.activeSelf && v.burning == 1f && game.firstFire.branch == null && game.day.Night == 0f && game.hud.Canvas.enabled && game.everyone.Where(m => !m.Wild).All(m => From(m) < 10f);
                     game.Step(dt);
                 }
                 Expect("holding a key skips to the first morning, with everyone by the fire", good);

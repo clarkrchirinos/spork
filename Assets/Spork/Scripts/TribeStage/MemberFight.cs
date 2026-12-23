@@ -9,7 +9,7 @@ namespace Spork.TribeStage
     public partial class Member
     {
         /// Why a stranger is on its way to your village.
-        public enum Trip { None, Raid, Pay, Feast }
+        public enum Trip { None, Raid, Pay, Feast, Visit }
 
         /// How much one can take (times its size; a chief more), and how hard it hits without any parts to fight with.
         public const float BaseHealth = 16f, ChiefHealth = 1.6f, BaseHit = 1f, HitPerAttack = 0.5f;
@@ -27,6 +27,10 @@ namespace Spork.TribeStage
         /// Whom it is fighting, and the tribe it was sent to attack.
         public Member foe;
         public StrangerTribe assault;
+        /// You sent it to fight this one, so it doesn't give up by itself.
+        public bool told;
+        /// Nobody goes for a giant by itself when hurt more than this, and it backs off when it is hurt badly.
+        public const float Brave = 0.7f, BackOff = 0.4f;
         public Trip trip;
         /// On its way back from a trip.
         public bool returning;
@@ -46,11 +50,11 @@ namespace Spork.TribeStage
         public bool Fit => !Beaten && state != State.Dead && !Gone;
         public bool CanFight => Fit && grown >= 1f && !aboard && !lost;
         public bool Raiding => trip == Trip.Raid;
-        public float MaxHealth => BaseHealth * size * (chief || strong ? ChiefHealth : 1f);
+        public float MaxHealth => Giant ? TribeWild.GiantHealth : BaseHealth * size * (chief || strong ? ChiefHealth : 1f);
         bool UsesSling => village.Uses(Idea.Slings) && (job == Job.Guard || job == Job.Hunter);
 
         /// How hard it hits: its parts, its job, and what the tribe knows.
-        public float Hit => (BaseHit + HitPerAttack * stats.Attack) * (job == Job.Guard ? GuardHit : 1f) * (chief || strong ? ChiefHit : 1f)
+        public float Hit => Giant ? TribeWild.GiantHit : (BaseHit + HitPerAttack * stats.Attack) * (job == Job.Guard ? GuardHit : 1f) * (chief || strong ? ChiefHit : 1f)
             * (village.Uses(Idea.Spears) ? SpearHit : 1f) * (cry > 0f ? CryHit : 1f) * (village.Hungry ? HungryHit : 1f);
 
         /// How fast it goes, as a share of its speed.
@@ -61,7 +65,7 @@ namespace Spork.TribeStage
             State.Away => load > 0 ? 0.8f : 1f,
             State.Limping => 0.4f,
             _ => task != Task.None ? WorkWalk : StrollPace,
-        }) * (charge > 0f ? 1.7f : 1f) * (shield > 0f ? 0.55f : 1f);
+        }) * (charge > 0f ? 1.7f : 1f) * (shield > 0f ? 0.55f : 1f) * (Giant ? TribeWild.GiantPace : fleeing > 0f ? FleePace : 1f);
 
         // ---------- Going for somebody ----------
 
@@ -86,6 +90,7 @@ namespace Spork.TribeStage
             if (state != State.Fighting) return;
             foe = null;
             assault = null;
+            told = false;
             charge = 0f;
             body.armReach = 0f;
             Stop();
@@ -97,8 +102,10 @@ namespace Spork.TribeStage
 
         void StepFight(float dt)
         {
-            if (!Mine && trip == Trip.None && Flat(Position, village.at) > ChaseFrom) { EndFight(); return; }
-            bool lost = foe == null || !foe.CanFight;
+            if (!Mine && !Giant && trip == Trip.None && Flat(Position, village.at) > (Wild ? TribeWild.NestLeash : ChaseFrom)) { EndFight(); return; }
+            if (foe != null && foe.Giant && !told && health < BackOff) { EndFight(); return; }
+            // (A giant lets go of whoever lets go of it.)
+            bool lost = foe == null || !foe.CanFight || foe.Wild && !Game.wild.Enemy(foe) || Giant && foe.foe != this;
             if (lost || clock >= nextFoe)
             {
                 nextFoe = clock + FoeLook;
@@ -175,13 +182,15 @@ namespace Spork.TribeStage
             Game.fights.Hurt(this, by);
             if (health <= 0f)
             {
-                if (chief) Limp();
+                if (Wild) Game.wild.Beaten(this);
+                else if (chief || Ally) Limp();
                 else Die();
                 return;
             }
             // (Honest guests don't fight in your village.)
             if (by == null || !CanFight || state == State.Fighting || Guest && !Game.strangers.Trap) return;
-            if (state == State.Working || state == State.Ordered && task == Task.None && !Walking || state == State.Away && !returning) Fight(by);
+            if (by.Giant && health < BackOff) return;
+            if (Giant || state == State.Working || state == State.Ordered && task == Task.None && !Walking || state == State.Away && !returning) Fight(by);
         }
 
         void Die()
@@ -284,12 +293,14 @@ namespace Spork.TribeStage
             returning = back;
             tries = 0;
             workClock = crowd = 0f;
-            GoTo(back ? village.Seat(this, out var seat) ? seat : village.at : trip == Trip.Feast ? Position : Game.home.StoreSpot(this));
+            GoTo(back ? village.Seat(this, out var seat) ? seat : village.at : trip == Trip.Feast ? Position : trip == Trip.Visit ? VisitSpot() : Game.home.StoreSpot(this));
         }
 
         void StepTrip(float dt)
         {
             if (Guest) { StepGuest(dt); return; }
+            if (trip == Trip.None) { state = State.Working; return; }
+            if (trip == Trip.Visit) { StepVisit(dt); return; }
             var home = Game.home;
             if (Walking)
             {

@@ -318,7 +318,7 @@ namespace Spork.UI
             else if (orders.hoverFoe != null)
             {
                 at = orders.hoverFoe.Middle;
-                words = orders.hoverFoe.Raiding ? "Click: stop this raider" : "Click: attack them";
+                words = orders.hoverFoe.Giant ? "Click: drive it off" : orders.hoverFoe.Wild ? "Click: fight it. Careful, it is fierce" : orders.hoverFoe.Raiding ? "Click: stop this raider" : "Click: attack them";
             }
             else if (orders.overStone)
             {

@@ -14,9 +14,9 @@ namespace Spork.EditorTools
     /// The tribe stage: the tribe maker's check and pictures, and running all the stage's checks (the others are in TribeView).
     public static partial class SporkBuilder
     {
-        static readonly System.Action[] TribeChecksA = { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckWorkHuts, CheckHutJobs, CheckSheds, CheckFirstFire, CheckTribeSave, CheckTutorial, CheckFireParty, CheckDances, CheckTribeSounds };
-        static readonly System.Action[] TribeChecksB = { CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckFeast, CheckTribeMap, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeSpeed,
-            RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews, RenderFightPreviews, RenderWorkHutPreviews, RenderShedPreviews, RenderFeastPreviews };
+        static readonly System.Action[] TribeChecksA = { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckWorkHuts, CheckHutJobs, CheckSheds, CheckFirstFire, CheckTribeSave, CheckTutorial, CheckFireParty, CheckDances, CheckTribeSounds, CheckSharedIsland };
+        static readonly System.Action[] TribeChecksB = { CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckFeast, CheckTribeMap, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeWild, CheckTribeSpeed,
+            RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews, RenderFightPreviews, RenderWorkHutPreviews, RenderShedPreviews, RenderFeastPreviews, RenderSharedPreviews };
 
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).
         public static void CheckTribe() => RunChecks(TribeChecksA.Concat(TribeChecksB).ToArray());

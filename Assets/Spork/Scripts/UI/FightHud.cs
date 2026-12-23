@@ -235,6 +235,8 @@ namespace Spork.UI
                 float d = (m.Position - game.home.StoreAt).sqrMagnitude;
                 if (d < near) { near = d; first = m; }
             }
+            bool big = first == null && game.wild.GiantAtYou;
+            if (big) first = game.wild.giant;
             bool on = first != null;
             if (arrow.gameObject.activeSelf != on) arrow.gameObject.SetActive(on);
             if (!on) return;
@@ -257,7 +259,7 @@ namespace Spork.UI
             var at = way.normalized * (r + 14f);
             arrowPicture.rectTransform.Place(Vector2.one * 0.5f, Vector2.one * 0.5f, at - Vector2.one * 15f, at + Vector2.one * 15f);
             arrowPicture.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
-            string words = seen ? "" : n + (n == 1 ? " raider" : " raiders");
+            string words = seen ? "" : big ? "a giant" : n + (n == 1 ? " raider" : " raiders");
             if (arrowText.text != words) arrowText.text = words;
             arrowText.rectTransform.Place(Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(-60f, -r - 50f), new Vector2(60f, -r - (way.y < -0.5f ? 30f : 4f)));
         }
@@ -267,17 +269,17 @@ namespace Spork.UI
             int n = 0;
             foreach (var m in game.everyone)
             {
-                bool mine = m.Mine;
-                if (!mine && m.village.tribe == null || m.aboard || m.health >= 0.995f && !m.Beaten || m.state == Member.State.Dead || n >= 48) continue;
+                bool mine = m.Mine || m.Ally;
+                if (!mine && !m.Wild && m.village.tribe == null || m.Gone || m.aboard || m.health >= 0.995f && !m.Beaten || m.state == Member.State.Dead || n >= 48) continue;
                 var p = cam.WorldToViewportPoint(m.Position + Vector3.up * (m.Height + 0.35f));
                 if (p.z <= 0f || p.x < 0f || p.x > 1f || p.y < 0f || p.y > 1f) continue;
                 if (n >= meters.Count) meters.Add(NewMeter());
                 var bar = meters[n++];
-                float half = m.chief ? 30f : 21f;
+                float half = m.Giant ? 44f : m.chief ? 30f : 21f;
                 bar.root.Place(p, p, new Vector2(-half, 0f), new Vector2(half, 8f));
                 bar.fill.Place(Vector2.zero, new Vector2(Mathf.Max(0.02f, m.health), 1f), new Vector2(1.5f, 1.5f), new Vector2(-1.5f, -1.5f));
                 // (Yours are green, and red when it gets bad; theirs have their tribe's colour; a chief that is healing is white.)
-                bar.color.color = m.Beaten ? UiKit.Ink : !mine ? m.village.Colour : m.health < 0.35f ? Low : Good;
+                bar.color.color = m.Beaten ? UiKit.Ink : m.Wild ? Danger : !mine ? m.village.Colour : m.health < 0.35f ? Low : Good;
                 bar.root.gameObject.SetActive(true);
             }
             for (int i = n; i < meters.Count; i++) if (meters[i].root.gameObject.activeSelf) meters[i].root.gameObject.SetActive(false);

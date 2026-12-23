@@ -133,41 +133,58 @@ namespace Spork.CreatureStage
         /// How long a flinch takes to settle, and how much the body squashes.
         public const float FlinchTime = 0.25f, FlinchSquash = 0.14f;
 
+        /// Where everybody lives on an island: each species' nest with its creatures, and the giants' grounds. (Always the same
+        /// for the same island; the tribe stage asks too.)
+        public static (List<(SpeciesEntry entry, Vector3 at, Vector3[] members)> nests, List<(SpeciesEntry entry, Vector3 at)> giants) Layout(Island island, int seed = 41)
+        {
+            var nests = new List<(SpeciesEntry entry, Vector3 at, Vector3[] members)>();
+            var giants = new List<(SpeciesEntry entry, Vector3 at)>();
+            var rnd = new System.Random(unchecked(seed + Island.Map));
+            var species = SpeciesLibrary.All.FindAll(e => e.kind != CreatureKind.Giant);
+            var big = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Giant);
+            var taken = new List<Vector3>();
+            for (int i = 0; i < species.Count && i < MaxNests; i++)
+            {
+                var area = (Area)(i % 3);
+                if (!FindSpot(island, taken, rnd, area, true, out var at) && !FindSpot(island, taken, rnd, area, true, out at, true) && !FindSpot(island, taken, rnd, null, true, out at)) continue;
+                taken.Add(at);
+                var members = new Vector3[3 + i % 3];
+                for (int k = 0; k < members.Length; k++)
+                {
+                    float a = k * Mathf.PI * 2f / members.Length + (float)rnd.NextDouble();
+                    members[k] = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (3f + (float)rnd.NextDouble() * 3f);
+                }
+                nests.Add((species[i], at, members));
+            }
+            for (int i = 0; i < big.Count && i < 2; i++)
+                if (FindSpot(island, taken, rnd, i == 0 ? Area.Hills : Area.Forest, false, out var at)) giants.Add((big[i], at));
+            return (nests, giants);
+        }
+
         public void Init(CreatureStageGame g, int seed = 41)
         {
             game = g;
             island = g.island;
             for (int c = transform.childCount - 1; c >= 0; c--) CellAssets.Kill(transform.GetChild(c).gameObject);
             nests.Clear(); all.Clear(); giants.Clear();
-            var rnd = new System.Random(unchecked(seed + Island.Map));
-            var species = SpeciesLibrary.All.FindAll(e => e.kind != CreatureKind.Giant);
-            var big = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Giant);
-            for (int i = 0; i < species.Count && i < MaxNests; i++)
+            var (homes, grounds) = Layout(island, seed);
+            foreach (var (entry, at, members) in homes)
             {
-                var area = (Area)(i % 3);
-                if (!FindSpot(rnd, area, true, out var at) && !FindSpot(rnd, area, true, out at, true) && !FindSpot(rnd, null, true, out at)) continue;
-                var nest = new Nest { index = nests.Count, entry = species[i], at = at };
-                nest.model = NestModel(at, species[i].design.bodyColor, nests.Count);
+                var nest = new Nest { index = nests.Count, entry = entry, at = at };
+                nest.model = NestModel(at, entry.design.bodyColor, nests.Count);
                 nests.Add(nest);
-                int count = 3 + i % 3;
-                for (int k = 0; k < count; k++)
+                foreach (var p in members)
                 {
-                    float a = k * Mathf.PI * 2f / count + (float)rnd.NextDouble();
-                    var p = at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (3f + (float)rnd.NextDouble() * 3f);
-                    var w = Spawn(species[i], p, at);
+                    var w = Spawn(entry, p, at);
                     w.nest = nest;
                     nest.members.Add(w);
                 }
             }
-            for (int i = 0; i < big.Count && i < 2; i++)
-            {
-                if (!FindSpot(rnd, i == 0 ? Area.Hills : Area.Forest, false, out var at)) continue;
-                giants.Add(Spawn(big[i], at, at));
-            }
+            foreach (var (entry, at) in grounds) giants.Add(Spawn(entry, at, at));
         }
 
         /// A dry, flat, open spot for a nest or a giant's roaming ground.
-        bool FindSpot(System.Random rnd, Area? area, bool nest, out Vector3 at, bool loose = false)
+        static bool FindSpot(Island island, List<Vector3> nests, System.Random rnd, Area? area, bool nest, out Vector3 at, bool loose = false)
         {
             for (int tries = 0; tries < 600; tries++)
             {
@@ -183,7 +200,7 @@ namespace Spork.CreatureStage
                 // Open, gentle ground all round, so the creatures can walk about and come after you.
                 if (nest && !Gentle(x, z, y, loose)) continue;
                 bool near = false;
-                foreach (var n in nests) if ((n.at - p).magnitude < NestGap) { near = true; break; }
+                foreach (var n in nests) if ((n - p).magnitude < NestGap) { near = true; break; }
                 if (nest && near) continue;
                 at = p;
                 return true;
@@ -206,10 +223,12 @@ namespace Spork.CreatureStage
             return true;
         }
 
-        public Transform NestModel(Vector3 at, Color tint, int seed)
+        public Transform NestModel(Vector3 at, Color tint, int seed) => NestModel(transform, at, tint, seed);
+
+        public static Transform NestModel(Transform parent, Vector3 at, Color tint, int seed)
         {
             var root = new GameObject("nest " + seed).transform;
-            root.SetParent(transform, false);
+            root.SetParent(parent, false);
             root.position = at;
             var sticks = MeshKit.Cached("nestSticks", b =>
             {

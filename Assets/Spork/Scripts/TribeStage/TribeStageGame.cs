@@ -47,9 +47,11 @@ namespace Spork.TribeStage
         public Fights fights;
         public FireParty party;
         public TribeSounds sounds;
-        /// The wild creatures that can be hunted: a few small herds (simple, until the wild creatures of the stage are made).
+        /// The wild creatures that can be hunted: the shy and the calm ones.
         public readonly List<Member> prey = new List<Member>();
-        public const int Herds = 4, HerdSize = 3;
+        const int CrowdNests = 12;
+        public TribeWild wild;
+        public SharedIsland shared;
         /// Your village, and everyone else's.
         public Village home;
         public readonly List<Village> villages = new List<Village>();
@@ -65,6 +67,8 @@ namespace Spork.TribeStage
         public const string RaidCode = "grunt";
         /// Typing these brings the newest strangers to a feast at once: honest ones, or ones that betray you (for testing).
         public const string FeastCode = "feast", TrapCode = "trick";
+        /// Typing this sends a giant to your village at once (for testing).
+        public const string GiantCode = "stomp";
         /// The most ways looked for in one step.
         public const int WaysPerStep = 1;
         /// At most this many creatures are drawn with all their parts: the nearest ones, and none further off than this (times
@@ -133,6 +137,11 @@ namespace Spork.TribeStage
             sounds.Init(this);
             strangers = new GameObject("Strangers").AddComponent<Strangers>();
             strangers.Init(this);
+            // (Before anything is built, so the nests are where they were.)
+            wild = new GameObject("Wild creatures").AddComponent<TribeWild>();
+            wild.Init(this);
+            shared = new GameObject("Shared island").AddComponent<SharedIsland>();
+            shared.Init(this);
             fights = new GameObject("Fights").AddComponent<Fights>();
             fights.Init(this);
             party = new GameObject("Fire party").AddComponent<FireParty>();
@@ -187,8 +196,8 @@ namespace Spork.TribeStage
             Join(home, creature, Job.None, true);
             foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
             BringPack(friends);
-            WildHerds();
             strangers.Begin(Random.Range(1, 1000000));
+            wild.Begin(packKinds);
             if (fire) firstFire.Begin();
             else hud.Toast("This is your tribe. They know their jobs; you say what to build and who does what.", 8f);
             Step(0f);
@@ -200,7 +209,7 @@ namespace Spork.TribeStage
             home.StartLife(this, goods);
         }
 
-        /// The pack lives by your fire. (They only keep you company until the wild creatures of the stage are made.)
+        /// The pack lives by your fire, and fights beside your guards.
         void BringPack(List<SpeciesEntry> friends)
         {
             if (friends == null || friends.Count == 0) return;
@@ -224,6 +233,8 @@ namespace Spork.TribeStage
             home.SaveTo(t);
             strangers.SaveTo(t);
             t.graves.AddRange(fights.graves);
+            // (A giant that is here comes again soon.)
+            t.giantIn = wild.GiantHere ? 45f : Mathf.Max(1f, wild.next);
             // (What lies on the ground after a fight is in the store when the game is opened again.)
             foreach (var site in sites.all) if (site.work == Work.Dropped) t.goods[(int)site.good] = Mathf.Min(home.Limit, t.goods[(int)site.good] + site.much);
             t.pack.AddRange(packKinds);
@@ -240,9 +251,10 @@ namespace Spork.TribeStage
             NewHome(t.goods);
             home.Restore(t, creature);
             BringPack(t.pack);
-            WildHerds();
             if (t.version < 1) strangers.Begin(Random.Range(1, 1000000));
             else strangers.Restore(t);
+            wild.Begin(packKinds);
+            if (t.giantIn > 0f) wild.next = t.giantIn;
             foreach (var g in t.graves) fights.Put(g);
             day.time = t.time;
             view.LookAt(t.focus, t.distance);
@@ -310,26 +322,6 @@ namespace Spork.TribeStage
             if (AutoSave.On && home != null) Save();
         }
 
-        void WildHerds()
-        {
-            var rnd = new System.Random(unchecked(Island.Map + 5));
-            // (Nobody hunts what their pack is made of.)
-            var kinds = SpeciesLibrary.All.FindAll(e => (e.kind == CreatureKind.Shy || e.kind == CreatureKind.Calm) && !packKinds.Exists(p => p.design.name == e.design.name));
-            for (int i = 0; i < Herds && kinds.Count > 0; i++)
-            {
-                var e = kinds[rnd.Next(kinds.Count)];
-                kinds.Remove(e);
-                var v = NewVillage(e.design.name, Somewhere(rnd, 115f), false);
-                for (int k = 0; k < HerdSize; k++)
-                {
-                    var m = Join(v, e.design, Job.None, false, SpeciesLibrary.Scale(e.kind));
-                    prey.Add(m);
-                    sites.all.Add(new Worksite { work = Work.Hunt, prey = m, at = v.at });
-                }
-            }
-            sites.Sort();
-        }
-
         /// As many creatures as there can ever be at once: 20 of yours, 26 strangers, 36 wild ones, 2 giants and a pack of 3.
         /// They are only here to be looked at.
         public void StandInCrowd()
@@ -348,13 +340,13 @@ namespace Spork.TribeStage
             }
             var wild = SpeciesLibrary.All.FindAll(e => e.kind != CreatureKind.Giant);
             var giants = SpeciesLibrary.All.FindAll(e => e.kind == CreatureKind.Giant);
-            for (int i = Herds; i < 12 && wild.Count > 0; i++)
+            for (int i = this.wild.nests.Count; i < CrowdNests && wild.Count > 0; i++)
             {
                 var e = wild[i % wild.Count];
                 var v = NewVillage(e.design.name, Somewhere(rnd), false);
                 for (int k = 0; k < 3; k++) Join(v, e.design, Job.Builder, false, SpeciesLibrary.Scale(e.kind));
             }
-            for (int i = 0; i < 2 && giants.Count > 0; i++)
+            for (int i = this.wild.giants.Count; i < 2 && giants.Count > 0; i++)
                 Join(NewVillage("giant", Somewhere(rnd), false), giants[i % giants.Count].design, Job.Hunter, false, SpeciesLibrary.Scale(CreatureKind.Giant));
             var three = NewVillage("pack", home.at + Vector3.right * 3f, false);
             for (int i = pack != null ? pack.members.Count : 0; i < 3 && wild.Count > 0; i++) Join(three, wild[(i * 5 + 1) % wild.Count].design, Job.None);
@@ -398,11 +390,12 @@ namespace Spork.TribeStage
                 home?.Step(dt);
                 if (!hud.tutorial.HoldsStrangers) strangers.Step(dt);
                 party.Step(dt);
+                wild.Step(dt);
+                shared.Step(dt);
             }
             LiveHuts();
             buildings.Step(dt);
-            foreach (var p in prey)
-                if (p.Gone && (p.goneFor -= dt) <= 0f) p.Return();
+            wild.Return(dt);
             FindWays();
             GeometryUtility.CalculateFrustumPlanes(view.Cam, planes);
             if (clock >= nextSort) { nextSort = clock + SortGap; SortNear(); }
@@ -456,7 +449,7 @@ namespace Spork.TribeStage
         /// Bare earth round the fires and huts, and trodden ways between them. (Painted anew when something was built.)
         void WearEarth()
         {
-            int now = 1;
+            int now = 1 + shared.Laid * 7919;
             void Count(Vector3 at) => now = now * 31 + Mathf.RoundToInt(at.x * 7f + at.z * 13f);
             if (home != null && home.HasFire) { Count(home.at); foreach (var b in home.buildings) if (b.Done) Count(b.at); }
             foreach (var t in strangers.tribes) if (t.village != null && t.village.HasFire) { Count(t.at); foreach (var h in t.huts) Count(h); }
@@ -496,6 +489,7 @@ namespace Spork.TribeStage
                 // The way up from the shore, where they came from.
                 Way(t.at, t.landing);
             }
+            shared.Wear(look);
             look.WearDone();
         }
 
@@ -578,7 +572,8 @@ namespace Spork.TribeStage
                     var d = b.Position - p;
                     d.y = 0f;
                     // (In a fight they stand further apart, so they go all round the one they are after.)
-                    float min = (a.Radius + b.Radius) * (a.state == Member.State.Fighting && b.state == Member.State.Fighting ? 1.25f : 0.75f), sq = d.sqrMagnitude;
+                    // (Never so far that they can't reach a giant.)
+                    float both = a.Radius + b.Radius, min = a.state == Member.State.Fighting && b.state == Member.State.Fighting ? Mathf.Min(both * 1.25f, both + 0.5f) : both * 0.75f, sq = d.sqrMagnitude;
                     if (sq >= min * min) continue;
                     float m = Mathf.Sqrt(sq);
                     // (Two at the very same spot: any way will do.)
@@ -602,6 +597,7 @@ namespace Spork.TribeStage
             var hut = Buildings.Of(BuildingKind.Hut);
             var store = Buildings.Of(BuildingKind.Store);
             if (strangers.tribes.Exists(t => t.Raiding) || strangers.Feasting != null) return strangers.Goal();
+            if (wild.GiantAtYou) return "A giant is " + (wild.doing == TribeWild.Doing.Stamping ? "stamping on your village" : "coming") + "! Pick your fighters, then click the giant.";
             if (v.Hungry || food < 5) return "Food is running out! Send someone to a fruit tree, or make more gatherers.";
             if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. " + (v.buildings.Exists(b => b.Done && WorkHuts.Is(b.kind)) ? "Pick them and click a hut for work, or click Tribe at the top left." : "Click Tribe at the top left, then + next to a job.");
             var site = v.buildings.Find(b => !b.Done);
@@ -815,6 +811,7 @@ namespace Spork.TribeStage
                 if (!strangers.tribes.Exists(strangers.StartRaid)) hud.Toast("Nobody can raid you now. (Type " + LevelCode + " to bring strangers.)", 4f);
                 return;
             }
+            if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
             if (typed.EndsWith(FeastCode) || typed.EndsWith(TrapCode))
             {
                 strangers.TestFeast(typed.EndsWith(TrapCode));

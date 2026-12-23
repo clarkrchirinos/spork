@@ -97,7 +97,9 @@ namespace Spork.TribeStage
 
         /// How much faster they walk here: on the paths in and round the village.
         public const float PathSpeed = 4f / 3f;
-        public float PathPace(Vector3 p) => Knows(Idea.Paths) && new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < Buildings.Farthest * Buildings.Farthest ? PathSpeed : 1f;
+        /// (The trodden paths between friends are for everybody.)
+        public float PathPace(Vector3 p) => Knows(Idea.Paths) && new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude < Buildings.Farthest * Buildings.Farthest
+            || wild == null && (game != null ? game : guests) is TribeStageGame g && g != null && g.shared.On(p) ? PathSpeed : 1f;
 
         /// Something was just thought of.
         public void Learned(Idea idea)
@@ -411,6 +413,26 @@ namespace Spork.TribeStage
             game.hud.Event("An egg hatched! The young one can work when it has grown up.", 5f);
         }
 
+        // ---------- Broken huts ----------
+
+        /// A hut was broken: what lay under its shed is laid out elsewhere, and builders can mend it.
+        public void Broke(Building b)
+        {
+            Heaps();
+            game.sites.all.Insert(0, b.site);
+        }
+
+        /// The wood for mending is taken as soon as there is enough.
+        void PayForMending()
+        {
+            foreach (var b in buildings)
+            {
+                if (b.owed <= 0 || !Pay((Good.Wood, b.owed))) continue;
+                game.hud.Event("Your builders mend the hut, for " + b.owed + " wood.", 5f);
+                b.owed = 0;
+            }
+        }
+
         // ---------- Time passes ----------
 
         public void Finished(Building b, bool tell = true)
@@ -468,6 +490,7 @@ namespace Spork.TribeStage
         public void Step(float dt)
         {
             if (game == null) return;
+            PayForMending();
             clock += dt;
             FireLight(dt);
             stone.Step(dt);

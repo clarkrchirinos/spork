@@ -58,6 +58,21 @@ namespace Spork.UI
                 Over(heart.transform, who.Position + Vector3.up * (who.Height + 0.3f + 0.35f * up), cam, 13f + 3f * up);
             }
         }
+        /// Only tribes that have come (or are on their way) have a sign; those there are stand in the middle.
+        public bool SignShowing(int i) => signs[i].button.gameObject.activeSelf;
+        int placed = -1;
+        void PlaceSigns(int count)
+        {
+            if (count == placed) return;
+            placed = count;
+            var top = new Vector2(0.5f, 1f);
+            for (int i = 0; i < signs.Length; i++)
+            {
+                float x = (i - (count - 1) * 0.5f) * 92f;
+                ((RectTransform)signs[i].button.transform).Place(top, top, new Vector2(x - 34f, -80f), new Vector2(x + 34f, -12f));
+                for (int k = 0; k < Strangers.Hearts; k++) signs[i].hearts[k].rectTransform.Place(top, top, new Vector2(x - 36f + k * 18.5f, -100f), new Vector2(x - 19.5f + k * 18.5f, -83.5f));
+            }
+        }
         public bool LostShowing(int i) => signs[i].lost.gameObject.activeSelf;
         public int HeartsShowing(int i) => signs[i].hearts.Count(h => h.gameObject.activeSelf && h.color == Full);
 
@@ -129,10 +144,9 @@ namespace Spork.UI
                 Picture(s.lost.transform, Pictures.Lost, Color.white).rectTransform.Fill(8f);
                 s.lost.transform.SetAsFirstSibling();
 
-                float x = (i - 1.5f) * 100f;
                 s.button = Press(root, "sign " + i, 30, () => Fly(k), UiKit.Circle);
                 s.button.image.type = Image.Type.Simple;
-                ((RectTransform)s.button.transform).Place(top, top, new Vector2(x - 38f, -88f), new Vector2(x + 38f, -12f));
+
                 s.ring = s.button.image;
                 s.face = Round(s.button.transform, 5f);
                 s.empty = s.button.GetComponentInChildren<Text>();
@@ -141,11 +155,13 @@ namespace Spork.UI
                 s.mark = UiKit.Label(s.badge.transform, "!", 20, UiKit.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
                 s.fist = Picture(s.badge.transform, Pictures.Fist, Color.white);
                 s.fist.rectTransform.Fill(5f);
-                s.hearts = Hearts(root, top, x - 41f, -92f, 19f, 21f);
+                s.hearts = Hearts(root, top, 0f, -92f, 19f, 21f);
+                s.button.gameObject.SetActive(false);
             }
+            PlaceSigns(1);
 
             var box = UiKit.Box(root, "Tribe card", UiKit.Panel, UiKit.Round);
-            card = box.rectTransform.Place(Vector2.one, Vector2.one, new Vector2(-396f, -682f), new Vector2(-16f, -184f));
+            card = box.rectTransform.Place(Vector2.one, Vector2.one, new Vector2(-396f, -628f), new Vector2(-16f, -130f));
             var rim = cardRim = UiKit.Box(card, "rim", UiKit.Accent, UiKit.Circle);
             rim.type = Image.Type.Simple;
             Put(rim, 14f, 14f, 92f, 92f);
@@ -303,10 +319,13 @@ namespace Spork.UI
             clock += dt;
             StepFeast(cam);
             if (Open != null && clock >= nextLook) { nextLook = clock + 0.2f; Refresh(); }
+            PlaceSigns(Mathf.Max(1, Tribes.Count(o => o.Standing != Standing.AtSea)));
             for (int i = 0; i < signs.Length; i++)
             {
                 var s = signs[i];
                 var t = i < Tribes.Count ? Tribes[i] : null;
+                bool here = t != null && t.Standing != Standing.AtSea;
+                if (s.button.gameObject.activeSelf != here) s.button.gameObject.SetActive(here);
                 bool known = t != null && (t.village != null || t.Settled);
                 s.face.sprite = known ? t.face : null;
                 s.face.enabled = known;

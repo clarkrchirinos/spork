@@ -125,7 +125,7 @@ namespace Spork.EditorTools
                 var last = cam.transform.position;
                 game.Step(dt);
                 Expect("the game carries on from exactly there", (cam.transform.position - last).magnitude < 0.2f);
-                Expect("it says what to do, and the screen is there", game.hud.Canvas.enabled && !fire.canvas.enabled && game.hud.toastText.text.Contains("This is your tribe. Give everyone a job") && game.Goal().Contains("no job") && v.CountOf(Job.None) == 4);
+                Expect("it says what to do, and the screen is there", game.hud.Canvas.enabled && !fire.canvas.enabled && game.hud.toastText.text.Contains("This is your tribe. To give everyone a job, click Tribe") && game.hud.tribeButton.gameObject.activeInHierarchy && game.Goal().Contains("no job") && v.CountOf(Job.None) == 4);
                 Spork.UI.UiKit.CaptureWith(game.hud.Canvas, cam);
                 Render(cam, Path.Combine(outDir, "80e-first-morning.png"));
                 Render(cam, Path.Combine(outDir, "80e-first-morning.png"));

@@ -527,7 +527,7 @@ namespace Spork.TribeStage
             {
                 if (m.grown >= 1f) continue;
                 m.Grow(m.grown + dt / Member.GrowTime);
-                if (m.grown >= 1f) game.hud.Toast("A young one has grown up. Give it a job on the left.", 6f);
+                if (m.grown >= 1f) game.hud.Toast("A young one has grown up. Give it a job.", 6f);
             }
         }
 

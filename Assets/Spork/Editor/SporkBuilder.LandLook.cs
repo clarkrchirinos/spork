@@ -215,12 +215,28 @@ namespace Spork.EditorTools
             view.Snap();
             game.Step(dt);
             Expect("from high up the thick grass isn't drawn", !look.grass.gameObject.activeSelf);
-            Expect("the list of keys is open at first", game.hud.KeysOpen && game.hud.keysText.text.Contains("Zoom"));
-            game.hud.ShowKeys(false, false);
-            Expect("folded away it still says how to open it", !game.hud.KeysOpen && game.hud.keysText.text.Contains("H"));
-            game.hud.ShowKeys(true);
-            Run(TribeHud.KeysFor);
-            Expect("and opened with H it stays open", game.hud.KeysOpen);
+            var hud = game.hud;
+            Expect("the list of keys is folded away at first, and says how to open it", !hud.KeysOpen && hud.keysText.text.Contains("H"));
+            hud.ShowKeys(true);
+            Run(2f);
+            Expect("opened with H it stays open", hud.KeysOpen && hud.keysText.text.Contains("Zoom"));
+
+            // A calm screen: only what is needed now.
+            Expect("no signs for tribes that haven't come, and the jobs are folded away", !hud.JobsOpen && Enumerable.Range(0, Spork.Creature.TribeLibrary.PerGame).All(i => hud.strangers.SignShowing(i) == (i < game.strangers.tribes.Count && game.strangers.tribes[i].Standing != Standing.AtSea)));
+            Expect("the Tribe button says who has no job", hud.tribeWords.text.Contains("Tribe " + game.home.members.Count) && (game.home.CountOf(Job.None) == 0 || hud.tribeWords.text.Contains("without a job")));
+            hud.tribeButton.onClick.Invoke();
+            Expect("a click on it opens the jobs, and another folds them away", hud.JobsOpen && hud.jobButton[(Job.Guard, 1)].gameObject.activeInHierarchy);
+            hud.tribeButton.onClick.Invoke();
+            Expect("(folded away)", !hud.JobsOpen);
+            game.home.Pay((Good.Fish, game.home.Count(Good.Fish)));
+            bool none = !hud.GoodShowing(Good.Fish);
+            game.home.Put(Good.Fish, 3);
+            Run(0.4f);
+            Expect("goods have a number from when there first are some", none && hud.GoodShowing(Good.Fish) && hud.GoodShowing(Good.Fruit));
+            bool early = hud.IdeasShowing;
+            RaiseStone(game);
+            Run(0.4f);
+            Expect("the Ideas button comes with the thinking stone", !early && hud.IdeasShowing);
             Debug.Log("[Spork] tribe feel check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 

@@ -23,7 +23,7 @@ namespace Spork.UI
         public int DotsShowing => dots.Count(d => d.gameObject.activeSelf);
 
         const string Keys = "<b>Move</b>  W A S D, arrows or screen edge\n<b>Zoom</b>  scroll wheel\n<b>Turn</b>  Q, E or drag with the right button\n"
-            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Build</b>  B, and R turns it\n<b>Give a job</b>  pick, then click a hut\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
+            + "<b>Pick</b>  click, or drag a box (Shift adds)\n<b>Same job</b>  double click\n<b>Send, or work</b>  then click where\n<b>Let go</b>  right click, or Esc\n<b>Jobs</b>  J\n<b>Build</b>  B, and R turns it\n<b>Give a job</b>  pick, then click a hut\n<b>Fight</b>  click an enemy, then 1 2 3\n<b>Village, chief</b>  F, F again";
 
         TribeStageGame game;
         public Text goalText, tribeText, tipText;
@@ -32,18 +32,69 @@ namespace Spork.UI
         static readonly Good[] Row = { Good.Fruit, Good.Meat, Good.Fish, Good.Wood, Good.Stone, Good.Shell, Good.Hide };
         /// The goods' pictures hop when there is more or less of them.
         readonly PopIn[] goodHop = new PopIn[Village.Kinds];
-        /// The list of keys: open at first, then it folds away by itself. H opens and closes it.
-        public const float KeysFor = 75f;
-        public bool KeysOpen { get; private set; } = true;
+        /// The list of keys: H opens and closes it.
+        public bool KeysOpen { get; private set; }
         RectTransform keysBox;
-        bool keysChosen;
 
-        public void ShowKeys(bool open, bool chosen = true)
+        public void ShowKeys(bool open)
         {
-            keysChosen |= chosen;
             KeysOpen = open;
             keysText.text = open ? Keys + "\n<b>This list</b>  H" : "<b>H</b>  keys";
-            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 320f) : new Vector2(120f, 62f));
+            keysBox.Place(Vector2.zero, Vector2.zero, new Vector2(16f, 16f), open ? new Vector2(386f, 344f) : new Vector2(98f, 50f));
+            keysText.rectTransform.Fill(open ? 14f : 6f);
+            keysText.alignment = open ? TextAnchor.UpperLeft : TextAnchor.MiddleCenter;
+        }
+
+        /// Who does what, folded away behind the Tribe button. A click on that or J opens and closes it.
+        public bool JobsOpen => jobsBox.gameObject.activeSelf;
+        public void ShowJobs(bool open) => jobsBox.gameObject.SetActive(open);
+        public Button tribeButton;
+        public Text tribeWords;
+
+        /// The goods that are shown: what every village has, and the others from when there first are some.
+        readonly RectTransform[] goodSpot = new RectTransform[Village.Kinds];
+        readonly GameObject[] goodName = new GameObject[Village.Kinds];
+        RectTransform goodsBox;
+        PointerOver goodsOver;
+        const float GoodStep = 66f;
+        public bool GoodShowing(Good g) => goodSpot[(int)g].gameObject.activeSelf;
+
+        void StepGoods()
+        {
+            int shown = 0;
+            bool names = goodsOver.over;
+            foreach (var g in Row)
+            {
+                int i = (int)g;
+                bool on = goodSpot[i].gameObject.activeSelf || game.home.Count(g) > 0;
+                if (goodSpot[i].gameObject.activeSelf != on) goodSpot[i].gameObject.SetActive(on);
+                if (goodName[i].activeSelf != names) goodName[i].SetActive(names);
+                if (!on) continue;
+                goodSpot[i].Place(Vector2.up, Vector2.up, new Vector2(8f + shown * GoodStep, -70f), new Vector2(8f + (shown + 1) * GoodStep, 0f));
+                shown++;
+            }
+            // (With the pointer on it, it says what they are, over the button below it.)
+            if (names) goodsBox.SetAsLastSibling();
+            goodsBox.Place(Vector2.up, Vector2.up, new Vector2(16f, names ? -84f : -62f), new Vector2(30f + shown * GoodStep, -16f));
+        }
+
+        /// The Ideas button comes with the thinking stone.
+        public bool IdeasShowing => ideasButton.gameObject.activeSelf;
+        const float EggWide = 140f, MenuWide = 214f, IdeasWide = 170f, BarGap = 8f;
+        void ShowIdeas(bool on)
+        {
+            ideasButton.gameObject.SetActive(on);
+            float half = (EggWide + BarGap + MenuWide + (on ? BarGap + IdeasWide : 0f)) * 0.5f;
+            bar.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-half, 16f), new Vector2(half, 76f));
+        }
+
+        RectTransform goalBox;
+        /// What to do next, in a box as high as its words.
+        void SetGoal(string words)
+        {
+            if (goalText.text == words) return;
+            goalText.text = words;
+            goalBox.Place(Vector2.one, Vector2.one, new Vector2(-346f, -16f - 26f - Mathf.Ceil(goalText.preferredHeight)), new Vector2(-16f, -16f));
         }
         public readonly Dictionary<Job, Text> jobText = new Dictionary<Job, Text>();
         public readonly Dictionary<(Job, int), Button> jobButton = new Dictionary<(Job, int), Button>();
@@ -74,7 +125,7 @@ namespace Spork.UI
         void ShowFishers(bool on)
         {
             foreach (var o in fisherLine) if (o.activeSelf != on) o.SetActive(on);
-            jobsBox.Place(Vector2.up, Vector2.up, new Vector2(16f, on ? -441f : -394f), new Vector2(386f, -158f));
+            jobsBox.Place(Vector2.up, Vector2.up, new Vector2(16f, on ? -399f : -352f), new Vector2(386f, -116f));
         }
 
         static Image Box(Transform root, string name, Vector2 anchor, Vector2 min, Vector2 max)
@@ -101,27 +152,34 @@ namespace Spork.UI
 
         void BuildVillage(Transform root)
         {
-            var stores = Box(root, "Goods", Vector2.up, new Vector2(16f, -146f), new Vector2(386f, -16f));
+            var stores = Box(root, "Goods", Vector2.up, new Vector2(16f, -62f), new Vector2(386f, -16f));
+            goodsBox = stores.rectTransform;
+            goodsOver = stores.gameObject.AddComponent<PointerOver>();
             for (int n = 0; n < Row.Length; n++)
             {
                 int i = (int)Row[n];
-                const float step = 51f;
-                float x = 7f + n * step;
-                var dot = UiKit.Box(stores.transform, "picture", Color.white, Pictures.Of(Row[n]));
+                var spot = goodSpot[i] = UiKit.Rect("good " + Row[n], stores.transform);
+                spot.gameObject.SetActive(Row[n] == Good.Fruit || Row[n] == Good.Wood || Row[n] == Good.Stone);
+                var dot = UiKit.Box(spot, "picture", Color.white, Pictures.Of(Row[n]));
                 dot.type = Image.Type.Simple;
                 dot.raycastTarget = false;
-                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(x + 7f, -44f), new Vector2(x + 44f, -7f));
+                dot.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(0f, -38f), new Vector2(30f, -8f));
                 goodHop[i] = PopIn.On(dot, 1.35f);
-                goodText[i] = Line(stores.transform, "", 24, UiKit.Ink, x, 44f, step, 26f, TextAnchor.MiddleCenter, FontStyle.Bold);
-                Line(stores.transform, Row[n] == Good.Shell ? "Shells" : Row[n].ToString(), 14, UiKit.Muted, x, 69f, step, 18f, TextAnchor.MiddleCenter);
+                goodText[i] = Line(spot, "", 20, UiKit.Ink, 33f, 9f, 34f, 28f, TextAnchor.MiddleLeft, FontStyle.Bold);
+                goodText[i].horizontalOverflow = HorizontalWrapMode.Overflow;
+                goodName[i] = Line(spot, Row[n] == Good.Shell ? "Shells" : Row[n].ToString(), 14, UiKit.Muted, 0f, 41f, GoodStep, 20f).gameObject;
             }
-            tribeText = Line(stores.transform, "", 17, UiKit.Ink, 16f, 93f, 340f, 30f);
-            tribeText.supportRichText = true;
+            tribeButton = Press(root, "Tribe", "", 18, () => ShowJobs(!JobsOpen));
+            ((RectTransform)tribeButton.transform).Place(Vector2.up, Vector2.up, new Vector2(16f, -108f), new Vector2(276f, -68f));
+            tribeWords = tribeButton.GetComponentInChildren<Text>();
+            tribeWords.fontStyle = FontStyle.Normal;
+            tribeWords.supportRichText = true;
 
             var jobs = Box(root, "Jobs", Vector2.up, new Vector2(16f, -394f), new Vector2(386f, -158f));
             jobsBox = jobs.rectTransform;
-            Line(jobs.transform, "Jobs", 20, UiKit.Accent, 16f, 8f, 100f, 28f, TextAnchor.MiddleLeft, FontStyle.Bold);
-            jobless = Line(jobs.transform, "", 16, UiKit.Ink, 120f, 8f, 234f, 28f, TextAnchor.MiddleRight);
+            tribeText = Line(jobs.transform, "", 16, UiKit.Muted, 16f, 8f, 210f, 28f);
+            tribeText.supportRichText = true;
+            jobless = Line(jobs.transform, "", 16, UiKit.Accent, 170f, 8f, 184f, 28f, TextAnchor.MiddleRight);
             for (int i = 0; i < Jobs.Length; i++)
             {
                 var job = Jobs[i];
@@ -139,18 +197,14 @@ namespace Spork.UI
                 if (job == Job.Fisher) fisherLine.AddRange(new[] { name.gameObject, does.gameObject, jobText[job].gameObject, jobButton[(job, -1)].gameObject, jobButton[(job, 1)].gameObject });
             }
             ShowFishers(false);
+            ShowJobs(false);
 
-            var goal = Box(root, "Goal", Vector2.one, new Vector2(-396f, -106f), new Vector2(-16f, -16f));
-            Line(goal.transform, "What next?", 16, UiKit.Accent, 16f, 7f, 340f, 22f, TextAnchor.MiddleLeft, FontStyle.Bold);
-            goalText = Line(goal.transform, "", 18, UiKit.Ink, 16f, 30f, 350f, 50f, TextAnchor.UpperLeft);
-            // (Three lines get a little smaller to fit.)
-            goalText.resizeTextForBestFit = true;
-            goalText.resizeTextMinSize = 13;
-            goalText.resizeTextMaxSize = 18;
-            goalText.verticalOverflow = VerticalWrapMode.Truncate;
+            var goal = Box(root, "Goal", Vector2.one, new Vector2(-346f, -80f), new Vector2(-16f, -16f));
+            goalBox = goal.rectTransform;
+            goalText = Line(goal.transform, "", 17, UiKit.Ink, 14f, 10f, 302f, 100f, TextAnchor.UpperLeft);
 
             bar = UiKit.Rect("Build", root);
-            bar.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-218f, 16f), new Vector2(218f, 88f));
+
             Button Big(string name, Sprite picture, float x, float wide, UnityEngine.Events.UnityAction click, out Text words)
             {
                 var b = Press(bar, name, "", 16, click);
@@ -158,22 +212,19 @@ namespace Spork.UI
                 var p = UiKit.Box(b.transform, "picture", Color.white, picture);
                 p.type = Image.Type.Simple;
                 p.raycastTarget = false;
-                p.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, -26f), new Vector2(64f, 26f));
+                p.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(9f, -21f), new Vector2(51f, 21f));
                 words = b.GetComponentInChildren<Text>();
                 words.fontStyle = FontStyle.Normal;
                 words.supportRichText = true;
                 words.alignment = TextAnchor.MiddleLeft;
-                words.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(74f, 0f), new Vector2(-6f, 0f));
+                words.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(59f, 0f), new Vector2(-4f, 0f));
                 return b;
             }
-            eggButton = Big("Egg", Pictures.Egg, 0f, 188f, () => game.PressEgg(), out var eggText);
-            eggText.text = "<size=22><b>Egg</b></size>\n" + Village.EggFood + " food";
-            menuButton = Big("Build", Pictures.Hut, 196f, 240f, () => menu.Toggle(), out menuText);
-
-            ideasButton = Press(root, "Ideas", "", 18, () => game.OpenIdeas());
-            ((RectTransform)ideasButton.transform).Place(Vector2.one, Vector2.one, new Vector2(-396f, -172f), new Vector2(-16f, -116f));
-            ideasText = ideasButton.GetComponentInChildren<Text>();
-            ideasText.fontStyle = FontStyle.Normal;
+            eggButton = Big("Egg", Pictures.Egg, 0f, EggWide, () => game.PressEgg(), out var eggText);
+            eggText.text = "<size=20><b>Egg</b></size>\n" + Village.EggFood + " food";
+            menuButton = Big("Build", Pictures.Hut, EggWide + BarGap, MenuWide, () => menu.Toggle(), out menuText);
+            ideasButton = Big("Ideas", Pictures.Of(Thing.Stone), EggWide + MenuWide + BarGap * 2f, IdeasWide, () => game.OpenIdeas(), out ideasText);
+            ShowIdeas(false);
 
             var bubble = UiKit.Box(root, "Thought", new Color(1f, 1f, 1f, 0.92f), UiKit.Circle);
             bubble.type = Image.Type.Simple;
@@ -234,19 +285,22 @@ namespace Spork.UI
                     Set(goodText[i], n.ToString());
                     goodText[i].color = n >= v.Limit ? UiKit.Accent : food < 5 && (System.Array.IndexOf(Village.Foods, (Good)i) >= 0) ? new Color(1f, 0.45f, 0.4f) : UiKit.Ink;
                 }
-                Set(tribeText, "Tribe <b>" + v.members.Count + "</b>" + (v.eggs.Count > 0 ? " and " + v.eggs.Count + (v.eggs.Count == 1 ? " egg" : " eggs") : "") + "    Beds <b>" + v.Beds + "</b>    Room <b>" + v.Limit + "</b>    " + (v.Night ? "Night" : "Day"));
+                Set(tribeText, "Beds <b>" + v.Beds + "</b>    Room <b>" + v.Limit + "</b>    " + (v.Night ? "Night" : "Day"));
                 foreach (var j in Jobs) Set(jobText[j], v.CountOf(j).ToString());
                 int free = v.CountOf(Job.None), young = v.members.Count(m => m.grown < 1f);
-                Set(jobless, (free > 0 ? free + " without a job" : "") + (free > 0 && young > 0 ? ", " : "") + (young > 0 ? young + " growing up" : ""));
-                jobless.color = free > 0 ? UiKit.Accent : UiKit.Muted;
-                Set(goalText, game.Goal());
+                Set(jobless, young > 0 ? young + " growing up" : "");
+                jobless.color = UiKit.Muted;
+                SetGoal(game.Goal());
+                StepGoods();
+                Set(tribeWords, "<b>Tribe " + v.members.Count + "</b>    " + (free > 0 ? "<color=#ffb52e>" + free + " without a job</color>" : v.eggs.Count > 0 ? v.eggs.Count + (v.eggs.Count == 1 ? " egg" : " eggs") : JobsOpen ? "close (J)" : "jobs (J)"));
                 int chosen = orders.picked.Count(m => !m.chief && m.grown >= 1f);
                 if (chosen > 0) { Set(jobless, "+ is for the " + chosen + " you picked"); jobless.color = UiKit.Accent; }
                 foreach (var j in Jobs) { Dim(jobButton[(j, 1)], free > 0 || chosen > 0); Dim(jobButton[(j, -1)], v.CountOf(j) > 0); }
                 Dim(eggButton, v.NoEgg == null);
                 if (FishersShowing != v.Stands(BuildingKind.Fishing)) ShowFishers(!FishersShowing);
-                Set(menuText, "<size=22><b>Build</b></size>\n" + (menu.New is BuildingKind fresh ? "<color=#ffb52e>New: " + Buildings.Of(fresh).name.ToLowerInvariant() + "</color>" : "huts and more (B)"));
-                Set(ideasText, "<b>Ideas  " + v.stone.found.Count + " of " + Ideas.Count + "</b>\n<size=15>" + (v.stone.lying.HasValue ? "Tinkering... " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : !v.stone.Built ? "Build a thinking stone first" : v.stone.found.Count == Ideas.Count ? "You found them all!" : "Try two things together") + "</size>");
+                Set(menuText, "<size=20><b>Build</b></size>\n" + (menu.New is BuildingKind fresh ? "<color=#ffb52e>New: " + Buildings.Of(fresh).name.ToLowerInvariant() + "</color>" : "press B"));
+                ShowIdeas(v.stone.Built);
+                Set(ideasText, "<size=20><b>Ideas</b></size>\n" + (v.stone.lying.HasValue ? "Tinkering " + Mathf.FloorToInt(v.stone.progress * 100f) + "%" : v.stone.found.Count + " of " + Ideas.Count));
             }
             // By the pointer: what a click there does.
             string words = null;
@@ -299,10 +353,10 @@ namespace Spork.UI
             keysText.lineSpacing = 1.2f;
             keysText.rectTransform.Fill(14f);
             keysBox = keys.rectTransform;
-            ShowKeys(true, false);
+            ShowKeys(false);
 
-            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 94f, 320f, 22, out pickedText);
-            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -196f, 370f, 22, out toastText);
+            pickedBox = Bar(root, "Picked", new Vector2(0.5f, 0f), 84f, 200f, 38f, 18, out pickedText);
+            toastBox = Bar(root, "Toast", new Vector2(0.5f, 1f), -176f, 320f, 52f, 20, out toastText);
             toastBox.gameObject.SetActive(false);
             PopIn.On(toastBox);
 
@@ -319,16 +373,16 @@ namespace Spork.UI
             SetPicked(new List<Member>());
         }
 
-        static Image Bar(Transform root, string name, Vector2 anchor, float y, float half, int size, out Text text)
+        static Image Bar(Transform root, string name, Vector2 anchor, float y, float half, float high, int size, out Text text)
         {
             var bar = UiKit.Box(root, name, UiKit.Panel, UiKit.Round);
             bar.raycastTarget = false;
-            bar.rectTransform.Place(anchor, anchor, new Vector2(-half, y), new Vector2(half, y + 60f));
+            bar.rectTransform.Place(anchor, anchor, new Vector2(-half, y), new Vector2(half, y + high));
             text = UiKit.Label(bar.transform, "", size, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             text.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-18f, 0f));
             // (Two long lines get a little smaller rather than touch the edge.)
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 15;
+            text.resizeTextMinSize = 14;
             text.resizeTextMaxSize = size;
             text.verticalOverflow = VerticalWrapMode.Truncate;
             return bar;
@@ -373,7 +427,7 @@ namespace Spork.UI
         public void Step(float dt, Orders orders, Camera cam)
         {
             clock += dt;
-            if (KeysOpen && !keysChosen && clock > KeysFor) ShowKeys(false);
+
             if (ToastShowing && clock > toastUntil) toastBox.gameObject.SetActive(false);
             SetPicked(orders.picked);
             StepVillage(orders, cam);

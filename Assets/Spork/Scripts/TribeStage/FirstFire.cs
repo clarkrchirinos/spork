@@ -18,7 +18,7 @@ namespace Spork.TribeStage
         /// How far off the creature starts out, and the others.
         public const float ChiefFrom = 11f, OthersFrom = 21f;
         const float CarryLimit = 9f;
-        public const string Hint = "This is your tribe. Give everyone a job: press + on the left.";
+        public const string Hint = "This is your tribe. To give everyone a job, click Tribe at the top left.";
 
         public Phase phase;
         public float clock;

@@ -89,6 +89,7 @@ namespace Spork.EditorTools
                 Expect("the garden can be built now", game.buildings.Locked(BuildingKind.Garden) == null);
 
                 // The fishers.
+                hud.ShowJobs(true);
                 Run(0.3f);
                 Expect("there is a line for fishers now", hud.FishersShowing && hud.jobButton[(Job.Fisher, 1)].gameObject.activeInHierarchy);
                 var spots = game.sites.all.Where(s => s.work == Work.Fish).ToList();

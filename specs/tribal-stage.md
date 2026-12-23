@@ -246,8 +246,9 @@ When the fourth tribe is settled, after a short pause:
 The camera rises until the whole island is in view. Then the fade and a card: *"Your tribe fills the whole island.\nThe war stage comes next."* with a Main Menu button.
 
 ## On the screen
-- **Top left:** fruit, meat, wood, stone, shells and hide, each with how much fits. **Top middle:** four round signs with the tribe chief's face (made by the game, as the tribes differ each time): empty (not here yet), hearts, handshake (friends) or fist (beaten).
-- **Left:** the jobs panel, with members and beds. **Bottom middle:** buildings, or the tricks when a group is picked for a fight.
+- Only what is needed now is shown; the rest folds away.
+- **Top left:** one slim row of goods, each from when there first is some; pointing at it shows their names. Under it the **Tribe** button (J): how many there are and who has no job. It opens the jobs panel, with beds and room. **Top middle:** a round sign with the chief's face for each tribe that has come: hearts, a heart badge (friends) or a fist (beaten). **Top right:** what to do next, in a small box.
+- **Bottom middle:** Egg, Build and (with a thinking stone) Ideas, or the tricks when a group is picked for a fight. **Bottom left:** H opens the list of keys, which is closed at first.
 - **Bottom right:** a small round map with villages, your members and any danger.
 - Pictures with few words. Colours and buttons from `UiKit`.
 - The game stands still while the ideas page, a choice card or the pause panel is open. A favour or a tribe's card doesn't stop it.

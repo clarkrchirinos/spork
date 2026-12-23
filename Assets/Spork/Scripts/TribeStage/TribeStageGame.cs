@@ -590,7 +590,7 @@ namespace Spork.TribeStage
             var store = Buildings.Of(BuildingKind.Store);
             if (strangers.tribes.Exists(t => t.Raiding) || strangers.Feasting != null) return strangers.Goal();
             if (v.Hungry || food < 5) return "Food is running out! Send someone to a fruit tree, or make more gatherers.";
-            if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. " + (v.buildings.Exists(b => b.Done && WorkHuts.Is(b.kind)) ? "Pick them and click a hut for work, or press + on the left." : "Press + next to one on the left.");
+            if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. " + (v.buildings.Exists(b => b.Done && WorkHuts.Is(b.kind)) ? "Pick them and click a hut for work, or click Tribe at the top left." : "Click Tribe at the top left, then + next to a job.");
             var site = v.buildings.Find(b => !b.Done);
             if (site != null) return "Your " + Buildings.Of(site.kind).name.ToLowerInvariant() + " is being built: " + Mathf.FloorToInt(site.progress * 100f) + "%.";
             var stone = v.stone;
@@ -763,6 +763,7 @@ namespace Spork.TribeStage
                 if (kb.eKey.isPressed) view.Turn(-TribeCamera.TurnRate * dt);
                 if (kb.fKey.wasPressedThisFrame) HomeKey();
                 if (kb.hKey.wasPressedThisFrame) hud.ShowKeys(!hud.KeysOpen);
+                if (kb.jKey.wasPressedThisFrame) hud.ShowJobs(!hud.JobsOpen);
                 if (kb.bKey.wasPressedThisFrame) hud.menu.Toggle();
                 TurnKey(kb.rKey.isPressed, kb.shiftKey.isPressed, dt);
                 if (kb.digit1Key.wasPressedThisFrame) PressTrick(Trick.WarCry);

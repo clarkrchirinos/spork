@@ -381,6 +381,19 @@ namespace Spork.EditorTools
                 Render(cam, Path.Combine(outDir, "93-raft.png"));
                 game.hud.Canvas.enabled = true;
 
+                // The screen with the jobs open, the goods' names and the keys.
+                Look(v.at, 32f);
+                Run(6f);
+                Shot("94-screen.png");
+                game.hud.ShowJobs(true);
+                game.hud.ShowKeys(true);
+                game.hud.Canvas.GetComponentInChildren<PointerOver>().over = true;
+                Run(0.4f);
+                Shot("94b-screen-open.png");
+                game.hud.Canvas.GetComponentInChildren<PointerOver>().over = false;
+                game.hud.ShowJobs(false);
+                game.hud.ShowKeys(false);
+
                 // A job by a hut.
                 var hut = v.buildings.Find(b => b.kind == BuildingKind.Fishing);
                 game.orders.picked.AddRange(v.members.Where(m => !m.chief).Take(2));

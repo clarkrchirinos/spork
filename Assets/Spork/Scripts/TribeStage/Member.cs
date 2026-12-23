@@ -293,6 +293,7 @@ namespace Spork.TribeStage
             if (site.work == Work.Bring) { village.game.strangers.Arrived(site); Finish(); return; }
             Face(site.at, dt);
             Swing(dt);
+            if (village == village.game.home) village.game.sounds.Working(site);
             if (site.work == Work.Help)
             {
                 if (village.game.strangers.Raise(site.tribe, dt * Pace)) Finish();

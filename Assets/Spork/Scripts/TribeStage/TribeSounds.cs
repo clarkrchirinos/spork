@@ -6,8 +6,9 @@ namespace Spork.TribeStage
 {
     /// The tribe stage's sounds, as picked on the sound picker page: the "Giant horn" when raiders set off for your village, the
     /// "Dark turn" when a tribe springs its trap at the feast, "Soft grass" footsteps, "Poles and planks" and then "Straw roof"
-    /// while a building goes up, and four "Curious mumblers" when your members talk. What happens on the island gets fainter with
-    /// the distance from the camera, and never piles up.
+    /// while a building goes up, and four "Curious mumblers" when your members talk. At work: "Quick little saw" and "Wooden peg" in
+    /// turn at the thinking stone, "Leafy rustle" for picking, "Spear" for fishing, and "Lapping water" under a raft at sea. What
+    /// happens on the island gets fainter with the distance from the camera, and never piles up.
     public class TribeSounds : MonoBehaviour
     {
         public const string HornName = "Sounds/GiantHorn", BetrayName = "Sounds/DarkTurn";
@@ -23,6 +24,18 @@ namespace Spork.TribeStage
         public AudioSource flat, voice;
         public AudioClip horn, betray;
         public AudioClip[] grass, poles, straw, mumbles;
+        /// A sound of some work: its takes one after the other, with a pause between them, however many are at it.
+        public class Round
+        {
+            public AudioClip[] clips;
+            public float volume, pause;
+            /// How often it was heard (for checks).
+            public int played;
+            /// The nearest one at it this moment (0: nobody can be heard), and when the next take may start.
+            internal float loud, next;
+        }
+        public Round tinkering, picking, fishing, rafting;
+        Round[] rounds;
         /// How many times each has played (for checks).
         public int horns, betrayals, footsteps, polesPlayed, strawPlayed, spoken;
         /// The mumble heard last.
@@ -43,6 +56,12 @@ namespace Spork.TribeStage
             poles = Takes("PolesAndPlanks", 2);
             straw = Takes("StrawRoof", 2);
             mumbles = Takes("Mumble", 4);
+            AudioClip[] saw = Takes("QuickSaw", 2), peg = Takes("WoodenPeg", 2);
+            tinkering = new Round { clips = new[] { saw[0], peg[0], saw[1], peg[1] }, volume = 0.3f, pause = 0.9f };
+            picking = new Round { clips = Takes("LeafyRustle", 3), volume = 0.3f, pause = 1f };
+            fishing = new Round { clips = Takes("Spear", 2), volume = 0.3f, pause = 2.5f };
+            rafting = new Round { clips = Takes("LappingWater", 2), volume = 0.3f };
+            rounds = new[] { tinkering, picking, fishing, rafting };
         }
 
         AudioSource Source()
@@ -82,6 +101,19 @@ namespace Spork.TribeStage
             else Play(clip, loud, ref strawPlayed);
         }
 
+        /// One of yours is busy at this just now.
+        public void Working(Worksite site)
+        {
+            if (site.work == Work.Think) At(tinkering, site.At);
+            else if (site.work == Work.Fruit || site.work == Work.Garden) At(picking, site.At);
+            else if (site.work == Work.Fish) At(fishing, site.At);
+        }
+
+        /// A raft is on its way over the sea just now.
+        public void Rafting(Vector3 at) => At(rafting, at);
+
+        void At(Round r, Vector3 at) => r.loud = Mathf.Max(r.loud, Hear(at));
+
         /// A member of yours says something: another mumble than the last one, in a voice of its own.
         public void Speak(Member m, float volume = VoiceVolume)
         {
@@ -116,6 +148,16 @@ namespace Spork.TribeStage
             {
                 nextStep = clock + StepGap;
                 Play(grass[Random.Range(0, grass.Length)], StepVolume * best, ref footsteps);
+            }
+            foreach (var r in rounds)
+            {
+                if (r.loud > 0f && clock >= r.next)
+                {
+                    var clip = r.clips[r.played % r.clips.Length];
+                    if (clip != null) r.next = clock + clip.length + r.pause;
+                    Play(clip, r.volume * r.loud, ref r.played);
+                }
+                r.loud = 0f;
             }
             if (clock < nextChat) return;
             nextChat = clock + Random.Range(ChatLeast, ChatMost);

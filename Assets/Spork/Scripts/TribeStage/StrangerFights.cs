@@ -233,6 +233,7 @@ namespace Spork.TribeStage
             // (With its nose to the sea.)
             t.raft.Rotate(0f, 180f, 0f);
             Aboard(t);
+            game.sounds.Rafting(t.raft.position);
             if (t.clock < SailTime) return;
             game.RemoveVillage(t.village);
             t.village = null;

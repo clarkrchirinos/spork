@@ -335,6 +335,7 @@ namespace Spork.TribeStage
                 {
                     PutRaft(t, Mathf.Clamp01(t.clock / SailTime));
                     Aboard(t);
+                    game.sounds.Rafting(t.raft.position);
                     if (t.clock >= SailTime) Land(t);
                     continue;
                 }

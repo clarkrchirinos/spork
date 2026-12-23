@@ -213,7 +213,7 @@ namespace Spork.EditorTools
             var s = game.sounds;
             const float dt = 0.05f;
             void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
-            foreach (var c in s.grass.Concat(s.poles).Concat(s.straw).Concat(s.mumbles))
+            foreach (var c in s.grass.Concat(s.poles).Concat(s.straw).Concat(s.mumbles).Concat(s.tinkering.clips).Concat(s.picking.clips).Concat(s.fishing.clips).Concat(s.rafting.clips))
                 Expect($"{(c != null ? c.name : "a sound")} is there, with real sound in it", c != null && Loudness(c) > 0.005f);
 
             // Steps.
@@ -290,7 +290,59 @@ namespace Spork.EditorTools
             for (int i = 0; i < 200; i++) s.Step(dt);
             Expect("then it is quiet", s.polesPlayed + s.strawPlayed == all);
 
+            // At work: each has its own sound, from the start of the work, and only while somebody is at it.
+            var works = new[] { s.tinkering, s.picking, s.fishing, s.rafting };
+            int Others(TribeSounds.Round r) => works.Where(o => o != r).Sum(o => o.played);
+            RaiseHuts(game, BuildingKind.Fishing);
+            v.Put(Good.Wood, 20);
+            v.Put(Good.Fruit, 20);
+            RaiseStone(game);
+            Expect("two things are laid on the thinking stone", v.stone.Begin(Thing.Wood, Thing.Fruit));
+            game.Step(dt);
+            // (Only this one works, so that nobody else is heard.)
+            foreach (var m in v.members) if (m != one) m.Order(m.Position);
+            foreach (var (work, r, name) in new[] { (Work.Think, s.tinkering, "sawing and hammering at the thinking stone"), (Work.Fruit, s.picking, "rustling when somebody picks"), (Work.Fish, s.fishing, "the spear when somebody fishes") })
+            {
+                var site = game.sites.Nearest(work, one, out var spot);
+                Expect($"there is a place to {site?.work}", site != null);
+                if (site == null) continue;
+                one.OrderWork(site, spot);
+                game.view.LookAt(site.At, 14f);
+                game.view.Snap();
+                int was = r.played;
+                float on = 0f;
+                for (float t = 0f; t < 60f && one.site == site && one.task != Member.Task.Doing; t += dt) { HoldOthers(); game.Step(dt); }
+                Expect($"{name}: not on the way there", r.played == was);
+                int others = Others(r);
+                while (one.site == site && on < 60f) { HoldOthers(); game.Step(dt); on += dt; if (on < dt * 2.5f) Expect($"{name}: as soon as it starts", r.played == was + 1); }
+                float round = r.clips.Average(c => c.length) + r.pause;
+                Expect($"{name}: in rounds ({r.played - was} in {on:0.0} s), and nothing else", r.played - was >= Mathf.FloorToInt(on / round) && r.played - was <= Mathf.CeilToInt(on / round) + 1 && Others(r) == others);
+                was = r.played;
+                one.Order(one.Position);
+                for (float t = 0f; t < 4f; t += dt) { HoldOthers(); game.Step(dt); }
+                Expect($"{name}: quiet afterwards", r.played == was);
+            }
+            void HoldOthers() { foreach (var m in v.members) if (m != one && m.site != null) m.Order(m.Position); }
+
+            // A raft on the sea.
+            game.strangers.clock = Strangers.FirstRaft;
+            HoldOthers();
+            game.Step(dt);
+            var sailing = game.strangers.tribes.First(t => t.Standing == Standing.Sailing);
+            game.view.LookAt(sailing.landing, 24f);
+            game.view.Snap();
+            int laps = s.rafting.played;
+            for (float t = 0f; t < Strangers.SailTime && sailing.Standing == Standing.Sailing; t += dt) game.Step(dt);
+            Expect($"water laps under a raft that comes to the island ({s.rafting.played - laps} times)", s.rafting.played - laps >= 2 && s.rafting.played - laps <= 5);
+            Run(1f);
+            laps = s.rafting.played;
+            Run(6f);
+            Expect("and no more once it has landed", s.rafting.played == laps);
+
             // Far off.
+            game.view.LookAt(at, 24f);
+            game.view.Snap();
+            game.Step(dt);
             float near = s.Hear(at);
             game.view.LookAt(at, TribeCamera.MaxDistance);
             game.view.Snap();

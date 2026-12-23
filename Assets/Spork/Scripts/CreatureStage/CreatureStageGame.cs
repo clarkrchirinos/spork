@@ -130,7 +130,7 @@ namespace Spork.CreatureStage
             sounds = new GameObject("Creature sounds").AddComponent<CreatureSounds>();
             sounds.Build();
             music = new GameObject("Land music").AddComponent<Spork.Menu.CreatorMusic>();
-            music.Build("Tune " + Spork.Menu.MenuSounds.LandTuneName, Spork.Menu.MenuSounds.Tune(Spork.Menu.MenuSounds.LandNotes()), Spork.Menu.MenuSounds.LandMusicBase);
+            music.Build(Spork.Menu.MenuSounds.LandTuneName, Spork.Menu.MenuSounds.LandMusicBase);
             music.isOpen = () => mode != Mode.Editing;
             creatorMusic = new GameObject("Creator music").AddComponent<Spork.Menu.CreatorMusic>();
             creatorMusic.Build();

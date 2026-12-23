@@ -301,7 +301,7 @@ namespace Spork.FishStage
             maker.Init(this);
             // Background music: "Deep current, no bells", playing in the sea (it fades out while the editor is open).
             seaMusic = new GameObject("Sea music").AddComponent<Spork.Menu.CreatorMusic>();
-            seaMusic.Build("Tune " + Spork.Menu.MenuSounds.FishTuneName, Spork.Menu.MenuSounds.Tune(Spork.Menu.MenuSounds.FishNotes()), Spork.Menu.MenuSounds.FishMusicBase);
+            seaMusic.Build(Spork.Menu.MenuSounds.FishTuneName, Spork.Menu.MenuSounds.FishMusicBase);
             seaMusic.isOpen = () => mode != Mode.Editing;
             creatorMusic = new GameObject("Creator music").AddComponent<Spork.Menu.CreatorMusic>();
             creatorMusic.Build();

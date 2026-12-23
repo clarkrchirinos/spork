@@ -102,12 +102,12 @@ namespace Spork.CreatureStage
             var share = new int[3];
             var top = -1;
             int land = 0;
+            System.Threading.Tasks.Parallel.For(0, n * n, k => heights[k] = Height(-Extent + k / n * grid, -Extent + k % n * grid));
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {
-                    float x = -Extent + i * grid, z = -Extent + j * grid, y = Height(x, z);
                     int k = i * n + j;
-                    heights[k] = y;
+                    float x = -Extent + i * grid, z = -Extent + j * grid, y = heights[k];
                     if (y < 0.5f) continue;
                     if (i % 3 == 0 && j % 3 == 0) { land++; share[(int)AreaAt(x, z)]++; }
                     if (top < 0 || y > heights[top]) top = k;
@@ -288,9 +288,11 @@ namespace Spork.CreatureStage
             ground = new GameObject("Ground").transform;
             ground.SetParent(transform, false);
             int n = Mathf.CeilToInt(Extent * 2f / Step / ChunkCells);
-            for (int cx = 0; cx < n; cx++)
-                for (int cz = 0; cz < n; cz++)
-                    BuildChunk(cx, cz);
+            // The slow part, working out the shape and the colours, is done for all pieces side by side on the computer's cores.
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            var chunks = new Chunk[n * n];
+            System.Threading.Tasks.Parallel.For(0, n * n, k => chunks[k] = Shape(k / n, k % n, linear));
+            for (int k = 0; k < chunks.Length; k++) BuildChunk(chunks[k], k / n, k % n);
             LandLook.Bake(bakedHeight, bakedColour, BakeSide);
             sea = Sheet("Sea", water, Vector3.zero, Extent * 3f, SeaY);
             lake = Sheet("Lake", water, new Vector3(LakeSpot.x, 0f, LakeSpot.y), LakeRadius * 3.2f, LakeY, true);
@@ -344,7 +346,9 @@ namespace Spork.CreatureStage
             return c;
         }
 
-        void BuildChunk(int cx, int cz)
+        struct Chunk { public Vector3[] verts, normals; public Color[] colors; public Vector2[] kinds; public List<int> tris; }
+
+        Chunk Shape(int cx, int cz, bool linear)
         {
             float x0 = -Extent + cx * ChunkCells * Step, z0 = -Extent + cz * ChunkCells * Step;
             // Each corner of the grid once: its height, the ground's slope there (for smooth light) and its colour.
@@ -353,7 +357,6 @@ namespace Spork.CreatureStage
             var normals = new Vector3[n * n];
             var colors = new Color[n * n];
             var kinds = new Vector2[n * n];
-            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {
@@ -377,13 +380,18 @@ namespace Spork.CreatureStage
                     tris.Add(a); tris.Add(c); tris.Add(b);
                     tris.Add(b); tris.Add(c); tris.Add(d);
                 }
-            if (tris.Count == 0) return;
+            return new Chunk { verts = verts, normals = normals, colors = colors, kinds = kinds, tris = tris };
+        }
+
+        void BuildChunk(Chunk c, int cx, int cz)
+        {
+            if (c.tris.Count == 0) return;
             var mesh = new Mesh { name = $"island {cx},{cz}" };
-            mesh.vertices = verts;
-            mesh.normals = normals;
-            mesh.colors = colors;
-            mesh.uv = kinds;
-            mesh.SetTriangles(tris, 0);
+            mesh.vertices = c.verts;
+            mesh.normals = c.normals;
+            mesh.colors = c.colors;
+            mesh.uv = c.kinds;
+            mesh.SetTriangles(c.tris, 0);
             mesh.RecalculateBounds();
             var go = new GameObject(mesh.name);
             go.transform.SetParent(ground, false);

@@ -30,13 +30,17 @@ namespace Spork.FishStage
             flat.playOnAwake = false;
             flat.spatialBlend = 0f;
             // Pitch and depth both vary, like on the picker page.
-            for (int i = 0; i < Versions; i++)
-                swish.Add(CellSounds.Clip(SwishName + " " + i, CellSounds.Depth(TailWhoosh(RandomPitch()), RandomDepth())));
-            for (int i = 0; i < Versions; i++)
-                crunch.Add(CellSounds.Clip(CrunchName + " " + i, CellSounds.Depth(PotatoChip(RandomPitch()), RandomDepth())));
+            var batch = new CellSounds.Batch();
+            Vary(batch, swish, SwishName, Versions, TailWhoosh);
+            Vary(batch, crunch, CrunchName, Versions, PotatoChip);
             // The mating call: three versions (it is heard rarely).
-            for (int i = 0; i < 3; i++)
-                mate.Add(CellSounds.Clip(MateName + " " + i, CellSounds.Depth(LowSongSoft(RandomPitch()), RandomDepth())));
+            Vary(batch, mate, MateName, 3, LowSongSoft);
+            batch.Make();
+        }
+
+        static void Vary(CellSounds.Batch batch, List<AudioClip> into, string name, int count, System.Func<float, float[]> make)
+        {
+            for (int i = 0; i < count; i++) { float p = RandomPitch(), d = RandomDepth(); batch.Add(into, name + " " + i, () => CellSounds.Depth(make(p), d)); }
         }
 
         static float RandomPitch() => Mathf.Pow(2f, Random.Range(-1f, 1f) * PitchRange);
@@ -89,7 +93,7 @@ namespace Spork.FishStage
         public static float[] PotatoChip(float p)
         {
             var o = new float[Mathf.CeilToInt(0.25f * Rate)];
-            var r = new System.Random(Random.Range(0, int.MaxValue));
+            var r = CellSounds.NewNoise();
             Grains(o, r, 0f, p, 40, 0.12f, 3000f, 8000f, 1.5f, 0.7f, 0.004f);
             Grains(o, r, 0f, p, 10, 0.08f, 1500f, 3000f, 1f, 0.4f, 0.008f);
             return o;
@@ -124,7 +128,7 @@ namespace Spork.FishStage
             var lp = new CellSounds.Biquad();
             lp.Lowpass(cut, 0.6f);
             var breath = new CellSounds.Biquad();
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             float[] mult = { 1f, 2f, 3f }, amp = { 1f, second, third };
             var phase = new double[3];
             for (int i = 0; i < o.Length; i++)
@@ -152,7 +156,7 @@ namespace Spork.FishStage
         {
             var o = new float[Mathf.CeilToInt(0.75f * Rate)];
             var lp = new CellSounds.Biquad();
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             for (int i = 0; i < o.Length; i++)
             {
                 float t = i / (float)Rate;

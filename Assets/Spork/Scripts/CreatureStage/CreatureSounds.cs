@@ -42,27 +42,28 @@ namespace Spork.CreatureStage
             munching = gameObject.AddComponent<AudioSource>();
             munching.playOnAwake = false;
             munching.spatialBlend = 0f;
-            for (int i = 0; i < Versions; i++)
-            {
-                bite.Add(CellSounds.Clip(BiteName + " " + i, Level(JawSnap(RandomPitch()))));
-                step.Add(CellSounds.Clip(StepName + " " + i, Level(SoftPad(RandomPitch()))));
-                jump.Add(CellSounds.Clip(JumpName + " " + i, Level(Hup(RandomPitch()))));
-            }
+            var batch = new CellSounds.Batch();
+            Vary(batch, bite, BiteName, Versions, JawSnap);
+            Vary(batch, step, StepName, Versions, SoftPad);
+            Vary(batch, jump, JumpName, Versions, Hup);
             // Heard less often: three versions each.
-            for (int i = 0; i < 3; i++)
-            {
-                dig.Add(CellSounds.Clip(DigName + " " + i, Level(LongSoftScrape(RandomPitch()))));
-                growl.Add(CellSounds.Clip(GrowlName + " " + i, Level(SingleGrowl(RandomPitch()))));
-                mate.Add(CellSounds.Clip(MateName + " " + i, Level(GentleHowl(RandomPitch()))));
-            }
+            Vary(batch, dig, DigName, 3, LongSoftScrape);
+            Vary(batch, growl, GrowlName, 3, SingleGrowl);
+            Vary(batch, mate, MateName, 3, GentleHowl);
             // A real recording of someone biting an apple (Joseph Sardin, BigSoundBank #1114, CC0), cut to 1.5 s.
             var apple = CellSounds.Samples(Resources.Load<AudioClip>("Sounds/AppleCrunch"));
-            if (apple != null) fruit.Add(CellSounds.Clip(FruitName, Level(apple)));
+            if (apple != null) batch.Add(fruit, FruitName, () => Level(apple));
             // Another: someone messily eating a chicken leg (ProductionNow, Freesound #234237, CC0), cut to 1.257 s.
             var juicy = CellSounds.Samples(Resources.Load<AudioClip>("Sounds/JuicyMeat"));
-            if (juicy != null) meat.Add(CellSounds.Clip(MeatName, Level(juicy)));
+            if (juicy != null) batch.Add(meat, MeatName, () => Level(juicy));
             // Always the same, like on the page.
-            friend.Add(CellSounds.Clip(FriendName, Level(WarmHum())));
+            batch.Add(friend, FriendName, () => Level(WarmHum()));
+            batch.Make();
+        }
+
+        static void Vary(CellSounds.Batch batch, List<AudioClip> into, string name, int count, System.Func<float, float[]> make)
+        {
+            for (int i = 0; i < count; i++) { float p = RandomPitch(); batch.Add(into, name + " " + i, () => Level(make(p))); }
         }
 
         static float RandomPitch() => Mathf.Pow(2f, Random.Range(-1f, 1f) * PitchRange);
@@ -117,14 +118,16 @@ namespace Spork.CreatureStage
         public static float[] SingleGrowl(float p)
         {
             const float len = 1.1f;
+            var dice = CellSounds.NewNoise();
+            float Dice(float a, float b) => a + (b - a) * (float)dice.NextDouble();
             // The hollows each thud rings in: pitch, how long it rings, how loud.
             var hollows = new[] { (130f, 0.02f, 0.4f), (265f, 0.016f, 0.65f), (480f, 0.013f, 1f), (760f, 0.008f, 0.14f) };
             var o = new float[Mathf.CeilToInt((len + 0.2f) * Rate)];
             for (float at = 0f; at < len;)
             {
                 float k = at / len;
-                float loud = (k < 0.5f ? Mathf.Pow(k / 0.5f, 1.5f) : Mathf.Pow(1f - (k - 0.5f) / 0.5f, 1.4f)) * Random.Range(0.88f, 1.08f);
-                float tone = (0.9f + 0.12f * Mathf.Sin(Mathf.PI * k)) * p * Random.Range(0.98f, 1.02f);
+                float loud = (k < 0.5f ? Mathf.Pow(k / 0.5f, 1.5f) : Mathf.Pow(1f - (k - 0.5f) / 0.5f, 1.4f)) * Dice(0.88f, 1.08f);
+                float tone = (0.9f + 0.12f * Mathf.Sin(Mathf.PI * k)) * p * Dice(0.98f, 1.02f);
                 int from = Mathf.FloorToInt(at * Rate);
                 foreach (var (hz, ring, amount) in hollows)
                 {
@@ -136,7 +139,7 @@ namespace Spork.CreatureStage
                         o[from + i] += loud * amount * Mathf.Sin(w * x) * Mathf.Exp(-x / ring) * rise;
                     }
                 }
-                at += (0.027f + 0.03f * k * k) * Random.Range(0.93f, 1.07f);
+                at += (0.027f + 0.03f * k * k) * Dice(0.93f, 1.07f);
             }
             // (The page's filter counts its sharpness in decibels: 0.6 there is 1.07 here.)
             var soft = new CellSounds.Biquad();
@@ -165,7 +168,7 @@ namespace Spork.CreatureStage
         {
             var bp = new CellSounds.Biquad();
             bp.Bandpass(f, q);
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             int start = Mathf.RoundToInt(at * Rate);
             for (int i = 0; i < len * Rate && start + i < o.Length; i++)
                 o[start + i] += bp.Run((float)(noise.NextDouble() * 2.0 - 1.0)) * CellSounds.Lin(i / (float)Rate, loud);
@@ -191,7 +194,7 @@ namespace Spork.CreatureStage
         public static float[] LongSoftScrape(float p)
         {
             var o = new float[Mathf.CeilToInt(1.95f * Rate)];
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             for (int stroke = 0; stroke < 3; stroke++)
             {
                 float at = stroke * 0.66f;
@@ -221,7 +224,7 @@ namespace Spork.CreatureStage
             var o = new float[Mathf.CeilToInt(0.15f * Rate)];
             var lp = new CellSounds.Biquad();
             lp.Lowpass(320f * p, 0.7f);
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             double phase = 0;
             for (int i = 0; i < o.Length; i++)
             {

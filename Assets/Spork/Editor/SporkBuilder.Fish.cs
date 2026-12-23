@@ -330,7 +330,7 @@ namespace Spork.EditorTools
                 sm.Step(2f);
                 bool plays = sm.clip != null && sm.clip.name.Contains(Spork.Menu.MenuSounds.FishTuneName) && Mathf.Abs(sm.clip.length - Spork.Menu.MenuSounds.TuneLength) < 0.05f && sm.source.loop
                     && sm.level == 1f && Mathf.Abs(sm.source.volume - Spork.Menu.MenuSounds.FishMusicBase * Spork.Menu.GameSettings.Music) < 1e-4f;
-                bool noBells = Spork.Menu.MenuSounds.FishNotes().All(x => x.voice != Spork.Menu.MenuSounds.Bell);
+                bool noBells = TuneMaker.FishNotes().All(x => x.voice != TuneMaker.Bell);
                 game.mode = Spork.FishStage.FishStageGame.Mode.Editing;
                 sm.Step(2f);
                 bool quietInEditor = sm.level == 0f && sm.source.volume == 0f;

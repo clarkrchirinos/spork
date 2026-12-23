@@ -81,7 +81,11 @@ namespace Spork.TribeStage
         /// Looks at the ground again in part of the grid (counted in half squares).
         void Look(int i0, int i1, int j0, int j1)
         {
-            for (int i = i0; i <= i1; i++)
+            // Rows side by side on the computer's cores: each only writes its own squares. (The first question makes the island's
+            // list of trunks and rocks, which must not happen on several cores at once.)
+            Hits(home);
+            System.Threading.Tasks.Parallel.For(i0, i1 + 1, i =>
+            {
                 for (int j = j0; j <= j1; j++)
                 {
                     float x = -Island.Extent + i * Half, z = -Island.Extent + j * Half;
@@ -91,9 +95,11 @@ namespace Spork.TribeStage
                     high[k] = GroundY(x, z);
                     open[k] = Stands(new Vector3(x, high[k], z));
                 }
-            for (int i = Mathf.Max(0, i0 / 2 - 1); i <= Mathf.Min(n - 1, i1 / 2 + 1); i++)
-                for (int j = Mathf.Max(0, j0 / 2 - 1); j <= Mathf.Min(n - 1, j1 / 2 + 1); j++)
-                    Connect(i, j);
+            });
+            System.Threading.Tasks.Parallel.For(Mathf.Max(0, i0 / 2 - 1), Mathf.Min(n - 1, i1 / 2 + 1) + 1, i =>
+            {
+                for (int j = Mathf.Max(0, j0 / 2 - 1); j <= Mathf.Min(n - 1, j1 / 2 + 1); j++) Connect(i, j);
+            });
             int start = NearestSquare(home, 12f, k => open[Middle(k)]);
             System.Array.Clear(fromHome, 0, fromHome.Length);
             System.Array.Clear(toHome, 0, toHome.Length);

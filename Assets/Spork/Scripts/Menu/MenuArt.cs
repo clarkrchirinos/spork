@@ -98,9 +98,11 @@ namespace Spork.Menu
             if (textures.TryGetValue(name, out var t) && t != null) return t;
             t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = name };
             var c = new Color[w * h];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    c[y * w + x] = px((x + 0.5f) / w, (y + 0.5f) / h);
+            // (Rows side by side on the computer's cores.)
+            System.Threading.Tasks.Parallel.For(0, h, y =>
+            {
+                for (int x = 0; x < w; x++) c[y * w + x] = px((x + 0.5f) / w, (y + 0.5f) / h);
+            });
             t.SetPixels(c);
             t.Apply();
             textures[name] = t;
@@ -124,17 +126,6 @@ namespace Spork.Menu
             float rays = Mathf.Clamp01(1f - x * 18f) * Mathf.Clamp01(1f - y) + Mathf.Clamp01(1f - y * 18f) * Mathf.Clamp01(1f - x);
             float core = Mathf.Pow(Mathf.Clamp01(1f - d * 1.6f), 3f);
             return new Color(1f, 1f, 1f, Mathf.Clamp01(rays * 0.9f + core));
-        });
-
-        /// Share of the glow card's width the planet covers (the glow card is this much bigger than the planet).
-        public const float GlowScale = 1.3f;
-
-        /// The pink sky round the planet: solid behind the planet, fading out past its edge.
-        public static Texture2D SkyGlow => Make("Sky glow", 256, 256, (u, v) =>
-        {
-            float d = R(u, v), edge = 1f / GlowScale;
-            float a = d < edge ? 1f : Mathf.Pow(Mathf.Clamp01(1f - (d - edge) / (1f - edge)), 2.4f);
-            return new Color(1f, 1f, 1f, a);
         });
 
         /// The pink haze on the planet's own edge, drawn over it: clear in the middle, thicker toward the rim.

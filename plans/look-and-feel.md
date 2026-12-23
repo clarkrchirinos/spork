@@ -36,6 +36,14 @@ Asked for: "make everything look and feel a lot better."
 
 ## Added: the thinking stone's hut
 
-- `StrangerHuts.StoneHut`: a small round hut, open in front, with a striped roof in the tribe's colour that peaks over the way in, so the stone and what lies on it can still be seen from above. A lamp glows in it at night.
+- `StrangerHuts.StoneHut`: a small round hut, open in front, with a roof of reeds (one layer dyed in the tribe's colour) that peaks over the way in, so the stone and what lies on it can still be seen from above. A lamp glows in it at night.
 - Whoever tinkers stands at the way in (any other side if that is blocked).
 - Checks: `CheckThinkingHut` (nothing hides the stone from the usual view, also turned 25 degrees), `CheckTribeFeel`, `CheckLandLook`. Pictures: `RenderThinkingHut`, `RenderLandLook`.
+
+## Added: quicker loading, and huts that don't look like circus tents
+
+- Measured first: starting a stage took 1.3 to 3.9 s, most of it working out the music from its notes every time. Pressing Play also reloaded five Unity add-ons nobody uses.
+- The five tunes are sound files now (`Resources/Sounds/Tunes`, made by `Editor/TuneMaker.cs`, Spork > Make Tunes). The other sounds, the menu's pictures, the ground and the tribe's way finder are worked out on all cores at once.
+- Removed: Visual Scripting, Timeline, Version Control, AI Navigation and Multiplayer Center, Unity's tutorial files, and the few functions nothing used.
+- `CheckLoading`: every stage starts within 2 s, and the tunes are still their notes.
+- Your hut and the thinking stone's have round roofs of reeds, one layer dyed in the tribe's colour, instead of striped cloth.

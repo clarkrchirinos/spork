@@ -75,7 +75,12 @@ namespace Spork.Gameplay
             tiny.spatialBlend = 0f;
             tiny.pitch = 1.7f;
             // Currents: the Deep rush loop, on and on, quiet until the player nears a current.
-            currentLoop = Clip("Deep rush", DeepRush(8f));
+            var loops = new List<AudioClip>();
+            var batch = new Batch();
+            batch.Add(loops, "Deep rush", () => DeepRush(8f));
+            MakeEffects(batch);
+            batch.Make();
+            currentLoop = loops[0];
             rush = gameObject.AddComponent<AudioSource>();
             rush.clip = currentLoop;
             rush.loop = true;
@@ -83,31 +88,38 @@ namespace Spork.Gameplay
             rush.spatialBlend = 0f;
             rush.volume = 0f;
             if (Application.isPlaying) rush.Play();
-            for (int i = 0; i < Versions; i++)
-            {
-                // Swimming: pitch and depth both vary, length never does.
-                swish.Add(Clip("Swish " + i, Depth(Stroke(RandomPitch()), RandomDepth())));
-                slowSwish.Add(Clip("Slow swish " + i, Depth(Stroke(RandomPitch(), SlowStretch, SlowTone), SlowDepth)));
-                // Cell: pitch varies, depth stays put.
-                blub.Add(Clip("Blub " + i, Depth(Blub(RandomPitch() * 0.9f), 0.45f)));
-                // Bubble pop: pitch and depth both vary.
-                pop.Add(Clip("Pop " + i, Depth(Pop(RandomPitch()), RandomDepth())));
-                // Roar: pitch varies a little, and it always sounds a bit deep in the water.
-                if (i < 4) roar.Add(Clip("Roar " + i, Depth(Roar(RandomPitch()), 0.5f)));
-                // Hurt: pitch and depth both vary. Normal cells squeak; big cells grunt.
-                hurt.Add(Clip("Hurt " + i, Depth(SoftSqueak(RandomPitch()), RandomDepth())));
-                bigHurt.Add(Clip("Big hurt " + i, Depth(GruntSqueak(RandomPitch()), RandomDepth())));
-                // Mating call: the longer Three-note song, a little deep in the water, pitch varying slightly.
-                if (i < 3) mate.Add(Clip("Mating call " + i, Depth(MateSong(Mathf.Lerp(1f, RandomPitch(), 0.5f)), 0.4f)));
-            }
+        }
+
+        void MakeEffects(Batch batch)
+        {
+            // Swimming: pitch and depth both vary, length never does.
+            Vary(batch, swish, "Swish", Versions, (p, d) => Depth(Stroke(p), d));
+            Vary(batch, slowSwish, "Slow swish", Versions, (p, d) => Depth(Stroke(p, SlowStretch, SlowTone), SlowDepth));
+            // Cell: pitch varies, depth stays put.
+            Vary(batch, blub, "Blub", Versions, (p, d) => Depth(Blub(p * 0.9f), 0.45f));
+            // Bubble pop: pitch and depth both vary.
+            Vary(batch, pop, "Pop", Versions, (p, d) => Depth(Pop(p), d));
+            // Roar: pitch varies a little, and it always sounds a bit deep in the water.
+            Vary(batch, roar, "Roar", 4, (p, d) => Depth(Roar(p), 0.5f));
+            // Hurt: pitch and depth both vary. Normal cells squeak; big cells grunt.
+            Vary(batch, hurt, "Hurt", Versions, (p, d) => Depth(SoftSqueak(p), d));
+            Vary(batch, bigHurt, "Big hurt", Versions, (p, d) => Depth(GruntSqueak(p), d));
+            // Mating call: the longer Three-note song, a little deep in the water, pitch varying slightly.
+            Vary(batch, mate, "Mating call", 3, (p, d) => Depth(MateSong(Mathf.Lerp(1f, p, 0.5f)), 0.4f));
             // Shocks: the "Underwater BZZT" the user picked.
-            shock.Add(Clip("Shock bzzt", Depth(ShockBzzt(), 0.3f)));
+            batch.Add(shock, "Shock bzzt", () => Depth(ShockBzzt(), 0.3f));
             // Orca: depth is baked into versions here; pitch changes at play time (as on the picker page).
             var source = Resources.Load<AudioClip>("Sounds/OrcaLow");
             var raw = Samples(source);
             if (raw != null)
-                for (int i = 0; i < 4; i++) orca.Add(Clip("Orca " + i, Depth(raw, Random.Range(0.6f, 0.9f))));
+                for (int i = 0; i < 4; i++) { float deep = Random.Range(0.6f, 0.9f); batch.Add(orca, "Orca " + i, () => Depth(raw, deep)); }
             else if (source != null) orca.Add(source);
+        }
+
+        /// Several versions of one sound, each with its own pitch and depth.
+        static void Vary(Batch batch, List<AudioClip> into, string name, int count, System.Func<float, float, float[]> make)
+        {
+            for (int i = 0; i < count; i++) { float p = RandomPitch(), d = RandomDepth(); batch.Add(into, name + " " + i, () => make(p, d)); }
         }
 
         static float RandomPitch() => Mathf.Pow(2f, Random.Range(-1f, 1f) * PitchRange);
@@ -292,7 +304,7 @@ namespace Spork.Gameplay
             int n = Mathf.CeilToInt(seconds * Rate), f = Mathf.CeilToInt(fade * Rate);
             var raw = new float[n + f];
             var lp = new Biquad();
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             // The swell repeats a whole number of times in the loop, so the loop point lands in the same place in it.
             float swell = Mathf.Max(1, Mathf.Round(seconds * 0.45f)) / seconds;
             for (int i = 0; i < raw.Length; i++)
@@ -324,7 +336,7 @@ namespace Spork.Gameplay
             lp.Lowpass(950f, 0.7f);
             var breath = new Biquad();
             breath.Bandpass(320f * p, 0.8f);
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             double phase = 0;
             float jitter = 0f;
             for (int i = 0; i < o.Length; i++)
@@ -349,7 +361,7 @@ namespace Spork.Gameplay
         {
             var o = new float[Mathf.CeilToInt(SwimStroke * slow * Rate)];
             var lp = new Biquad();
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             for (int i = 0; i < o.Length; i++)
             {
                 float t = i / (float)Rate / slow;
@@ -366,7 +378,7 @@ namespace Spork.Gameplay
             const float d = 1.5f;
             var o = new float[Mathf.CeilToInt(0.65f * d * Rate)];
             var bp = new Biquad();
-            var noise = new System.Random(Random.Range(0, int.MaxValue));
+            var noise = CellSounds.NewNoise();
             for (int i = 0; i < o.Length; i++)
             {
                 float t = i / (float)Rate;
@@ -488,6 +500,25 @@ namespace Spork.Gameplay
 
         // ---------------- Plumbing ----------------
 
+        /// Sounds to make: added one by one, then all worked out side by side on the computer's cores, which is many times quicker.
+        internal class Batch
+        {
+            readonly List<(List<AudioClip> into, string name, System.Func<float[]> make)> all = new List<(List<AudioClip>, string, System.Func<float[]>)>();
+            public void Add(List<AudioClip> into, string name, System.Func<float[]> make) => all.Add((into, name, make));
+
+            public void Make()
+            {
+                var made = new float[all.Count][];
+                System.Threading.Tasks.Parallel.For(0, all.Count, i => made[i] = all[i].make());
+                for (int i = 0; i < made.Length; i++) all[i].into.Add(Clip(all[i].name, made[i]));
+                all.Clear();
+            }
+        }
+
+        static int noises;
+        /// Noise that is different every time. (Unity's own dice can't be thrown on other cores.)
+        internal static System.Random NewNoise() => new System.Random(unchecked(System.Threading.Interlocked.Increment(ref noises) * 7919 + System.Environment.TickCount));
+
         internal static AudioClip Clip(string name, float[] data)
         {
             var c = AudioClip.Create(name, data.Length, 1, Rate, false);
@@ -523,6 +554,14 @@ namespace Spork.Gameplay
             return pts[pts.Length - 1].v;
         }
 
+        // (The same for a few points, without making a list each time: these are asked for every single sample.)
+        internal static float Lin(float t, (float at, float v) a, (float at, float v) b) => t <= a.at ? a.v : t <= b.at ? Mathf.Lerp(a.v, b.v, (t - a.at) / (b.at - a.at)) : b.v;
+        internal static float Lin(float t, (float at, float v) a, (float at, float v) b, (float at, float v) c) => t <= b.at ? Lin(t, a, b) : Lin(t, b, c);
+        internal static float Lin(float t, (float at, float v) a, (float at, float v) b, (float at, float v) c, (float at, float v) d) => t <= b.at ? Lin(t, a, b) : Lin(t, b, c, d);
+        internal static float Exp(float t, (float at, float v) a, (float at, float v) b) => t <= a.at ? a.v : t <= b.at ? a.v * Mathf.Pow(b.v / a.v, (t - a.at) / (b.at - a.at)) : b.v;
+        internal static float Exp(float t, (float at, float v) a, (float at, float v) b, (float at, float v) c) => t <= b.at ? Exp(t, a, b) : Exp(t, b, c);
+        internal static float Exp(float t, (float at, float v) a, (float at, float v) b, (float at, float v) c, (float at, float v) d) => t <= b.at ? Exp(t, a, b) : Exp(t, b, c, d);
+
         /// Exponential slides between (time, value) points, like a pitch glide.
         internal static float Exp(float t, params (float at, float v)[] pts)
         {
@@ -537,7 +576,7 @@ namespace Spork.Gameplay
         }
 
         /// A standard two-pole filter (the same kind the browser uses).
-        internal class Biquad
+        public class Biquad
         {
             float b0, b1, b2, a1, a2, x1, x2, y1, y2;
 
@@ -563,7 +602,7 @@ namespace Spork.Gameplay
         }
 
         /// A small water echo: four feedback delays blended, then two smearing passes.
-        internal class Echo
+        public class Echo
         {
             readonly float[][] comb = { new float[1557], new float[1617], new float[1491], new float[1422] };
             readonly float[][] pass = { new float[556], new float[225] };

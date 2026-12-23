@@ -18,16 +18,16 @@ namespace Spork.Menu
         /// Asked every frame: is the creator open? (When set, it decides wanted.)
         public System.Func<bool> isOpen;
 
-        public void Build() => Build("Tune " + MenuSounds.CreatorTuneName, MenuSounds.Tune(MenuSounds.CreatorNotes()), Base);
+        public void Build() => Build(MenuSounds.CreatorTuneName, Base);
 
         /// The tune's own loudness before the music volume.
         public float baseVolume = Base;
 
         /// Builds it with any tune (the fish stage uses this for its sea music).
-        public void Build(string name, float[] samples, float loudness)
+        public void Build(string tune, float loudness)
         {
             baseVolume = loudness;
-            clip = Gameplay.CellSounds.Clip(name, samples);
+            clip = MenuSounds.Tune(tune);
             source = gameObject.AddComponent<AudioSource>();
             source.clip = clip;
             source.loop = true;

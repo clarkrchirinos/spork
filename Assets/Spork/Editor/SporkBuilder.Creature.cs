@@ -2605,7 +2605,7 @@ namespace Spork.EditorTools
         /// Just the creator and the creatures' looks: builds the scene (and the part pictures), then checks them.
         public static void CheckCreator()
         {
-            RunChecks(new System.Action[] { BuildCreatureStage, CheckCreatureLook, CheckCreatureEditor, CheckSpineDrag, CheckSpeciesMaker });
+            RunChecks(new System.Action[] { BuildCreatureStage, CheckLoading, CheckCreatureLook, CheckCreatureEditor, CheckSpineDrag, CheckSpeciesMaker });
         }
     }
 }

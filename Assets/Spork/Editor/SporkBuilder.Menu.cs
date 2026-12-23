@@ -614,7 +614,7 @@ namespace Spork.EditorTools
                 Debug.Log($"[Spork] cell stage music: {swim.clip.name} {swim.clip.length:0.0}s loudness {Loudness(swim.clip):0.000}");
                 Expect("swimming plays Tiny explorer with bells, a 16 s loop with real sound in it, at the music volume", swim.clip.name == "Tune Tiny explorer with bells" && Loudness(swim.clip) > 0.02f
                     && Mathf.Abs(swim.clip.length - MenuSounds.TuneLength) < 0.01f && swim.source.loop && swim.level == 1f && Mathf.Abs(swim.source.volume - MenuSounds.CellMusicBase * GameSettings.Music) < 1e-4f);
-                Expect("with a flute for the tune and bells between the beats", MenuSounds.CellNotes().Count(x => x.voice == MenuSounds.Flute) == 13 && MenuSounds.CellNotes().Count(x => x.voice == MenuSounds.Bell) == 16);
+                Expect("with a flute for the tune and bells between the beats", TuneMaker.CellNotes().Count(x => x.voice == TuneMaker.Flute) == 13 && TuneMaker.CellNotes().Count(x => x.voice == TuneMaker.Bell) == 16);
                 game.mode = CellStageGame.Mode.Transition;
                 swim.Step(2f);
                 Expect("it plays on while growing or being eaten", swim.level == 1f);

@@ -259,7 +259,7 @@ namespace Spork.Gameplay
             sounds.Build();
             // It plays on through growing and being eaten, and fades out for the creator and the opening cutscene.
             cellMusic = new GameObject("Cell music").AddComponent<CreatorMusic>();
-            cellMusic.Build("Tune " + MenuSounds.CellTuneName, MenuSounds.Tune(MenuSounds.CellNotes()), MenuSounds.CellMusicBase);
+            cellMusic.Build(MenuSounds.CellTuneName, MenuSounds.CellMusicBase);
             cellMusic.isOpen = () => mode != Mode.Editing && cutscene == null;
             creatorMusic = new GameObject("Creator music").AddComponent<CreatorMusic>();
             creatorMusic.Build();

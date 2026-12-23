@@ -380,6 +380,8 @@ namespace Spork.EditorTools
                 v.stone.found.Add(Idea.Spears);
                 Food(40);
                 game.day.time = 0.05f;
+                game.view.LookAt(v.at, 14f);
+                game.view.Snap();
                 int horns = game.sounds.horns;
                 Expect("they come again", all.StartRaid(a));
                 Expect("the giant horn sounds, once", game.sounds.horn != null && game.sounds.horns == horns + 1);

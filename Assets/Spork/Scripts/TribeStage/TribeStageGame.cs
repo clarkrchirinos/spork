@@ -410,7 +410,8 @@ namespace Spork.TribeStage
             bool waiting = mode == Mode.FirstFire && firstFire.phase < FirstFire.Phase.Flare;
             foreach (var m in everyone) if (!m.Gone && !(waiting && !m.chief)) m.Step(dt, Seen(m));
             if (mode == Mode.Fallen) StepFallen(dt);
-            if (mode == Mode.Playing) { fights.Step(dt); sounds.Step(dt); }
+            if (mode == Mode.Playing) fights.Step(dt);
+            sounds.Step(dt, mode == Mode.Playing);
             if (dt > 0f) PushApart();
             StepLook(dt, waiting);
             if (mode == Mode.FirstFire) return;

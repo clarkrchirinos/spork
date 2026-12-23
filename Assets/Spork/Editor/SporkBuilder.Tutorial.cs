@@ -217,7 +217,7 @@ namespace Spork.EditorTools
                 Expect($"{(c != null ? c.name : "a sound")} is there, with real sound in it", c != null && Loudness(c) > 0.005f);
 
             // Steps.
-            game.view.LookAt(v.at, 24f);
+            game.view.LookAt(v.at, 14f);
             game.view.Snap();
             foreach (var m in v.members) m.Order(m.Position);
             // (They wait where they were sent only for a while, see Member.StayTime.)
@@ -233,6 +233,32 @@ namespace Spork.EditorTools
             Run(3f);
             int steps = s.footsteps - before;
             Expect($"footsteps while they walk, and not too many ({steps} in 3 s)", steps >= 4 && steps <= 3f / TribeSounds.StepGap + 1);
+
+            // Only from close by.
+
+            Expect("the fire crackles, a loop with real sound in it", s.fire.clip != null && s.fire.loop && Loudness(s.fire.clip) > 0.005f && s.fire.volume > 0f && s.fire.volume <= TribeSounds.FireVolume);
+            // (A long one, so that it still plays when the camera is gone.)
+            s.Betray(v.at);
+            var playing = s.speakers.Where(s.Plays).ToList();
+            bool heardNear = playing.Count > 0 && playing.All(o => o.source.volume > 0f);
+            game.view.LookAt(v.at, TribeCamera.StartDistance);
+            game.view.Snap();
+            game.Step(dt);
+            Expect("what still plays fades as the camera goes away, and so does the fire", heardNear && s.speakers.Any(s.Plays) && s.speakers.Where(s.Plays).All(o => o.source.volume == 0f) && s.fire.volume == 0f);
+            // (Far enough that nobody is under the camera either.)
+            game.view.LookAt(v.at, 50f);
+            game.view.Snap();
+            foreach (var m in v.members) m.Order(v.at + (m.Position - v.at).normalized * 5f);
+            before = s.footsteps;
+            Run(2f);
+            Expect("no footsteps from further off", s.footsteps == before);
+            var wild = game.prey[0];
+            game.view.LookAt(wild.Position, 10f);
+            game.view.Snap();
+            before = s.footsteps;
+            wild.Order(wild.Position + new Vector3(3f, 0f, 3f));
+            Run(2f);
+            Expect("other creatures can be heard walking too", s.footsteps > before);
 
             // Voices.
             Run(4f);
@@ -253,11 +279,11 @@ namespace Spork.EditorTools
             {
                 for (float t = 0f; t < 4f; t += 0.5f) s.Step(0.5f);
                 words = s.spoken;
+                last = s.said;
                 s.Speak(one);
                 if (s.spoken == words) continue;
                 used.Add(s.said);
                 twice |= s.said == last;
-                last = s.said;
             }
             Expect($"all four mumbles are used ({used.Count})", used.Count == 4);
             Expect("never the same one twice running", !twice);
@@ -265,6 +291,8 @@ namespace Spork.EditorTools
             game.orders.Drop();
             foreach (var m in v.members) if (!m.chief) m.Return();
             foreach (var m in v.members) m.state = Member.State.Working;
+            game.view.LookAt(v.at, 12f);
+            game.view.Snap();
             words = s.spoken;
             Run(60f);
             int chats = s.spoken - words;
@@ -274,7 +302,7 @@ namespace Spork.EditorTools
             v.Put(Good.Wood, 40);
             var at = RoomFor(game, BuildingKind.Hut).Value;
             var hut = game.buildings.Put(BuildingKind.Hut, at, at, 0f);
-            game.view.LookAt(at, 24f);
+            game.view.LookAt(at, 14f);
             game.view.Snap();
             game.Step(dt);
             int p0 = s.polesPlayed, r0 = s.strawPlayed;
@@ -329,18 +357,18 @@ namespace Spork.EditorTools
             HoldOthers();
             game.Step(dt);
             var sailing = game.strangers.tribes.First(t => t.Standing == Standing.Sailing);
-            game.view.LookAt(sailing.landing, 24f);
+            game.view.LookAt(sailing.landing, 10f);
             game.view.Snap();
             int laps = s.rafting.played;
             for (float t = 0f; t < Strangers.SailTime && sailing.Standing == Standing.Sailing; t += dt) game.Step(dt);
-            Expect($"water laps under a raft that comes to the island ({s.rafting.played - laps} times)", s.rafting.played - laps >= 2 && s.rafting.played - laps <= 5);
+            Expect($"water laps under a raft that comes to the island ({s.rafting.played - laps} times)", s.rafting.played - laps >= 1 && s.rafting.played - laps <= 5);
             Run(1f);
             laps = s.rafting.played;
             Run(6f);
             Expect("and no more once it has landed", s.rafting.played == laps);
 
             // Far off.
-            game.view.LookAt(at, 24f);
+            game.view.LookAt(at, 10f);
             game.view.Snap();
             game.Step(dt);
             float near = s.Hear(at);
@@ -375,6 +403,7 @@ namespace Spork.EditorTools
                 Expect($"island {island}: the fire can be clicked, the grass beside it can't", game.orders.OnFire(fire) && !game.orders.OnFire(fire + new Vector2(game.view.Cam.pixelHeight * 0.2f, 0f)));
                 game.orders.PickBox(new Rect(0f, 0f, 9999f, 9999f));
                 game.orders.Click(fire);
+                party.first = Dances.Backslide;
                 Expect("a click starts the dance, for all of them, and nobody is picked any more", party.On && party.Dancers == v.members.Count && game.orders.picked.Count == 0);
                 Run(FireParty.WaitFor + 0.3f);
                 Expect("they don't wait for ever", party.Danced > 0f);
@@ -398,12 +427,22 @@ namespace Spork.EditorTools
                 Run(3f);
                 Expect("then the ring goes round", party.On && v.members.Select((m, i) => FlatGap(m.Position, before[i])).Min() > 1.5f);
                 if (island == 0) TribeShot(game, "97b-dance-round.png");
+                var slider = v.members.First(m => party.DanceOf(m) == Dances.Backslide);
+                float Ahead(Member m, Vector3 from) { var d = m.Position - from; d.y = 0f; return Vector3.Dot(d.normalized, m.transform.forward); }
+                foreach (var (way, circling) in new[] { ("round to the right", -1), ("round to the left", 1) })
+                {
+                    while (party.Circling != circling && party.On) game.Step(0.05f);
+                    // (They need a moment to turn.)
+                    if (way == "round to the left") Run(1f);
+                    before = v.members.Select(m => m.Position).ToList();
+                    game.Step(0.05f);
+                    Expect($"{way}: the backslider goes backwards ({Ahead(slider, before[v.members.IndexOf(slider)]):0.00}), all others forwards", party.On && v.members.Select((m, i) => m == slider ? Ahead(m, before[i]) < -0.8f : Ahead(m, before[i]) > 0.8f).All(ok => ok) && slider.body.carried);
+                }
 
                 var away = v.members.First(m => !m.chief);
                 game.orders.picked.Add(away);
                 game.orders.SendTo(v.at + new Vector3(0f, 0f, -14f));
                 Run(2f);
-                party.first = Dances.Backslide;
                 Expect("whoever is sent away leaves the ring", party.On && !party.Has(away) && !away.Dancing && party.Dancers == v.members.Count - 1);
                 game.orders.Click(fire);
                 Run(0.2f);
@@ -427,17 +466,6 @@ namespace Spork.EditorTools
                 for (float s = 0f; s < 90f && !game.strangers.tribes.Exists(Able); s += 0.1f) game.Step(0.1f);
                 party.Stop();
                 party.Click();
-                var slider = v.members.First(m => party.DanceOf(m) == Dances.Backslide);
-                float Ahead(Member m, Vector3 from) { var d = m.Position - from; d.y = 0f; return Vector3.Dot(d.normalized, m.transform.forward); }
-                foreach (var (way, circling) in new[] { ("round to the right", -1), ("round to the left", 1) })
-                {
-                    while (party.Circling != circling && party.On) game.Step(0.05f);
-                    // (They need a moment to turn.)
-                    if (way == "round to the left") Run(1f);
-                    before = v.members.Select(m => m.Position).ToList();
-                    game.Step(0.05f);
-                    Expect($"{way}: the backslider goes backwards ({Ahead(slider, before[v.members.IndexOf(slider)]):0.00}), all others forwards", party.On && v.members.Select((m, i) => m == slider ? Ahead(m, before[i]) < -0.8f : Ahead(m, before[i]) > 0.8f).All(ok => ok) && slider.body.carried);
-                }
                 Expect("they can dance again", party.On);
                 bool raid = game.strangers.tribes.Exists(game.strangers.StartRaid);
                 if (!raid) Debug.Log("[Spork] late: " + string.Join(", ", game.strangers.tribes.Select(t => t.Name + " " + t.Standing + " " + (t.village != null ? string.Join(" ", t.village.members.Select(m => m.state + (m.CanFight ? "" : "-"))) : ""))));

@@ -242,7 +242,7 @@ namespace Spork.TribeStage
             t.hearts = 0;
             t.full = 0f;
             t.angry = AngryTime;
-            game.sounds.Betray();
+            game.sounds.Betray(FeastAt);
             game.hud.Toast("The dancing stops. It's a trap! Fight for your village!", 8f);
             var guests = Guests.Where(m => m.CanFight).ToList();
             foreach (var m in guests)

@@ -277,6 +277,8 @@ namespace Spork.EditorTools
                 Expect("their bowls stay full, and one goes to look at your store", all.BowlOf(guest) == 1f && !all.Eats(guest) && starer != null && FlatGap(starer.Position, all.GuestSeat(starer)) > 1.5f);
                 v.Chief.health = 1f;
                 for (int i = 0; i < 4; i++) game.Join(v, v.Chief.body.design, Job.Guard);
+                game.view.LookAt(all.FeastAt, 14f);
+                game.view.Snap();
                 Until(60f, () => all.Trap);
                 Expect("the dark turn plays, once", game.sounds.betray != null && game.sounds.betrayals == 1);
                 Expect("the dancing stops: a trap! All their hearts are gone", all.Trap && a.Angry && a.hearts == 0 && game.hud.toastText.text.Contains("trap") && all.DancingTime == false);

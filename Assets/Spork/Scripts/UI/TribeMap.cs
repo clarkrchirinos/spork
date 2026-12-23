@@ -12,19 +12,29 @@ namespace Spork.UI
     public class TribeMap : MonoBehaviour, IPointerDownHandler, IDragHandler
     {
         /// How wide it is, how many dots its picture has, and how much sea is left round the island.
-        const float Wide = 184f, Rim = 5f, SeaRound = 1.1f;
+        const float Wide = 208f, Rim = 5f, SeaRound = 1.1f;
         const int Dots = 192;
         /// A click this near to a village (on the map) means the village.
-        const float Near = 15f;
+        const float Near = 22f;
         static readonly Color Shallow = new Color(0.36f, 0.72f, 0.8f), Deep = new Color(0.16f, 0.42f, 0.62f), Alarm = new Color(1f, 0.25f, 0.2f);
 
-        class Sign { public RectTransform at; public Image ring, face; }
+        class Sign { public RectTransform at; public Image ring, face; public PointerOver over; }
 
         TribeStageGame game;
         RectTransform picture, look;
         Image island;
         Texture2D made;
         Sign home;
+        Text nameText;
+        RectTransform nameBox;
+        /// The press began on a village: dragging on doesn't move the view away from it again.
+        bool held;
+        /// How often it took the view somewhere (the tutorial looks at it).
+        public int wents;
+        public RectTransform HomeSign => home.at;
+        /// The name that shows over the sign the pointer is on ("" for none).
+        public string NameShown => nameBox.gameObject.activeSelf ? nameText.text : "";
+        public void PointAt(int i, bool on) => (i < 0 ? home : others[i]).over.over = on;
         readonly List<Sign> others = new List<Sign>();
         float clock, reach;
 
@@ -54,8 +64,14 @@ namespace Spork.UI
             map.look = wedge.rectTransform;
             map.look.pivot = new Vector2(0.5f, 0f);
             // (The signs lie over the rim, so a village on the coast isn't cut off.)
-            map.home = map.NewSign("home", 15f);
+            map.home = map.NewSign("home", 17f);
             map.home.face.sprite = Pictures.Hut;
+            var name = UiKit.Box(frame.transform, "name", UiKit.Panel, UiKit.Round);
+            name.raycastTarget = false;
+            map.nameBox = name.rectTransform;
+            map.nameText = UiKit.Label(name.transform, "", 16, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            map.nameBox.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-88f, 6f), new Vector2(88f, 38f));
+            map.nameBox.gameObject.SetActive(false);
             return map;
         }
 
@@ -63,10 +79,10 @@ namespace Spork.UI
         {
             var ring = UiKit.Box(transform, name, Color.white, UiKit.Circle);
             ring.type = Image.Type.Simple;
-            ring.raycastTarget = false;
             ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = Vector2.one * 0.5f;
             ring.rectTransform.sizeDelta = Vector2.one * half * 2f;
-            return new Sign { at = ring.rectTransform, ring = ring, face = StrangerHud.Round(ring.transform, 3f) };
+            // (It only notices the pointer; the click goes on to the map.)
+            return new Sign { at = ring.rectTransform, ring = ring, face = StrangerHud.Round(ring.transform, 3f), over = ring.gameObject.AddComponent<PointerOver>() };
         }
 
         // ---------- Places ----------
@@ -147,13 +163,14 @@ namespace Spork.UI
             clock += dt;
             home.ring.color = game.home.Colour;
             home.at.anchoredPosition = Spot(game.home.at);
+            string under = Grow(home, dt) ? "Your village" : "";
             look.anchorMin = look.anchorMax = Vector2.one * 0.5f;
             look.anchoredPosition = Spot(game.view.focus);
             look.localRotation = Quaternion.Euler(0f, 0f, -game.view.yaw);
             look.sizeDelta = new Vector2(34f, 34f);
 
             var tribes = game.strangers.tribes;
-            while (others.Count < tribes.Count) others.Add(NewSign("tribe " + others.Count, 12f));
+            while (others.Count < tribes.Count) others.Add(NewSign("tribe " + others.Count, 14f));
             for (int i = 0; i < others.Count; i++)
             {
                 var s = others[i];
@@ -165,15 +182,27 @@ namespace Spork.UI
                 s.face.enabled = t.face != null;
                 s.ring.color = t.Angry || t.Raiding ? Color.Lerp(t.Colour, Alarm, 0.5f + 0.5f * Mathf.Sin(clock * 6f)) : t.Colour;
                 s.at.anchoredPosition = Spot(at.Value);
+                if (Grow(s, dt)) under = t.Name;
             }
+            if (nameBox.gameObject.activeSelf != (under != "")) nameBox.gameObject.SetActive(under != "");
+            if (nameText.text != under) nameText.text = under;
+        }
+
+        /// A sign gets bigger while the pointer is on it. True: it is.
+        static bool Grow(Sign s, float dt)
+        {
+            float to = s.over.over ? 1.3f : 1f;
+            s.at.localScale = Vector3.one * Mathf.MoveTowards(s.at.localScale.x, to, dt * 3f);
+            return s.over.over;
         }
 
         // ---------- Clicking ----------
 
-        /// The view goes to this spot on the map, or to the village it is on.
-        public void Go(Vector2 spot, bool snap = true)
+        /// The view goes to this spot on the map, or close up to the village whose sign it is on. True if it was a sign.
+        public bool Go(Vector2 spot, bool snap = true)
         {
-            if (made == null) return;
+            if (made == null) return false;
+            wents++;
             var to = PlaceAt(Vector2.ClampMagnitude(spot, Half));
             float near = Near;
             if (snap && (spot - HomeSpot).magnitude < near) { near = (spot - HomeSpot).magnitude; to = game.home.at; }
@@ -183,15 +212,15 @@ namespace Spork.UI
                     near = (spot - SpotOf(i)).magnitude;
                     to = at;
                 }
-            game.view.LookAt(to);
+            bool sign = snap && near < Near;
+            game.view.LookAt(to, sign ? TribeCamera.VillageDistance : 0f);
+            return sign;
         }
 
-        void Go(PointerEventData e, bool snap)
-        {
-            if (e.button == PointerEventData.InputButton.Left && RectTransformUtility.ScreenPointToLocalPointInRectangle(picture, e.position, e.pressEventCamera, out var spot)) Go(spot, snap);
-        }
+        bool Go(PointerEventData e, bool snap) =>
+            e.button == PointerEventData.InputButton.Left && RectTransformUtility.ScreenPointToLocalPointInRectangle(picture, e.position, e.pressEventCamera, out var spot) && Go(spot, snap);
 
-        public void OnPointerDown(PointerEventData e) => Go(e, true);
-        public void OnDrag(PointerEventData e) => Go(e, false);
+        public void OnPointerDown(PointerEventData e) => held = Go(e, true);
+        public void OnDrag(PointerEventData e) { if (!held) Go(e, false); }
     }
 }

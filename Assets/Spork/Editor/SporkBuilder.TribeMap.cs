@@ -63,8 +63,26 @@ namespace Spork.EditorTools
                     Run(0.1f);
                     Shot(island == 0 ? "95-map.png" : "95b-map-other-island.png");
 
-                    map.Go(map.SpotOf(2) + new Vector2(4f, 3f));
-                    Expect("a click on a village takes the view to it", FlatGap(game.view.wantFocus, all[2].at) < 6f);
+                    // With the mouse, at the very edge of each sign.
+                    void Press(Vector2 spot, bool drag = false)
+                    {
+                        var e = new UnityEngine.EventSystems.PointerEventData(null) { button = UnityEngine.EventSystems.PointerEventData.InputButton.Left, position = map.transform.TransformPoint(spot) };
+                        if (drag) map.OnDrag(e); else map.OnPointerDown(e);
+                    }
+                    for (int i = 0; i < 4; i++)
+                    {
+                        game.view.LookAt(Vector3.zero, 90f);
+                        Press(map.SpotOf(i) + new Vector2(9f, -8f));
+                        Press(map.SpotOf(i) + new Vector2(16f, -12f), true);
+                        Expect($"a click on the sign of {all[i].Name} goes there, close up, and a shaky hand changes nothing", FlatGap(game.view.wantFocus, all[i].at) < 6f && game.view.wantDistance == TribeCamera.VillageDistance);
+                    }
+                    map.PointAt(1, true);
+                    Run(0.3f);
+                    Expect("the sign under the pointer says whose it is", map.NameShown == all[1].Name);
+                    if (island == 0) Shot("95c-map-name.png");
+                    map.PointAt(1, false);
+                    Run(0.1f);
+                    Expect("and only then", map.NameShown == "");
                     var middle = game.home.at * 0.5f;
                     map.Go(map.Spot(middle), false);
                     Expect("a click elsewhere goes just there", FlatGap(game.view.wantFocus, middle) < 1f);

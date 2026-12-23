@@ -488,7 +488,7 @@ namespace Spork.TribeStage
             new Vector3(-1.3f, Deck, -2.3f), new Vector3(1.3f, Deck, -2.3f),
         };
 
-        /// Dark logs and a square sail with a dot in the tribe's colour. It sails along z.
+        /// Dark logs and a square sail in the tribe's colour. It sails along z.
         public static Transform Raft(Transform parent, Color colour)
         {
             var root = new GameObject("raft").transform;
@@ -505,12 +505,8 @@ namespace Spork.TribeStage
             });
             Piece("mast", Pole, b => Stick(b, new Vector3(0f, 0f, -1.2f), new Vector3(0f, 6f, -1.2f), 0.16f, 0.12f));
             // A square of cloth, full of wind, its corners pulled out a little.
-            Vector3 Sail(float x, float y, float off) => new Vector3(x * (2.05f + 0.16f * y * y), 3.75f + y * (1.35f + 0.18f * x * x) + 0.12f * x, -1f + (1f - x * x) * (1f - 0.6f * y * y) * 0.75f + off);
-            Piece("sail", Hide, b => Sheet(b, 8, 6, (u, v) => Sail(u * 2f - 1f, v * 2f - 1f, 0f)));
-            Piece("dot", colour, b =>
-            {
-                foreach (float off in new[] { 0.035f, -0.035f }) Sheet(b, 18, 2, (t, k) => Sail(Mathf.Cos(t * Whole) * k * 0.4f, Mathf.Sin(t * Whole) * k * 0.6f, off));
-            });
+            Vector3 Sail(float x, float y) => new Vector3(x * (2.05f + 0.16f * y * y), 3.75f + y * (1.35f + 0.18f * x * x) + 0.12f * x, -1f + (1f - x * x) * (1f - 0.6f * y * y) * 0.75f);
+            Piece("sail", colour, b => Sheet(b, 8, 6, (u, v) => Sail(u * 2f - 1f, v * 2f - 1f)));
             return root;
         }
     }

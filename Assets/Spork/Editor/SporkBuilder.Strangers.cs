@@ -335,7 +335,7 @@ namespace Spork.EditorTools
                     all.LevelUp();
                 }
                 Expect("every house of the strangers wears its tribe's colour", all.tribes.All(t => t.Here && t.models.Count >= 2 && t.models.All(m => Same(Tint(m, coloured[t.entry.hut]), t.Colour))));
-                Expect("so do the rafts and the chiefs", all.tribes.All(t => Same(Tint(t.raft, "dot"), t.Colour) && Same(Tint(t.village.Chief.headdress, "fronds"), t.Colour)));
+                Expect("so do the rafts and the chiefs", all.tribes.All(t => Same(Tint(t.raft, "sail"), t.Colour) && Same(Tint(t.village.Chief.headdress, "fronds"), t.Colour)));
                 var at = RoomFor(game, BuildingKind.Hut).Value;
                 var hut = game.buildings.Put(BuildingKind.Hut, at, at, 1f);
                 game.home.Finished(hut, false);
@@ -359,7 +359,8 @@ namespace Spork.EditorTools
                 Expect("you have no raft before it is thought of", all.homeRaft == null);
                 game.home.stone.found.Add(Idea.Rafts);
                 game.Step(0.05f);
-                Expect("then it lies at a beach of your own, made like theirs, with a dot in your colour", all.homeRaft != null && Same(Tint(all.homeRaft, "dot"), game.home.Colour)
+                Expect("then it lies at a beach of your own, made like theirs, with its whole sail in your colour and no dot", all.homeRaft != null && Same(Tint(all.homeRaft, "sail"), game.home.Colour)
+                    && all.homeRaft.GetComponentsInChildren<MeshRenderer>().All(r => r.name != "dot") && all.tribes.Where(t => t.raft != null).All(t => Same(Tint(t.raft, "sail"), t.Colour))
                     && all.homeRaft.GetComponentsInChildren<MeshFilter>().Select(m => m.sharedMesh).SequenceEqual(all.tribes[0].raft.GetComponentsInChildren<MeshFilter>().Select(m => m.sharedMesh))
                     && Island.Depth(all.homeRaft.position.x, all.homeRaft.position.z) > 0.2f && all.tribes.All(t => FlatGap(t.raft.position, all.homeRaft.position) > 12f));
 

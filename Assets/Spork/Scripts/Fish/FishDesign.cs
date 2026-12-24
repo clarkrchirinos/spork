@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
 using UnityEngine;
 
@@ -307,7 +308,9 @@ namespace Spork.Fish
                 description = "An eye on a long, bendy stalk." },
         };
 
-        public static FishPartDef Get(string id) => All.Find(p => p.id == id);
+        /// (Asked for every part of everybody in every frame, so it doesn't look through the list.)
+        public static FishPartDef Get(string id) => id != null && byId.TryGetValue(id, out var d) ? d : null;
+        static readonly Dictionary<string, FishPartDef> byId = All.ToDictionary(p => p.id);
         public static FishPartDef FromCellPart(string cellId) => All.Find(p => p.fromCell == cellId);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
 using Spork.Fish;
 using UnityEngine;
@@ -547,7 +548,9 @@ namespace Spork.Creature
                 description = "Two little nose holes. Just for looks." },
         };
 
-        public static CreaturePartDef Get(string id) => All.Find(p => p.id == id);
+        /// (Asked for every part of everybody in every frame, so it doesn't look through the list.)
+        public static CreaturePartDef Get(string id) => id != null && byId.TryGetValue(id, out var d) ? d : null;
+        static readonly Dictionary<string, CreaturePartDef> byId = All.ToDictionary(p => p.id);
         public static CreaturePartDef FromFishPart(string fishId) => All.Find(p => p.fromFish == fishId && p.group != CreaturePartGroup.Feet);
         /// The parts free from the start of the stage.
         public static IEnumerable<CreaturePartDef> Starters => All.FindAll(p => p.starter);

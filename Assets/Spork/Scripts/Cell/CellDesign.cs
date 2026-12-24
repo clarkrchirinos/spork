@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Spork.Cell
@@ -165,6 +166,8 @@ namespace Spork.Cell
                 description = "A snail-like eye on a long, bendy stalk that sways as it looks around." },
         };
 
-        public static PartDef Get(string id) => All.Find(p => p.id == id);
+        /// (Asked for every part of everybody in every frame, so it doesn't look through the list.)
+        public static PartDef Get(string id) => id != null && byId.TryGetValue(id, out var d) ? d : null;
+        static readonly Dictionary<string, PartDef> byId = All.ToDictionary(p => p.id);
     }
 }

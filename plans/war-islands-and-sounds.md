@@ -18,4 +18,14 @@ pistol, fast, shotgun, sniper, biggun, reload, empty, hitwood, hitdirt, jar, shi
 - The picks (2026-12-23): pistol 1, fast 3, shotgun 3, sniper 3, biggun 3, reload 3, empty 3, hitwood 2, hitdirt 2, jar 3, shield 1, punch 1, enemyhit 2, faint 2, alarm 1, youhit 2, throw 3, stick 3, gate 3, flag 1, won 2, cheer 3, rocks 2, fizz 3, boom 3, cough 1, idea 3, part 2, sail 2, air 3, gulls 2, volcano 2.
 - They are in `Resources/Sounds/War`, one channel, cut and levelled as on the page (the three loops end over their own start). `WarSounds.cs` plays them: `game.noises.Play(Noise.Jar, where)`; volumes and distances are in its table.
 - `CheckWarSounds` plays through it all and says which sound was never heard.
-- No war stage music yet.
+
+## Music
+
+Two tunes made with ElevenLabs, picked by the user (2026-12-23): "Walking 2" and "Fighting 1". `WarMusic.cs`:
+
+- Walking tune outside; softer at the workbench and behind the little tune of a camp that turns yours. It goes on where it was.
+- Fighting tune as soon as somebody within 80 m fights, until 5 seconds after the last. It starts at its loud part.
+- No music in the stories (the end has the fire dance song) or while you are beaten.
+- `Resources/Sounds/War/Music`: Walk 41.1 s, Fight 31.9 s (68 beats), each cut where two places sound alike.
+
+Check: `CheckWarMusic`.

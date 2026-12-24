@@ -82,6 +82,7 @@ namespace Spork.WarStage
         public CreatureSounds sounds;
         /// Everything but your steps and jumps.
         public WarSounds noises;
+        public WarMusic music;
         public List<RangeTarget> Targets = new List<RangeTarget>();
         public bool Walking => player != null;
         public bool Paused => pause != null && pause.IsOpen;
@@ -129,6 +130,8 @@ namespace Spork.WarStage
             BuildWorld();
             noises = new GameObject("War sounds").AddComponent<WarSounds>();
             noises.Init(this);
+            music = new GameObject("War music").AddComponent<WarMusic>();
+            music.Init(this);
             if (Overseas)
             {
                 GoOut();
@@ -307,7 +310,11 @@ namespace Spork.WarStage
         public void Step(float dt)
         {
             if (gone) return;
-            if (!Paused) noises.Step(dt);
+            if (!Paused)
+            {
+                noises.Step(dt);
+                music.Step(dt);
+            }
             if (Making) { maker.Step(dt); return; }
             if (map != null && map.IsOpen) return;
             if (!Overseas)

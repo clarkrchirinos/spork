@@ -65,15 +65,35 @@ namespace Spork.Menu
             Cursor.visible = true;
         }
 
+        /// The scene that is being fetched already, and how that goes.
+        static string soon;
+        static AsyncOperation fetching;
+
+        /// Fetches a scene while the game goes on (during a fade, say), so that Load goes there with hardly a wait. Only for when
+        /// it is certain that this scene is next.
+        public static void Fetch(string scene)
+        {
+            if (scene == Gameplay.StageHandoff.FishScene) FishStage.BayShapes.Prepare();
+            if (!Application.isPlaying || soon == scene) return;
+            soon = scene;
+            fetching = SceneManager.LoadSceneAsync(scene);
+            fetching.allowSceneActivation = false;
+        }
+
         /// Loads a scene (only while playing; the checks just see LastLoad).
         public static void Load(string scene)
         {
+            if (scene == Gameplay.StageHandoff.FishScene) FishStage.BayShapes.Prepare();
             LastLoad = scene;
             Loads++;
             Time.timeScale = 1f;
             AudioListener.pause = false;
             FreeMouse();
-            if (Application.isPlaying) SceneManager.LoadScene(scene);
+            if (!Application.isPlaying) return;
+            if (soon == scene) fetching.allowSceneActivation = true;
+            else SceneManager.LoadScene(scene);
+            soon = null;
+            fetching = null;
         }
 
         void Start()

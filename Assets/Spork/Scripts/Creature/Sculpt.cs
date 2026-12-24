@@ -321,6 +321,9 @@ namespace Spork.Creature
             return m;
         }
 
+        /// What has been made so far, as something that can be worked with on any core.
+        public Spork.Cell.Shape Shape(string name) => new Spork.Cell.Shape(name, verts.ToArray(), tris.ToArray()) { colors = colors.ToArray(), skins = skins.ToArray(), rests = rests.ToArray() };
+
         /// A mesh built once and shared by every creature.
         public static Mesh Cached(string key, System.Action<Sculpt> build) => Spork.Cell.MeshKit.CachedMesh("sculpt " + key, () =>
         {

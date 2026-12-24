@@ -11,7 +11,7 @@ namespace Spork.FishStage
     /// hundreds of plants cost no more to draw than a few.
     public class SeaGarden : MonoBehaviour
     {
-        enum Kind { Branch, Dome, Tubes, Table, Star, Urchin, Fan, Anemone, Grass, Clam, Lettuce, Feather, Whip, Pebbles, Barrel, Kelp }
+        internal enum Kind { Branch, Dome, Tubes, Table, Star, Urchin, Fan, Anemone, Grass, Clam, Lettuce, Feather, Whip, Pebbles, Barrel, Kelp }
         const int Looks = 4;
         /// How wide a joined patch is (m).
         public const float Patch = 34f, KelpPatch = 51f;
@@ -30,9 +30,22 @@ namespace Spork.FishStage
         /// How far off things are still drawn (m): beyond this the murk hides them anyway.
         public const float Sight = 80f;
 
+        /// What still has to be put in the water, and how near it has to be to be put there at once.
+        readonly List<(int look, string name, Joined mesh)> waiting = new List<(int, string, Joined)>();
+        const float Near = 36f;
+        const int EachFrame = 2;
+        int arrived = -1;
+
         /// Leaves out the patches too far away to see from here.
         public void SeenFrom(Vector3 at)
         {
+            if (waiting.Count > 0 && arrived != Time.frameCount)
+            {
+                // The nearest ones first (from the back of the list).
+                arrived = Time.frameCount;
+                waiting.Sort((a, b) => b.mesh.Room.SqrDistance(at).CompareTo(a.mesh.Room.SqrDistance(at)));
+                for (int more = EachFrame; waiting.Count > 0 && (waiting[waiting.Count - 1].mesh.Room.SqrDistance(at) < Near * Near || more-- > 0);) PutUp(waiting.Count - 1);
+            }
             foreach (var r in drawn) if (r != null) r.enabled = r.bounds.SqrDistance(at) < Sight * Sight;
         }
 
@@ -40,7 +53,7 @@ namespace Spork.FishStage
         static readonly string[] Drawn = { "SeaCoral", "SeaPlant", "SeaKelp" };
         static int DrawnAs(Kind k) => k == Kind.Kelp ? 2 : Sways(k) ? 1 : 0;
 
-        static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
+        static Color C(string hex) => new Color32(System.Convert.ToByte(hex.Substring(1, 2), 16), System.Convert.ToByte(hex.Substring(3, 2), 16), System.Convert.ToByte(hex.Substring(5, 2), 16), 255);
         static readonly Color[] Bright = { C("#ff6f61"), C("#f49ac1"), C("#ffb03a"), C("#b06be0") };
         static readonly Color[] Soft = { C("#d9a55b"), C("#7fc48f"), C("#c77f9e"), C("#8fa7d8") };
         static readonly Color[] Sponge = { C("#ffd23f"), C("#c04fbf"), C("#ff8a4c"), C("#4fb8c9") };
@@ -53,8 +66,29 @@ namespace Spork.FishStage
         static readonly Quaternion Up = Quaternion.Euler(-90f, 0f, 0f);
 
         /// The model of one kind of thing in one of its looks, standing on y = 0, about 1 m across.
-        static Mesh Model(Kind kind, int look) => Sculpt.Cached("garden " + kind + look, s =>
+        static Shape Model(Kind kind, int look)
         {
+            // (Two cores may both make the same one; that does no harm.)
+            var place = models[(int)kind, look];
+            return place ?? (models[(int)kind, look] = Sculpted(kind, look).Shape("garden " + kind + look).Smooth().Shrink());
+        }
+
+        static readonly Shape[,] models = new Shape[16, Looks];
+
+        /// The jobs of making every model there is (see BayShapes).
+        internal static IEnumerable<System.Action> Models()
+        {
+            for (int kind = 15; kind >= 0; kind--)
+                for (int look = 0; look < Looks; look++)
+                {
+                    var (k, l) = ((Kind)kind, look);
+                    yield return () => Model(k, l);
+                }
+        }
+
+        static Sculpt Sculpted(Kind kind, int look)
+        {
+            var s = new Sculpt();
             var rnd = new System.Random((int)kind * 100 + look * 7 + 3);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             switch (kind)
@@ -316,44 +350,72 @@ namespace Spork.FishStage
                     break;
                 }
             }
-        });
-
-        readonly Dictionary<(int, int, int), List<CombineInstance>> made = new Dictionary<(int, int, int), List<CombineInstance>>();
-
-        void Put(Kind kind, int look, Vector3 at, Vector3 up, float turn, float size, List<Vector3> list = null)
-        {
-            var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, up, 0.7f)) * Quaternion.Euler(0f, turn, 0f);
-            float wide = kind == Kind.Kelp ? KelpPatch : Patch;
-            var key = (Mathf.FloorToInt(at.x / wide), Mathf.FloorToInt(at.z / wide), DrawnAs(kind));
-            if (!made.TryGetValue(key, out var joined)) made[key] = joined = new List<CombineInstance>();
-            joined.Add(new CombineInstance { mesh = Model(kind, look), transform = Matrix4x4.TRS(at, rot, Vector3.one * size) });
-            (list ?? spots).Add(at);
+            return s;
         }
 
-        /// Joins what has been put down so far into one mesh for each patch.
-        void Join()
+        /// What grows where, and the meshes that it is joined into: all of this can be worked out on any core.
+        public class Bed
         {
-            foreach (var pair in made)
+            public readonly List<Vector3> spots = new List<Vector3>(), onCave = new List<Vector3>(), kelp = new List<Vector3>();
+            readonly Dictionary<(int, int, int), Joined> made = new Dictionary<(int, int, int), Joined>();
+            internal readonly List<(int drawn, string name, Joined mesh)> meshes = new List<(int, string, Joined)>();
+
+            internal void Put(Kind kind, int look, Vector3 at, Vector3 up, float turn, float size, List<Vector3> list = null)
             {
-                var (x, z, drawn) = pair.Key;
-                var mesh = new Mesh { name = "garden", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                mesh.CombineMeshes(pair.Value.ToArray(), true, true);
-                var go = new GameObject((drawn == 0 ? "corals " : drawn == 1 ? "plants " : "kelp ") + x + " " + z);
-                go.transform.SetParent(transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = Sea.Look(Drawn[drawn]);
-                // Leaves are too thin to be worth a shadow.
-                if (drawn > 0) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                patches++;
-                this.drawn.Add(r);
+                var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, up, 0.7f)) * Quaternion.Euler(0f, turn, 0f);
+                float wide = kind == Kind.Kelp ? KelpPatch : Patch;
+                var key = (Mathf.FloorToInt(at.x / wide), Mathf.FloorToInt(at.z / wide), DrawnAs(kind));
+                if (!made.TryGetValue(key, out var joined))
+                {
+                    made[key] = joined = new Joined("garden", key.Item3 > 0);
+                    meshes.Add((key.Item3, (key.Item3 == 0 ? "corals " : key.Item3 == 1 ? "plants " : "kelp ") + key.Item1 + " " + key.Item2, joined));
+                }
+                joined.Add(Model(kind, look), Matrix4x4.TRS(at, rot, Vector3.one * size));
+                (list ?? spots).Add(at);
             }
-            made.Clear();
+
+            internal int Corners { get { int n = 0; foreach (var m in meshes) n += m.mesh.Corners; return n; } }
+
+            /// Joins what has been put down into one mesh for each patch.
+            internal Bed Join()
+            {
+                System.Threading.Tasks.Parallel.ForEach(meshes, BayShapes.Cores, m => m.mesh.Work());
+                return this;
+            }
         }
 
-        /// Plants the whole bay.
-        public void Plant(Bay bay, int seed = 77)
+        /// Puts it all in the water. While playing, what is far off comes a little later: handing all of it to the graphics card
+        /// at once would make the player wait.
+        public void Plant(Bed bed, bool all = false)
         {
+            spots.AddRange(bed.spots);
+            onCave.AddRange(bed.onCave);
+            kelp.AddRange(bed.kelp);
+            waiting.AddRange(bed.meshes);
+            if (all || !Application.isPlaying) while (waiting.Count > 0) PutUp(waiting.Count - 1);
+        }
+
+        void PutUp(int i)
+        {
+            var (look, name, joined) = waiting[i];
+            waiting.RemoveAt(i);
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = joined.Make();
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = Sea.Look(Drawn[look]);
+            // Leaves are too thin to be worth a shadow.
+            if (look > 0) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            patches++;
+            drawn.Add(r);
+        }
+
+        /// Works out what grows in the whole bay.
+        internal static Bed PlantBay(BayShapes bay, int seed = 77)
+        {
+            var bed = new Bed();
+            var (cave, opening) = (Bay.CaveMiddle, Bay.CaveWay);
+            var rocks = bay.rocks.ConvertAll(r => new Bay.Rock { centre = r.centre, radii = r.radii * Bay.RockHitShare, turn = r.turn });
             var rnd = new System.Random(seed);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             var start = new Vector2(Bay.StartSpot.x, Bay.StartSpot.z);
@@ -365,25 +427,23 @@ namespace Spork.FishStage
                 // Never on the beach, nor up against the surface, in the cave or where the fish starts.
                 if (y + size > Bay.WaterY - 1.2f || !Clear(q)) return;
                 if (Mathf.Abs(x) > Bay.HalfWidth + 4f || z < Bay.DeepZ - 4f) return;
-                Put(kind, look < 0 ? rnd.Next(Looks) : look, new Vector3(x, y, z), Bay.SeabedNormal(x, z), R(0f, 360f), size);
+                bed.Put(kind, look < 0 ? rnd.Next(Looks) : look, new Vector3(x, y, z), Bay.SeabedNormal(x, z), R(0f, 360f), size);
             }
             // On the rocks: somewhere on top or on the shoulders.
-            void Grow(Transform rock, int many, System.Func<Vector3, bool> ok, float size, List<Vector3> list)
+            void Grow(Shape rock, Vector3 middle, Quaternion turn, Vector3 wide, int many, System.Func<Vector3, bool> ok, float size, List<Vector3> list)
             {
-                var mesh = rock.GetComponent<MeshFilter>().sharedMesh;
-                var v = mesh.vertices;
-                var n = mesh.normals;
+                var (v, n) = (rock.verts, rock.normals);
                 for (int tries = 0; many > 0 && tries < 400; tries++)
                 {
                     int k = rnd.Next(v.Length);
-                    var up = Vector3.Scale(n[k], new Vector3(1f / rock.localScale.x, 1f / rock.localScale.y, 1f / rock.localScale.z));
-                    up = (rock.rotation * up).normalized;
-                    var at = rock.TransformPoint(v[k]);
+                    var up = Vector3.Scale(n[k], new Vector3(1f / wide.x, 1f / wide.y, 1f / wide.z));
+                    up = (turn * up).normalized;
+                    var at = middle + turn * Vector3.Scale(v[k], wide);
                     float s = size * R(0.55f, 1.15f), pick = R(0f, 1f);
                     if (up.y < 0.15f || at.y < Bay.SeabedY(at.x, at.z) + 0.25f || at.y + s > Bay.WaterY - 1.2f || !ok(at)) continue;
                     var kind = pick < 0.16f ? Kind.Branch : pick < 0.28f ? Kind.Fan : pick < 0.4f ? Kind.Anemone : pick < 0.5f ? Kind.Lettuce : pick < 0.6f ? Kind.Feather : pick < 0.68f ? Kind.Whip
                         : pick < 0.76f ? Kind.Tubes : pick < 0.82f ? Kind.Table : pick < 0.86f ? Kind.Star : Kind.Grass;
-                    Put(kind, rnd.Next(Looks), at - up * 0.03f, up, R(0f, 360f), s, list);
+                    bed.Put(kind, rnd.Next(Looks), at - up * 0.03f, up, R(0f, 360f), s, list);
                     many--;
                 }
             }
@@ -435,8 +495,9 @@ namespace Spork.FishStage
             // Pebbles lying about in handfuls.
             for (int i = 0; i < 150; i++) On(Kind.Pebbles, R(-Bay.HalfWidth + 4f, Bay.HalfWidth - 4f), R(Bay.DeepZ + 4f, Bay.ShoreZ - 14f), R(0.7f, 1.7f));
             // Things growing round the feet of the rocks.
-            foreach (var rock in bay.rocks)
+            for (int k = 0; k < rocks.Count; k++)
             {
+                var rock = rocks[k];
                 int n = 5 + rnd.Next(5);
                 for (int i = 0; i < n; i++)
                 {
@@ -445,10 +506,10 @@ namespace Spork.FishStage
                     float pick = R(0f, 1f);
                     On(pick < 0.2f ? Kind.Fan : pick < 0.35f ? Kind.Tubes : pick < 0.5f ? Kind.Anemone : pick < 0.62f ? Kind.Branch : pick < 0.74f ? Kind.Lettuce : pick < 0.86f ? Kind.Feather : Kind.Grass, p.x, p.z, R(0.7f, 1.4f));
                 }
-                Grow(rock.model, 7 + Mathf.RoundToInt(rock.radii.x * rock.radii.z * 0.9f), at => Clear(new Vector2(at.x, at.z)), 0.9f, null);
+                Grow(bay.rockShapes[bay.rocks[k].seed], rock.centre, rock.turn, bay.rocks[k].radii, 7 + Mathf.RoundToInt(rock.radii.x * rock.radii.z * 0.9f), at => Clear(new Vector2(at.x, at.z)), 0.9f, null);
             }
             // The cave's own rock is overgrown too, all but round its mouth.
-            Grow(bay.cave, 34, at => (at - bay.caveCentre).magnitude > Bay.CaveOuter - 0.3f && Vector3.Angle(at - bay.caveCentre, bay.caveOpening) > MouthClear, 0.95f, onCave);
+            Grow(bay.cave, cave, Quaternion.identity, Vector3.one, 34, at => (at - cave).magnitude > Bay.CaveOuter - 0.3f && Vector3.Angle(at - cave, opening) > MouthClear, 0.95f, bed.onCave);
             // Forests of kelp, as tall as the water lets them grow.
             foreach (var c in bay.kelpBeds)
             {
@@ -460,12 +521,12 @@ namespace Spork.FishStage
                     while (look + 1 < KelpHigh.Length && KelpHigh[look + 1] < room) look++;
                     // (Never in front of the cave's mouth: it has to be seen from far off.)
                     var fromCave = new Vector2(x, z) - Bay.CaveSpot;
-                    if (fromCave.magnitude < 34f && Vector2.Angle(fromCave, new Vector2(bay.caveOpening.x, bay.caveOpening.z)) < 58f) continue;
-                    if (look < 0 || !Clear(new Vector2(x, z), 3f) || bay.Blocked(new Vector3(x, Bay.SeabedY(x, z) + 1.2f, z), 0.4f)) continue;
-                    Put(Kind.Kelp, Mathf.Max(0, look - rnd.Next(2)), new Vector3(x, Bay.SeabedY(x, z), z), Vector3.up, R(0f, 360f), R(0.85f, 1f), kelp);
+                    if (fromCave.magnitude < 34f && Vector2.Angle(fromCave, new Vector2(opening.x, opening.z)) < 58f) continue;
+                    if (look < 0 || !Clear(new Vector2(x, z), 3f) || Bay.Blocked(rocks, cave, opening, new Vector3(x, Bay.SeabedY(x, z) + 1.2f, z), 0.4f)) continue;
+                    bed.Put(Kind.Kelp, Mathf.Max(0, look - rnd.Next(2)), new Vector3(x, Bay.SeabedY(x, z), z), Vector3.up, R(0f, 360f), R(0.85f, 1f), bed.kelp);
                 }
             }
-            Join();
+            return bed.Join();
         }
 
         /// A little garden round the edge of a round stand (the fish editor's).
@@ -473,15 +534,16 @@ namespace Spork.FishStage
         {
             var g = new GameObject("garden").AddComponent<SeaGarden>();
             g.transform.SetParent(parent, false);
+            var bed = new Bed();
             var rnd = new System.Random(seed);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             var kinds = new[] { Kind.Branch, Kind.Grass, Kind.Tubes, Kind.Anemone, Kind.Grass, Kind.Dome, Kind.Fan, Kind.Grass, Kind.Star, Kind.Table, Kind.Grass, Kind.Anemone, Kind.Branch, Kind.Grass };
             for (int i = 0; i < kinds.Length; i++)
             {
                 float a = i / (float)kinds.Length * Mathf.PI * 2f, d = radius * R(0.78f, 0.93f);
-                g.Put(kinds[i], rnd.Next(Looks), new Vector3(Mathf.Cos(a) * d, height(d), Mathf.Sin(a) * d), Vector3.up, R(0f, 360f), R(0.34f, 0.55f));
+                bed.Put(kinds[i], rnd.Next(Looks), new Vector3(Mathf.Cos(a) * d, height(d), Mathf.Sin(a) * d), Vector3.up, R(0f, 360f), R(0.34f, 0.55f));
             }
-            g.Join();
+            g.Plant(bed.Join(), true);
         }
     }
 }

@@ -218,7 +218,7 @@ namespace Spork.FishStage
                     var look = Quaternion.LookRotation(at + Vector3.up * 0.4f - cam.transform.position);
                     cam.transform.rotation = Quaternion.Slerp(camFromRot, look, k);
                     if (phase == Phase.Swim && clock >= SwimTime) { phase = Phase.Crawl; clock = 0f; Splash(new Vector3(edge.x, Bay.WaterY + 0.05f, edge.z + 1f)); }
-                    else if (phase == Phase.Crawl && clock >= CrawlTime) { phase = Phase.Fade; clock = 0f; }
+                    else if (phase == Phase.Crawl && clock >= CrawlTime) { phase = Phase.Fade; clock = 0f; Spork.Menu.MainMenu.Fetch(Spork.Gameplay.StageHandoff.CreatureScene); }
                     break;
                 }
                 case Phase.Fade:

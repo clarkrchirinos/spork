@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Spork.FishStage;
+using Spork.Gameplay;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Spork.EditorTools
@@ -59,6 +61,67 @@ namespace Spork.EditorTools
             Shot("beach", new Vector3(8f, 2.6f, 92f), new Vector3(-22f, 2f, 126f));
             Shot("beach ahead", new Vector3(0f, 2.2f, 100f), new Vector3(3f, 3.4f, 140f));
             Debug.Log("[Spork] sea look pictures saved");
+        }
+
+        /// Check: the bay is worked out on the other cores while the cell still swims, it comes out the same every time, and
+        /// putting it up is then quick.
+        [MenuItem("Spork/Check Bay Ahead")]
+        public static void CheckBayAhead()
+        {
+            int fails = 0;
+            void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
+
+            // Which way the corners face is worked out here, not by Unity: it has to come to the same.
+            foreach (var (what, shape) in new[] { ("a rock", Bay.RockShape(9)), ("the cave", Bay.CaveShape(Bay.CaveWay, out _).Smooth()), ("a tree", Tree()) })
+            {
+                var mesh = shape.Make();
+                mesh.RecalculateNormals();
+                var own = mesh.normals;
+                float worst = 0f;
+                for (int i = 0; i < own.Length; i++) if (own[i].sqrMagnitude > 0.5f) worst = Mathf.Max(worst, Vector3.Angle(own[i], shape.normals[i]));
+                Expect($"{what} is lit as Unity would light it ({worst:0.00} degrees off at most)", worst < 2f);
+                Object.DestroyImmediate(mesh);
+            }
+            Spork.Cell.Shape Tree()
+            {
+                var s = new Spork.Creature.Sculpt();
+                s.Tube(new[] { Vector3.zero, Vector3.up, new Vector3(0.3f, 2f, 0f) }, new[] { 0.3f, 0.2f, 0.1f }, (k, o) => Spork.Creature.Sculpt.Ink.Skin());
+                s.Ball(new Vector3(0.3f, 2.4f, 0f), new Vector3(1f, 0.7f, 0.9f), Spork.Creature.Sculpt.Ink.Skin());
+                return s.Shape("tree").Smooth();
+            }
+
+            // In the last pool it starts by itself.
+            EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            if (BayShapes.Begun) BayShapes.Take();
+            var cell = Object.FindAnyObjectByType<CellStageGame>();
+            cell.BuildWorld();
+            cell.LoadSave(new SaveData { cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = Zones.All.Length - 2, progress = 0.6f });
+            bool early = BayShapes.Begun;
+            cell.LoadSave(new SaveData { cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = Zones.All.Length - 1, progress = 0.9f });
+            Expect("the bay is worked out from when the cell is in its last pool, not before", !early && BayShapes.Begun);
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            var a = BayShapes.Take();
+            Debug.Log($"[Spork] waited {w.ElapsedMilliseconds} ms for the rest of it");
+            w.Restart();
+            var b = BayShapes.Take();
+            Debug.Log($"[Spork] all of it takes {w.ElapsedMilliseconds} ms on {BayShapes.Cores.MaxDegreeOfParallelism} cores: {a.Corners / 1000} thousand corners");
+            Expect("it is the same bay every time", a.garden.spots.Count > 800 && a.garden.spots.SequenceEqual(b.garden.spots) && a.garden.kelp.SequenceEqual(b.garden.kelp) && a.garden.onCave.SequenceEqual(b.garden.onCave)
+                && a.wood.at.SequenceEqual(b.wood.at) && a.rocks.Select(r => r.centre).SequenceEqual(b.rocks.Select(r => r.centre)) && a.Corners == b.Corners);
+
+            // Going there: all of that is done, so there is little left to do.
+            BayShapes.Prepare();
+            while (!BayShapes.Ready) System.Threading.Thread.Sleep(5);
+            var fish = OpenFishStage();
+            Object.DestroyImmediate(fish.bay.gameObject);
+            BayShapes.Prepare();
+            while (!BayShapes.Ready) System.Threading.Thread.Sleep(5);
+            var bay = new GameObject("Bay").AddComponent<Bay>();
+            w.Restart();
+            bay.Build(fish.sandMaterial, fish.rockMaterial, fish.caveMaterial, fish.waterMaterial, fish.stoneMaterial, fish.shellMaterial, fish.seaweedMaterial);
+            // (Here everything goes up at once; in the game most of the garden comes later, a little in each picture.)
+            Expect($"putting the whole bay up takes {w.ElapsedMilliseconds} ms", w.ElapsedMilliseconds < 350);
+            Expect("it is given away, so it isn't kept for the rest of the game", !BayShapes.Begun);
+            Debug.Log("[Spork] bay ahead check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
         /// Check: the shoals, jellyfish, kelp and trees of the bay are where they should be and never in the way.

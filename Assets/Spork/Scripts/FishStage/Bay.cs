@@ -59,61 +59,36 @@ namespace Spork.FishStage
             return new Vector3(-hx, 2f * e, -hz).normalized;
         }
 
-        public void Build(Material sand, Material rock, Material caveMat, Material water, Material stone, Material shell, Material seaweed, int seed = 11)
+        public void Build(Material sand, Material rock, Material caveMat, Material water, Material stone, Material shell, Material seaweed)
         {
-            var rnd = new System.Random(seed);
-            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-
+            var shapes = BayShapes.Take();
             seabed = BuildSeabed(sand).transform;
-            beachGrass = BuildBeachGrass().transform;
-            trees = BeachTrees.Plant(transform);
+            beachGrass = BuildBeachGrass(shapes).transform;
+            trees = BeachTrees.Plant(transform, shapes.wood);
             surface = BuildSurface(water).transform;
-            BuildCave(caveMat);
-
-            // Big rocks, kept clear of the cave, the start spot and the beach.
-            int tries = 0;
-            while (rocks.Count < 34 && tries++ < 500)
-            {
-                var x = R(-HalfWidth + 6f, HalfWidth - 6f);
-                var z = R(DeepZ + 8f, ShoreZ - 10f);
-                var p = new Vector2(x, z);
-                if ((p - CaveSpot).magnitude < 18f || (p - new Vector2(StartSpot.x, StartSpot.z)).magnitude < 14f) continue;
-                bool crowded = false;
-                foreach (var r in rocks) if ((new Vector2(r.centre.x, r.centre.z) - p).magnitude < 12f) crowded = true;
-                if (crowded) continue;
-                float s = R(2.2f, 6.5f);
-                var radii = new Vector3(s * R(0.9f, 1.5f), s * R(0.55f, 1.1f), s * R(0.9f, 1.5f));
-                var centre = new Vector3(x, SeabedY(x, z) + radii.y * 0.25f, z);
-                AddRock(rock, centre, radii, Quaternion.Euler(0f, R(0f, 360f), 0f), rocks.Count + 5);
-            }
+            BuildCave(caveMat, shapes);
+            foreach (var r in shapes.rocks) AddRock(rock, r, shapes);
 
             // Stones and shells set into the sand.
-            for (int i = 0; i < 90; i++)
+            foreach (var l in shapes.laid)
             {
-                var x = R(-HalfWidth + 4f, HalfWidth - 4f);
-                var z = R(DeepZ + 4f, ShoreZ + 2f);
-                var mat = i % 3 == 0 ? shell : stone;
+                var mat = l.shell ? shell : stone;
                 if (mat == null) continue;
                 var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                q.name = i % 3 == 0 ? "shell" : "stone";
+                q.name = l.shell ? "shell" : "stone";
                 CellAssets.Kill(q.GetComponent<Collider>());
                 q.transform.SetParent(transform, false);
-                var n = SeabedNormal(x, z);
-                q.transform.position = new Vector3(x, SeabedY(x, z) + 0.04f, z);
-                // Lying flat in the sand, facing up, at a random turn.
-                q.transform.rotation = Quaternion.LookRotation(-n, Quaternion.Euler(0f, R(0f, 360f), 0f) * Vector3.forward);
-                q.transform.localScale = Vector3.one * R(0.7f, 1.6f);
+                q.transform.SetPositionAndRotation(l.at, l.turn);
+                q.transform.localScale = Vector3.one * l.size;
                 q.GetComponent<Renderer>().sharedMaterial = mat;
                 q.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 embedded.Add(q.transform);
             }
 
-            // Tall kelp in clumps (just for looks, and nothing like the seaweed that can be eaten).
-            for (int c = 0; c < 30; c++) kelpBeds.Add(new Vector2(R(-HalfWidth + 10f, HalfWidth - 10f), R(DeepZ + 10f, ShoreZ - 14f)));
-
+            kelpBeds.AddRange(shapes.kelpBeds);
             garden = new GameObject("Garden").AddComponent<SeaGarden>();
             garden.transform.SetParent(transform, false);
-            garden.Plant(this);
+            garden.Plant(shapes.garden);
         }
 
         GameObject BuildSeabed(Material sand)
@@ -178,14 +153,21 @@ namespace Spork.FishStage
         public const float GrassWave = 0.5f;
 
         /// Purple grass over the dry beach: a ground sheet sitting just on top of the sand, and tufts of thin blades.
-        GameObject BuildBeachGrass()
+        GameObject BuildBeachGrass(BayShapes shapes)
         {
             var root = new GameObject("Beach grass");
             root.transform.SetParent(transform, false);
             // The ground: on the sand's own grid (so it lies exactly on it), a hair higher, cut cleanly at the water line.
+            Part(root.transform, "ground", shapes.ground.Make(), GrassGround, Sea.Look("SeaTurf"));
+            Part(root.transform, "hills", shapes.hills.Make(), GrassGround, Sea.Look("SeaTurf"));
+            for (int i = 0; i < shapes.blades.Length; i++) Part(root.transform, "blades " + i, shapes.blades[i].Make(), GrassBlades[i], Sea.Look("SeaPlant"));
+            return root;
+        }
+
+        /// The blades of the beach grass, in as many meshes as there are shades of it.
+        internal static Joined[] GrassBladeShapes()
+        {
             float x0 = -HalfWidth - 24f, x1 = HalfWidth + 24f, z0 = ShoreZ - 12f, z1 = ShoreZ + BeachEnd;
-            Part(root.transform, "ground", GrassGroundMesh(false), GrassGround, Sea.Look("SeaTurf"));
-            Part(root.transform, "hills", GrassGroundMesh(true), GrassGround, Sea.Look("SeaTurf"));
             // Blades: little tufts of thin, curved leaves that stir in the breeze, in three shades of purple.
             var rnd = new System.Random(23);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
@@ -210,14 +192,18 @@ namespace Spork.FishStage
                 }
                 made++;
             }
-            for (int i = 0; i < blades.Length; i++) Part(root.transform, "blades " + i, blades[i].Build("beachGrassBlades" + i), GrassBlades[i], Sea.Look("SeaPlant"));
-            return root;
+            return System.Array.ConvertAll(blades, b =>
+            {
+                var all = new Joined("beach grass blades", true);
+                all.Add(b.Shape("blades").Smooth().Shrink(), Matrix4x4.identity);
+                return all.Work();
+            });
         }
 
         /// The grass ground sheet: the seabed's own triangles (same grid and split as BuildSeabed) where they're above the
         /// water line, with the ones crossing it cut along the line, so the grass edge is smooth and sits flush on the sand.
         /// One sheet is the beach's, the other the hills' down the sides of the bay.
-        static Mesh GrassGroundMesh(bool hills)
+        internal static Shape GrassGroundShape(bool hills)
         {
             const float step = 2f, lift = 0.05f;
             float gx0 = -HalfWidth - 24f, gx1 = HalfWidth + 24f, gz0 = DeepZ - 24f;
@@ -252,12 +238,7 @@ namespace Spork.FishStage
                     Clip(a, c, b);
                     Clip(b, c, d);
                 }
-            var mesh = new Mesh { name = hills ? "hillGrassGround" : "beachGrassGround", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
+            return new Shape(hills ? "hillGrassGround" : "beachGrassGround", verts.ToArray(), tris.ToArray()).Smooth();
         }
 
         static void Part(Transform parent, string name, Mesh mesh, Color col, Material mat)
@@ -318,13 +299,14 @@ namespace Spork.FishStage
         public const int RubblePerRock = 3;
         public int rubbleCount;
 
-        void AddRock(Material mat, Vector3 centre, Vector3 radii, Quaternion turn, int seed)
+        void AddRock(Material mat, BayShapes.RockSpot spot, BayShapes shapes)
         {
+            var (centre, radii, turn, seed) = (spot.centre, spot.radii, spot.turn, spot.seed);
             var go = new GameObject("Rock");
             go.transform.SetParent(transform, false);
             go.transform.SetPositionAndRotation(centre, turn);
             go.transform.localScale = radii;
-            go.AddComponent<MeshFilter>().sharedMesh = RockMesh(seed);
+            go.AddComponent<MeshFilter>().sharedMesh = RockMesh(shapes.rockShapes[seed], seed);
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = mat;
             // Each rock a slightly different shade: some greyer, some warmer.
@@ -346,7 +328,7 @@ namespace Spork.FishStage
                 chunk.transform.SetParent(go.transform.parent, false);
                 chunk.transform.SetPositionAndRotation(at, Quaternion.Euler((float)rnd.NextDouble() * 30f - 15f, (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 30f - 15f));
                 chunk.transform.localScale = size;
-                chunk.AddComponent<MeshFilter>().sharedMesh = RockMesh(1000 + seed * 7 + i, 22, 14);
+                chunk.AddComponent<MeshFilter>().sharedMesh = RockMesh(shapes.rockShapes[RubbleSeed(seed, i)], RubbleSeed(seed, i));
                 var cr = chunk.AddComponent<MeshRenderer>();
                 cr.sharedMaterial = mat;
                 CellAssets.Tint(cr, Color.Lerp(new Color(0.92f, 0.95f, 1f), new Color(1f, 0.94f, 0.86f), warm) * light * 0.95f);
@@ -359,11 +341,10 @@ namespace Spork.FishStage
         /// A rock shape (about 1 across, to be scaled): a round lump knocked into flat chiselled faces with worn
         /// edges, given a craggy, uneven surface and a flattened foot where it sits in the sand. (The ledges, cracks and colours
         /// come from its shader.)
-        public static Mesh RockMesh(int seed, int round = 46, int high = 30)
+        public static Shape RockShape(int seed, int round = 46, int high = 30)
         {
-            if (rockMeshes.TryGetValue(seed, out var cached) && cached != null) return cached;
-            var mesh = CreatureStage.Island.Lump(round, high, _ => 1f);
-            mesh.name = "bayRock" + seed;
+            var shape = CreatureStage.Island.LumpShape(round, high, _ => 1f);
+            shape.name = "bayRock" + seed;
             var rnd = new System.Random(seed * 31 + 7);
             float F() => (float)rnd.NextDouble();
             // The cuts: flat faces knocked off the sides and top.
@@ -379,7 +360,7 @@ namespace Spork.FishStage
             normals[cuts] = Vector3.down;
             depth[cuts] = 0.55f;
             float ox = F() * 50f, oy = F() * 50f;
-            var v = mesh.vertices;
+            var v = shape.verts;
             for (int k = 0; k < v.Length; k++)
             {
                 var p = v[k];
@@ -394,25 +375,35 @@ namespace Spork.FishStage
                 }
                 v[k] = p;
             }
-            mesh.vertices = v;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            rockMeshes[seed] = mesh;
-            return mesh;
+            return shape.Smooth();
         }
 
-        void BuildCave(Material mat)
+        /// The chunks that lie round a rock are rougher, and each has its own shape.
+        internal static int RubbleSeed(int rock, int i) => 1000 + rock * 7 + i;
+        internal static Shape RubbleShape(int seed) => RockShape(seed, 22, 14);
+
+        /// A rock's mesh, made once.
+        public static Mesh RockMesh(int seed, int round = 46, int high = 30) => RockMesh(null, seed, round, high);
+
+        static Mesh RockMesh(Shape shape, int seed, int round = 46, int high = 30)
         {
-            float y = SeabedY(CaveSpot.x, CaveSpot.y);
-            caveCentre = new Vector3(CaveSpot.x, y + 1.2f, CaveSpot.y);
-            // The opening faces the middle of the bay, tipped up a little.
-            var flat = new Vector3(-CaveSpot.x, 0f, -CaveSpot.y).normalized;
-            caveOpening = (flat + Vector3.up * 0.25f).normalized;
+            if (rockMeshes.TryGetValue(seed, out var made) && made != null) return made;
+            return rockMeshes[seed] = (shape ?? RockShape(seed, round, high)).Make();
+        }
+
+        /// Where the middle of the cave is, and the way its mouth faces: the middle of the bay, tipped up a little.
+        public static Vector3 CaveMiddle => new Vector3(CaveSpot.x, SeabedY(CaveSpot.x, CaveSpot.y) + 1.2f, CaveSpot.y);
+        public static Vector3 CaveWay => (new Vector3(-CaveSpot.x, 0f, -CaveSpot.y).normalized + Vector3.up * 0.25f).normalized;
+
+        void BuildCave(Material mat, BayShapes shapes)
+        {
+            caveCentre = CaveMiddle;
+            caveOpening = CaveWay;
 
             var go = new GameObject("Cave");
             go.transform.SetParent(transform, false);
             go.transform.position = caveCentre;
-            go.AddComponent<MeshFilter>().sharedMesh = CaveMesh(caveOpening);
+            go.AddComponent<MeshFilter>().sharedMesh = shapes.cave.Make(shapes.caveUv);
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             cave = go.transform;
         }
@@ -434,9 +425,11 @@ namespace Spork.FishStage
         }
 
         /// How far a point is from the cave's rock (less than 0: inside it), and the way straight out of the rock there. This
-        /// is the same wall CaveMesh draws: one thickness all round, ending in a rounded lip at the wobbly mouth.
+        /// is the same wall CaveShape draws: one thickness all round, ending in a rounded lip at the wobbly mouth.
         /// shut: as if the mouth were filled in (for fish too big for it).
-        public float CaveGap(Vector3 p, out Vector3 away, bool shut = false)
+        public float CaveGap(Vector3 p, out Vector3 away, bool shut = false) => CaveGap(caveCentre, caveOpening, p, out away, shut);
+
+        static float CaveGap(Vector3 caveCentre, Vector3 caveOpening, Vector3 p, out Vector3 away, bool shut = false)
         {
             float mid = (CaveInner + CaveOuter) * 0.5f, half = (CaveOuter - CaveInner) * 0.5f;
             var rel = p - caveCentre;
@@ -461,7 +454,7 @@ namespace Spork.FishStage
 
         /// The cave: a thick rocky shell with a round mouth. It is built around the mouth (rings going out from it), so the
         /// mouth is one smooth curve, and the wall's edge rounds over from the outside to the inside like a lip.
-        public static Mesh CaveMesh(Vector3 opening)
+        public static Shape CaveShape(Vector3 opening, out Vector2[] uvs)
         {
             const int cols = 40;           // around the mouth
             const int ringsPerSide = 18;   // from the mouth to the back, on the outside and again on the inside
@@ -483,7 +476,7 @@ namespace Spork.FishStage
 
             int rows = profile.Count, stride = cols + 1;
             var verts = new Vector3[rows * stride];
-            var uvs = new Vector2[rows * stride];
+            uvs = new Vector2[rows * stride];
             float arc = 0f;
             for (int j = 0; j < rows; j++)
             {
@@ -511,31 +504,18 @@ namespace Spork.FishStage
                     tris.Add(a); tris.Add(b); tris.Add(c);
                     tris.Add(b); tris.Add(d); tris.Add(c);
                 }
-            var mesh = new Mesh { name = "cave" };
-            mesh.vertices = verts;
-            mesh.uv = uvs;
-            mesh.SetTriangles(tris, 0);
+            var shape = new Shape("cave", verts, tris.ToArray()).Smooth();
             // Faces must point away from the wall's middle (out on the outside, in on the inside): flip if they don't.
-            mesh.RecalculateNormals();
-            var nrm = mesh.normals;
             int outerProbe = (rows - 3) * stride, innerProbe = 2 * stride;
-            bool flip = Vector3.Dot(nrm[outerProbe], verts[outerProbe]) < 0f || Vector3.Dot(nrm[innerProbe], verts[innerProbe]) > 0f;
-            if (flip)
+            if (Vector3.Dot(shape.normals[outerProbe], verts[outerProbe]) < 0f || Vector3.Dot(shape.normals[innerProbe], verts[innerProbe]) > 0f)
             {
-                for (int k = 0; k < tris.Count; k += 3) { int s = tris[k + 1]; tris[k + 1] = tris[k + 2]; tris[k + 2] = s; }
-                mesh.SetTriangles(tris, 0);
-                mesh.RecalculateNormals();
-                nrm = mesh.normals;
+                for (int k = 0; k < shape.tris.Length; k += 3) (shape.tris[k + 1], shape.tris[k + 2]) = (shape.tris[k + 2], shape.tris[k + 1]);
+                shape.Smooth();
             }
             // Smooth across the join where the rings meet themselves.
-            for (int j = 0; j < rows; j++)
-            {
-                var n = (nrm[j * stride] + nrm[j * stride + cols]).normalized;
-                nrm[j * stride] = nrm[j * stride + cols] = n;
-            }
-            mesh.normals = nrm;
-            mesh.RecalculateBounds();
-            return mesh;
+            var nrm = shape.normals;
+            for (int j = 0; j < rows; j++) nrm[j * stride] = nrm[j * stride + cols] = (nrm[j * stride] + nrm[j * stride + cols]).normalized;
+            return shape;
         }
 
         /// True if the point is inside the cave.
@@ -586,7 +566,9 @@ namespace Spork.FishStage
         }
 
         /// True if a ball of this radius at p would be inside a rock or the cave's wall (not the seabed or the water).
-        public bool Blocked(Vector3 p, float radius)
+        public bool Blocked(Vector3 p, float radius) => Blocked(rocks, caveCentre, caveOpening, p, radius);
+
+        internal static bool Blocked(List<Rock> rocks, Vector3 caveCentre, Vector3 caveOpening, Vector3 p, float radius)
         {
             foreach (var r in rocks)
             {
@@ -596,7 +578,7 @@ namespace Spork.FishStage
             }
             // (The outside is bumpy: a little more room there, except round the mouth.)
             float bumps = (p - caveCentre).magnitude > CaveOuter && Vector3.Angle(p - caveCentre, caveOpening) > CaveOpening + 30f ? 0.8f : 0f;
-            if (CaveGap(p, out _) < radius + bumps) return true;
+            if (CaveGap(caveCentre, caveOpening, p, out _) < radius + bumps) return true;
             return SeabedY(p.x, p.z) > p.y - radius * 0.5f;
         }
 

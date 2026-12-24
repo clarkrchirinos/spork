@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Spork.Cell;
 using Spork.Creature;
 using Spork.CreatureStage;
 using UnityEngine;
@@ -14,13 +15,35 @@ namespace Spork.FishStage
         /// The bare sand and the way up the beach stay open (m from the middle), and trees keep apart.
         public const float Way = 13f, Apart = 6.5f;
 
-        /// Where they stand (for the checks).
-        public static List<Vector3> Plant(Transform parent)
+        /// Where they stand, and the meshes they are joined into.
+        public class Wood
+        {
+            public readonly List<Vector3> at = new List<Vector3>();
+            public readonly Dictionary<int, Joined> parts = new Dictionary<int, Joined>();
+        }
+
+        /// Puts them up. Gives where they stand (for the checks).
+        public static List<Vector3> Plant(Transform parent, Wood wood)
+        {
+            foreach (var p in wood.parts)
+            {
+                var go = new GameObject("trees " + p.Key);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = p.Value.Make();
+                go.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("SeaPlant");
+            }
+            return wood.at;
+        }
+
+        /// Works out where they stand, and their shapes. (Can be done on any core.)
+        public static Wood Grow()
         {
             var rnd = new System.Random(91);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            var at = new List<Vector3>();
-            var parts = new Dictionary<int, List<CombineInstance>>();
+            var wood = new Wood();
+            var (at, parts) = (wood.at, wood.parts);
+            var shapes = new Shape[Shapes];
+            System.Threading.Tasks.Parallel.For(0, Shapes, BayShapes.Cores, k => { var s = new Sculpt(); Tree(s, k, Leaves[k], Bark); shapes[k] = s.Shape("beach tree").Smooth().Shrink(); });
             void Try(float x, float z)
             {
                 float y = Bay.SeabedY(x, z);
@@ -29,8 +52,8 @@ namespace Spork.FishStage
                 if (at.Exists(o => (o - p).sqrMagnitude < Apart * Apart)) return;
                 at.Add(p);
                 int side = x < -40f ? 0 : x > 40f ? 1 : 2;
-                if (!parts.TryGetValue(side, out var list)) parts[side] = list = new List<CombineInstance>();
-                list.Add(new CombineInstance { mesh = Tree(rnd.Next(Shapes)), transform = Matrix4x4.TRS(p, Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.85f, 1.45f)) });
+                if (!parts.TryGetValue(side, out var list)) parts[side] = list = new Joined("beach trees", true);
+                list.Add(shapes[rnd.Next(Shapes)], Matrix4x4.TRS(p, Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.85f, 1.45f)));
             }
             for (int tries = 0; at.Count < Beach && tries < 900; tries++)
             {
@@ -38,26 +61,18 @@ namespace Spork.FishStage
                 if (Mathf.Abs(x) > Way) Try(x, Bay.ShoreZ + R(20f, Bay.BeachEnd - 4f));
             }
             for (int tries = 0; at.Count < Beach + Hills && tries < 1500; tries++) Try((rnd.Next(2) == 0 ? -1f : 1f) * R(Bay.HalfWidth - 4f, Bay.HalfWidth + 20f), R(Bay.DeepZ, Bay.ShoreZ + 30f));
-            foreach (var p in parts)
-            {
-                var mesh = new Mesh { name = "beach trees", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-                mesh.CombineMeshes(p.Value.ToArray(), true, true);
-                var go = new GameObject("trees " + p.Key);
-                go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterial = Cell.Sea.Look("SeaPlant");
-            }
-            return at;
+            System.Threading.Tasks.Parallel.ForEach(parts.Values, BayShapes.Cores, p => p.Work());
+            return wood;
         }
 
         static readonly Color[] Leaves = { new Color(0.93f, 0.5f, 0.72f), new Color(0.72f, 0.32f, 0.8f), new Color(0.97f, 0.62f, 0.78f), new Color(0.6f, 0.26f, 0.72f) };
         static readonly Color Bark = new Color(0.4f, 0.27f, 0.21f);
 
-        /// About 5 m high. (Colour a is how much a spot moves in the wind.)
-        static Mesh Tree(int which) => Tree("beach tree" + which, which, Leaves[which], Bark);
+        /// A leafy tree in any colours, about 5 m high, with its light painted on (COLOR as Spork/SeaPlant and Spork/Meadow want it:
+        /// a is how much a spot moves in the wind).
+        public static Mesh Tree(string name, int which, Color leaf, Color bark) => Sculpt.Cached(name, s => Tree(s, which, leaf, bark));
 
-        /// A leafy tree in any colours, with its light painted on (COLOR as Spork/SeaPlant and Spork/Meadow want it).
-        public static Mesh Tree(string name, int which, Color leaf, Color bark) => Sculpt.Cached(name, s =>
+        static void Tree(Sculpt s, int which, Color leaf, Color bark)
         {
             var rnd = new System.Random(which * 9 + 4);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
@@ -88,6 +103,6 @@ namespace Spork.FishStage
                     s.Patch(2, 1, (u, v) => foot + tip * u + across * (v - 0.5f) * 2f * w * (u < 0.01f ? 0.25f : u < 0.6f ? 1f : 0.05f), (u, v) => Own(Color.Lerp(c, Color.white, 0.12f * u) * own, 0.05f + 0.12f * u));
                 }
             }
-        });
+        }
     }
 }

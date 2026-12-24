@@ -539,7 +539,10 @@ namespace Spork.Gameplay
             chunks.NewPool();
             cam.Snap();
             hud.Refresh();
+            // From the last pool it goes on to the sea: that is worked out by the time the cell is ready to leave.
+            if (zone == Zones.All.Length - 1) FishStage.BayShapes.Prepare();
         }
+
         /// Call Mate (the button or E): the cell sings out, and a mate comes to lay an egg, which leads into the cell editor.
         public void CallMate()
         {
@@ -603,10 +606,11 @@ namespace Spork.Gameplay
         }
 
         /// How long the fade to the fish stage takes after ! is pressed.
-        public const float LeaveTime = 1.2f;
+        public const float LeaveTime = 0.8f;
 
         IEnumerator LeavePool()
         {
+            MainMenu.Fetch(StageHandoff.FishScene);
             for (float t = 0f; t < LeaveTime; t += Time.unscaledDeltaTime)
             {
                 hud.SetFade(new Color(0.06f, 0.3f, 0.38f), t / LeaveTime);

@@ -17,6 +17,12 @@ namespace Spork.CreatureStage
         /// A ball with every point as far out as you like, smooth all over.
         internal static Mesh Lump(int lon, int lat, System.Func<Vector3, float> far)
         {
+            var s = LumpShape(lon, lat, far);
+            return Whole(new List<Vector3>(s.verts), new List<int>(s.tris));
+        }
+
+        internal static Shape LumpShape(int lon, int lat, System.Func<Vector3, float> far)
+        {
             var verts = new List<Vector3>();
             void Point(Vector3 d) => verts.Add(d * far(d));
             Point(Vector3.up);
@@ -46,7 +52,7 @@ namespace Spork.CreatureStage
                     Face(At(j + 1, i + s), At(j + 1, i + s - 1), At(j, i));
                 }
             }
-            return Whole(verts, tris);
+            return new Shape("lump", verts.ToArray(), tris.ToArray());
         }
 
         static Mesh Whole(List<Vector3> verts, List<int> tris)

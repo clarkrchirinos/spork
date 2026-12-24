@@ -139,7 +139,7 @@ namespace Spork.Creature
             float pupil = slit ? 3f : 21f;
             s.Rings(EyeR, new[]
             {
-                (0f, slit ? Ink.Paint(iris, 0.95f) : night), (pupil, slit ? Ink.Paint(iris, 0.95f) : night), (pupil + 1.5f, Ink.Paint(Dark(iris, 0.7f), 0.95f)), (32f, Ink.Paint(Light(iris, 0.22f), 0.95f)),
+                (0f, slit ? Ink.Paint(iris, 0.95f) : night), (pupil * 0.33f, slit ? Ink.Paint(iris, 0.95f) : night), (pupil * 0.67f, slit ? Ink.Paint(iris, 0.95f) : night), (pupil, slit ? Ink.Paint(iris, 0.95f) : night), (pupil + 1.5f, Ink.Paint(Dark(iris, 0.7f), 0.95f)), (32f, Ink.Paint(Light(iris, 0.22f), 0.95f)),
                 (40f, Ink.Paint(iris, 0.95f)), (45f, rim), (47.5f, rim), (50f, white), (64f, white), (82f, white), (102f, white), (126f, white), (152f, white), (179f, white),
             });
             if (slit) s.Ball(P(0, 0, EyeR * 0.93f), P(0.02f, 0.088f, 0.0145f), night, 14, 9);

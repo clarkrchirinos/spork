@@ -23,7 +23,7 @@ namespace Spork.WarStage
         /// Who comes: the big guns, and the best ones.
         static readonly GunType[][] Guns =
         {
-            new[] { GunType.Shotgun, GunType.Shotgun, GunType.Sniper, GunType.Shotgun },
+            new[] { GunType.Shotgun, GunType.Shotgun, GunType.Sniper, GunType.Shotgun, GunType.Shotgun },
             new[] { GunType.Fast, GunType.Pistol, GunType.Shotgun, GunType.Pistol, GunType.Fast },
         };
 
@@ -130,7 +130,7 @@ namespace Spork.WarStage
             var colour = TribeColours.All[Mathf.Clamp(isle.colour, 0, TribeColours.All.Length - 1)];
             var spots = Shores();
             if (spots.Count == 0) { from = 0; return; }
-            crew = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 5, at = flag.at, flagAt = flag.at, looks = isle.tribe.design, style = Mathf.Clamp(isle.tribe.hut, 0, 3), colour = colour, leash = 110f, fights = (Fighter)k, gifts = new string[0] };
+            crew = new Camp { camps = camps, side = Side.Raiders, raid = true, from = k, index = 5, at = flag.at, flagAt = flag.at, looks = isle.tribe.design, style = Mathf.Clamp(isle.tribe.hut, 0, 3), colour = colour, leash = 110f, fights = (Fighter)k, gifts = new string[0] };
             crew.root = new GameObject("landing").transform;
             crew.root.SetParent(game.transform, false);
             // (Your flag comes down, theirs goes up.)

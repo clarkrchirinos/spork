@@ -65,6 +65,7 @@ namespace Spork.EditorTools
                 Run(1.2f);
                 Expect($"somebody fights you: the fighting tune ({m.fight.source.volume:0.00}), and the other goes", m.Fighting && m.fight.now == 1f && m.fight.on && !m.walk.on && m.fight.source.volume <= 0.4f);
                 foreach (var s in camp.soldiers) s.Hit(9999f, war.player.transform.position, s.Middle);
+                camp.reserve.Off();
                 foreach (var c in war.camps.roam) foreach (var s in c.soldiers) s.Hit(9999f, war.player.transform.position, s.Middle);
                 war.Step(dt);
                 bool alone = !war.camps.Hittable.Any(s => s.Fighting);

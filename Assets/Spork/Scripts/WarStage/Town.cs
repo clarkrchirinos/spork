@@ -42,7 +42,7 @@ namespace Spork.WarStage
             new[] { GunType.Pistol }, new[] { GunType.Pistol, GunType.Pistol, GunType.Pistol, GunType.Fast, GunType.Pistol },
             new[] { GunType.Shotgun, GunType.Shotgun, GunType.Sniper, GunType.Shotgun }, new[] { GunType.Fast, GunType.Sniper, GunType.Pistol, GunType.Shotgun, GunType.Fast },
         };
-        static readonly GunType[] RaidGuns = { GunType.Pistol, GunType.Fast, GunType.Pistol, GunType.Shotgun };
+        static readonly GunType[] RaidGuns = { GunType.Pistol, GunType.Fast, GunType.Pistol, GunType.Shotgun, GunType.Pistol };
 
         /// Somebody without a gun. Nobody can hit it.
         public class Folk
@@ -139,6 +139,8 @@ namespace Spork.WarStage
                 }
             else if (kind == 3 && plot.Room(24f, 8.6f, 1.9f, 2.4f) is Vector3 l) towers.Add(TownWall.Tower(camps, post.root, l, Quaternion.LookRotation(Flat(l - at)).eulerAngles.y, post.colour));
             int huts = 0;
+            post.from = kind;
+            var inside = new List<(Vector3, Vector3)>();
             // (Open on the side you come from.)
             foreach (float turn in new[] { 180f, 125f, 235f, 75f, 285f })
                 if (plot.Room(turn, 10.2f, StrangerHuts.Radius + 0.2f, 2.4f) is Vector3 p)
@@ -149,6 +151,7 @@ namespace Spork.WarStage
                     camps.Block(p, StrangerHuts.Radius, 4f);
                     if (huts++ == 0) VillageTrim.Landmark(hut, post.style, post.colour); else VillageTrim.Yard(hut, post.style, post.colour);
                     doors.Add(game.Ground(p + to * (StrangerHuts.Radius + 0.5f)));
+                    inside.Add(camps.Door(p, at));
                 }
             camps.Flag(post, plot.Room(40f, 4.2f, 0.3f) ?? at + Vector3.right * 3f);
             camps.Bench(post, plot.Room(-60f, 5.2f, 1f) ?? at + Vector3.left * 5f);
@@ -171,6 +174,8 @@ namespace Spork.WarStage
                 // Two of the clever ones go round behind you.
                 if (kind == 3 && k - towers.Count < 2) s.flank = (k - towers.Count) * 2 - 1;
             }
+            // (Only when it is war.)
+            if (!IsBeaten) post.reserve = new Reserve(post, Tough.InTown(kind), inside, () => hostile && save.state == 0);
             for (int k = 0; k < 5; k++)
                 if (plot.Room(k * 72f + 30f, 4.4f + k % 2 * 1.4f, 0.6f) is Vector3 p) folk.Add(Person(p, k));
             camps.Tidy(plot);
@@ -253,7 +258,7 @@ namespace Spork.WarStage
         /// One guard fewer for every camp you have taken.
         public void Thin()
         {
-            while (!Fights && post.soldiers.Count - 1 > GuardsNow)
+            while (!Fights && post.reserve?.Busy != true && post.soldiers.Count - 1 > GuardsNow)
             {
                 var s = post.soldiers[post.soldiers.Count - 1];
                 post.soldiers.Remove(s);
@@ -400,7 +405,7 @@ namespace Spork.WarStage
         public void StartRaid()
         {
             if (raid != null) return;
-            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, index = 8, at = at, looks = kind == 0 || camps.all.Count == 0 ? post.looks : camps.all[0].looks, style = kind == 0 || camps.all.Count == 0 ? post.style : camps.all[0].style, colour = kind == 0 ? Color.Lerp(post.colour, Color.black, 0.45f) : game.RaiderColour, leash = 95f, gifts = new string[0] };
+            raid = new Camp { camps = camps, side = Side.Raiders, raid = true, from = kind, index = 8, at = at, looks = kind == 0 || camps.all.Count == 0 ? post.looks : camps.all[0].looks, style = kind == 0 || camps.all.Count == 0 ? post.style : camps.all[0].style, colour = kind == 0 ? Color.Lerp(post.colour, Color.black, 0.45f) : game.RaiderColour, leash = 95f, gifts = new string[0] };
             raid.root = new GameObject("raid").transform;
             raid.root.SetParent(game.transform, false);
             // From a side where one can walk, not out of the village, and not right behind you.
@@ -506,13 +511,17 @@ namespace Spork.WarStage
         void StepPeople(float dt)
         {
             var p = game.player;
-            foreach (var s in post.soldiers) if (Away < 130f) s.Step(dt);
+            if (Away < 130f)
+            {
+                foreach (var s in post.soldiers) s.Step(dt);
+                post.reserve?.Step(dt);
+            }
             if (hostile)
             {
                 if (Foes && !post.Empty) return;
                 if (post.Empty) { if (!told) { told = true; camps.News($"The {Name} give up. Raise your flag!"); } return; }
                 // They calm down when you have gone and nobody looks for you any more.
-                calm = Away < 110f && post.soldiers.Any(s => s.Fighting) || Away < 45f ? 0f : calm + dt;
+                calm = Away < 110f && post.soldiers.Any(s => s.Fighting) || Away < 45f || post.reserve?.Next == true ? 0f : calm + dt;
                 if (calm > 3f) { Calm(); camps.News(save.wrongs > 1 ? $"The {Name} are quiet again." : $"The {Name} have calmed down."); if (save.wrongs > 1) return; }
                 return;
             }

@@ -123,11 +123,11 @@ namespace Spork.EditorTools
                 // ---------- Beating them; your squad ----------
                 Open();
                 StandOff(war, two.at, 9f);
-                foreach (var s in two.soldiers) s.Hit(50f, p.transform.position, s.Middle);
+                foreach (var s in two.soldiers) s.Hit(s.most * 0.6f, p.transform.position, s.Middle);
                 Expect("two of them, hit: both fight, neither runs", two.soldiers.All(s => s.Fighting));
-                foreach (var s in two.soldiers) s.Hit(50f, p.transform.position, s.Middle);
+                foreach (var s in two.soldiers) s.Hit(s.most * 0.6f, p.transform.position, s.Middle);
                 Run(3f);
-                Expect("100 damage is enough for one, and there is no flag to raise", two.soldiers.All(s => s.mood == Soldier.Mood.Gone) && !war.hud.events.Last.Contains("Raise your flag") && war.camps.AtFlag == null && war.data.war.town.wrongs == 0);
+                Expect($"two hits of {two.soldiers[0].most * 0.6f:0} are enough for one, and there is no flag to raise", two.soldiers.All(s => s.mood == Soldier.Mood.Gone) && !war.hud.events.Last.Contains("Raise your flag") && war.camps.AtFlag == null && war.data.war.town.wrongs == 0);
                 war.camps.Again();
                 Expect("beaten yourself, you find them where they were", two.soldiers.All(s => s.mood == Soldier.Mood.Calm));
 

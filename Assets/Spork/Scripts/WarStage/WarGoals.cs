@@ -80,6 +80,14 @@ namespace Spork.WarStage
             return ($"Meet the {town.Name}: put your gun away ({(game.player.gunAway ? "done" : "H")}), and talk to their chief", town.at, false);
         }
 
+        /// In the middle of a fight for a camp or town: how many are still against you (0: there is no such fight).
+        int Left(Vector3 at)
+        {
+            var town = game.camps.town;
+            var c = game.camps.all.Find(k => !k.taken && k.Fighting && Off(k.at) < TownNear && Flat(k.at - at).magnitude < 1f) ?? (town != null && town.hostile && town.post.Fighting && Off(town.at) < TownNear && Flat(town.at - at).magnitude < 1f ? town.post : null);
+            return c == null ? 0 : c.Seen + (c == town?.post && town.FriendsHere ? town.friends.Up : 0);
+        }
+
         public void Step(float dt, bool hidden)
         {
             clock += dt;
@@ -88,7 +96,7 @@ namespace Spork.WarStage
             {
                 look = Look;
                 (Text, Where, Danger) = hidden ? ("", null, false) : Now();
-                Way = Where is Vector3 w ? LandGoals.Tell(game.player.transform.position, w, game.player.Look * Vector3.forward) : "";
+                Way = Where is not Vector3 w ? "" : Left(w) is int n && n > 0 ? $"{n} of them left" : LandGoals.Tell(game.player.transform.position, w, game.player.Look * Vector3.forward);
             }
             bool on = Where.HasValue && Off(Where.Value) > MarkerNear;
             if (marker.gameObject.activeSelf != on) marker.gameObject.SetActive(on);

@@ -174,6 +174,8 @@ namespace Spork.EditorTools
                 float before = shielded.health;
                 shielded.Hit(60f, front, shielded.Middle);
                 Expect("a heavy shot knocks it down, and the next one hits", shielded.health == before && shielded.Hit(25f, front, shielded.Middle) && shielded.health < before);
+                // (Those in the huts have a check of their own.)
+                town.post.reserve.Off();
                 foreach (var s in town.post.soldiers) for (int i = 0; i < 12 && s.Able; i++) { s.lowered = 9f; s.Hit(60f, s.at + Vector3.forward, s.Middle); }
                 Run(1f, () => p.health = 100f);
                 Expect("all beaten, the chief gives up", town.GivesUp);
@@ -201,6 +203,7 @@ namespace Spork.EditorTools
                 }
                 Expect($"a hit takes half your health ({worst:0}), only one of them shoots at a time ({most}), and it loads first ({glows:0.0} s of glowing)", Mathf.Abs(worst - Soldier.BigHurts) < 1f && most == 1 && glows > 0.9f);
                 Expect("nobody ducks or runs away", town.post.soldiers.All(s => s.mood != Soldier.Mood.Flee && s.Low == 0f));
+                town.post.reserve.Off();
                 foreach (var s in town.post.soldiers) for (int i = 0; i < 12 && s.Able; i++) s.Hit(60f, p.transform.position, s.Middle);
                 Run(1f, () => p.health = 100f);
                 p.Stand(town.post.flagAt + Vector3.right * 1.2f, 0f);
@@ -245,6 +248,7 @@ namespace Spork.EditorTools
                 Expect($"with all camps taken there are fewer ({town.post.soldiers.Count - 1} guards)", town.post.soldiers.Count == 5);
                 foreach (var i in war.data.war.isles) if (i != war.data.war.isles[2]) i.town.state = 1;
                 war.data.war.town.state = 1;
+                town.post.reserve.Off();
                 foreach (var s in town.post.soldiers) for (int i = 0; i < 12 && s.Able; i++) s.Hit(60f, p.transform.position, s.Middle);
                 Run(0.5f, () => p.health = 100f);
                 war.camps.Take(town.post);

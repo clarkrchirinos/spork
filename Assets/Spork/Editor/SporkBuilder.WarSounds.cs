@@ -181,6 +181,7 @@ namespace Spork.EditorTools
 
                 // A camp turns yours.
                 foreach (var x in camp.soldiers) x.Hit(9999f, p.transform.position, x.Middle);
+                camp.reserve.Off();
                 Run(Soldier.DownFor + 0.3f);
                 p.Stand(war.Ground(camp.flagAt + Vector3.forward * 1.2f), 0f);
                 p.usePressed = true;
@@ -237,6 +238,7 @@ namespace Spork.EditorTools
                 StandOff(war, big.at, 10f);
                 big.Alarm(p.transform.position);
                 Expect("the big guns have a sound of their own", More(Noise.Biggun, () => Run(15f)) > 1);
+                town.post.reserve.Off();
                 foreach (var x in town.post.soldiers) for (int i = 0; i < 12 && x.Able; i++) x.Hit(60f, p.transform.position, x.Middle);
                 Run(1f);
                 p.Stand(town.post.flagAt + Vector3.right * 1.2f, 0f);

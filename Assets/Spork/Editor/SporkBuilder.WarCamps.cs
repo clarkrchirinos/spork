@@ -68,7 +68,8 @@ namespace Spork.EditorTools
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 void Fresh(Camp c, Soldier only = null)
                 {
-                    foreach (var o in camps.all) o.Again();
+                    // (Those in the huts have a check of their own.)
+                    foreach (var o in camps.all) { o.Again(); o.reserve.Off(); }
                     if (only != null) foreach (var s in c.soldiers) if (s != only) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); }
                     p.LetGo();
                     p.health = FirstPerson.Most;
@@ -142,7 +143,7 @@ namespace Spork.EditorTools
                 watch.Stop();
                 worst = watch.Elapsed.TotalMilliseconds / frames;
                 int fired = big.soldiers.Sum(s => s.fired - before[s]), struck = big.soldiers.Sum(s => s.struck);
-                Expect($"five against you, standing in the open for 12 s: {fired} shots, {struck} hit, at most {most} at once, none before it had shouted", fired > 8 && struck > 0 && struck < fired * 0.6f && most <= Camps.MostAtOnce && early == 0);
+                Expect($"five against you, standing in the open for 12 s: {fired} shots, {struck} hit, at most {most} at once, none before it had shouted", fired > 8 && struck > 0 && struck < fired * 0.6f && most <= war.camps.MostAtOnce && early == 0);
                 Expect($"a step of the whole fight costs {worst:0.0} ms", worst < 8f);
                 Expect("nobody stands in a trunk, a wall or the sea", big.soldiers.All(s => war.finder.Stands(s.at)));
                 Expect("no workbench in a fight", camps.Fighting && !war.AtBench);
@@ -178,7 +179,7 @@ namespace Spork.EditorTools
                 p.Hurt(500f, camp.at);
                 Expect("at nothing left it gets dark", war.fallen > 0f && p.health == 0f);
                 Run(WarStageGame.DarkFor + 0.2f);
-                Expect("and you wake up at home, well, and the camp is full again", war.fallen == 0f && p.health == FirstPerson.Most && Flat(p.transform.position - war.startAt).magnitude < 0.5f && camp.Up == camp.soldiers.Count && camp.soldiers.All(s => s.health == s.most && s.mood == Soldier.Mood.Calm) && war.hud.events.Last.Contains("wake up at home"));
+                Expect("and you wake up at home, well, and the camp is full again", war.fallen == 0f && p.health == FirstPerson.Most && Flat(p.transform.position - war.startAt).magnitude < 0.5f && camp.Up == camp.soldiers.Count + camp.reserve.most && camp.reserve.most > 0 && camp.soldiers.All(s => s.health == s.most && s.mood == Soldier.Mood.Calm) && war.hud.events.Last.Contains("wake up at home"));
 
                 // ---------- Beating them ----------
                 Fresh(camp, one);
@@ -247,6 +248,7 @@ namespace Spork.EditorTools
                 Expect("while they are there the flag can't be raised", camps.AtFlag == null);
                 Expect("parts of the camp have a padlock before", !war.data.war.gunParts.Contains(camp.gifts[0]) && !GunParts.Get(camp.gifts[0]).start && !GunParts.AllOpen);
                 foreach (var s in camp.soldiers) s.Hit(9999f, p.transform.position, s.Middle);
+                camp.reserve.Off();
                 Run(Soldier.DownFor + 0.3f);
                 Expect("when they are gone it can", camps.AtFlag == camp && war.hud.prompt.text.Contains("raise your flag"));
                 p.usePressed = true;
@@ -345,6 +347,7 @@ namespace Spork.EditorTools
                 Run(0.9f, () => LookAt(war, near.at + Vector3.up * 0.4f));
                 Shoot("beaten");
                 foreach (var s in camp.soldiers.Where(s => s.Standing)) s.Hit(9999f, war.player.transform.position, s.Middle);
+                camp.reserve.Off();
                 Run(Soldier.DownFor + 0.3f);
                 war.player.health = 100f;
                 war.player.Stand(war.Ground(camp.flagAt + Flat(camp.flagAt - camp.at).normalized * 2.2f), 0f);

@@ -76,7 +76,12 @@ namespace Spork.WarStage
         bool told;
         Color shown;
 
-        public int Up => soldiers.Count(s => s.Able);
+        public int Up => soldiers.Count(s => s.Able) + (reserve?.left ?? 0);
+        /// Those you know of.
+        public int Seen => soldiers.Count(s => s.Able) + (reserve != null && reserve.called ? reserve.left : 0);
+        /// Who comes out of the huts when half of them are beaten (null: nobody), and from which island they are (that says how tough they are).
+        public Reserve reserve;
+        public int from;
         /// Nobody is left who fights.
         public bool Empty => Up == 0;
         public bool Fighting => soldiers.Exists(s => s.Fighting);
@@ -88,7 +93,10 @@ namespace Spork.WarStage
             var g = camps.game;
             float away = Vector3.ProjectOnPlane(you - at, Vector3.up).magnitude;
             if (!taken && (away < (spears ? 75f : 130f) || Fighting))
+            {
                 foreach (var s in soldiers) s.Step(dt);
+                reserve?.Step(dt);
+            }
             if (side == Side.Raiders && !raid && !spears && !taken && Empty && !told) { told = true; camps.News("The camp is empty. Raise your flag!"); }
             Wave(dt);
             if (flames != null && away < 90f) Firelight.Flicker(flames, camps.clock + index, 0.62f);
@@ -168,6 +176,7 @@ namespace Spork.WarStage
         {
             if (taken) return;
             told = helping = false;
+            reserve?.Again();
             foreach (var s in soldiers) s.Again();
         }
     }
@@ -175,7 +184,8 @@ namespace Spork.WarStage
     /// The three camps of the island: where they stand, who may shoot, and taking them.
     public class Camps
     {
-        public const int Many = 3, MostAtOnce = 3;
+        public const int Many = 3;
+        public int MostAtOnce => Tough.AtOnce(game.data.war.at);
         public const float PoleHigh = 5.4f, Size = 9f;
         public static readonly string[][] Gifts = { new[] { "wide", "bell" }, new[] { "wrapped", "crown" }, new[] { "crystal", "drum" } };
         /// For each island its three camps: who carries what (the first one has the crown).
@@ -415,6 +425,8 @@ namespace Spork.WarStage
             c.root.position = at;
             var dice = new System.Random(Island.Map * 7 + i);
             var plot = new Plot(g, at, 1.6f);
+            c.from = g.data.war.at;
+            var huts = new List<(Vector3, Vector3)>();
             Fire(c);
             foreach (float turn in new[] { 150f, 215f })
                 if (plot.Room(turn, 6.4f, StrangerHuts.Radius) is Vector3 p)
@@ -422,6 +434,7 @@ namespace Spork.WarStage
                     var hut = StrangerHuts.Hut(c.style, c.root, c.colour);
                     hut.SetPositionAndRotation(p, Quaternion.LookRotation(Flat(at - p)));
                     Block(p, StrangerHuts.Radius, 4f);
+                    huts.Add(Door(p, at));
                 }
             Flag(c, plot.Room(35f, 2.7f, 0.3f) ?? at + Vector3.right * 2.2f);
             Bench(c, plot.Room(-70f, 4.2f, 1f) ?? at + Vector3.left * 4f);
@@ -432,10 +445,22 @@ namespace Spork.WarStage
 
             // Those who live here.
             if (!c.taken)
+            {
                 for (int k = 0; k < Guns[g.data.war.at][i].Length; k++) Settle(c, Guns[g.data.war.at][i][k], plot.Room(k * 137f, 3.4f + k % 3 * 1.3f, 0.6f) ?? at, k == 0);
+                c.reserve = new Reserve(c, Tough.InHuts(c.from, i), huts);
+                // (Over the sea one of them goes round behind you.)
+                if (c.from > 0) c.soldiers[c.soldiers.Count - 1].flank = i % 2 * 2 - 1;
+            }
             Tidy(plot);
             c.Step(0f, at + Vector3.right * 200f);
             return c;
+        }
+
+        /// Inside a hut that looks this way, and before its door.
+        public (Vector3 inside, Vector3 door) Door(Vector3 hut, Vector3 to)
+        {
+            var way = Flat(to - hut).normalized;
+            return (game.Ground(hut + way * 1.1f), game.Ground(hut + way * (StrangerHuts.Radius + 0.7f)));
         }
 
         /// Somebody new in this group.
@@ -549,7 +574,7 @@ namespace Spork.WarStage
             squad.Step(dt);
         }
 
-        /// Never more than three shoot at you at once.
+        /// Never more than so many shoot at you at once (`Tough.AtOnce`).
         /// (And only one with a big gun at a time.)
         public bool MayShoot(Soldier s) => s.camp.fights == Fighter.Big && !s.Shooting && Hittable.Any(o => o.Shooting && o.camp.fights == Fighter.Big) ? false : s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
 

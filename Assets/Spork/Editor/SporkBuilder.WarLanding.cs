@@ -261,7 +261,7 @@ namespace Spork.EditorTools
                 }
                 void Open(SaveData d) { Random.InitState(6); war = OpenOutside(null, 0, d); war.camps.squad.StayHome(); }
                 Camp Near(Vector3 p) => war.camps.all.Where(c => !c.taken).OrderBy(c => Flat(c.at - p).magnitude).First();
-                void Empty(Camp c) { foreach (var s in c.soldiers) if (s.Standing) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); } }
+                void Empty(Camp c) { c.reserve?.Off(); foreach (var s in c.soldiers) if (s.Standing) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); } }
 
                 // ---------- At home ----------
                 Open(null);

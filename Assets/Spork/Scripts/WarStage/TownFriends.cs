@@ -38,7 +38,7 @@ namespace Spork.WarStage
             }
             if (waysIn.Count == 0) return;
             var theirs = game.data.war.TownOf(FriendKind);
-            friends = new Camp { camps = camps, side = Side.Town, index = 8, at = at, looks = theirs.tribe.design, style = Mathf.Clamp(theirs.tribe.hut, 0, 3), colour = TribeColours.All[Mathf.Clamp(theirs.colour, 0, TribeColours.All.Length - 1)], leash = 95f, helping = true, fights = (Fighter)FriendKind, gifts = new string[0] };
+            friends = new Camp { camps = camps, side = Side.Town, from = FriendKind, index = 8, at = at, looks = theirs.tribe.design, style = Mathf.Clamp(theirs.tribe.hut, 0, 3), colour = TribeColours.All[Mathf.Clamp(theirs.colour, 0, TribeColours.All.Length - 1)], leash = 95f, helping = true, fights = (Fighter)FriendKind, gifts = new string[0] };
             friends.root = new GameObject("friends").transform;
             friends.root.SetParent(game.transform, false);
             for (int k = 0; k < FriendsMost; k++) camps.Settle(friends, Guns[FriendKind][1 + k % (Guns[FriendKind].Length - 1)], waysIn[0].at, false);

@@ -87,6 +87,7 @@ namespace Spork.EditorTools
                         Expect($"{at}: and beat them", !one.Able);
                         // The town lost: the others run, and don't stand in the way of your flag.
                         foreach (var s in town.post.soldiers) Beat(s);
+                        town.post.reserve.Off();
                         Run(0.3f);
                         Expect($"{at}: the town gives up, though some of them are left, and they run", town.GivesUp && town.friends.Up == 0 && town.friends.soldiers.Any(s => s.mood == Soldier.Mood.Flee));
                         p.Stand(town.post.flagAt + Vector3.right * 1.2f, 0f);

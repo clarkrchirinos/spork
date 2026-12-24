@@ -127,6 +127,7 @@ namespace Spork.EditorTools
                     var theirs = c.colour;
                     int had = PaintedIn(c, theirs), mine = PaintedIn(c, war.Colour);
                     foreach (var x in c.soldiers) x.Hit(9999f, p.transform.position, x.Middle);
+                    c.reserve.Off();
                     p.health = 100f;
                     p.Stand(war.Ground(c.flagAt + Vector3.forward * 1.2f), 0f);
                     Run(Soldier.DownFor + 0.3f, () => p.health = 100f);
@@ -310,6 +311,7 @@ namespace Spork.EditorTools
                 Run(0.3f);
                 Shoot("camp-theirs");
                 foreach (var x in camp.soldiers) x.Hit(9999f, p.transform.position, x.Middle);
+                camp.reserve.Off();
                 var stood = p.transform.position;
                 float yaw = p.yaw, pitch = p.pitch;
                 Run(Soldier.DownFor + 0.3f);

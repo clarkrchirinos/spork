@@ -50,6 +50,8 @@ namespace Spork.WarStage
         public float? deck;
         /// It stands on a tower and stays there.
         public bool perch;
+        /// It is just coming out of a hut.
+        public bool indoors;
         /// It goes round behind you, on this side (0: it doesn't).
         public int flank;
         /// The shield before it, and how long it still hangs down.
@@ -155,7 +157,7 @@ namespace Spork.WarStage
                 StrangerHuts.Stick(b, new Vector3(0f, 0.12f, 0f), new Vector3(0f, 0.46f, 0f), 0.03f, 0.055f);
                 MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.02f, 0f), Vector3.zero, Vector3.one * 0.05f), 12, 8);
             });
-            most = health = crown ? 150f : c.spears ? 80f : Kind == Fighter.Big ? 120f : 100f;
+            most = health = (crown ? 150f : c.spears ? 80f : Kind == Fighter.Big ? 120f : 100f) * (c.side == Side.Yours ? Tough.SquadHealth : Tough.Health(c.from));
             clock = Random.value * 20f;
             look = Random.value * 0.2f;
             yaw = Random.value * 360f;
@@ -273,7 +275,7 @@ namespace Spork.WarStage
         }
 
         /// Badly hurt, or hurt and nearly alone.
-        bool Afraid => !leader && !perch && !camp.spears && camp.fights != Fighter.Big && Side != Side.Yours && (health < most * 0.35f || health < most * 0.7f && camp.Up <= 1);
+        bool Afraid => !leader && !perch && !camp.spears && camp.fights != Fighter.Big && Side != Side.Yours && (health < most * 0.18f || health < most * 0.4f && camp.Up <= 1);
 
         void Fall()
         {
@@ -385,7 +387,7 @@ namespace Spork.WarStage
 
         public void Step(float dt)
         {
-            if (mood == Mood.Gone) return;
+            if (mood == Mood.Gone || indoors) return;
             clock += dt;
             since += dt;
             hurt += dt;
@@ -521,9 +523,13 @@ namespace Spork.WarStage
             ducked = Mathf.MoveTowards(ducked, hides ? 1f : 0f, dt * 4f);
             if (reload > 0f) { reload -= dt; if (reload <= 0f) left = n.shots; return; }
             wait -= dt;
-            if (!sees || far_ && speed > 2f || ducked > 0.4f || wait > 0f || away > n.reach * 1.6f || !camp.camps.MayShoot(this)) return;
+            if (!sees || Walks && !OnTheMove || ducked > 0.4f || wait > 0f || away > n.reach * 1.6f || !camp.camps.MayShoot(this)) return;
             Shoot();
         }
+
+        /// It shoots while it walks, too (not from behind a shield, and nobody can do that with a long gun).
+        bool OnTheMove => Kind != Fighter.Shield && gun.design.type != GunType.Sniper;
+        bool Walks => going && speed > 2f;
 
         /// With a big gun: straight at you, then it stands still, loads (you see it glow), and shoots.
         void Heavy(float dt, float away)
@@ -685,9 +691,11 @@ namespace Spork.WarStage
             if (shots == 0) way = ((to + side * (Random.value < 0.5f ? -1f : 1f) * Random.Range(1.1f, 1.7f) + Vector3.up * Random.Range(0f, 0.6f)) - from).normalized;
             else
             {
-                float stray = Mathf.Max(4.6f, 6.6f - 0.2f * shots) + 3f * Mathf.Clamp01(p.Haste);
+                float stray = Mathf.Max(4.6f, 6.6f - 0.3f * shots) + 3f * Mathf.Clamp01(p.Haste);
                 if (Side == Side.Yours || camp.fights == Fighter.Clever) stray *= 0.8f;
                 if (Kind == Fighter.Big) stray *= 0.75f;
+                if (Side != Side.Yours) stray *= Tough.Stray(camp.from);
+                if (Walks) stray *= 1.35f;
                 var off = Random.insideUnitCircle * stray;
                 way = Quaternion.AngleAxis(off.x, Vector3.up) * Quaternion.AngleAxis(off.y, side) * way;
             }
@@ -702,7 +710,7 @@ namespace Spork.WarStage
             {
                 struck++;
                 // (Your squad hits with half of what your guns can do; the others are easy on all of you.)
-                p.Hurt(Kind == Fighter.Big ? BigHurts : (camp.fights == Fighter.Shield ? 0.5f : 1f) * (Side == Side.Yours ? n.DamageAt(far) * n.pellets * 0.5f : type switch { GunType.Shotgun => Mathf.Lerp(16f, 5f, (far - 7f) / 12f), GunType.Fast => 4f, GunType.Sniper => 22f, _ => 9f }), at);
+                p.Hurt(Kind == Fighter.Big ? BigHurts : (camp.fights == Fighter.Shield ? 0.5f : 1f) * (Side == Side.Yours ? n.DamageAt(far) * n.pellets * 0.5f : type switch { GunType.Shotgun => Mathf.Lerp(16f, 5f, (far - 7f) / 12f), GunType.Fast => 4f, GunType.Sniper => 22f, _ => 9f } * Tough.Hurt(camp.from)), at);
             }
             left--;
             burst++;
@@ -781,7 +789,7 @@ namespace Spork.WarStage
             notice = reload = wait = shout = firing = ducked = kick = jab = charge = lowered = toss = empty = stumble = 0f;
             tossIn = 0.6f;
             unseen = hurt = 99f;
-            sees = going = covered = limping = false;
+            sees = going = covered = limping = indoors = false;
             foe = null;
             foreach (var e in body.eyes) e.shut = 0f;
             mark.gameObject.SetActive(true);

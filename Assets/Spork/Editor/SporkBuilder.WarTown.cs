@@ -47,6 +47,7 @@ namespace Spork.EditorTools
         static void Win(WarStageGame war, Camp c)
         {
             foreach (var s in c.soldiers) if (s.Standing) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); }
+            c.reserve?.Off();
             war.camps.Take(c);
         }
 
@@ -132,7 +133,7 @@ namespace Spork.EditorTools
                 p.gunAway = true;
                 Expect("third: stand by them, when you are ready", Listen(war).Contains("stand by us") && town.save.step == 3 && town.raid == null && town.drumHere.gameObject.activeSelf);
                 Listen(war);
-                Expect("four raiders come from afar", town.raid != null && town.raid.soldiers.Count == 4 && town.raid.soldiers.All(s => Flat(s.at - town.at).magnitude > 30f && war.finder.Stands(s.at)) && war.hud.marks.Exists(m => m.name == "raid"));
+                Expect("five raiders come from afar", town.raid != null && town.raid.soldiers.Count == 5 && town.raid.soldiers.All(s => Flat(s.at - town.at).magnitude > 30f && war.finder.Stands(s.at)) && war.hud.marks.Exists(m => m.name == "raid"));
                 p.gunAway = false;
                 float start = town.raid.soldiers.Average(s => Flat(s.at - town.at).magnitude);
                 Run(9f, () => p.health = 100f);
@@ -224,6 +225,16 @@ namespace Spork.EditorTools
                 Expect("people without guns can't be hit", town.folk.Count > 0 && war.camps.Hittable.All(s => s.gun != null));
                 foreach (var s in town.post.soldiers.Where(s => !s.leader)) s.Hit(9999f, p.transform.position, s.Middle);
                 Expect("the guards beaten, the chief still stands", !town.GivesUp && town.chief.Able && !town.chief.gunAway);
+                // (From near by: whoever goes far away finds them all well again.)
+                StandOff(war, town.at, 24f);
+                int came = 0;
+                for (int i = 0; i < 9 && (town.post.reserve.left > 0 || town.post.reserve.Busy); i++)
+                {
+                    Run(6f, () => p.health = 100f);
+                    foreach (var s in town.post.soldiers.Where(s => !s.leader && s.Able).ToList()) { came++; s.Hit(9999f, p.transform.position, s.Middle); }
+                }
+                Expect($"but {came} more come out of the huts, one after the other", came == Tough.InTown(0) && town.post.reserve.left == 0);
+                Expect("those beaten too, the chief still stands", !town.GivesUp);
                 town.chief.Hit(9999f, p.transform.position, town.chief.Middle);
                 Expect("then it gives up, and doesn't fall over", town.GivesUp && town.chief.Standing && town.chief.gunAway);
                 p.Stand(war.Ground(town.post.flagAt + Vector3.forward * 1.2f), 0f);
@@ -306,13 +317,16 @@ namespace Spork.EditorTools
                 // (Those with spears have a check of their own.)
                 war.camps.Disband();
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
-                void Close() { p.LetGo(); p.gunAway = false; p.health = 100f; p.sinceHurt = 99f; war.camps.Again(); squad.order = Squad.Order.Follow; squad.target = null; squad.loose = 0f; foreach (var m in squad.members) { m.home = false; m.soldier.Again(); } }
+                // (And nobody comes out of the huts: that has a check of its own, too.)
+                void Out() { foreach (var c in war.camps.all) c.reserve?.Off(); }
+                void Close() { p.LetGo(); p.gunAway = false; p.health = 100f; p.sinceHurt = 99f; war.camps.Again(); Out(); squad.order = Squad.Order.Follow; squad.target = null; squad.loose = 0f; foreach (var m in squad.members) { m.home = false; m.soldier.Again(); } }
                 void Bring() { for (int i = 0; i < squad.members.Count; i++) { war.finder.Snap(war.Ground(p.transform.position + Quaternion.Euler(0f, p.yaw + 180f + (i - 1.5f) * 25f, 0f) * Vector3.forward * 3f), 6f, out var at); squad.members[i].soldier.PutAt(at, p.yaw); } }
                 Run(1f);
                 Expect($"four with names: {string.Join(", ", squad.members.Select(m => $"{m.mate.name} {m.soldier.Away:0.0} m {war.finder.Stands(m.soldier.at)}"))}", squad.members.Count == 4 && squad.members.Select(m => m.mate.name).Distinct().Count() == 4 && squad.members.All(m => m.mate.name != "" && m.soldier.Away < 10f && war.finder.Stands(m.soldier.at)));
 
                 // ---------- Following ----------
                 var camp = war.camps.all[0];
+                Out();
                 foreach (var c in war.camps.all) foreach (var s in c.soldiers) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); }
                 var way = new List<Vector3>();
                 war.finder.Find(war.startAt, camp.at + Flat(war.startAt - camp.at).normalized * 6f, way);
@@ -466,7 +480,7 @@ namespace Spork.EditorTools
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int frames = 0, most = 0;
                 Run(10f, () => { p.health = 100f; frames++; most = Mathf.Max(most, big.soldiers.Count(s => s.Shooting && ReferenceEquals(s.foe, p))); });
-                Expect($"six of yours and you against five: a step costs {watch.Elapsed.TotalMilliseconds / frames:0.0} ms, at most {most} shoot at you at once", squad.members.Count == 6 && watch.Elapsed.TotalMilliseconds / frames < 12f && most <= Camps.MostAtOnce);
+                Expect($"six of yours and you against five: a step costs {watch.Elapsed.TotalMilliseconds / frames:0.0} ms, at most {most} shoot at you at once", squad.members.Count == 6 && watch.Elapsed.TotalMilliseconds / frames < 12f && most <= war.camps.MostAtOnce);
                 Run(25f, () => p.health = 100f);
                 Debug.Log($"[Spork]   after 35 s: {big.Up} of 5 left, {squad.members.Count(m => m.soldier.Able && !m.home)} of 6 of yours");
             }
@@ -537,6 +551,7 @@ namespace Spork.EditorTools
                 town.save.step = 2;
                 p.Stand(war.Ground(town.drumAt + Flat(town.holder.at - town.drumAt).normalized * 2f), 0f);
                 LookAt(war, town.drumAt + Vector3.up * 0.4f);
+                town.holder.reserve?.Off();
                 foreach (var s in town.holder.soldiers) { s.mood = Soldier.Mood.Gone; s.gameObject.SetActive(false); }
                 Run(0.1f);
                 Shoot("drum");

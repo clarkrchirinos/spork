@@ -16,7 +16,7 @@ What the player asked for on 2026-12-24, and how it was done.
    Meat eaters: no fruit, no berries, no garden. Those who eat anything keep all of it. Where an idea needed what is gone, another
    pair makes it. An older save is changed over when it is opened, and what a removed building cost is given back.
 7. **Tribe music and bird calls** (`TribeMusic`, `CheckTribeMusic`). Three tunes and three bird pieces without a beat are on the
-   sound picker page. The game plays all that is in `Resources/Sounds/Tribe/Music` ("Tune …" and "Birds …" in turn), and is quiet
+   sound picker page. Picked and in the game: "At home" (Village 1) and "Morning meadow" (Birds 2). The game plays all that is in `Resources/Sounds/Tribe/Music` ("Tune …" and "Birds …" in turn), and is quiet
    while that folder is empty. Only what the player picks goes in.
 
 ## Putting the picks in

@@ -284,7 +284,7 @@ Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3
 
 - **Real CC0 recordings** (natural noises): campfire crackle, wood chopping, stone knocking, waves on the raft, thunder. Ask before each download, giving file name, source and size.
 - **Made in code:** horn call, war cry and tribe voices, idea found, silly failure, friends made, tribe fallen, buttons.
-- **Music:** tunes for the village and bird calls without a beat take turns, quietly (`TribeMusic`). Softer while raiders are about; none in the fire dance, which has its own song, and none in the stories.
+- **Music:** tunes for the village and bird calls without a beat take turns, quietly (`TribeMusic`). Picked: "At home" and "Morning meadow". Softer while raiders are about; none in the fire dance, which has its own song, and none in the stories.
 
 ## Saving
 - One save file, as now: Save, Continue and `AutoSave` (5 seconds in, every 2 minutes, after a tribe is settled, and on leaving).

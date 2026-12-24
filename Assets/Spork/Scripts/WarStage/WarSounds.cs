@@ -97,7 +97,7 @@ namespace Spork.WarStage
             if (last.TryGetValue(n, out float was) && clock - was < SameGap) return;
             // (What you hear again and again is a little different every time.)
             float pitch = n is Noise.Won or Noise.Idea or Noise.Cheer or Noise.Gulls or Noise.Flag ? 1f : Random.Range(0.95f, 1.06f);
-            if (!Start(clips[n], n, volume * loud, at, far, pitch)) return;
+            if (!Voiced(clips[n], n, volume * loud, at, far, pitch)) return;
             last[n] = clock;
             played[n] = Played(n) + 1;
         }
@@ -112,7 +112,7 @@ namespace Spork.WarStage
             Play(Noise.Fizz, null, loud);
         }
 
-        bool Start(AudioClip clip, Noise? n, float volume, Vector3? at, float far, float pitch)
+        bool Voiced(AudioClip clip, Noise? n, float volume, Vector3? at, float far, float pitch)
         {
             if (clip == null || Hear(at, far) <= 0.01f) return false;
             var v = voices.Find(o => o.until <= clock);
@@ -190,7 +190,7 @@ namespace Spork.WarStage
             if (clock >= nextWater && Hear(sea, WaterFar) > 0.01f)
             {
                 var clip = water[waters % water.Length];
-                if (Start(clip, null, WaterVolume, sea, WaterFar, 1f)) { waters++; nextWater = clock + clip.length - 0.3f; }
+                if (Voiced(clip, null, WaterVolume, sea, WaterFar, 1f)) { waters++; nextWater = clock + clip.length - 0.3f; }
             }
             if (nextGulls > 0f || game.gulls == null) return;
             nextGulls = Random.Range(GullsLeast, GullsMost);

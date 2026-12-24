@@ -140,7 +140,7 @@ namespace Spork.WarStage
             Part(all, "trigger guard", Iron, key, b =>
             {
                 float z = f.back + 0.105f;
-                StrangerHuts.Tube(b, 26, 10, t => new Vector3(0f, 0.006f - 0.04f * Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.6f), z + 0.062f * Round(t)), t => 0.0038f);
+                StrangerHuts.Tube(b, 26, 10, t => new Vector3(0f, 0.006f - 0.04f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * Mathf.PI)), 0.6f), z + 0.062f * Round(t)), t => 0.0038f);
                 StrangerHuts.Tube(b, 10, 10, t => new Vector3(0f, 0.004f - 0.026f * t, z + 0.028f + 0.009f * Mathf.Sin(t * 2.6f)), t => 0.0042f - 0.0012f * t);
             });
             Part(all, "body", Iron, key, b =>

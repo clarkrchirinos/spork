@@ -222,7 +222,7 @@ namespace Spork.CreatureStage
                     for (int j = 0; j <= parts; j++)
                     {
                         // Up and over, folded along the middle.
-                        float u = j / (float)parts, w = wide * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.05f, 1f, u)), 0.75f);
+                        float u = j / (float)parts, w = wide * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Lerp(0.05f, 1f, u))), 0.75f);
                         var mid = out_ * (far * u) + Vector3.up * (high * Mathf.Sin(u * 2.3f));
                         var up = (Vector3.up * far - out_ * (high * 2.3f * Mathf.Cos(u * 2.3f))).normalized;
                         Point(mid + side * w + up * w * 0.35f, up - side * 0.4f, 1f, u);

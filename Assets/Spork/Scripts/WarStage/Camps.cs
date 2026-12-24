@@ -443,15 +443,21 @@ namespace Spork.WarStage
 
         public void Fire(Camp c)
         {
+            c.flames = FirePit(c.root);
+            Block(c.at, 0.75f, 0.5f);
+        }
+
+        /// Logs that lean together in a ring of stones, burning. (Gives back the flames.)
+        public static Transform FirePit(Transform parent)
+        {
             var firePit = new GameObject("fire").transform;
-            firePit.SetParent(c.root, false);
+            firePit.SetParent(parent, false);
             Part(firePit, "stones", new Color(0.58f, 0.56f, 0.62f), b =>
             {
                 for (int k = 0; k < 9; k++) MeshKit.Sphere(b, MeshKit.TRS(Round(k / 9f, 0.62f) + Vector3.up * 0.06f, new Vector3(0f, k * 47f, 0f), new Vector3(0.2f, 0.15f, 0.16f)), 9, 6, 0.12f, k + 1);
             });
             Part(firePit, "logs", StrangerHuts.Log, b => { for (int k = 0; k < 4; k++) StrangerHuts.Stick(b, Round(k / 4f, 0.5f) + Vector3.up * 0.05f, Round(k / 4f + 0.5f, 0.1f) + Vector3.up * 0.42f, 0.08f, 0.06f); });
-            c.flames = Firelight.Flames(firePit);
-            Block(c.at, 0.75f, 0.5f);
+            return Firelight.Flames(firePit);
         }
 
         public void Flag(Camp c, Vector3 p)

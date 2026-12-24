@@ -240,8 +240,7 @@ namespace Spork.WarStage
             StrangerHuts.HomeHut(s.hutThen, colours[0]);
             s.hutNow = Hut("hut now");
             StrangerHuts.Hut(style, s.hutNow, colours[i]);
-            s.flames = Firelight.Flames(s.root);
-            s.flames.position = s.On(4.6f, -7.2f);
+            Campfire(s);
             Bunting(s, colours[i]);
 
             years[i] = new List<Figure>();
@@ -257,6 +256,44 @@ namespace Spork.WarStage
                 crowd[i].Add(Make(s, now, style, colours[i], false, x, z, yaw, Loves(i) ? GunDesign.Ready(crowd[i].Count % 2 == 0 ? gun : GunType.Pistol, colours[i]) : null));
             news.Add(News(s));
         }
+
+        /// Their fire, on the beach: logs in a ring of stones.
+        static void Campfire(Set s)
+        {
+            s.flames = Camps.FirePit(s.root);
+            s.flames.parent.position = s.On(4.6f, -7.2f);
+            s.flames.parent.localScale = Vector3.one * 1.25f;
+        }
+
+        /// A torch on a tall cane, with a woven cup for the fire. It stands on whatever is under it.
+        static Transform Torch(Transform parent, Vector3 foot, out Transform flames)
+        {
+            var root = new GameObject("torch").transform;
+            root.SetParent(parent, false);
+            root.localPosition = foot;
+            Camps.Part(root, "torch cane", new Color(0.76f, 0.6f, 0.34f), b =>
+            {
+                StrangerHuts.Stick(b, Vector3.down * 0.12f, Vector3.up * TorchHigh, 0.055f, 0.045f);
+                // (The knots of the cane.)
+                for (int i = 1; i < 5; i++) MeshKit.Cone(b, StrangerHuts.Up(0f, i * 0.36f, 0f), 10, 0.06f, 0.035f, 0.06f);
+            });
+            Camps.Part(root, "torch cup", new Color(0.5f, 0.32f, 0.2f), b => MeshKit.Cone(b, StrangerHuts.Up(0f, TorchHigh - 0.2f, 0f), 14, 0.06f, 0.4f, 0.19f));
+            Camps.Part(root, "torch weave", new Color(0.88f, 0.72f, 0.44f), b =>
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    float up = 0.03f + i * 0.12f, r = Mathf.Lerp(0.06f, 0.19f, up / 0.4f) + 0.008f;
+                    int turn = i;
+                    StrangerHuts.Bent(b, 40, 0.017f, k => StrangerHuts.Round(k * StrangerHuts.Whole, r + 0.008f * Mathf.Sin(k * StrangerHuts.Whole * 7f + turn * Mathf.PI), TorchHigh - 0.2f + up));
+                }
+                // (Tied to the cane below.)
+                for (int i = 0; i < 3; i++) StrangerHuts.Bent(b, 16, 0.014f, k => StrangerHuts.Round(k * StrangerHuts.Whole, 0.058f, TorchHigh - 0.3f + i * 0.028f));
+            });
+            flames = Firelight.Flames(root);
+            flames.localPosition = Vector3.up * (TorchHigh + 0.12f);
+            return root;
+        }
+        public const float TorchHigh = 1.75f, TorchFire = 0.42f;
 
         /// A rope with little flags between two poles, behind them.
         static void Bunting(Set s, Color colour)
@@ -326,16 +363,14 @@ namespace Spork.WarStage
                 }
                 foreach (float x in new[] { -2.2f, 2.2f })
                 {
-                    var branch = Firelight.Branch(t, out var flames);
-                    branch.localPosition = new Vector3(x, StrangerHuts.Deck + 1.1f, 2.6f);
-                    branch.localScale = Vector3.one * 1.8f;
-                    torches.Add((branch, flames));
+                    var torch = Torch(t, new Vector3(x, StrangerHuts.Deck, 2.6f), out var flames);
+                    torches.Add((torch, flames));
                 }
             }
             int crowdStyle(int tribe) => Mathf.Clamp(game.data.war.isles[tribe - 1].tribe.hut, 0, 3);
         }
         readonly List<Figure> aboard = new List<Figure>();
-        readonly List<(Transform branch, Transform flames)> torches = new List<(Transform, Transform)>();
+        public readonly List<(Transform torch, Transform flames)> torches = new List<(Transform, Transform)>();
 
         // ---------- The map ----------
 
@@ -662,7 +697,7 @@ namespace Spork.WarStage
         {
             for (int i = 0; i < fleet.Count; i++) { Float(sets[0], fleet[i], new[] { 0f, 8.5f, -8.5f, 16.5f, -17f, 3f }[i], z + new[] { 0f, 5f, 6f, 12f, 13f, 17f }[i], 180f, 1.2f); Wake(fleet[i], dt, 1.4f); }
             foreach (var f in aboard) { Aboard(f, dt, false); Aim(f, 0.5f + 0.5f * Mathf.Sin(clock * 2f + f.phase)); }
-            foreach (var (branch, flames) in torches) Firelight.Burn(branch, flames, clock);
+            foreach (var (_, flames) in torches) { Firelight.Flicker(flames, clock, TorchFire); flames.rotation = Quaternion.identity; }
         }
 
         void Map(float t, float k)

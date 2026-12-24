@@ -83,8 +83,7 @@ namespace Spork.WarStage
                 s.hutNow.SetParent(s.root, false);
                 s.hutNow.SetPositionAndRotation(s.On(-6.2f, -9.5f) + Vector3.down * 0.12f, s.Facing(24f));
                 StrangerHuts.Hut(style, s.hutNow, colours[i]);
-                s.flames = Firelight.Flames(s.root);
-                s.flames.position = s.On(4.6f, -7.2f);
+                Campfire(s);
                 Bunting(s, colours[i]);
                 GunDesign Gun(int n) => Loves(i) ? GunDesign.Ready(n % 2 == 1 ? GunType.Pistol : i == Kin.Guns ? GunType.Shotgun : GunType.Sniper, colours[i]) : null;
                 years[i] = new List<Figure> { Make(s, d, style, colours[i], true, 0f, -3f, 14f, Gun(0)) };

@@ -191,7 +191,16 @@ namespace Spork.EditorTools
                     while (s.clock < SailingStory.At(shot) + 2.4f) { s.Step(dt, false); float y = Mathf.DeltaAngle(s.sets[i].Facing(0f).eulerAngles.y, s.years[i][3].root.eulerAngles.y); a0 = Mathf.Min(a0, y); a1 = Mathf.Max(a1, y); }
                     Expect($"they shake their heads ({a1 - a0:0} degrees), without guns: " + s.words.text, a1 - a0 > 40f && There(s.years[i][3]) && s.crowd[i].Count(There) >= 3 && s.crowd[i].All(f => f.gun == null) && s.words.text.Contains(names[i - 1]));
                 }
+                Expect("every fire on a beach burns on logs, on the ground", s.sets.Skip(1).All(x => x.flames.parent.GetComponentsInChildren<Renderer>(true).Any(r => r.name == "logs") && Mathf.Abs(x.flames.position.y - Mathf.Max(Island.SeaY, Island.Height(x.flames.position.x, x.flames.position.z))) < 0.1f));
                 To(SailingStory.Shot.Fleet, 2f);
+                bool Stands(Transform torch, Transform flames)
+                {
+                    var cane = torch.GetComponentsInChildren<Renderer>(true).First(r => r.name == "torch cane");
+                    var cup = torch.GetComponentsInChildren<Renderer>(true).First(r => r.name == "torch cup");
+                    float deck = torch.parent.TransformPoint(new Vector3(torch.localPosition.x, StrangerHuts.Deck, torch.localPosition.z)).y;
+                    return cane.bounds.min.y <= deck && cane.bounds.max.y >= cup.bounds.min.y && cup.bounds.Contains(flames.position);
+                }
+                Expect($"{s.torches.Count} torches, each on a cane that stands on the deck", s.torches.Count == 12 && s.torches.All(x => Stands(x.torch, x.flames)));
                 Expect("their boats come: " + s.words.text, s.fleet.Count(r => Seen(r.position + Vector3.up * 2f)) >= 4);
                 To(SailingStory.Shot.Shore, 3f);
                 Expect("and you wait for them on your shore", There(s.you) && s.fleet.Count(r => Seen(r.position + Vector3.up * 2f)) >= 3);

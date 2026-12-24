@@ -113,7 +113,30 @@ namespace Spork.EditorTools
                     war.Step(dt);
                     Run(0.4f);
                     int early = PaintedIn(c, theirs);
-                    Run(5f);
+                    if (c.index == 0)
+                    {
+                        // The view flies up over it, nothing else happens, and it comes back.
+                        var v = war.view;
+                        Vector3 stands = p.transform.position;
+                        while (v.t < 2.6f) war.Step(dt);
+                        var to = war.cam.WorldToViewportPoint(c.at);
+                        float high = war.cam.transform.position.y - c.at.y;
+                        Expect($"the view goes up over the camp ({high:0} m up), with all of it in view", high > 6f && to.z > 0f && to.x > 0.2f && to.x < 0.8f && to.y > 0.15f && to.y < 0.85f && !war.hands.gameObject.activeSelf);
+                        p.move = Vector2.up;
+                        while (war.view != null) war.Step(dt);
+                        Expect($"after {v.t:0.0} s it is back in your eyes, and you stand where you were", (p.transform.position - stands).magnitude < 0.05f && (war.cam.transform.position - p.Eye).magnitude < 0.15f && war.hands.gameObject.activeSelf && war.hud.shots.gameObject.activeSelf);
+                        p.move = Vector2.zero;
+                    }
+                    else if (c.index == 1)
+                    {
+                        Run(1f);
+                        p.usePressed = true;
+                        float skipped = 0f;
+                        while (war.view != null) { war.Step(dt); skipped += dt; }
+                        Expect($"E goes on at once ({skipped:0.0} s)", skipped < 1.3f);
+                    }
+                    Run(5f, () => p.health = 100f);
+                    PassView(war);
                     int left = PaintedIn(c, theirs), got = PaintedIn(c, war.Colour);
                     Expect($"camp {c.index + 1}: {had} things in their colour, all still so before and just after you take the flag ({still}, {early}); then {left} are left and {got} are in yours (before: {mine})", had >= 4 && still == had && early == had && left == 0 && got == had + mine && c.Repainted);
                 }
@@ -208,19 +231,27 @@ namespace Spork.EditorTools
                 var p = war.player;
                 int n = 0;
                 void Run(float secs) { for (float t = 0f; t < secs; t += dt) { p.health = 100f; war.Step(dt); } }
-                void Shoot(string what)
+                void Shoot(string what, Canvas other = null)
                 {
-                    var c = war.hud.canvas;
+                    var c = other != null ? other : war.hud.canvas;
                     UiKit.CaptureWith(c, war.cam);
                     Canvas.ForceUpdateCanvases();
                     string file = Path.Combine(outDir, $"108{(char)('a' + n++)}-{what}.png");
                     for (int i = 0; i < 2; i++) { war.Tidy(0f); Render(war.cam, file); }
                     c.renderMode = RenderMode.ScreenSpaceOverlay;
                 }
-                void Strike() { p.punchPressed = true; for (int i = 0; i < 9; i++) war.Step(dt); }
+                void Strike() { p.punchPressed = true; for (int i = 0; i < 11; i++) war.Step(dt); }
                 Run(1f);
                 Strike();
                 Shoot("fist");
+                foreach (int early in new[] { 6, 9, 10 })
+                    for (int swing = 0; swing < 2; swing++)
+                    {
+                        while (war.punch.since < Spork.WarStage.Punch.Gap) war.Step(dt);
+                        p.punchPressed = true;
+                        for (int i = 0; i < early; i++) war.Step(dt);
+                        Shoot($"{war.punch.swing}-{early}");
+                    }
                 var camp = war.camps.all[0];
                 var s = camp.soldiers.First(x => !x.leader);
                 StandOff(war, s.at, s.wide + 1.4f);
@@ -228,6 +259,11 @@ namespace Spork.EditorTools
                 Run(0.6f);
                 Strike();
                 Shoot("fist-hits");
+                Run(0.45f);
+                Shoot("dizzy");
+                p.punchPressed = true;
+                for (int i = 0; i < 11; i++) war.Step(dt);
+                Shoot("round-hits");
                 p.gunAway = true;
                 Run(1f);
                 Strike();
@@ -259,11 +295,11 @@ namespace Spork.EditorTools
                 war.Step(dt);
                 p.usePressed = true;
                 war.Step(dt);
+                foreach (float at in new[] { 0.7f, 1.4f, 2f, 2.5f, 4f, 6f }) { while (war.view != null && war.view.t < at) war.Step(dt); Shoot($"camp-view-{at:0.0}", war.view?.canvas); }
+                PassView(war);
                 p.Stand(stood, yaw);
                 p.pitch = pitch;
-                Run(1.35f);
-                Shoot("camp-turning");
-                Run(4f);
+                Run(1f);
                 Shoot("camp-yours");
             }
             finally { SaveGame.pathOverride = null; Island.Use(0); }

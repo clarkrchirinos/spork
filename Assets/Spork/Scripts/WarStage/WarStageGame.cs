@@ -48,6 +48,8 @@ namespace Spork.WarStage
         public FirstPerson player;
         public Shooting shooting;
         public Punch punch;
+        /// The view over a camp that turns yours, while you see it.
+        public CampView view;
         public GunHands hands;
         public WarHud hud;
         public GunMaker maker;
@@ -118,6 +120,7 @@ namespace Spork.WarStage
             PickRaiders();
             PickTown();
             Isles.Pick(data);
+            Kin.Make(data.war);
             Overseas = data.war.at > 0;
             BuildWorld();
             if (Overseas)
@@ -592,6 +595,19 @@ namespace Spork.WarStage
         {
             if (Paused) return;
             if (Sailing) { Sail(dt); return; }
+            if (view != null)
+            {
+                if (!view.Step(dt))
+                {
+                    view = null;
+                    hands.gameObject.SetActive(true);
+                    player.Step(0f);
+                    hands.Step(0f);
+                }
+                gulls.Step(dt);
+                hud.Step(dt);
+                return;
+            }
             if (player.mapPressed && fallen <= 0f && !hud.Talking) { OpenMap(); return; }
             player.mapPressed = false;
             if (fallen > 0f)
@@ -631,7 +647,14 @@ namespace Spork.WarStage
         {
             player.usePressed = false;
             if (hud.Talking) hud.Next();
-            else if (camps.AtFlag is Camp flag) camps.Take(flag);
+            else if (camps.AtFlag is Camp flag)
+            {
+                camps.Take(flag);
+                if (!flag.taken) return false;
+                player.LetGo();
+                hands.gameObject.SetActive(false);
+                view = new CampView(this, flag);
+            }
             else if (camps.town != null && camps.town.CanTalk) { var (lines, then) = camps.town.Talk(); hud.Talk("Chief of the " + camps.town.Name, lines, then); }
             else if (camps.town != null && camps.town.AtDrum) camps.town.TakeDrum();
             else if (AtBench) { OpenMaker(); return true; }

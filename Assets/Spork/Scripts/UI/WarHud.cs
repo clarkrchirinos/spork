@@ -446,7 +446,7 @@ namespace Spork.UI
             dark = game.Sailing ? game.boat.Dark : game.Carried ? Mathf.Max(1f - road / 0.7f, (road - Squad.CarryFor + 0.8f) / 0.6f) : game.fallen > 0f ? Mathf.Clamp01(game.fallen / WarStageGame.DarkFor * 1.25f) : Mathf.MoveTowards(dark, 0f, dt / 1.2f);
             ShowStrip();
             // (Nothing but the sky while they carry you, and the sea while you sail.)
-            bool only = game.Carried || game.Sailing;
+            bool only = game.Carried || game.Sailing || game.view != null;
             foreach (var c in new Component[] { strip, away, gunBox, shots, targets, doing, bar }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
             tipBox.gameObject.SetActive(tips.Count > 0 && !only);
             ShowHealth();
@@ -459,7 +459,7 @@ namespace Spork.UI
             for (int i = 0; i < 4; i++) ticks[i].gameObject.SetActive(p.aimed < 0.5f);
             crossGroup.alpha = only || p.gunAway || game.fallen > 0f ? 0f : p.Running || s.Reloading ? 0.35f : 1f;
             damage.color = new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, Mathf.Clamp01(2.2f - struck / 0.5f));
-            prompt.text = Prompt();
+            prompt.text = game.view != null ? "" : Prompt();
             mark.alpha = Mathf.Clamp01(1.6f - struck / 0.18f);
             shots.text = p.gunAway ? "<b>H</b>  take out your gun" : s.Reloading ? "Reloading" : s.left + " / " + s.n.shots;
             // (The targets only matter at home.)

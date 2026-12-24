@@ -105,7 +105,8 @@ namespace Spork.WarStage
         List<(Renderer r, Color was, Color to, float far)> painted;
         /// How far round the flag it is your colour now.
         float spread = -1f;
-        public const float SpreadPace = 13f;
+        public float Front => spread;
+        public const float SpreadPace = 9f;
         /// All of it is yours.
         public bool Repainted => painted != null && painted.Count == 0;
 
@@ -122,7 +123,9 @@ namespace Spork.WarStage
                     if (cloth != null && r.transform.IsChildOf(cloth) || r.GetComponentInParent<CreatureBody>(true) != null) continue;
                     if (!PowderHut.Painted(r, out var c)) continue;
                     bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;
-                    var to = Same(c, colour) ? mine : r.name == "young petals" ? c + (mine - colour) * 0.5f : c;
+                    var to = Same(c, colour) ? mine : r.name == "young petals" ? c + (mine - colour) * 0.5f
+                        // (The pale cloth and hides of the huts take some of it too.)
+                        : Same(c, StrangerHuts.Hide) ? Color.Lerp(c, mine, 0.5f) : c;
                     if (!Same(to, c)) painted.Add((r, c, to, Vector3.ProjectOnPlane(r.bounds.center - flagAt, Vector3.up).magnitude));
                 }
                 // (It was yours already when you came.)

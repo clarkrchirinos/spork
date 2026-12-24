@@ -23,6 +23,9 @@ namespace Spork.WarStage
         /// Your first gun is made, and the story of the four islands is to be told now.
         public bool story;
 
+        /// The other tribes have been made into versions of your creature (see Kin).
+        public bool kin;
+
         /// Your guns, one of each type (perhaps not finished), and which one you carry.
         public List<GunDesign> guns = new List<GunDesign>();
         public int carried;

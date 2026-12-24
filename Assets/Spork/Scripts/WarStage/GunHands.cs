@@ -26,6 +26,10 @@ namespace Spork.WarStage
         Vector3 middle;
         float size, clock, near;
         Light flash;
+        /// Your fist, and what it takes the place of while it is out.
+        public Transform fist;
+        readonly List<Renderer> open = new List<Renderer>();
+        bool clenched;
         Vector3 swing;
         Quaternion was = Quaternion.identity;
 
@@ -110,6 +114,10 @@ namespace Spork.WarStage
             size = Mathf.Clamp(size, 0.25f, 1.6f);
             t.localScale = Vector3.one * size;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = keep.Exists(k => r.transform.IsChildOf(k));
+            var hand = grip == Grip.Arms ? arms[1].Find("hand") : grip == Grip.FrontFeet ? body.LegModels(feet[1].uid).ToList()[3] : null;
+            if (hand != null) open.AddRange(hand.GetComponentsInChildren<Renderer>(true).Where(r => r.enabled));
+            fist = Fist.Make(transform, Color.Lerp(d.bodyColor, d.Accent, 0.22f));
+            fist.gameObject.SetActive(false);
         }
 
         /// A cushion under the gun and straps that hold it on.
@@ -137,7 +145,7 @@ namespace Spork.WarStage
 
         /// How far that hand is on its way out in a punch, and where it goes: right in front of you.
         float Strike => game.punch.Out;
-        Vector3 Fist => transform.TransformPoint(new Vector3(-0.02f, -0.1f, 0.98f));
+        Vector3 Lands => transform.TransformPoint(new Vector3(-0.06f, -0.17f, 0.86f) + game.punch.Aside);
 
         Vector3 LeftPlace
         {
@@ -145,7 +153,7 @@ namespace Spork.WarStage
             {
                 float t = game.shooting.reload / game.shooting.n.reload;
                 var by = model.powder.position - gun.up * (0.11f * Mathf.Abs(Mathf.Sin(t * Mathf.PI * 3f)));
-                return Vector3.LerpUnclamped(Vector3.Lerp(front.position, by, LeftAway), Fist, Strike);
+                return Vector3.LerpUnclamped(Vector3.Lerp(front.position, by, LeftAway), Lands, Mathf.Max(Strike, game.punch.Busy && game.punch.since < Punch.Lands ? Mathf.Clamp01(game.punch.since / 0.05f) * 0.55f : 0f));
             }
         }
 
@@ -201,6 +209,26 @@ namespace Spork.WarStage
             bt.localPosition = new Vector3(0.05f, grip == Grip.Arms ? -0.36f : -0.44f, -0.02f) - middle * size + new Vector3(0f, 0.08f, 0.34f) * Mathf.Max(0f, hits);
             body.Animate(0f);
             if (grip == Grip.Arms) for (int i = 0; i < 2; i++) Reach(i);
+            Clench();
+        }
+
+        /// While you punch, the open hand is a fist.
+        void Clench()
+        {
+            bool on = game.punch.Busy && grip != Grip.Shoulder;
+            if (on != clenched)
+            {
+                clenched = on;
+                fist.gameObject.SetActive(on);
+                foreach (var r in open) if (r != null) r.enabled = !on;
+            }
+            if (!on) return;
+            var at = grip == Grip.Arms ? arms[1].Find("hand").position : body.LegJoints(feet[1].uid).foot;
+            // (Nearly in line with the arm behind it.)
+            var from = grip == Grip.Arms ? arms[1].position : body.LegJoints(feet[1].uid).knee;
+            var line = Quaternion.LookRotation(Vector3.Slerp((at - from).normalized, transform.forward, 0.42f), transform.up);
+            fist.SetPositionAndRotation(at + line * new Vector3(0f, 0.01f, 0.075f), line * game.punch.Turn);
+            fist.localScale = Vector3.one * 1.3f;
         }
 
         float runs, stowed;

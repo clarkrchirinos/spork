@@ -230,7 +230,8 @@ namespace Spork.EditorTools
                 Run(0.1f);
                 Expect("your flag can go up", war.camps.AtFlag == town.post && war.hud.prompt.text.Contains("raise your flag"));
                 p.usePressed = true;
-                Run(2.5f);
+                war.Step(dt);
+                PassView(war);
                 Expect("the town is yours, with two other parts", town.IsBeaten && town.post.raised == 1f && Town.Spoils[0].All(war.data.war.gunParts.Contains) && !town.hostile && !war.camps.Fighting);
                 var gifts = Camps.Gifts.SelectMany(g => g).Concat(Town.Peaceful[0]).Concat(Town.Spoils[0]).ToList();
                 Expect("all parts to be found are different, and locked at first", gifts.Distinct().Count() == 10 && gifts.All(id => GunParts.Get(id) != null && !GunParts.Get(id).start));

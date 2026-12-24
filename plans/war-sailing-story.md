@@ -1,5 +1,7 @@
 # The sailing story (piece 6c), and a better-looking war stage
 
+(The toy-size story below was replaced the same day: see `plans/war-kin-and-story-two.md`.)
+
 The user, 2026-12-23: *"continue working on the war stage and make it look better."*
 
 **The story** (35 s, after your first gun; hold any key to skip). The four islands small as toys on the sea, in their real shapes:

@@ -233,7 +233,8 @@ namespace Spork.WarStage
             // Beaten, you sink down on your side.
             float down = game.fallen > 0f ? Mathf.SmoothStep(0f, 1f, game.fallen / 0.8f) : 0f;
             at.y = Mathf.Lerp(at.y, game.finder.GroundY(at.x, at.z) + 0.35f, down);
-            game.cam.transform.SetPositionAndRotation(at, Look * Quaternion.Euler(-14f * down, 0f, 52f * down));
+            game.cam.transform.SetPositionAndRotation(at, Look * Quaternion.Euler(-14f * down, 0f, 52f * down) * Quaternion.Euler(game.punch.Jolt));
+            game.cam.transform.position += Look * Vector3.forward * (0.07f * Mathf.Max(0f, game.punch.Out));
             float wide = Mathf.Lerp(Wide + (Running ? 5f : 0f), Mathf.Min(55f, AimWide / game.shooting.n.zoom), aimed);
             game.cam.fieldOfView = dt > 0f ? Mathf.Lerp(game.cam.fieldOfView, wide, 1f - Mathf.Exp(-12f * dt)) : wide;
         }

@@ -180,6 +180,7 @@ namespace Spork.EditorTools
                 p.Stand(town.post.flagAt + Vector3.right * 1.2f, 0f);
                 p.usePressed = true;
                 war.Step(dt);
+                PassView(war);
                 Expect("your flag, and a gun part", town.IsBeaten && war.data.war.isles[0].town.state == 2 && war.data.war.gunParts.Contains("cushion"));
 
                 // ---------- Big guns ----------
@@ -205,6 +206,7 @@ namespace Spork.EditorTools
                 p.Stand(town.post.flagAt + Vector3.right * 1.2f, 0f);
                 p.usePressed = true;
                 war.Step(dt);
+                PassView(war);
                 Expect("beaten: the town is yours, and a new gun part", town.IsBeaten && war.data.war.gunParts.Contains("twin"));
                 war.OpenMap();
                 Expect("the map says so", war.map.camps[2].text.Contains("Yours") && !war.map.camps[1].text.Contains("Yours"));

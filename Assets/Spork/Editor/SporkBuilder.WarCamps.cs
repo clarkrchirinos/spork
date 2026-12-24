@@ -251,7 +251,7 @@ namespace Spork.EditorTools
                 Expect("when they are gone it can", camps.AtFlag == camp && war.hud.prompt.text.Contains("raise your flag"));
                 p.usePressed = true;
                 war.Step(dt);
-                Run(2f);
+                PassView(war);
                 Expect("the camp is yours, with your flag and two new parts", camp.taken && camp.raised == 1f && camp.gifts.All(war.data.war.gunParts.Contains) && camps.Taken == 1);
                 p.Stand(war.Ground(camp.benchAt + Flat(camp.at - camp.benchAt).normalized * 1.5f), 0f);
                 Expect("and so is its workbench", war.AtBench);
@@ -352,7 +352,8 @@ namespace Spork.EditorTools
                 Run(0.2f);
                 Shoot("flag");
                 war.player.usePressed = true;
-                Run(2f);
+                war.Step(1f / 60f);
+                PassView(war);
                 Shoot("taken");
                 var wall = camp.covers[0];
                 war.player.Stand(war.Ground(wall + Flat(wall - camp.at).normalized * 1.3f), 0f);

@@ -12,3 +12,7 @@ The game stays the same; it looks better and tells you better what to do.
 - **Cell stage and menus:** only what turns out to need it.
 
 Checks: every check of the stages touched, the speed measurements, and pictures before and after.
+
+Done (2026-12-24): all of the above, and on the way: leafy trees, grass and stones in the makers' meadow, woven nests, rafts
+with rope and foam, no leaves right in front of the camera, body parts looked up in a table (walking on the island makes 6 KB of garbage
+a frame instead of 44). Typing `skyfall` or `wildfire` while walking on the island starts a meteor shower or a fire.

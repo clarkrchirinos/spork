@@ -12,3 +12,6 @@ cell stage 8, fish stage 9, creature stage 10 (walking, 81 wild creatures), trib
 Measuring again: `SporkPlaySpeed.Measure` (batch mode, without `-quit`; lines with `[Spork] play`) for every stage,
 `-speedSave <file>` to go round the island with a copy of a save, `-speedLimited` to keep the limit on.
 `SporkBuilder.MeasureWarSpeed` says what each part of the war stage costs.
+
+Measured again on 2026-12-24, after the better looks (a quiet computer, moving about): menu 5 ms, cell stage 8, fish stage 10,
+creature stage 10, tribe stage 7, war stage 6 at home and 11 going round the island. The device stall above is still there.

@@ -537,11 +537,25 @@ namespace Spork.WarStage
         }
 
         bool toldBoat;
-        float lampIn;
+        float lampIn, hutsIn;
+        HutLife[] huts = new HutLife[0];
+
+        /// Near you the doors and torches of the huts glow at night, and what hangs from their roofs blows in the wind.
+        void LiveHuts(float dt)
+        {
+            hutsIn -= dt;
+            if (hutsIn <= 0f)
+            {
+                hutsIn = 2f;
+                huts = FindObjectsByType<HutLife>(FindObjectsSortMode.None);
+            }
+            foreach (var h in huts) if (h != null && (h.transform.position - cam.transform.position).sqrMagnitude < 90f * 90f) h.Set(day.Night, camps != null ? camps.clock : 0f);
+        }
 
         /// The light of the fires and lanterns near you (and of your own shots) on the land.
         void Lights(float dt)
         {
+            LiveHuts(dt);
             if (!toldBoat && !Overseas && Vector3.ProjectOnPlane(boat.beach - player.transform.position, Vector3.up).magnitude < 30f)
             {
                 toldBoat = true;
@@ -560,7 +574,9 @@ namespace Spork.WarStage
             lampIn -= dt;
             if (lampIn > 0f) return;
             lampIn = 0.4f;
-            Firelight.Lamps(camps.lamps.OrderBy(Off).Take(Firelight.MostLamps).Select(p => new Vector4(p.x, p.y, p.z, 8f)).ToList(), Mathf.Max(0.12f, day.Night));
+            // (The torches by the doors of the huts, too.)
+            var lights = day.Night > 0.02f ? camps.lamps.Concat(huts.Where(h => h != null && h.torches.Count > 0).Select(h => h.transform.TransformPoint(0f, 1.7f, 2.7f))) : camps.lamps;
+            Firelight.Lamps(lights.OrderBy(Off).Take(Firelight.MostLamps).Select(p => new Vector4(p.x, p.y, p.z, 8f)).ToList(), Mathf.Max(0.12f, day.Night));
         }
 
         float ChiefHeight()

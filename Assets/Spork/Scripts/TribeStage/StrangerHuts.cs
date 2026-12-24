@@ -125,11 +125,23 @@ namespace Spork.TribeStage
         /// torchX, torchZ: where its torches stand, to the side and in front.
         internal static void Door(Transform root, string key, System.Action<MeshKit.Builder> build, float torchX = 1.18f, float torchZ = 2.42f)
         {
-            Village.Piece(root, "door", MeshKit.Cached(key + " door", build), CellAssets.glow, HutLife.DoorDay);
+            var way = MeshKit.Cached(key + " door", build);
+            Village.Piece(root, "door", way, Inside(way), HutLife.DoorDay);
             var life = root.gameObject.AddComponent<HutLife>();
             life.door = root.GetChild(root.childCount - 1).GetComponent<Renderer>();
             Torches(root, life, torchX, torchZ);
             life.Set(0f, 0f);
+        }
+
+        static readonly Dictionary<Mesh, Material> rooms = new Dictionary<Mesh, Material>();
+        static readonly int Room = Shader.PropertyToID("_Room");
+        /// A room to look into behind this door (see Doorway.shader).
+        static Material Inside(Mesh door)
+        {
+            if (rooms.TryGetValue(door, out var m) && m != null) return m;
+            m = new Material(Sea.Look("Doorway")) { name = "inside " + door.name, hideFlags = HideFlags.DontSave };
+            m.SetVector(Room, new Vector4(Mathf.Max(0f, door.bounds.min.y), door.bounds.max.z, 2.6f, 1.5f));
+            return rooms[door] = m;
         }
 
         /// How high a torch is.

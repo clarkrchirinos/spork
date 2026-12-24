@@ -13,7 +13,7 @@ namespace Spork.WarStage
     /// and there is peace; or beat its few guards and its chief. Over the sea the one with the thick walls (peace is possible there
     /// too), the one with the big guns, and the one that is good at everything: those two only fight.
     /// (The camps at home are of the same tribe: those who took up guns, and do not listen to the chief any more.)
-    public class Town
+    public partial class Town
     {
         /// What is saved of it.
         [Serializable]
@@ -62,7 +62,7 @@ namespace Spork.WarStage
         /// These never talk, and shoot whenever they see you.
         public bool Foes => kind >= 2;
         /// They are fighting you now.
-        public bool Fights => hostile && (!Foes || post.Fighting);
+        public bool Fights => hostile && (!Foes || post.Fighting || FriendsHere && friends.Fighting);
         public TownWall wall;
         /// What the raiders took from them.
         public string Thing => kind == 0 ? "drum" : "great shell horn";
@@ -91,7 +91,7 @@ namespace Spork.WarStage
         public bool Peace => save.state == 1;
         public bool IsBeaten => save.state == 2;
         public bool GivesUp => save.state == 0 && hostile && post.Empty;
-        public IEnumerable<Soldier> Armed => (save.state == 0 && raid == null ? post.soldiers : Enumerable.Empty<Soldier>()).Concat(raid != null ? raid.soldiers : Enumerable.Empty<Soldier>());
+        public IEnumerable<Soldier> Armed => (save.state == 0 && raid == null ? post.soldiers : Enumerable.Empty<Soldier>()).Concat(raid != null ? raid.soldiers : Enumerable.Empty<Soldier>()).Concat(FriendsHere ? friends.soldiers : Enumerable.Empty<Soldier>());
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
         float Away => Flat(game.player.transform.position - at).magnitude;
         public int GuardsNow => Mathf.Max(LeastGuards[kind], MostGuards[kind] - camps.Taken);
@@ -113,6 +113,7 @@ namespace Spork.WarStage
             post.root.position = at;
             Build();
             hostile = Foes && save.state == 0;
+            MakeFriends();
         }
 
         void Build()
@@ -376,7 +377,9 @@ namespace Spork.WarStage
         {
             StopRaid();
             Calm();
-            called = false;
+            called = came = false;
+            fought = 0f;
+            FriendsGo();
             foreach (var f in folk) { f.hidden = false; f.at = f.home; f.body.gameObject.SetActive(true); }
         }
 
@@ -493,6 +496,7 @@ namespace Spork.WarStage
             if (raid != null) StepRaid(dt);
             if (save.state == 0) StepPeople(dt);
             else if (Away < 130f) foreach (var s in post.soldiers) s.Step(dt);
+            StepFriends(dt);
             StepLook(dt);
             if (Away < 110f) foreach (var f in folk) StepFolk(f, dt);
 

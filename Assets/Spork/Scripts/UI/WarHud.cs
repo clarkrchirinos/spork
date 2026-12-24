@@ -186,18 +186,20 @@ namespace Spork.UI
                 bool isBoat = i == marks.Count - 1, isTown = !isBoat && i == game.camps.all.Count + 1, isRaid = !isBoat && i > game.camps.all.Count + 1;
                 // (On another island there is no home.)
                 if (i == 0 && game.Overseas) { marks[i].gameObject.SetActive(false); continue; }
-                if (isRaid && town.raid == null) { marks[i].gameObject.SetActive(false); continue; }
-                var to = Vector3.ProjectOnPlane((isBoat ? game.boat.beach : isRaid ? town.RaidAt : isTown ? town.at : camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
+                bool isFriends = isRaid && town.raid == null && town.FriendsHere && !town.friends.Empty;
+                if (isRaid && town.raid == null && !isFriends) { marks[i].gameObject.SetActive(false); continue; }
+                var to = Vector3.ProjectOnPlane((isBoat ? game.boat.beach : isFriends ? town.FriendsAt : isRaid ? town.RaidAt : isTown ? town.at : camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
                 float off = to.sqrMagnitude < 1f ? 0f : Mathf.DeltaAngle(p.yaw, Quaternion.LookRotation(to).eulerAngles.y);
                 bool on = Mathf.Abs(off) < StripAngle && to.magnitude > 12f;
                 if (marks[i].gameObject.activeSelf != on) marks[i].gameObject.SetActive(on);
                 if (!on) continue;
                 marks[i].anchoredPosition = new Vector2(off / StripAngle * StripHalf, 0f);
+                if (isRaid) markImages[i].color = isFriends ? town.friends.colour : new Color(1f, 0.55f, 0.2f);
                 if (isTown) markImages[i].color = town.IsBeaten ? game.Colour : town.post.colour;
                 if (camp != null) markImages[i].color = camp.taken ? game.Colour : game.RaiderColour;
                 if (Mathf.Abs(off) >= nearest) continue;
                 nearest = Mathf.Abs(off);
-                away.text = (isBoat ? "Boat" : isRaid ? "Raiders" : isTown ? (town.IsBeaten ? "Your town" : "Town") : camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
+                away.text = (isBoat ? "Boat" : isFriends ? "Their friends" : isRaid ? "Raiders" : isTown ? (town.IsBeaten ? "Your town" : "Town") : camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
             }
         }
 

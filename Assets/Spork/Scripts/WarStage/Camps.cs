@@ -244,7 +244,7 @@ namespace Spork.WarStage
                     foreach (var c in Hunting ? all.Concat(roam) : all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
                     if (town == null) break;
                     if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
-                    if (town.hostile && (town.Fights || squad.Attacks(town.post) || squad.loose > 0f && Flat(town.at - game.player.transform.position).magnitude < 75f)) foreach (var o in town.post.soldiers) if (o.Able) yield return o;
+                    if (town.hostile && (town.Fights || squad.Attacks(town.post) || squad.loose > 0f && Flat(town.at - game.player.transform.position).magnitude < 75f)) foreach (var o in town.FriendsHere ? town.post.soldiers.Concat(town.friends.soldiers) : town.post.soldiers) if (o.Able) yield return o;
                     break;
             }
         }
@@ -538,8 +538,8 @@ namespace Spork.WarStage
         }
 
         /// Never more than three shoot at you at once.
-        /// (And only one with a big gun.)
-        public bool MayShoot(Soldier s) => s.camp.fights == Fighter.Big && !s.Shooting && Hittable.Any(o => o.Shooting) ? false : s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
+        /// (And only one with a big gun at a time.)
+        public bool MayShoot(Soldier s) => s.camp.fights == Fighter.Big && !s.Shooting && Hittable.Any(o => o.Shooting && o.camp.fights == Fighter.Big) ? false : s.Side == Side.Yours || s.Shooting || (ReferenceEquals(s.foe, game.player) ? Hittable.Count(o => o.Shooting && ReferenceEquals(o.foe, game.player)) < MostAtOnce : Hittable.Count(o => o.Shooting) < MostAtOnce * 2);
 
         /// Your shot: heard as far as your gun is loud; and whoever it flies past notices in any case.
         public void Heard(Vector3 from, Vector3 to, float loud)

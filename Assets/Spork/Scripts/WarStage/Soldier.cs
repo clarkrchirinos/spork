@@ -752,6 +752,13 @@ namespace Spork.WarStage
             if (since > 2.5f && !seen && away > 18f || !going && since > 3f || since > 16f) Leave();
         }
 
+        /// All is lost: back to where it came from.
+        public void RunHome()
+        {
+            Set(Mood.Flee);
+            Head(home);
+        }
+
         void Leave()
         {
             Set(Mood.Gone);

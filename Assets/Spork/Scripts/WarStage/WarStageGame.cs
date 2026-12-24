@@ -781,6 +781,7 @@ namespace Spork.WarStage
             {
                 foreach (var s in camps.town.post.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
                 if (camps.town.raid != null) foreach (var s in camps.town.raid.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
+                if (camps.town.FriendsHere) foreach (var s in camps.town.friends.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
                 foreach (var f in camps.town.folk) if (!f.hidden) From(f.at, room + 0.4f);
             }
             foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);

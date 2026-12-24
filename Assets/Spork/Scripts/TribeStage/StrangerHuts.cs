@@ -529,24 +529,65 @@ namespace Spork.TribeStage
             new Vector3(-1.3f, Deck, -2.3f), new Vector3(1.3f, Deck, -2.3f),
         };
 
-        /// Dark logs and a square sail in the tribe's colour. It sails along z.
+        /// Dark logs lashed together, and a square sail in the tribe's colour. It sails along z.
         public static Transform Raft(Transform parent, Color colour)
         {
             var root = new GameObject("raft").transform;
             root.SetParent(parent, false);
             void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("raft " + name, build), CellAssets.part, c);
-            Piece("foam", new Color(0.86f, 0.96f, 0.98f), b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, -0.08f, -0.1f), Vector3.zero, new Vector3(3.5f, 0.05f, 4.3f)), 22, 4, 0.05f, 4));
-            Piece("logs", Log, b =>
+            // (Foam laps round it, flat on the water.)
+            var foam = new GameObject("foam");
+            foam.transform.SetParent(root, false);
+            foam.transform.localPosition = new Vector3(0f, -0.01f, -0.05f);
+            foam.AddComponent<MeshFilter>().sharedMesh = MeshKit.CachedMesh("raft foam sheet", () => new Mesh
+            {
+                vertices = new[] { new Vector3(-4.8f, 0f, -5.4f), new Vector3(-4.8f, 0f, 5.4f), new Vector3(4.8f, 0f, 5.4f), new Vector3(4.8f, 0f, -5.4f) },
+                normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up }, triangles = new[] { 0, 1, 2, 0, 2, 3 }
+            });
+            var laps = foam.AddComponent<MeshRenderer>();
+            laps.sharedMaterial = Sea.Look("LandFoam");
+            laps.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            laps.receiveShadows = false;
+            float Long(int i) => 7.2f - Mathf.Abs(i) * 0.3f + (i * i * 7 % 5 - 2) * 0.22f;
+            Vector3 Foot(int i) => new Vector3(i * 0.62f, 0.02f, -Long(i) * 0.5f + (i * 5 % 3) * 0.15f);
+            Piece("logs", Log, b => { for (int i = -4; i <= 4; i++) MeshKit.Cone(b, MeshKit.TRS(Foot(i), Vector3.zero, Vector3.one), 12, 0.34f, Long(i), 0.31f); });
+            // Where they were cut they are pale.
+            Piece("cut ends", new Color(0.72f, 0.55f, 0.37f), b =>
             {
                 for (int i = -4; i <= 4; i++)
                 {
-                    float l = 7.2f - Mathf.Abs(i) * 0.3f + (i * i * 7 % 5 - 2) * 0.22f;
-                    MeshKit.Cone(b, MeshKit.TRS(new Vector3(i * 0.62f, 0.02f, -l * 0.5f + (i * 5 % 3) * 0.15f), Vector3.zero, Vector3.one), 8, 0.34f, l, 0.31f);
+                    MeshKit.Cone(b, MeshKit.TRS(Foot(i) - Vector3.forward * 0.015f, Vector3.zero, Vector3.one), 12, 0.27f, 0.03f, 0.29f);
+                    MeshKit.Cone(b, MeshKit.TRS(Foot(i) + Vector3.forward * (Long(i) - 0.015f), Vector3.zero, Vector3.one), 12, 0.27f, 0.03f, 0.24f);
                 }
+            });
+            // Two poles across, tied to every log.
+            float[] across = { 1.92f, -1.72f };
+            Piece("poles", Pole, b => { foreach (float z in across) Stick(b, new Vector3(-2.85f, 0.42f, z), new Vector3(2.85f, 0.41f, z + 0.05f), 0.085f, 0.07f); });
+            Vector3 mast0 = new Vector3(0f, 0f, -1.2f), top = new Vector3(0f, 5.75f, -1.2f);
+            Piece("rope", new Color(0.78f, 0.66f, 0.44f), b =>
+            {
+                foreach (float z in across)
+                    for (int i = -4; i <= 4; i++)
+                        for (int k = 0; k < 2; k++)
+                        {
+                            // Over the pole and round the log, once this way and once that way.
+                            float x = i * 0.62f, s = k == 0 ? 0.11f : -0.11f;
+                            Stick(b, new Vector3(x - 0.16f, 0.3f, z - s), new Vector3(x, 0.52f, z), 0.026f, 0.026f);
+                            Stick(b, new Vector3(x, 0.52f, z), new Vector3(x + 0.16f, 0.3f, z + s), 0.026f, 0.026f);
+                        }
+                // It holds the mast on four sides, and is wound round its foot.
+                foreach (var to in new[] { new Vector3(-2.4f, 0.36f, 1.95f), new Vector3(2.4f, 0.36f, 1.95f), new Vector3(-2.4f, 0.36f, -2.5f), new Vector3(2.4f, 0.36f, -2.5f) }) Stick(b, top, to, 0.02f, 0.02f);
+                for (int i = 0; i < 4; i++) MeshKit.Cone(b, MeshKit.TRS(mast0 + Vector3.up * (0.34f + i * 0.07f), new Vector3(-90f, 0f, 0f), Vector3.one), 10, 0.2f, 0.06f, 0.19f);
+                for (int i = 0; i < 3; i++) MeshKit.Cone(b, MeshKit.TRS(top + Vector3.up * (-0.1f + i * 0.06f), new Vector3(-90f, 0f, 0f), Vector3.one), 10, 0.15f, 0.05f, 0.15f);
             });
             Piece("mast", Pole, b => Stick(b, new Vector3(0f, 0f, -1.2f), new Vector3(0f, 6f, -1.2f), 0.16f, 0.12f));
             // A square of cloth, full of wind, its corners pulled out a little.
             Vector3 Sail(float x, float y) => new Vector3(x * (2.05f + 0.16f * y * y), 3.75f + y * (1.35f + 0.18f * x * x) + 0.12f * x, -1f + (1f - x * x) * (1f - 0.6f * y * y) * 0.75f);
+            // It hangs between two spars.
+            Piece("sticks", Pole, b =>
+            {
+                foreach (float y in new[] { -1f, 1f }) Tube(b, 10, 7, k => Sail(k * 2.16f - 1.08f, y) + Vector3.up * y * 0.04f, k => Mathf.Lerp(0.045f, 0.075f, Mathf.Sin(k * Mathf.PI)));
+            });
             Piece("sail", colour, b => Sheet(b, 8, 6, (u, v) => Sail(u * 2f - 1f, v * 2f - 1f)));
             return root;
         }

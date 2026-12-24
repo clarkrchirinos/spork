@@ -29,7 +29,7 @@ namespace Spork.WarStage
         float aside;
         Light flash;
         /// Your fist, and what it takes the place of while it is out.
-        public Transform fist;
+        public Transform fist, forearm;
         readonly List<Renderer> open = new List<Renderer>();
         bool clenched;
         Vector3 swing;
@@ -118,10 +118,13 @@ namespace Spork.WarStage
             size = Mathf.Clamp(size, 0.25f, 1.6f);
             t.localScale = Vector3.one * size;
             foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.enabled = keep.Exists(k => r.transform.IsChildOf(k));
-            var hand = grip == Grip.Arms ? arms[1].Find("hand") : grip == Grip.FrontFeet ? body.LegModels(feet[1].uid).ToList()[3] : null;
-            if (hand != null) open.AddRange(hand.GetComponentsInChildren<Renderer>(true).Where(r => r.enabled));
-            fist = Fist.Make(transform, Color.Lerp(d.bodyColor, d.Accent, 0.22f));
+            var limb = grip == Grip.Arms ? new List<Transform> { arms[1] } : grip == Grip.FrontFeet ? body.LegModels(feet[1].uid).ToList() : new List<Transform>();
+            open.AddRange(limb.SelectMany(l => l.GetComponentsInChildren<Renderer>(true)).Where(r => r.enabled).Distinct());
+            var skin = Color.Lerp(d.bodyColor, Color.white, 0.06f);
+            fist = Fist.Make(transform, skin);
+            forearm = Fist.Arm(transform, skin, game.Colour);
             fist.gameObject.SetActive(false);
+            forearm.gameObject.SetActive(false);
         }
 
         /// A cushion under the gun and straps that hold it on.
@@ -220,7 +223,7 @@ namespace Spork.WarStage
             Clench();
         }
 
-        /// While you punch, the open hand is a fist.
+        /// While you punch, a strong arm with a round fist takes the place of that limb.
         void Clench()
         {
             bool on = game.punch.FistOut && grip != Grip.Shoulder;
@@ -228,12 +231,19 @@ namespace Spork.WarStage
             {
                 clenched = on;
                 fist.gameObject.SetActive(on);
+                forearm.gameObject.SetActive(on);
                 foreach (var r in open) if (r != null) r.enabled = !on;
             }
             if (!on) return;
             fist.SetPositionAndRotation(Ahead, transform.rotation);
+            var shape = game.punch.Shape;
+            fist.localScale = new Vector3(shape.x, shape.x, shape.y);
+            // (Straight behind it, from below your eyes.)
+            forearm.position = Ahead;
+            forearm.localRotation = Quaternion.LookRotation(game.punch.Place - Elbow);
         }
 
+        static readonly Vector3 Elbow = new Vector3(0f, -0.42f, -0.12f);
         float runs, stowed;
 
         void Reach(int i)

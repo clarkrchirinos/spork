@@ -571,8 +571,8 @@ namespace Spork.WarStage
         public void Shove(Vector3 from)
         {
             if (!Standing || perch) return;
-            shoved = Flat(at - from).normalized * 5.5f;
-            stumble = 0.5f;
+            shoved = Flat(at - from).normalized * 7.5f;
+            stumble = StumbleFor;
             jab = toss = charge = firing = 0f;
             if (shield != null) lowered = Mathf.Max(lowered, 1.8f);
             wait = Mathf.Max(wait, 0.7f);
@@ -580,6 +580,7 @@ namespace Spork.WarStage
 
         Vector3 shoved;
         public float stumble;
+        public const float StumbleFor = 0.55f;
 
         void Stumble(float dt)
         {
@@ -918,7 +919,11 @@ namespace Spork.WarStage
             float full = most > 0f ? Size : 1f;
             float hop = mood == Mood.Fight && shout > ShoutFor - 0.4f && shout <= ShoutFor ? 0.35f * Mathf.Sin((ShoutFor - shout) / 0.4f * Mathf.PI) : 0f;
             transform.localScale = new Vector3(full, full * Mathf.Lerp(1f, 0.68f, ducked), full) * Mathf.Max(0.01f, small);
-            transform.SetPositionAndRotation(at + Vector3.up * (hop + tip * wide * 0.55f), Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(0f, 0f, (84f - bounce) * tip));
+            // Hit by a fist it is lifted off its feet for a moment, and thrown back.
+            float reel = stumble > 0f ? 1f - stumble / StumbleFor : 1f, thrown = Mathf.Sin(Mathf.PI * Mathf.Pow(reel, 0.6f));
+            hop += 0.26f * Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Min(1f, reel * 1.7f)));
+            var over = thrown > 0.001f ? Quaternion.AngleAxis(24f * thrown, Vector3.Cross(Vector3.up, shoved).normalized) : Quaternion.identity;
+            transform.SetPositionAndRotation(at + Vector3.up * (hop + tip * wide * 0.55f), over * Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(0f, 0f, (84f - bounce) * tip));
             body.airborne = hop > 0.02f || tip > 0.1f;
             bool knows = mood == Mood.Look || mood == Mood.Fight;
             body.lookAt = knows && tip <= 0f ? where + Vector3.up : (Vector3?)null;

@@ -78,6 +78,51 @@ namespace Spork.WarStage
             Add(new Bit { at = from + way * 0.4f, way = way * ((far - 0.4f) / 0.07f), along = way, life = 0.07f, wide = wide, tall = -tall, color = new Color(1f, 0.75f, 0.4f, 0.75f) });
         }
 
+        /// The sun on something that shines: a small star for a moment.
+        public void Glint(Vector3 at, float size, Color color)
+        {
+            var t = cam.transform;
+            float turn = R(-0.3f, 0.3f);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = turn + i * Mathf.PI * 0.5f;
+                Add(new Bit { at = at, along = t.right * Mathf.Cos(a) + t.up * Mathf.Sin(a), life = R(0.3f, 0.42f), wide = size * 0.13f, tall = size * (i % 2 == 0 ? 0.6f : 1f), color = color });
+            }
+        }
+
+        /// Light bursts out all round where a fist lands, and a thin ring runs away from it. (way: away from your eyes.)
+        public void Smack(Vector3 at, Vector3 way, float size)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, way).normalized, up = Vector3.Cross(way, side);
+            Vector3 Out(float a) => side * Mathf.Cos(a) + up * Mathf.Sin(a);
+            float turn = R(0f, 6.28f);
+            // Long rays and short ones, white near the fist and golden further out.
+            for (int i = 0; i < 18; i++)
+            {
+                float a = turn + i * 0.349f + R(-0.1f, 0.1f), far = i % 3 == 0 ? R(0.42f, 0.6f) : R(0.2f, 0.32f);
+                var to = (Out(a) - way * R(0f, 0.35f)).normalized;
+                Add(new Bit { at = at + Out(a) * 0.05f, along = to, life = R(0.1f, 0.17f), wide = R(0.018f, 0.03f) * size, tall = far * size, color = new Color(1f, 0.68f, 0.24f, 0.95f) });
+                Add(new Bit { at = at + Out(a) * 0.05f, along = to, life = R(0.07f, 0.11f), wide = 0.014f * size, tall = far * 0.6f * size, color = new Color(1f, 0.97f, 0.86f, 1f) });
+            }
+            for (int i = 0; i < 30; i++)
+            {
+                float a = i * Mathf.PI * 2f / 30f;
+                Add(new Bit { at = at + Out(a) * 0.12f * size, way = Out(a) * 2.6f * size, along = Out(a + Mathf.PI * 0.5f), life = 0.2f, wide = 0.0065f * size, tall = 0.12f * size, color = new Color(1f, 0.94f, 0.8f, 0.6f) });
+            }
+            for (int i = 0; i < 16; i++) Add(new Bit { at = at, way = Out(R(0f, 6.28f)) * R(1.6f, 4.6f) - way * R(0.2f, 1.6f), life = R(0.18f, 0.42f), wide = 0.0055f, tall = 0.016f, fall = 7f, color = new Color(1f, R(0.62f, 0.86f), 0.34f, 1f) });
+        }
+
+        /// Thin lines of air beside something that rushes this way.
+        public void Rush(Vector3 at, Vector3 way, float round)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, way).normalized, up = Vector3.Cross(way, side);
+            for (int i = 0; i < 7; i++)
+            {
+                float a = R(0f, 6.28f), r = round * R(1.12f, 1.7f);
+                Add(new Bit { at = at + (side * Mathf.Cos(a) + up * Mathf.Sin(a)) * r - way * R(0f, 0.12f), way = way * 1.4f, along = -way, life = R(0.09f, 0.15f), wide = 0.0032f, tall = R(0.16f, 0.32f), color = new Color(1f, 1f, 1f, 0.5f) });
+            }
+        }
+
         /// Chips that fly off where a shot lands, back towards where it came from, and sparks if it was hard.
         public void Chips(Vector3 at, Vector3 back, int count, Color color, float speed = 3f, bool hot = false)
         {

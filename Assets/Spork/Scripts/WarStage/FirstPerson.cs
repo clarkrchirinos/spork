@@ -238,8 +238,12 @@ namespace Spork.WarStage
             game.cam.transform.SetPositionAndRotation(at, Look * Quaternion.Euler(-14f * down, 0f, 52f * down) * Quaternion.Euler(game.punch.Jolt));
             game.cam.transform.position += Look * Vector3.forward * (0.07f * Mathf.Max(0f, game.punch.Out));
             float wide = Mathf.Lerp(Wide + (Running ? 5f : 0f), Mathf.Min(55f, AimWide / game.shooting.n.zoom), aimed);
-            game.cam.fieldOfView = dt > 0f ? Mathf.Lerp(game.cam.fieldOfView, wide, 1f - Mathf.Exp(-12f * dt)) : wide;
+            // (A punch is quicker than that.)
+            this.wide = dt > 0f && this.wide > 0f ? Mathf.Lerp(this.wide, wide, 1f - Mathf.Exp(-12f * dt)) : wide;
+            game.cam.fieldOfView = this.wide + game.punch.Wide;
         }
+
+        float wide;
 
         /// Where in its step it is, for the gun's sway.
         public float Bob => bob;

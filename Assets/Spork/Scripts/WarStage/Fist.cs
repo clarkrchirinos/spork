@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// What you see of a punch: a round fist, a flash where it lands, and stars round their head.
+    /// What you see of a punch: a round fist on a strong arm, and stars round their head.
     public static class Fist
     {
         public const float Size = 0.105f;
@@ -19,24 +19,23 @@ namespace Spork.WarStage
             return root;
         }
 
-        /// A jagged flash that faces you, and a ring.
-        public static Transform Flash(Transform parent)
+        /// The arm behind it: along -z from the middle of the ball, wound with cloth between two golden rings.
+        public static Transform Arm(Transform parent, Color skin, Color cloth)
         {
-            var root = new GameObject("punch flash").transform;
+            var root = new GameObject("punch arm").transform;
             root.SetParent(parent, false);
-            void Star(string name, Color c, float size, float z, int points, float inner, float hole) => Village.Piece(root, name, MeshKit.Cached("punch " + name, m => StrangerHuts.Sheet(m, points * 2, 1, (u, v) =>
+            float Thick(float z) => Mathf.Lerp(0.052f, 0.074f, Mathf.SmoothStep(0f, 1f, (z - 0.08f) / 0.42f));
+            Vector3 On(float a, float z, float more) { float r = Thick(z) + more; return new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, -z); }
+            void Piece(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("punch arm " + name, build), CellAssets.part, c);
+            Piece("skin", skin, m => StrangerHuts.Tube(m, 30, 30, k => Vector3.back * k * 1.15f, k => Thick(k * 1.15f)));
+            Piece("painted band", cloth, m =>
             {
-                int i = Mathf.RoundToInt(u * points * 2) % (points * 2);
-                float a = i * Mathf.PI / points, r = Mathf.Lerp(hole, size * (i % 2 == 0 ? 1f + 0.3f * Mathf.Sin(i * 2.7f) : inner), v);
-                return new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r, z);
-            })), CellAssets.glow, c);
-            Star("rays", new Color(2.1f, 0.92f, 0.2f), 0.3f, 0.01f, 11, 0.48f, 0.1f);
-            Star("heart", new Color(2.4f, 2.1f, 1.4f), 0.21f, -0.01f, 11, 0.55f, 0.09f);
-            var ring = new GameObject("ring").transform;
-            ring.SetParent(root, false);
-            Village.Piece(ring, "ring", MeshKit.Cached("punch ring", m => StrangerHuts.Bent(m, 40, 0.006f, t => new Vector3(Mathf.Cos(t * StrangerHuts.Whole) * 0.3f, Mathf.Sin(t * StrangerHuts.Whole) * 0.3f, 0f))), CellAssets.glow, new Color(1.7f, 1.5f, 1.1f));
+                // (One long strip, wound round and round.)
+                const float from = 0.17f, to = 0.33f, turns = 7f;
+                StrangerHuts.Tube(m, 190, 9, k => On(k * turns * StrangerHuts.Whole, Mathf.Lerp(from, to, k), 0.0015f), k => 0.0125f * Mathf.Sqrt(Mathf.Clamp01(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.004f, 0.996f, k)) * 12f)));
+            });
+            Piece("hoops", new Color(1f, 0.74f, 0.24f), m => { foreach (float z in new[] { 0.148f, 0.352f }) StrangerHuts.Tube(m, 44, 12, k => On(k * StrangerHuts.Whole, z, 0.002f), k => 0.0072f); });
             foreach (var r in root.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            root.gameObject.SetActive(false);
             return root;
         }
 

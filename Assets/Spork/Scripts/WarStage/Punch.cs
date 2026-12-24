@@ -19,8 +19,9 @@ namespace Spork.WarStage
         public float since = 9f;
         public int thrown, landed;
         bool done = true;
-        float stuck, flashed = 9f, dizzy;
-        Transform flash, stars;
+        float stuck, met = 9f, dizzy;
+        int rushed;
+        Transform stars;
         Soldier hit;
         /// Your hand is busy with it.
         public bool Busy => since < 0.45f;
@@ -51,22 +52,40 @@ namespace Spork.WarStage
         /// How far that hand is from the gun: 0 on it, 1 off it.
         public float Off => since < Pull ? since / Pull : Busy ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (since - 0.45f) / 0.15f);
 
-        /// The view goes along with it a little (degrees: down, round, tipping).
-        public Vector3 Jolt => new Vector3(1.1f, 0f, 0f) * Out;
+        /// The view goes along with it a little, and is shaken when it lands (degrees: down, round, tipping).
+        public Vector3 Jolt => new Vector3(1.4f, 0f, -1.2f) * Out + Mathf.Exp(-13f * met) * new Vector3(-2.2f * Mathf.Cos(met * 46f), 0.9f * Mathf.Sin(met * 57f), 2f * Mathf.Sin(met * 40f + 0.6f));
+        /// You see a little more while it flies, and a little less when it lands.
+        public float Wide => 3.5f * Mathf.Clamp01(Out) - 6f * Mathf.Exp(-16f * met);
+        /// The ball gets longer as it flies, and flat when it lands (to the sides, and ahead).
+        public Vector2 Shape
+        {
+            get
+            {
+                float flat = Mathf.Exp(-15f * met) * Mathf.Cos(met * 34f), fast = since > Pull && since < Lands ? Mathf.Sin((since - Pull) / (Lands - Pull) * Mathf.PI) : 0f;
+                return new Vector2(1f + 0.2f * flat - 0.07f * fast, 1f - 0.27f * flat + 0.2f * fast);
+            }
+        }
 
         public void Step(float dt)
         {
             var p = game.player;
+            met += dt;
             Shown(dt);
             if (stuck > 0f) { stuck -= dt; p.punchPressed = false; return; }
             since += dt;
             if (p.punchPressed && since >= Gap && p.Able)
             {
                 since = 0f;
+                rushed = 0;
                 done = false;
                 thrown++;
             }
             p.punchPressed = false;
+            if (rushed < 2 && since > Pull + 0.02f + 0.03f * rushed && game.hands.grip != GunHands.Grip.Shoulder)
+            {
+                rushed++;
+                game.sparks.Rush(game.hands.transform.TransformPoint(Place), game.hands.transform.forward, Fist.Size);
+            }
             if (done || since < Lands) return;
             done = true;
             Land();
@@ -106,14 +125,18 @@ namespace Spork.WarStage
                 landed++;
                 game.noises.Play(Noise.Punch);
                 stuck = Sticks;
+                this.met = 0f;
                 p.kick += 1.4f;
-                // What you see of it is where your fist is.
-                var lens = game.cam.transform.position;
-                var to = game.hands.grip == GunHands.Grip.Shoulder ? ahead : (game.hands.fist.position - lens).normalized;
-                var seen = lens + to * 0.62f;
-                Flash(seen);
-                for (int i = 0; i < 12; i++) puffs.Add(seen, (Random.onUnitSphere - ahead * 0.35f) * puffs.R(2f, 5f), puffs.R(0.18f, 0.4f), 0.013f, 0.004f, new Color(1f, 0.8f, 0.36f, 1f), 5f, 1f);
-                puffs.Burst(at, 0.12f, 9, 2.4f, 0.45f, 0.2f, new Color(1f, 0.95f, 0.84f, 0.6f), 2f);
+                // Light bursts out from behind your fist, where it touches.
+                var hands = game.hands.transform;
+                var seen = hands.TransformPoint(new Vector3(0f, Place.y, Far + Fist.Size * 0.6f));
+                game.sparks.Smack(seen, (seen - game.cam.transform.position).normalized, 1f);
+                puffs.Add(seen, Vector3.zero, 0.11f, 0.3f, 0.62f, new Color(1f, 0.9f, 0.62f, 0.85f), 0f, 1f);
+                for (int i = 0; i < 10; i++)
+                {
+                    var out_ = hands.right * Mathf.Cos(i * 0.628f) + hands.up * Mathf.Sin(i * 0.628f);
+                    puffs.Add(seen + out_ * 0.12f, out_ * puffs.R(1.2f, 2.4f) - ahead * 0.3f, puffs.R(0.25f, 0.45f), 0.06f, puffs.R(0.16f, 0.26f), new Color(1f, 0.96f, 0.88f, 0.42f), 3f);
+                }
                 bool counts = met.Hit(Hurts, p.transform.position, at);
                 if (who != null)
                 {
@@ -128,32 +151,10 @@ namespace Spork.WarStage
             finally { Striking = false; }
         }
 
-        void Flash(Vector3 at)
-        {
-            flash ??= Fist.Flash(game.transform);
-            flash.position = at;
-            flash.rotation = Quaternion.LookRotation(at - game.cam.transform.position) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-            flashed = 0f;
-            Shown(0f);
-        }
-
-        /// The flash (over in a moment), and the stars.
+        /// The stars.
         void Shown(float dt)
         {
-            flashed += dt;
             dizzy -= dt;
-            if (flash != null)
-            {
-                float k = flashed / 0.17f;
-                if (flash.gameObject.activeSelf != k < 1f) flash.gameObject.SetActive(k < 1f);
-                if (k < 1f)
-                {
-                    float grow = 1f - (1f - k) * (1f - k);
-                    flash.GetChild(0).localScale = Vector3.one * (Mathf.Lerp(0.35f, 0.95f, grow) * (1f - k * k));
-                    flash.GetChild(1).localScale = Vector3.one * (Mathf.Lerp(0.5f, 0.9f, grow) * (1f - k));
-                    flash.GetChild(2).localScale = Vector3.one * Mathf.Lerp(0.25f, 1.25f, grow);
-                }
-            }
             bool on = dizzy > 0f && hit != null && hit.gameObject.activeInHierarchy;
             if (on && stars == null) stars = Fist.Stars(game.transform);
             if (stars == null) return;

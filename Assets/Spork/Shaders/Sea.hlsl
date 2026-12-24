@@ -4,6 +4,9 @@
 
 // Set by the stage (see Sea.cs): x = how strong the rippling light is (0 = none), y = the water's height, z = size of the ripples.
 float4 _SporkSea;
+// How pale or deep the water's colour is where the camera is (see SeaView); a = 0: just as it is.
+half4 _SporkMurk;
+half3 SeaMurk(half3 water) { return _SporkMurk.a > 0 ? water * _SporkMurk.rgb : water; }
 
 float SeaHash(float2 p)
 {
@@ -44,6 +47,23 @@ half3 SeaSun(float3 world, float3 n, half3 sun)
     if (k <= 0.004) return 0;
     // Slanted with the sun, so it slides down the sides of things.
     float2 p = (world.xz + world.y * float2(0.35, 0.2)) * _SporkSea.z;
-    return sun * SeaWeb(p, _Time.y * 1.3) * k;
+    // Two nets of light over each other, brightest where they cross, and stronger in some places than in others.
+    float t = _Time.y * 1.3, wide = SeaWeb(p, t), fine = SeaWeb(p * 1.83 + 19, t * 1.15);
+    float net = wide * 0.62 + fine * 0.38 + wide * fine * 1.5;
+    return sun * net * k * (0.45 + 1.1 * SeaNoise(p * 0.21 + t * 0.06));
 }
+
+// Smooth noise in all three directions, for things that stand up: 0..1.
+float SeaNoise3(float3 p)
+{
+    float3 i = floor(p), f = p - i;
+    f = f * f * (3 - 2 * f);
+    float2 a = i.xz + i.y * float2(37.1, 17.7), b = a + float2(37.1, 17.7);
+    float low = lerp(lerp(SeaHash(a), SeaHash(a + float2(1, 0)), f.x), lerp(SeaHash(a + float2(0, 1)), SeaHash(a + float2(1, 1)), f.x), f.z);
+    float high = lerp(lerp(SeaHash(b), SeaHash(b + float2(1, 0)), f.x), lerp(SeaHash(b + float2(0, 1)), SeaHash(b + float2(1, 1)), f.x), f.z);
+    return lerp(low, high, f.y);
+}
+
+// How far away the depths take the light: 1 near the top, less far down.
+half SeaDeepness(float y) { return exp(-max(0, _SporkSea.y - y) * 0.014); }
 #endif

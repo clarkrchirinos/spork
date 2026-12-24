@@ -6,20 +6,24 @@ using Ink = Spork.Creature.Sculpt.Ink;
 
 namespace Spork.FishStage
 {
-    /// The life on the bay's floor: reefs of coral, sponges and anemones, meadows of sea grass, starfish and urchins. Only
-    /// for looks (fish swim through it). Everything in one patch of the bay is joined into a couple of meshes, so
+    /// The life on the bay's floor: reefs of coral, sponges, clams and anemones, on the sand and all over the rocks, meadows of
+    /// sea grass, forests of kelp, starfish and urchins. Only for looks (fish swim through it). Everything in one patch of the bay is joined into a couple of meshes, so
     /// hundreds of plants cost no more to draw than a few.
     public class SeaGarden : MonoBehaviour
     {
-        enum Kind { Branch, Dome, Tubes, Table, Star, Urchin, Fan, Anemone, Grass }
+        enum Kind { Branch, Dome, Tubes, Table, Star, Urchin, Fan, Anemone, Grass, Clam, Lettuce, Feather, Whip, Pebbles, Barrel, Kelp }
         const int Looks = 4;
         /// How wide a joined patch is (m).
-        public const float Patch = 34f;
+        public const float Patch = 34f, KelpPatch = 51f;
         /// Kept clear: round the cave (so its mouth can be found) and right where the fish starts.
         public const float CaveClear = 11f, StartClear = 4.5f;
+        /// Things growing on the cave's own rock stay this far from the middle of its mouth (degrees).
+        public const float MouthClear = 62f;
+        /// How tall the kelp gets (m), by its look: the tallest that fits under the water is planted.
+        public static readonly float[] KelpHigh = { 4f, 6.5f, 9.5f, 13f };
 
         /// Where each thing grows (for the checks).
-        public readonly List<Vector3> spots = new List<Vector3>();
+        public readonly List<Vector3> spots = new List<Vector3>(), onCave = new List<Vector3>(), kelp = new List<Vector3>();
         public int patches;
         readonly List<MeshRenderer> drawn = new List<MeshRenderer>();
 
@@ -32,7 +36,9 @@ namespace Spork.FishStage
             foreach (var r in drawn) if (r != null) r.enabled = r.bounds.SqrDistance(at) < Sight * Sight;
         }
 
-        static bool Sways(Kind k) => k == Kind.Fan || k == Kind.Anemone || k == Kind.Grass;
+        static bool Sways(Kind k) => k == Kind.Fan || k == Kind.Anemone || k == Kind.Grass || k == Kind.Feather || k == Kind.Whip;
+        static readonly string[] Drawn = { "SeaCoral", "SeaPlant", "SeaKelp" };
+        static int DrawnAs(Kind k) => k == Kind.Kelp ? 2 : Sways(k) ? 1 : 0;
 
         static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out var c); return c; }
         static readonly Color[] Bright = { C("#ff6f61"), C("#f49ac1"), C("#ffb03a"), C("#b06be0") };
@@ -187,18 +193,141 @@ namespace Spork.FishStage
                     }
                     break;
                 }
+                case Kind.Clam:
+                {
+                    // Two ribbed shells standing on their hinge, open at the top, with a bright frill along the edge.
+                    var shell = Color.Lerp(C("#d8c9a8"), C("#b7a6b0"), look / 3f);
+                    var flesh = new[] { C("#2f8fd8"), C("#8a4fd0"), C("#1fae9a"), C("#d8569a") }[look];
+                    foreach (float way in new[] { -1f, 1f })
+                    {
+                        s.at = Matrix4x4.TRS(P(0f, -0.06f, 0f), Quaternion.Euler(way * 27f, 0f, 0f), Vector3.one);
+                        Vector3 On(float u, float v)
+                        {
+                            float a = Mathf.Lerp(-1.28f, 1.28f, u), r = v * 0.56f * (1f + 0.07f * v * v * Mathf.Cos(u * Mathf.PI * 10f));
+                            return P(Mathf.Sin(a) * r * 1.12f, Mathf.Cos(a) * r + 0.03f, way * (0.2f * Mathf.Sin(Mathf.Min(1f, v * 0.86f) * Mathf.PI) + 0.045f * v * v * Mathf.Cos(u * Mathf.PI * 10f)));
+                        }
+                        s.Sheet(40, 9, On, (u, v) => Paint(Color.Lerp(shell * 0.6f, shell, 0.5f + 0.5f * Mathf.Cos(u * Mathf.PI * 10f)) * Mathf.Lerp(0.6f, 1f, Mathf.Repeat(v * 5f, 1f)), 0.3f));
+                        var lip = new Vector3[21];
+                        var wide = new float[21];
+                        for (int i = 0; i < 21; i++) { lip[i] = On(Mathf.Lerp(0.05f, 0.95f, i / 20f), 0.88f) - P(0f, 0f, way * 0.035f); wide[i] = 0.05f; }
+                        s.Tube(lip, wide, (k, o) => Paint(Color.Lerp(flesh * 0.55f, Color.Lerp(flesh, Color.white, 0.5f), Mathf.Repeat(k * 26f, 1f) > 0.5f ? 0.9f : 0.25f), 0.35f), 7, 3);
+                    }
+                    s.at = Matrix4x4.identity;
+                    break;
+                }
+                case Kind.Lettuce:
+                {
+                    // Leafy plates in a rosette, pale at the rim.
+                    var c = new[] { C("#9fd05f"), C("#f0bd55"), C("#e585b5"), C("#6cc8c0") }[look];
+                    for (int i = 0; i < 13; i++)
+                    {
+                        float a = i * 2.39996f, o = Mathf.Sqrt((i + 0.4f) / 13f), h = Mathf.Lerp(0.52f, 0.3f, o), wide = R(0.24f, 0.36f), ph = R(0f, 6f);
+                        s.at = Matrix4x4.TRS(P(Mathf.Cos(a) * o * 0.26f, -0.05f, Mathf.Sin(a) * o * 0.26f), Quaternion.Euler(0f, 90f - a * Mathf.Rad2Deg, 0f) * Quaternion.Euler(12f + o * 42f, 0f, 0f), Vector3.one);
+                        s.Sheet(12, 5, (u, v) => P((u - 0.5f) * 2f * wide * Mathf.Sin(Mathf.Lerp(0.5f, 1.9f, v)), h * v * (1f - 0.35f * Mathf.Pow(Mathf.Abs(u - 0.5f) * 2f, 2.4f)), 0.055f * v * Mathf.Sin(u * 13f + ph) + 0.08f * v * v),
+                            (u, v) => Paint(Color.Lerp(c * 0.62f, v > 0.93f ? Color.Lerp(c, Color.white, 0.6f) : c, v), 0.2f));
+                    }
+                    s.at = Matrix4x4.identity;
+                    break;
+                }
+                case Kind.Feather:
+                {
+                    // Soft feathers: a stem with thin barbs down both sides.
+                    var c = new[] { C("#f08a5d"), C("#e9d16a"), C("#b57edc"), C("#ef7fa0") }[look];
+                    int n = 5 + rnd.Next(3);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a = i * 2.39996f + R(-0.3f, 0.3f), h = R(0.6f, 1.05f), out_ = R(0.12f, 0.42f);
+                        var way = P(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                        var side = P(-way.z, 0f, way.x);
+                        Vector3 Stem(float k) => way * (0.05f + out_ * k * k) + P(0f, -0.05f + h * k, 0f);
+                        s.Tube(new[] { Stem(0f), Stem(0.35f), Stem(0.7f), Stem(1f) }, new[] { 0.022f, 0.017f, 0.012f, 0.004f }, (k, o) => Leaf(c * 0.55f, k * 0.7f), 5, 2, 1f, false);
+                        for (int j = 0; j < 26; j++)
+                        {
+                            float k = 0.2f + 0.8f * j / 26f, len = 0.2f * Mathf.Sin(Mathf.Lerp(0.5f, 3f, (k - 0.2f) / 0.8f));
+                            var at = Stem(k);
+                            var d = (side * (j % 2 == 0 ? 1f : -1f) + P(0f, 0.55f, 0f) + way * 0.15f).normalized;
+                            s.Patch(2, 1, (u, v) => at + d * len * u + P(0f, (v - 0.5f) * 0.03f * (1f - u * 0.8f), 0f), (u, v) => Leaf(Color.Lerp(c * 0.8f, Color.Lerp(c, Color.white, 0.5f), u), Mathf.Min(1f, k * 0.7f + u * 0.12f)));
+                        }
+                    }
+                    break;
+                }
+                case Kind.Whip:
+                {
+                    // Long, thin whips curling up.
+                    var c = new[] { C("#ff9a3c"), C("#d8405f"), C("#f2e27a"), C("#9f6fe0") }[look];
+                    int n = 7 + rnd.Next(4);
+                    for (int i = 0; i < n; i++)
+                    {
+                        float a = i * 2.39996f, h = R(0.6f, 1.25f), out_ = R(0.1f, 0.42f), ph = R(0f, 6f);
+                        Vector3 At(float k) => P(Mathf.Cos(a) * (0.05f + out_ * k) + Mathf.Sin(k * 5f + ph) * 0.05f * k, -0.05f + h * k, Mathf.Sin(a) * (0.05f + out_ * k) + Mathf.Cos(k * 4f + ph) * 0.05f * k);
+                        s.Tube(new[] { At(0f), At(0.25f), At(0.5f), At(0.75f), At(1f) }, new[] { 0.026f, 0.022f, 0.019f, 0.016f, 0.012f }, (k, o) => Leaf(Color.Lerp(c * 0.5f, Color.Lerp(c, Color.white, 0.3f), k), k * 0.8f), 5, 3);
+                    }
+                    break;
+                }
+                case Kind.Pebbles:
+                {
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float a = i * 2.39996f + R(-0.5f, 0.5f), d = 0.42f * Mathf.Sqrt((i + 0.3f) / 9f), r = R(0.05f, 0.15f) * (1.15f - d);
+                        var c = Color.Lerp(Color.Lerp(C("#8a8f94"), C("#b09a80"), R(0f, 1f)), Color.Lerp(C("#5c6470"), C("#c9c2b4"), R(0f, 1f)), R(0f, 0.7f));
+                        s.Ball(P(Mathf.Cos(a) * d, r * 0.4f + 0.18f, Mathf.Sin(a) * d) - P(0f, 0.18f, 0f), P(r * R(1f, 1.5f), r * R(0.6f, 0.85f), r * R(0.9f, 1.3f)), Paint(c, 0.55f), 11, 7);
+                    }
+                    break;
+                }
+                case Kind.Barrel:
+                {
+                    // A big ribbed barrel, open at the top.
+                    var c = Sponge[look] * 0.9f;
+                    float Wide(float v) => 0.3f + 0.14f * Mathf.Sin(Mathf.Min(1f, v * 1.05f) * 2.4f) - 0.05f * v;
+                    s.Sheet(56, 9, (u, v) =>
+                    {
+                        float a = -u * Mathf.PI * 2f, r = Wide(v) * (1f + 0.075f * Mathf.Cos(a * 14f) * (0.4f + 0.6f * v));
+                        return P(Mathf.Cos(a) * r, -0.05f + v * 0.95f, Mathf.Sin(a) * r);
+                    }, (u, v) => Paint(Color.Lerp(c * 0.45f, Color.Lerp(c, Color.white, 0.2f), v * 0.6f + 0.4f * (0.5f + 0.5f * Mathf.Cos(u * Mathf.PI * 28f))), 0.15f));
+                    s.Ball(P(0f, 0.42f, 0f), P(0.3f, 0.1f, 0.3f), Paint(c * 0.2f, 0f), 16, 6);
+                    break;
+                }
+                case Kind.Kelp:
+                {
+                    // Long stems up to the light, with wavy blades all the way up. (Measured in metres: see KelpHigh.)
+                    float high = KelpHigh[look], tallest = KelpHigh[KelpHigh.Length - 1];
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = i * 2.1f + R(-0.4f, 0.4f), h = high * (i == 0 ? 1f : R(0.62f, 0.92f)), ph = R(0f, 6f), lean = R(0.15f, 0.5f);
+                        Vector3 Stem(float k) => P(Mathf.Cos(a) * (0.12f + lean * k * 1.6f) + Mathf.Sin(k * h * 0.62f + ph) * 0.34f * Mathf.Min(1f, k * 3f), -0.1f + h * k, Mathf.Sin(a) * (0.12f + lean * k * 1.6f) + Mathf.Cos(k * h * 0.5f + ph) * 0.34f * Mathf.Min(1f, k * 3f));
+                        float Give(float y) => Mathf.Clamp01(Mathf.Pow(Mathf.Max(0f, y) / tallest, 0.9f));
+                        int joints = Mathf.CeilToInt(h / 0.9f);
+                        var path = new Vector3[joints + 1];
+                        var thick = new float[joints + 1];
+                        for (int j = 0; j <= joints; j++) { path[j] = Stem(j / (float)joints); thick[j] = Mathf.Lerp(0.045f, 0.018f, j / (float)joints); }
+                        s.Tube(path, thick, (k, o) => Leaf(Color.Lerp(C("#4a3d16"), C("#8a7a2a"), k), Give(h * k)), 5, 1, 1f, false);
+                        int blades = Mathf.CeilToInt(h / 0.2f);
+                        for (int j = 1; j <= blades; j++)
+                        {
+                            float k = Mathf.Lerp(0.05f, 1f, j / (float)blades), turn = j * 2.39996f + ph, len = R(0.65f, 1.15f) * (k > 0.93f ? 1.25f : 1f), w = R(0.065f, 0.105f), droop = R(0.1f, 0.5f) - (k > 0.93f ? 0.7f : 0f);
+                            var at = Stem(k);
+                            var d = P(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                            var across = P(-d.z, 0.35f, d.x);
+                            var tint = Color.Lerp(Color.Lerp(C("#5f7a2a"), C("#b09a34"), R(0f, 1f)), C("#c9b24a"), k * k * 0.4f);
+                            s.Patch(5, 1, (u, v) => at + d * len * u * 0.86f + P(0f, len * (0.34f * u - droop * u * u) + 0.03f * Mathf.Sin(u * 11f + ph + v * 2f), 0f) + across * (v - 0.5f) * 2f * w * Mathf.Sin(Mathf.Lerp(0.35f, 3.05f, u)),
+                                (u, v) => Leaf(Color.Lerp(tint * 0.5f, tint, 0.35f + 0.65f * u), Mathf.Min(1f, Give(h * k) + 0.09f * u)));
+                        }
+                    }
+                    break;
+                }
             }
         });
 
-        readonly Dictionary<(int, int, bool), List<CombineInstance>> made = new Dictionary<(int, int, bool), List<CombineInstance>>();
+        readonly Dictionary<(int, int, int), List<CombineInstance>> made = new Dictionary<(int, int, int), List<CombineInstance>>();
 
-        void Put(Kind kind, int look, Vector3 at, Vector3 up, float turn, float size)
+        void Put(Kind kind, int look, Vector3 at, Vector3 up, float turn, float size, List<Vector3> list = null)
         {
             var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, up, 0.7f)) * Quaternion.Euler(0f, turn, 0f);
-            var key = (Mathf.FloorToInt(at.x / Patch), Mathf.FloorToInt(at.z / Patch), Sways(kind));
-            if (!made.TryGetValue(key, out var list)) made[key] = list = new List<CombineInstance>();
-            list.Add(new CombineInstance { mesh = Model(kind, look), transform = Matrix4x4.TRS(at, rot, Vector3.one * size) });
-            spots.Add(at);
+            float wide = kind == Kind.Kelp ? KelpPatch : Patch;
+            var key = (Mathf.FloorToInt(at.x / wide), Mathf.FloorToInt(at.z / wide), DrawnAs(kind));
+            if (!made.TryGetValue(key, out var joined)) made[key] = joined = new List<CombineInstance>();
+            joined.Add(new CombineInstance { mesh = Model(kind, look), transform = Matrix4x4.TRS(at, rot, Vector3.one * size) });
+            (list ?? spots).Add(at);
         }
 
         /// Joins what has been put down so far into one mesh for each patch.
@@ -206,18 +335,18 @@ namespace Spork.FishStage
         {
             foreach (var pair in made)
             {
-                var (x, z, sways) = pair.Key;
+                var (x, z, drawn) = pair.Key;
                 var mesh = new Mesh { name = "garden", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.CombineMeshes(pair.Value.ToArray(), true, true);
-                var go = new GameObject((sways ? "plants " : "corals ") + x + " " + z);
+                var go = new GameObject((drawn == 0 ? "corals " : drawn == 1 ? "plants " : "kelp ") + x + " " + z);
                 go.transform.SetParent(transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = sways ? Sea.Look("SeaPlant") : Sea.Skin;
+                r.sharedMaterial = Sea.Look(Drawn[drawn]);
                 // Leaves are too thin to be worth a shadow.
-                if (sways) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (drawn > 0) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 patches++;
-                drawn.Add(r);
+                this.drawn.Add(r);
             }
             made.Clear();
         }
@@ -228,14 +357,35 @@ namespace Spork.FishStage
             var rnd = new System.Random(seed);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
             var start = new Vector2(Bay.StartSpot.x, Bay.StartSpot.z);
+            bool Clear(Vector2 q, float more = 0f) => (q - Bay.CaveSpot).magnitude >= CaveClear + more && (q - start).magnitude >= StartClear + more;
             void On(Kind kind, float x, float z, float size, int look = -1)
             {
                 var q = new Vector2(x, z);
                 float y = Bay.SeabedY(x, z);
                 // Never on the beach, nor up against the surface, in the cave or where the fish starts.
-                if (y + size > Bay.WaterY - 1.2f || (q - Bay.CaveSpot).magnitude < CaveClear || (q - start).magnitude < StartClear) return;
+                if (y + size > Bay.WaterY - 1.2f || !Clear(q)) return;
                 if (Mathf.Abs(x) > Bay.HalfWidth + 4f || z < Bay.DeepZ - 4f) return;
                 Put(kind, look < 0 ? rnd.Next(Looks) : look, new Vector3(x, y, z), Bay.SeabedNormal(x, z), R(0f, 360f), size);
+            }
+            // On the rocks: somewhere on top or on the shoulders.
+            void Grow(Transform rock, int many, System.Func<Vector3, bool> ok, float size, List<Vector3> list)
+            {
+                var mesh = rock.GetComponent<MeshFilter>().sharedMesh;
+                var v = mesh.vertices;
+                var n = mesh.normals;
+                for (int tries = 0; many > 0 && tries < 400; tries++)
+                {
+                    int k = rnd.Next(v.Length);
+                    var up = Vector3.Scale(n[k], new Vector3(1f / rock.localScale.x, 1f / rock.localScale.y, 1f / rock.localScale.z));
+                    up = (rock.rotation * up).normalized;
+                    var at = rock.TransformPoint(v[k]);
+                    float s = size * R(0.55f, 1.15f), pick = R(0f, 1f);
+                    if (up.y < 0.15f || at.y < Bay.SeabedY(at.x, at.z) + 0.25f || at.y + s > Bay.WaterY - 1.2f || !ok(at)) continue;
+                    var kind = pick < 0.16f ? Kind.Branch : pick < 0.28f ? Kind.Fan : pick < 0.4f ? Kind.Anemone : pick < 0.5f ? Kind.Lettuce : pick < 0.6f ? Kind.Feather : pick < 0.68f ? Kind.Whip
+                        : pick < 0.76f ? Kind.Tubes : pick < 0.82f ? Kind.Table : pick < 0.86f ? Kind.Star : Kind.Grass;
+                    Put(kind, rnd.Next(Looks), at - up * 0.03f, up, R(0f, 360f), s, list);
+                    many--;
+                }
             }
             // A reef: a few big corals in the middle, smaller things crowding round them.
             void Reef(float cx, float cz, float wide, int things)
@@ -247,17 +397,22 @@ namespace Spork.FishStage
                     float x = cx + Mathf.Cos(a) * d, z = cz + Mathf.Sin(a) * d, big = Mathf.Lerp(1.75f, 0.65f, o);
                     float pick = R(0f, 1f);
                     int look = R(0f, 1f) < 0.5f ? theme : -1;
-                    if (pick < 0.27f) On(Kind.Branch, x, z, big * R(1f, 1.6f), look);
-                    else if (pick < 0.42f) On(Kind.Dome, x, z, big * R(0.8f, 1.5f), look);
-                    else if (pick < 0.56f) On(Kind.Tubes, x, z, big * R(0.9f, 1.5f), look);
-                    else if (pick < 0.68f) On(Kind.Table, x, z, big * R(0.9f, 1.6f), look);
-                    else if (pick < 0.82f) On(Kind.Fan, x, z, big * R(0.9f, 1.4f), look);
-                    else On(Kind.Anemone, x, z, big * R(0.9f, 1.4f), look);
+                    if (pick < 0.2f) On(Kind.Branch, x, z, big * R(1f, 1.7f), look);
+                    else if (pick < 0.29f) On(Kind.Dome, x, z, big * R(0.8f, 1.5f), look);
+                    else if (pick < 0.39f) On(Kind.Tubes, x, z, big * R(0.9f, 1.5f), look);
+                    else if (pick < 0.47f) On(Kind.Table, x, z, big * R(0.9f, 1.6f), look);
+                    else if (pick < 0.57f) On(Kind.Fan, x, z, big * R(1f, 1.7f), look);
+                    else if (pick < 0.68f) On(Kind.Anemone, x, z, big * R(0.9f, 1.4f), look);
+                    else if (pick < 0.79f) On(Kind.Lettuce, x, z, big * R(1.1f, 1.8f), look);
+                    else if (pick < 0.88f) On(Kind.Feather, x, z, big * R(0.8f, 1.3f), look);
+                    else if (pick < 0.95f) On(Kind.Whip, x, z, big * R(0.8f, 1.3f), look);
+                    else On(o < 0.6f ? Kind.Barrel : Kind.Clam, x, z, o < 0.6f ? big * R(0.9f, 1.4f) : R(0.8f, 1.2f), look);
                 }
                 for (int i = 0; i < things / 3; i++)
                 {
                     float a = R(0f, 6.28f), d = wide * R(0.7f, 1.5f);
-                    On(R(0f, 1f) < 0.6f ? Kind.Star : Kind.Urchin, cx + Mathf.Cos(a) * d, cz + Mathf.Sin(a) * d, R(0.6f, 1f));
+                    float pick = R(0f, 1f);
+                    On(pick < 0.36f ? Kind.Star : pick < 0.6f ? Kind.Urchin : Kind.Pebbles, cx + Mathf.Cos(a) * d, cz + Mathf.Sin(a) * d, R(0.6f, 1f));
                 }
             }
             void Meadow(float cx, float cz, float wide, int tufts)
@@ -266,7 +421,7 @@ namespace Spork.FishStage
                 for (int i = 0; i < tufts; i++)
                 {
                     float a = R(0f, 6.28f), d = Mathf.Sqrt(R(0f, 1f)) * wide;
-                    On(Kind.Grass, cx + Mathf.Cos(a) * d, cz + Mathf.Sin(a) * d * 0.7f, R(0.55f, 1.15f), R(0f, 1f) < 0.8f ? look : -1);
+                    On(Kind.Grass, cx + Mathf.Cos(a) * d, cz + Mathf.Sin(a) * d * 0.7f, R(0.7f, 1.6f), R(0f, 1f) < 0.8f ? look : -1);
                 }
             }
             // Some to see at once, to each side of the way ahead.
@@ -276,7 +431,9 @@ namespace Spork.FishStage
             Meadow(start.x + 2f, start.y + 17f, 5f, 34);
             Meadow(start.x - 9f, start.y - 3f, 4f, 22);
             for (int i = 0; i < 64; i++) Reef(R(-Bay.HalfWidth + 6f, Bay.HalfWidth - 6f), R(Bay.DeepZ + 6f, Bay.ShoreZ - 26f), R(1.8f, 4.2f), 14 + rnd.Next(22));
-            for (int i = 0; i < 62; i++) Meadow(R(-Bay.HalfWidth + 4f, Bay.HalfWidth - 4f), R(Bay.DeepZ + 4f, Bay.ShoreZ - 18f), R(2.5f, 7f), 16 + rnd.Next(26));
+            for (int i = 0; i < 62; i++) Meadow(R(-Bay.HalfWidth + 4f, Bay.HalfWidth - 4f), R(Bay.DeepZ + 4f, Bay.ShoreZ - 18f), R(2.5f, 7f), 30 + rnd.Next(40));
+            // Pebbles lying about in handfuls.
+            for (int i = 0; i < 150; i++) On(Kind.Pebbles, R(-Bay.HalfWidth + 4f, Bay.HalfWidth - 4f), R(Bay.DeepZ + 4f, Bay.ShoreZ - 14f), R(0.7f, 1.7f));
             // Things growing round the feet of the rocks.
             foreach (var rock in bay.rocks)
             {
@@ -286,7 +443,26 @@ namespace Spork.FishStage
                     float a = R(0f, 6.28f), o = R(1.2f, 1.5f);
                     var p = rock.centre + rock.turn * new Vector3(Mathf.Cos(a) * rock.radii.x * o, 0f, Mathf.Sin(a) * rock.radii.z * o);
                     float pick = R(0f, 1f);
-                    On(pick < 0.3f ? Kind.Fan : pick < 0.5f ? Kind.Tubes : pick < 0.7f ? Kind.Anemone : pick < 0.85f ? Kind.Branch : Kind.Grass, p.x, p.z, R(0.7f, 1.4f));
+                    On(pick < 0.2f ? Kind.Fan : pick < 0.35f ? Kind.Tubes : pick < 0.5f ? Kind.Anemone : pick < 0.62f ? Kind.Branch : pick < 0.74f ? Kind.Lettuce : pick < 0.86f ? Kind.Feather : Kind.Grass, p.x, p.z, R(0.7f, 1.4f));
+                }
+                Grow(rock.model, 7 + Mathf.RoundToInt(rock.radii.x * rock.radii.z * 0.9f), at => Clear(new Vector2(at.x, at.z)), 0.9f, null);
+            }
+            // The cave's own rock is overgrown too, all but round its mouth.
+            Grow(bay.cave, 34, at => (at - bay.caveCentre).magnitude > Bay.CaveOuter - 0.3f && Vector3.Angle(at - bay.caveCentre, bay.caveOpening) > MouthClear, 0.95f, onCave);
+            // Forests of kelp, as tall as the water lets them grow.
+            foreach (var c in bay.kelpBeds)
+            {
+                int n = 4 + rnd.Next(5);
+                for (int i = 0; i < n; i++)
+                {
+                    float x = c.x + R(-4f, 4f), z = c.y + R(-4f, 4f), room = Bay.WaterY - 0.9f - Bay.SeabedY(x, z);
+                    int look = -1;
+                    while (look + 1 < KelpHigh.Length && KelpHigh[look + 1] < room) look++;
+                    // (Never in front of the cave's mouth: it has to be seen from far off.)
+                    var fromCave = new Vector2(x, z) - Bay.CaveSpot;
+                    if (fromCave.magnitude < 34f && Vector2.Angle(fromCave, new Vector2(bay.caveOpening.x, bay.caveOpening.z)) < 58f) continue;
+                    if (look < 0 || !Clear(new Vector2(x, z), 3f) || bay.Blocked(new Vector3(x, Bay.SeabedY(x, z) + 1.2f, z), 0.4f)) continue;
+                    Put(Kind.Kelp, Mathf.Max(0, look - rnd.Next(2)), new Vector3(x, Bay.SeabedY(x, z), z), Vector3.up, R(0f, 360f), R(0.85f, 1f), kelp);
                 }
             }
             Join();

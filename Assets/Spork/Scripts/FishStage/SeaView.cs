@@ -12,7 +12,16 @@ namespace Spork.FishStage
     {
         public static readonly Color AirHaze = new Color(0.8f, 0.91f, 0.95f);
         /// How far you can see: the murk under water, and the haze in the air.
-        public const float WaterMurk = 0.024f, AirMurk = 0.006f;
+        public const float WaterMurk = 0.022f, AirMurk = 0.006f;
+        /// The water is pale and green near the top and a deep blue far down (times the water's own colour).
+        static readonly Color Shallow = new Color(1.6f, 1.2f, 1.06f), Deep = new Color(0.42f, 0.66f, 0.86f);
+        static readonly int Tint = Shader.PropertyToID("_SporkMurk");
+        public static Color MurkAt(float y)
+        {
+            var c = Color.Lerp(Shallow, Deep, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Bay.WaterY - 1.5f, Bay.WaterY - Bay.MaxDepth, y)));
+            c.a = 1f;
+            return c;
+        }
 
         Camera cam;
         Transform specks, bubbles, beams;
@@ -27,11 +36,15 @@ namespace Spork.FishStage
             cam = c;
             specks = Sea.Specks(transform, "SeaSpecks", 460, 40f);
             bubbles = Sea.Specks(transform, "SeaBubbles", 110, 40f, 8);
-            beams = Sea.Beams(transform, "SeaRays", 26, 60f);
+            beams = Sea.Beams(transform, "SeaRays", 44, 60f);
             RenderPipelineManager.beginCameraRendering += Before;
         }
 
-        void OnDestroy() => RenderPipelineManager.beginCameraRendering -= Before;
+        void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= Before;
+            Shader.SetGlobalColor(Tint, Color.clear);
+        }
 
         void LateUpdate() { if (cam != null) Follow(); }
 
@@ -56,11 +69,14 @@ namespace Spork.FishStage
             Surround();
             var p = cam.transform.position;
             bool air = p.y > Bay.WaterY;
+            var tint = MurkAt(p.y);
+            Shader.SetGlobalColor(Tint, tint);
+            if (!air) RenderSettings.fogColor = Bay.Water * tint;
             if (air == InAir) return;
             InAir = air;
             if (air) murk = RenderSettings.fogDensity;
             RenderSettings.fogDensity = air ? AirMurk : murk;
-            RenderSettings.fogColor = air ? AirHaze : Bay.Water;
+            if (air) RenderSettings.fogColor = AirHaze;
         }
     }
 }

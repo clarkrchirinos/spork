@@ -55,10 +55,11 @@ Shader "Spork/SeaSurface"
                     float up = dot(-v, n);
                     float window = smoothstep(0.34, 0.8, up);
                     float web = SeaWeb(p * 0.42, t * 1.2) * 0.7 + SeaWeb(p * 0.9 + 7, t * 1.5) * 0.4;
-                    half3 c = lerp(_Water.rgb * 1.08, _Bright.rgb, window * 0.62);
+                    half3 c = lerp(SeaMurk(_Water.rgb) * 1.08, _Bright.rgb, window * 0.62);
                     c += _Bright.rgb * web * (0.22 + 0.55 * window);
                     c += sun.color * pow(saturate(dot(-v, normalize(sun.direction + n * 0.35))), 24) * 0.5;
-                    half a = saturate(0.55 + window * 0.35 + web * 0.4) * smoothstep(0, 0.25, i.depth);
+                    // (Seen at a slant it is a mirror: nothing of the land shows through.)
+                    half a = saturate(lerp(0.97, 0.86, window) + web * 0.4) * smoothstep(0, 0.25, i.depth);
                     return half4(MixFog(c, i.fog), a);
                 }
                 float edge = pow(1 - saturate(dot(v, n)), 4);

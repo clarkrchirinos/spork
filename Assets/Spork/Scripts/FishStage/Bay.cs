@@ -32,7 +32,8 @@ namespace Spork.FishStage
         public Transform cave, surface, seabed;
         public SeaGarden garden;
         public readonly List<Transform> embedded = new List<Transform>();
-        public readonly List<Transform> kelp = new List<Transform>();
+        /// Where the tall kelp grows (see SeaGarden).
+        public readonly List<Vector2> kelpBeds = new List<Vector2>();
 
         /// The seabed's height at a point. Deep at the far end, rising to the beach; low dunes; rocky walls at the sides.
         public static float SeabedY(float x, float z)
@@ -65,6 +66,7 @@ namespace Spork.FishStage
 
             seabed = BuildSeabed(sand).transform;
             beachGrass = BuildBeachGrass().transform;
+            trees = BeachTrees.Plant(transform);
             surface = BuildSurface(water).transform;
             BuildCave(caveMat);
 
@@ -106,51 +108,12 @@ namespace Spork.FishStage
                 embedded.Add(q.transform);
             }
 
-            // Tall seaweed scattered in clumps (just for looks: the food seaweed is smaller and grows on its own).
-            if (seaweed != null)
-                for (int c = 0; c < 26; c++)
-                {
-                    var cx = R(-HalfWidth + 10f, HalfWidth - 10f);
-                    var cz = R(DeepZ + 10f, ShoreZ - 14f);
-                    if ((new Vector2(cx, cz) - CaveSpot).magnitude < 10f) continue;
-                    int n = 3 + rnd.Next(5);
-                    for (int k = 0; k < n; k++)
-                    {
-                        var x = cx + R(-3f, 3f);
-                        var z = cz + R(-3f, 3f);
-                        float h = R(2.5f, 5.5f);
-                        kelp.Add(Upright(seaweed, new Vector3(x, SeabedY(x, z) - 0.1f, z), h, R(0f, 180f), "kelp"));
-                    }
-                }
+            // Tall kelp in clumps (just for looks, and nothing like the seaweed that can be eaten).
+            for (int c = 0; c < 30; c++) kelpBeds.Add(new Vector2(R(-HalfWidth + 10f, HalfWidth - 10f), R(DeepZ + 10f, ShoreZ - 14f)));
 
             garden = new GameObject("Garden").AddComponent<SeaGarden>();
             garden.transform.SetParent(transform, false);
             garden.Plant(this);
-        }
-
-        /// A crossed pair of quads standing up from the seabed, so it looks right from every side.
-        public Transform Upright(Material mat, Vector3 foot, float height, float turn, string name)
-        {
-            var root = new GameObject(name).transform;
-            root.SetParent(transform, false);
-            root.position = foot;
-            root.rotation = Quaternion.Euler(0f, turn, 0f);
-            for (int i = 0; i < 2; i++)
-            {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                CellAssets.Kill(q.GetComponent<Collider>());
-                q.transform.SetParent(root, false);
-                q.transform.localRotation = Quaternion.Euler(0f, i * 90f, 0f);
-                q.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
-                q.transform.localScale = new Vector3(height * 0.55f, height, 1f);
-                var r = q.GetComponent<Renderer>();
-                r.sharedMaterial = mat;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                var mpb = new MaterialPropertyBlock();
-                mpb.SetFloat("_Phase", Random.value * 6f);
-                r.SetPropertyBlock(mpb);
-            }
-            return root;
         }
 
         GameObject BuildSeabed(Material sand)
@@ -191,6 +154,8 @@ namespace Spork.FishStage
         }
 
         public Transform beachGrass;
+        /// Where the trees stand above the beach.
+        public List<Vector3> trees;
         /// The beach above the water is purple grass: the ground's colour and the blades' three shades.
         public static readonly Color GrassGround = new Color(0.5f, 0.25f, 0.6f);
         public static readonly Color[] GrassBlades = { new Color(0.68f, 0.35f, 0.82f), new Color(0.8f, 0.46f, 0.92f), new Color(0.55f, 0.26f, 0.7f) };
@@ -359,7 +324,7 @@ namespace Spork.FishStage
             go.transform.SetParent(transform, false);
             go.transform.SetPositionAndRotation(centre, turn);
             go.transform.localScale = radii;
-            go.AddComponent<MeshFilter>().sharedMesh = WithUv(RockMesh(seed), radii);
+            go.AddComponent<MeshFilter>().sharedMesh = RockMesh(seed);
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = mat;
             // Each rock a slightly different shade: some greyer, some warmer.
@@ -381,7 +346,7 @@ namespace Spork.FishStage
                 chunk.transform.SetParent(go.transform.parent, false);
                 chunk.transform.SetPositionAndRotation(at, Quaternion.Euler((float)rnd.NextDouble() * 30f - 15f, (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 30f - 15f));
                 chunk.transform.localScale = size;
-                chunk.AddComponent<MeshFilter>().sharedMesh = WithUv(RockMesh(1000 + seed * 7 + i), size);
+                chunk.AddComponent<MeshFilter>().sharedMesh = RockMesh(1000 + seed * 7 + i, 22, 14);
                 var cr = chunk.AddComponent<MeshRenderer>();
                 cr.sharedMaterial = mat;
                 CellAssets.Tint(cr, Color.Lerp(new Color(0.92f, 0.95f, 1f), new Color(1f, 0.94f, 0.86f), warm) * light * 0.95f);
@@ -391,14 +356,14 @@ namespace Spork.FishStage
 
         static readonly Dictionary<int, Mesh> rockMeshes = new Dictionary<int, Mesh>();
 
-        /// A rock shape (about 1 across, to be scaled): a round lump knocked into flat chiselled faces with sharp
-        /// edges, given a craggy, uneven surface and a flattened foot where it sits in the sand.
-        public static Mesh RockMesh(int seed)
+        /// A rock shape (about 1 across, to be scaled): a round lump knocked into flat chiselled faces with worn
+        /// edges, given a craggy, uneven surface and a flattened foot where it sits in the sand. (The ledges, cracks and colours
+        /// come from its shader.)
+        public static Mesh RockMesh(int seed, int round = 46, int high = 30)
         {
             if (rockMeshes.TryGetValue(seed, out var cached) && cached != null) return cached;
-            var b = new MeshKit.Builder();
-            MeshKit.Sphere(b, Matrix4x4.identity, 18, 11, 0f, seed);
-            var mesh = b.Build("bayRock" + seed);
+            var mesh = CreatureStage.Island.Lump(round, high, _ => 1f);
+            mesh.name = "bayRock" + seed;
             var rnd = new System.Random(seed * 31 + 7);
             float F() => (float)rnd.NextDouble();
             // The cuts: flat faces knocked off the sides and top.
@@ -434,29 +399,6 @@ namespace Spork.FishStage
             mesh.RecalculateBounds();
             rockMeshes[seed] = mesh;
             return mesh;
-        }
-
-        /// Gives a rock mesh texture coordinates, scaled to its size so the texture isn't stretched: each face takes the
-        /// picture from the side it faces most (like a box wrapped round it), so flat faces show it cleanly with no seam.
-        /// A rock's shape ready for the rock material, for a rock of this size.
-        public static Mesh RockWithUv(int seed, Vector3 radii) => WithUv(RockMesh(seed), radii);
-
-        static Mesh WithUv(Mesh src, Vector3 radii)
-        {
-            var m = Object.Instantiate(src);
-            var v = m.vertices;
-            var t = m.triangles;
-            var uv = new Vector2[v.Length];
-            for (int i = 0; i + 2 < t.Length; i += 3)
-            {
-                Vector3 a = Vector3.Scale(v[t[i]], radii), b = Vector3.Scale(v[t[i + 1]], radii), c = Vector3.Scale(v[t[i + 2]], radii);
-                var n = Vector3.Cross(b - a, c - a);
-                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
-                Vector2 P(Vector3 p) => (ax >= ay && ax >= az ? new Vector2(p.z, p.y) : ay >= az ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y)) / 3f;
-                uv[t[i]] = P(a); uv[t[i + 1]] = P(b); uv[t[i + 2]] = P(c);
-            }
-            m.uv = uv;
-            return m;
         }
 
         void BuildCave(Material mat)

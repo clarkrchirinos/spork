@@ -35,8 +35,8 @@ Shader "Spork/SeaSky"
                 float sun = saturate(dot(d, normalize(_Sun.xyz)));
                 if (_WorldSpaceCameraPos.y < _Top)
                 {
-                    half3 c = lerp(_Water.rgb, _Up.rgb, smoothstep(0.02, 0.75, d.y));
-                    c = lerp(c, _Down.rgb, smoothstep(0, 0.6, -d.y));
+                    half3 water = SeaMurk(_Water.rgb), c = lerp(water, _Up.rgb * lerp(1, SeaMurk(1), 0.5), smoothstep(0.02, 0.8, d.y));
+                    c = lerp(c, water * 0.5, smoothstep(0, 0.6, -d.y));
                     return half4(c + _Up.rgb * pow(sun, 5) * 0.4, 1);
                 }
                 half3 c = lerp(_Haze.rgb, _Air.rgb, smoothstep(0, 0.45, d.y));

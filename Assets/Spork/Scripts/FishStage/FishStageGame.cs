@@ -247,6 +247,7 @@ namespace Spork.FishStage
         }
 
         public SeaView view;
+        public SeaLife life;
 
         public void BuildWorld()
         {
@@ -264,6 +265,11 @@ namespace Spork.FishStage
             MakeCaveGlow();
             view = new GameObject("Sea view").AddComponent<SeaView>();
             view.Init(Camera.main, bay.garden);
+            life = new GameObject("Sea life").AddComponent<SeaLife>();
+            life.Init(bay);
+            // Strong sunlight, so things stand out from their shadows.
+            var sun = FindAnyObjectByType<Light>();
+            if (sun != null) { sun.intensity = 1.6f; sun.shadowStrength = 0.72f; }
 
             var go = new GameObject("Player fish");
             go.AddComponent<FishBody>();
@@ -324,9 +330,9 @@ namespace Spork.FishStage
             RenderSettings.fogDensity = SeaView.WaterMurk;
             RenderSettings.fogColor = Bay.Water;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.62f, 0.86f, 0.9f);
-            RenderSettings.ambientEquatorColor = new Color(0.3f, 0.56f, 0.6f);
-            RenderSettings.ambientGroundColor = new Color(0.22f, 0.28f, 0.26f);
+            RenderSettings.ambientSkyColor = new Color(0.46f, 0.7f, 0.78f);
+            RenderSettings.ambientEquatorColor = new Color(0.24f, 0.45f, 0.54f);
+            RenderSettings.ambientGroundColor = new Color(0.24f, 0.27f, 0.25f);
             RenderSettings.skybox = Sea.Look("SeaSky");
             Sea.Sunlight(0.75f, Bay.WaterY, 0.85f);
             if (c != null)
@@ -756,6 +762,7 @@ namespace Spork.FishStage
             if (Paused) return;
             clock += dt;
             food.Step(dt, cam.Cam);
+            life.Step(dt, player.transform.position, cam.Cam.transform.position);
             ink.Step(dt, cam.Cam);
             StepCaveGlow(clock);
             mating.Step(dt);

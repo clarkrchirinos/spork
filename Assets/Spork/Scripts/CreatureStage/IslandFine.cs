@@ -60,7 +60,7 @@ namespace Spork.CreatureStage
         }
 
         /// How far out a bunch of leaves reaches, in each direction: many small bunches on a ball.
-        static System.Func<Vector3, float> Bunches(int which)
+        internal static System.Func<Vector3, float> Bunches(int which)
         {
             var rnd = new System.Random(which * 31 + 5);
             var bumps = new (Vector3 way, float big)[24];

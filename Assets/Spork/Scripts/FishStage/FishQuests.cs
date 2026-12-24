@@ -307,6 +307,8 @@ namespace Spork.FishStage
         // ---------- The rock that fell from the sky ----------
 
         static readonly Color Ember = new Color(1.9f, 0.75f, 0.22f);
+        Material burnt;
+        void OnDestroy() => CellAssets.Kill(burnt);
 
         /// Where the rock lies: the deep end of the bay, clear of the other rocks.
         Vector3 StarSpot()
@@ -330,32 +332,20 @@ namespace Spork.FishStage
             star.SetParent(transform, false);
             star.position = at;
             var size = new Vector3(2.6f, 2f, 2.3f);
-            var rock = Piece(star, "rock", Bay.RockWithUv(77, size), game.rockMaterial, Vector3.up * 0.7f, Quaternion.Euler(12f, 40f, -16f), size);
-            CellAssets.Tint(rock.GetComponent<Renderer>(), new Color(0.3f, 0.24f, 0.28f));
-            // Embers still glowing in its cracks, and bits of it lying about.
+            // Dark stone that still glows in its cracks, and bits of it lying about.
+            burnt = new Material(game.rockMaterial) { name = "fallen rock" };
+            burnt.SetFloat("_Weed", 0f);
+            burnt.SetColor("_BaseColor", new Color(0.3f, 0.24f, 0.28f));
+            burnt.SetColor("_Ember", Ember);
+            Piece(star, "rock", Bay.RockMesh(77), burnt, Vector3.up * 0.7f, Quaternion.Euler(12f, 40f, -16f), size);
             var rnd = new System.Random(4);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            var mesh = Bay.RockMesh(77);
-            var verts = mesh.vertices;
-            var faces = mesh.triangles;
-            var ember = Sculpt.Cached("ember", s => s.Ball(Vector3.zero, 1f, Sculpt.Ink.Paint(Color.white), 12, 8));
-            for (int i = 0; i < 70; i++)
-            {
-                // Each glowing crack runs along an edge between two of the rock's flat faces.
-                int f = rnd.Next(faces.Length / 3) * 3, side = rnd.Next(3);
-                Vector3 a = rock.TransformPoint(verts[faces[f + side]]), b = rock.TransformPoint(verts[faces[f + (side + 1) % 3]]);
-                if (Mathf.Min(a.y, b.y) < at.y + 0.2f || (b - a).magnitude < 0.25f) continue;
-                float thick = R(0.03f, 0.055f);
-                var e = Piece(star, "ember", ember, game.glowMaterial, (a + b) * 0.5f - at, Quaternion.LookRotation(b - a), new Vector3(thick, thick, (b - a).magnitude * 0.55f));
-                CellAssets.Tint(e.GetComponent<Renderer>(), Ember * R(0.7f, 1f));
-            }
             for (int i = 0; i < 7; i++)
             {
                 float a = i * 0.9f + R(-0.3f, 0.3f), far = R(3.2f, 5f), s = R(0.25f, 0.6f);
                 var p = at + new Vector3(Mathf.Sin(a) * far, 0f, Mathf.Cos(a) * far);
                 p.y = Bay.SeabedY(p.x, p.z) + s * 0.2f;
-                var bit = Piece(star, "bit", Bay.RockWithUv(80 + i, Vector3.one * s), game.rockMaterial, p - at, Quaternion.Euler(R(0f, 360f), R(0f, 360f), 0f), Vector3.one * s);
-                CellAssets.Tint(bit.GetComponent<Renderer>(), new Color(0.3f, 0.24f, 0.28f));
+                Piece(star, "bit", Bay.RockMesh(80 + i, 22, 14), burnt, p - at, Quaternion.Euler(R(0f, 360f), R(0f, 360f), 0f), Vector3.one * s);
             }
             shardSpot = at + Vector3.up * 3.3f;
             if (shard != null) CellAssets.Kill(shard.gameObject);

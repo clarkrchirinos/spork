@@ -472,7 +472,7 @@ namespace Spork.TribeStage
                 BuildingKind.Hunting => "The hunting hut is ready! " + Kept(b.kind),
                 BuildingKind.Fishing => "The fishing hut is ready! " + Kept(b.kind),
                 BuildingKind.Feast => "The feast ground is ready! A tribe that gave you all its hearts can be invited now.",
-                BuildingKind.Store => "The store is ready: room for " + BigStore + " of everything.",
+                BuildingKind.Store => "The store is ready: your village keeps up to " + BigStore + " of each thing now, instead of " + SmallStore + ".",
                 BuildingKind.Thinking => "The thinking stone is ready. Click it, and try two things together!",
                 BuildingKind.Garden => "The garden is ready. Gatherers will pick what grows in it.",
                 BuildingKind.Wall => "The wall is ready! Raiders have to come through a gate now.",

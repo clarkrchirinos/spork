@@ -62,7 +62,7 @@ namespace Spork.TribeStage
         public static readonly Info[] Kinds =
         {
             new Info { name = "Hut", does = "4 beds, and a shed for your goods", wood = 12, most = 99, radius = 3.1f, time = 24f },
-            new Info { name = "Store", does = "room for 100", wood = 10, stone = 5, most = 1, radius = 2.6f, time = 30f },
+            new Info { name = "Store", does = "keeps up to 100 of each thing, instead of 50", wood = 10, stone = 5, most = 1, radius = 2.6f, time = 30f },
             new Info { name = "Garden", does = "food grows in it", wood = 5, food = 10, most = 2, radius = 2.3f, time = 18f, idea = Idea.Garden },
             new Info { name = "Bridge", does = "over the lake", wood = 25, most = 1, radius = 1.5f, time = 45f, idea = Idea.Bridge },
             new Info { name = "Thinking stone", does = "to find ideas", stone = 5, most = 1, radius = ThinkingStone.Radius, time = 15f },

@@ -677,7 +677,7 @@ namespace Spork.TribeStage
             if (!full && !v.FreeBed && huts < 4)
                 return v.Count(Good.Wood) < hut.wood ? "Get " + hut.wood + " wood for a hut (" + v.Count(Good.Wood) + " so far). Builders chop it." : "Build a hut: with a free bed, eggs hatch twice as fast.";
             if (!v.buildings.Exists(b => b.kind == BuildingKind.Store))
-                return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store, to keep more." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
+                return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store: it " + store.does + "." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
             foreach (var kind in new[] { BuildingKind.Fishing, BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
                 if (buildings.Locked(kind) == null && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
             if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";

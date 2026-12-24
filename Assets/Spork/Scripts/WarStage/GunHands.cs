@@ -255,17 +255,12 @@ namespace Spork.WarStage
         {
             var puffs = game.look.puffs;
             Vector3 at = muzzle.position, way = (to - at).normalized;
-            Line(at, way, Mathf.Min((to - at).magnitude, 30f));
+            game.sparks.Trail(at, to, 0.02f);
             if (!first) return;
+            game.sparks.Flash(at, way, game.shooting.n.pellets > 1 ? 1.5f : 1f);
             puffs.Add(at + way * 0.05f, way * 0.8f, 0.07f, 0.2f, 0.09f, new Color(1f, 0.86f, 0.45f, 1f), 0f, 1f);
-            for (int i = 0; i < 5; i++) puffs.Add(at, way * puffs.R(3f, 7f) + new Vector3(puffs.R(-1f, 1f), puffs.R(-0.6f, 1.2f), puffs.R(-1f, 1f)), puffs.R(0.1f, 0.25f), 0.022f, 0.006f, new Color(1f, 0.7f, 0.25f, 1f), 3f, 1f);
-            for (int i = 0; i < 4; i++) puffs.Add(at + way * (0.1f + 0.12f * i), way * puffs.R(0.5f, 1.3f) + Vector3.up * puffs.R(0.2f, 0.5f), puffs.R(0.5f, 0.9f), 0.05f, puffs.R(0.2f, 0.34f), new Color(0.72f, 0.7f, 0.74f, 0.26f));
+            for (int i = 0; i < 7; i++) puffs.Add(at + way * (0.08f + 0.09f * i), way * puffs.R(0.5f, 1.3f) + Vector3.up * puffs.R(0.2f, 0.5f), puffs.R(0.5f, 0.9f), 0.05f, puffs.R(0.2f, 0.34f), new Color(0.72f, 0.7f, 0.74f, 0.26f));
         }
 
-        void Line(Vector3 at, Vector3 way, float far)
-        {
-            var puffs = game.look.puffs;
-            for (float t = 1.5f; t < far; t += 1.6f) puffs.Add(at + way * t, way * 14f, 0.06f, 0.03f, 0.012f, new Color(1f, 0.85f, 0.5f, 0.8f), 0f, 1f);
-        }
     }
 }

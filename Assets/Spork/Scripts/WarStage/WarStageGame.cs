@@ -40,6 +40,8 @@ namespace Spork.WarStage
         public Island island;
         public DayCycle day;
         public LandLook look;
+        /// Flashes, sparks and chips of the shots.
+        public Sparks sparks;
         public Discovery discovery;
         /// The story of the four islands, while it is told.
         public SailingStory story;
@@ -196,6 +198,7 @@ namespace Spork.WarStage
             day.time = Evening;
             look = LandLook.Make(cam, island);
             look.PlantFlowers();
+            sparks = Sparks.Make(cam);
             FarLands.Around(transform, this);
             if (Overseas) { finder = new WayFinder(island, fireAt); return; }
             home = new GameObject("Your village").AddComponent<Village>();
@@ -325,6 +328,7 @@ namespace Spork.WarStage
             if (story != null) story.Step(dt);
             else if (Walking) Walk(dt);
             else discovery.Step(dt);
+            if (!Paused) sparks.Step(dt);
             Smoke(dt);
             Tidy(dt);
         }

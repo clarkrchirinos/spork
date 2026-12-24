@@ -40,6 +40,8 @@ namespace Spork.WarStage
         }
         static Transform Group(Transform parent, string name, Vector3 at) { var t = new GameObject(name).transform; t.SetParent(parent, false); t.localPosition = at; return t; }
         static Vector3 Circle(float t, float r, float y = 0f, float z = 0f) => new Vector3(Mathf.Cos(t * StrangerHuts.Whole) * r, y + Mathf.Sin(t * StrangerHuts.Whole) * r, z);
+        // (Close together at both ends, so they are round.)
+        static float Round(float t) => 0.5f - 0.5f * Mathf.Cos(t * Mathf.PI);
         static float Ends(float t, float sharp) => Mathf.Sqrt(Mathf.Clamp01(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.03f, 0.97f, t)) * sharp));
         static void Ball(MeshKit.Builder b, Vector3 at, Vector3 size, int n = 16, float rough = 0f, int seed = 1) => MeshKit.Sphere(b, MeshKit.TRS(at, Vector3.zero, size), n, n / 2 + 1, rough, seed);
 
@@ -125,8 +127,30 @@ namespace Spork.WarStage
         {
             string key = design.type.ToString();
             float len = f.front - f.back;
-            Part(all, "stock", design.a, key, b => StrangerHuts.Tube(b, 28, 24, t => new Vector3(0f, 0.036f + 0.01f * Mathf.Sin(t * 3.1f), Mathf.Lerp(f.back, f.front + 0.03f, t)), t => f.thick * Mathf.Lerp(1.1f, 0.85f, t) * Ends(t, 3f)));
-            Part(all, "body", Iron, key, b => StrangerHuts.Tube(b, 26, 28, t => new Vector3(0f, Axis, Mathf.Lerp(f.back + 0.045f, f.front + 0.012f, t)), t => f.thick * Ends(t, 9f)));
+            Part(all, "stock", design.a, key, b => StrangerHuts.Tube(b, 44, 34, t => new Vector3(0f, 0.036f + 0.01f * Mathf.Sin(Round(t) * 3.1f), Mathf.Lerp(f.back, f.front + 0.03f, Round(t))), t => f.thick * Mathf.Lerp(1.1f, 0.85f, Round(t)) * Mathf.Sqrt(Mathf.Clamp01(Mathf.Sin(Mathf.PI * Round(t)) * 3f))));
+            // A knob and a ring of metal at the back of the wood, and rings cut into it.
+            Part(all, "butt cap", Gold, key, b =>
+            {
+                Vector3 On(float k, float a, float more) { float r = f.thick * Mathf.Lerp(1.1f, 0.85f, k) * Mathf.Sqrt(Mathf.Clamp01(Mathf.Sin(Mathf.PI * k) * 3f)) + more; return new Vector3(Mathf.Cos(a) * r, 0.036f + 0.01f * Mathf.Sin(k * 3.1f) + Mathf.Sin(a) * r, Mathf.Lerp(f.back, f.front + 0.03f, k)); }
+                Ball(b, new Vector3(0f, 0.036f, f.back + 0.001f), new Vector3(0.0125f, 0.0125f, 0.005f), 22);
+                StrangerHuts.Tube(b, 40, 12, t => On(0.13f, t * StrangerHuts.Whole, 0f), t => 0.0048f);
+                StrangerHuts.Tube(b, 40, 10, t => On(0.165f, t * StrangerHuts.Whole, 0f), t => 0.0026f);
+                for (int i = 0; i < 7; i++) Ball(b, On(0.2f + 0.02f * Mathf.Sin(i * 1.7f), -0.35f - i * 0.4f, -0.0005f), Vector3.one * 0.0042f, 10);
+            });
+            Part(all, "trigger guard", Iron, key, b =>
+            {
+                float z = f.back + 0.105f;
+                StrangerHuts.Tube(b, 26, 10, t => new Vector3(0f, 0.006f - 0.04f * Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.6f), z + 0.062f * Round(t)), t => 0.0038f);
+                StrangerHuts.Tube(b, 10, 10, t => new Vector3(0f, 0.004f - 0.026f * t, z + 0.028f + 0.009f * Mathf.Sin(t * 2.6f)), t => 0.0042f - 0.0012f * t);
+            });
+            Part(all, "body", Iron, key, b =>
+            {
+                StrangerHuts.Tube(b, 40, 36, t => new Vector3(0f, Axis, Mathf.Lerp(f.back + 0.045f, f.front + 0.012f, Round(t))), t => f.thick * Mathf.Pow(Mathf.Clamp01(Mathf.Sin(Mathf.PI * Round(t)) * 7f), 0.42f));
+                // The plug at the back, with its knob.
+                StrangerHuts.Tube(b, 14, 20, t => new Vector3(0f, Axis, f.back + 0.05f - 0.024f * t), t => t < 0.45f ? f.thick * 0.55f : f.thick * (0.34f + 0.16f * Mathf.Sin((t - 0.45f) / 0.55f * Mathf.PI)) * Mathf.Sqrt(Mathf.Clamp01((1.02f - t) * 6f)));
+                Ball(b, new Vector3(0f, Axis, f.back + 0.0275f), new Vector3(0.0085f, 0.0085f, 0.004f), 18);
+                foreach (float k in new[] { 0.16f, 0.84f }) StrangerHuts.Tube(b, 36, 10, t => new Vector3(Mathf.Cos(t * StrangerHuts.Whole) * f.thick, Axis + Mathf.Sin(t * StrangerHuts.Whole) * f.thick, Mathf.Lerp(f.back + 0.045f, f.front + 0.012f, k)), t => 0.0034f);
+            });
             Part(all, "bands", design.b, key, b =>
             {
                 foreach (float k in new[] { 0.5f, 0.93f })
@@ -145,8 +169,9 @@ namespace Spork.WarStage
             hammer = Group(all, "hammer", new Vector3(f.thick + 0.004f, 0.066f, f.back + 0.07f));
             Part(hammer, "rock", new Color(0.55f, 0.52f, 0.58f), "", b =>
             {
-                StrangerHuts.Stick(b, Vector3.zero, new Vector3(0f, 0.034f, -0.018f), 0.009f, 0.008f);
-                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.038f, -0.01f), Vector3.zero, new Vector3(0.013f, 0.012f, 0.019f)), 9, 6, 0.12f, 3);
+                StrangerHuts.Tube(b, 12, 14, t => new Vector3(0f, 0.034f * t, -0.018f * t * t), t => Mathf.Lerp(0.0085f, 0.0065f, t));
+                Ball(b, new Vector3(0f, 0.001f, 0f), new Vector3(0.008f, 0.012f, 0.012f), 16);
+                MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 0.038f, -0.01f), Vector3.zero, new Vector3(0.012f, 0.0115f, 0.019f)), 18, 12, 0.035f, 3);
             });
         }
 

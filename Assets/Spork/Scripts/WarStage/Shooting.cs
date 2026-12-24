@@ -115,6 +115,9 @@ namespace Spork.WarStage
                     bool ground = lastAt.y < game.finder.GroundY(lastAt.x, lastAt.z) + 0.15f;
                     // (One sound, however many pellets.)
                     if (deep <= 0f || !ground) (met, metAt) = (ground ? Noise.Hitdirt : Noise.Hitwood, lastAt);
+                    game.sparks.Chips(lastAt, -way, n.pellets > 1 ? 3 : 9, deep > 0f ? new Color(0.85f, 0.95f, 1f) : ground ? LandLook.Dust(lastAt, 1f) : new Color(0.5f, 0.36f, 0.26f), 3f, !ground);
+                    // (And a column of it goes straight up.)
+                    if (ground && n.pellets == 1) for (int j = 0; j < 4; j++) puffs.Add(lastAt, Vector3.up * puffs.R(0.8f, 2.6f), puffs.R(0.4f, 0.8f), 0.07f, puffs.R(0.18f, 0.34f), deep > 0f ? new Color(0.92f, 0.98f, 1f, 0.55f) : LandLook.Dust(lastAt, 0.45f), 3f);
                     puffs.Burst(lastAt, 0.06f, n.pellets > 1 ? 3 : 7, 1.4f, 0.6f, 0.2f, ground && deep <= 0f ? LandLook.Dust(lastAt, 0.5f) : deep > 0f ? new Color(0.92f, 0.98f, 1f, 0.6f) : new Color(0.62f, 0.45f, 0.36f, 0.6f), 4f);
                 }
                 if (hit != null) hitAt = lastAt;

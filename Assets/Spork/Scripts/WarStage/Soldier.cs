@@ -250,6 +250,7 @@ namespace Spork.WarStage
                 game.noises.Play(Noise.Shield, hitAt);
                 // Splinters; and a heavy shot knocks the shield down for a moment.
                 game.look.puffs.Burst(hitAt + Flat(from - at).normalized * 0.3f, 0.06f, 8, 2f, 0.45f, 0.14f, new Color(0.7f, 0.52f, 0.38f, 0.8f), 5f);
+                game.sparks.Chips(hitAt, Flat(from - at).normalized, 9, new Color(0.58f, 0.4f, 0.26f), 3f, true);
                 if (damage >= KnockFrom) lowered = 1.8f;
                 camp.camps.town?.ShieldHit(lowered > 0f);
                 if (mood != Mood.Flee) Alarm(from);
@@ -719,6 +720,7 @@ namespace Spork.WarStage
                 end = from + way * t;
                 if (WarStage.Shooting.Solid(game, end))
                 {
+                    if (Island.Depth(end.x, end.z) <= 0f) game.sparks.Chips(end, -way, 4, LandLook.Dust(end, 1f));
                     if (Island.Depth(end.x, end.z) <= 0f) game.look.puffs.Burst(end, 0.05f, 3, 1.2f, 0.5f, 0.16f, LandLook.Dust(end, 0.5f), 4f);
                     return false;
                 }
@@ -736,8 +738,8 @@ namespace Spork.WarStage
             Vector3 way = (to - from).normalized;
             puffs.Add(from + way * 0.1f, way * 0.8f, 0.09f, 0.42f, 0.2f, new Color(1f, 0.82f, 0.4f, 1f), 0f, 1f);
             for (int i = 0; i < 3; i++) puffs.Add(from + way * (0.15f * i), way * puffs.R(0.5f, 1.3f) + Vector3.up * puffs.R(0.2f, 0.5f), puffs.R(0.5f, 0.9f), 0.1f, puffs.R(0.3f, 0.5f), new Color(0.72f, 0.7f, 0.74f, 0.3f));
-            float far = Mathf.Min(40f, (to - from).magnitude);
-            for (float t = 1.5f; t < far; t += 2.2f) puffs.Add(from + way * t, way * 14f, 0.07f, 0.035f, 0.014f, new Color(1f, 0.7f, 0.35f, 0.9f), 0f, 1f);
+            game.sparks.Flash(from, way, 2.2f);
+            game.sparks.Trail(from, to, 0.035f);
             kick = 1f;
         }
 

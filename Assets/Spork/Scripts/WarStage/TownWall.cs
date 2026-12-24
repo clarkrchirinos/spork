@@ -109,6 +109,7 @@ namespace Spork.WarStage
             shake = 1f;
             game.noises.Play(Noise.Hitwood, hitAt);
             game.look.puffs.Burst(hitAt, 0.12f, big ? 14 : 5, 2.6f, 0.7f, 0.2f, new Color(0.62f, 0.45f, 0.34f, 0.8f), 6f);
+            game.sparks.Chips(hitAt, Vector3.ProjectOnPlane(from - hitAt, Vector3.up).normalized, big ? 22 : 8, new Color(0.5f, 0.34f, 0.22f), big ? 4.5f : 3f, true);
             game.camps.town?.GateHit(big);
             if (Broken) Break();
             return big;

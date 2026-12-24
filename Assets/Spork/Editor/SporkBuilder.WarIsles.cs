@@ -155,7 +155,13 @@ namespace Spork.EditorTools
                 var picks = Spork.Creature.TribeLibrary.Pick(4, new System.Random(3));
                 for (int i = 0; i < 4; i++) friendly.tribe.strangers.Add(new StrangerTribe { entry = picks[i], friends = new[] { 20f, 90f, 5f, 50f }[i], colour = i + 1 });
                 war = OpenOutside(null, 0, friendly);
-                Expect("your second best friends have the thick walls, then the big guns, then the ones who like you least", war.data.war.isles.Select(i => i.tribe.name).SequenceEqual(new[] { picks[3].name, picks[0].name, picks[2].name }));
+                // (But the Rumblers live by the mountain of fire, whoever likes you how much.)
+                var ranks = Enumerable.Range(0, 4).OrderByDescending(i => friendly.tribe.strangers[i].friends).Select(i => picks[i].name).ToList();
+                bool fiery = ranks.Remove(TribeColours.Fiery);
+                var homes = war.data.war.isles.Select(i => i.tribe.name).ToList();
+                Debug.Log($"[Spork]   who likes you most: {string.Join(", ", ranks)}; at home {war.data.war.town.tribe.name}, then {string.Join(", ", homes)}; the camps are of the {war.data.war.raiders.name}");
+                Expect("your best friends live nearest, your second best have the thick walls, then the Rumblers or the next ones with the big guns, then the ones who like you least",
+                    war.data.war.town.tribe.name == ranks[0] && homes.SequenceEqual(new[] { ranks[1], fiery ? TribeColours.Fiery : ranks[2], ranks.Last() }));
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] isles check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));

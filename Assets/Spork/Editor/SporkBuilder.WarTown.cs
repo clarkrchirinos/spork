@@ -266,7 +266,9 @@ namespace Spork.EditorTools
                 var picks = Spork.Creature.TribeLibrary.Pick(4, new System.Random(3));
                 for (int i = 0; i < 4; i++) friendly.tribe.strangers.Add(new StrangerTribe { entry = picks[i], friends = new[] { 20f, 90f, 5f, 50f }[i], colour = i + 1 });
                 war = OpenOutside(null, 0, friendly);
-                Expect("it belongs to your best friends, and so do the camps; the hardest island to those who liked you least", war.camps.town.Name == picks[1].name && war.camps.all.All(c => c.looks == war.data.war.town.tribe.design) && war.data.war.raiders.name == picks[2].name);
+                // (But the Rumblers always live on the island with the mountain of fire.)
+                var order = friendly.tribe.strangers.Where(s => s.entry.name != TribeColours.Fiery).OrderByDescending(s => s.friends).Select(s => s.entry.name).ToList();
+                Expect($"it belongs to your best friends (the {order[0]}), and so do the camps; the hardest island to those who liked you least (the {order[order.Count - 1]})", war.camps.town.Name == order[0] && war.camps.all.All(c => c.looks == war.data.war.town.tribe.design) && war.data.war.raiders.name == order[order.Count - 1]);
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] town check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));

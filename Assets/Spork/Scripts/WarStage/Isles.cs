@@ -61,14 +61,34 @@ namespace Spork.WarStage
                 colours.Add(isle.colour);
                 war.isles.Add(isle);
             }
+            // (The mountain of fire is the home of the Rumblers, if they are one of the two.)
+            if (war.isles[0].tribe.name == TribeColours.Fiery) war.isles.Reverse();
             war.isles.Add(new Isle { tribe = war.raiders.Clone(), colour = war.raiderColour });
             Lay(d);
+        }
+
+        /// Whoever lives on the island with the mountain of fire wears its colour. The tribe that had it takes theirs. (In older games
+        /// everything had other colours before.)
+        static void Paint(WarSave war)
+        {
+            var fire = war.isles[Kin.Guns - 1];
+            int want = TribeColours.Fire(war.colour), had = fire.colour;
+            if (had == want) return;
+            // (They have been made into versions of your creature already: once more, in their new colour.)
+            void Wear(TribeEntry t, int kind, int colour) { if (war.kin) t.design = Kin.Of(war.chief, kind, TribeColours.All[Mathf.Clamp(colour, 0, TribeColours.All.Length - 1)]); }
+            fire.colour = want;
+            Wear(fire.tribe, Kin.Guns, want);
+            if (war.town.colour == want) { war.town.colour = had; Wear(war.town.tribe, Kin.Village, had); }
+            if (war.raiderColour == want) { war.raiderColour = had; Wear(war.raiders, Kin.Best, had); }
+            for (int i = 0; i < war.isles.Count; i++)
+                if (war.isles[i] != fire && war.isles[i].colour == want) { war.isles[i].colour = had; Wear(war.isles[i].tribe, i + 1, had); }
         }
 
         /// Their land, like those who live there: other islands than yours, each with everything in its place.
         static void Lay(SaveData d)
         {
             var war = d.war;
+            Paint(war);
             var dice = new System.Random(d.map * 31 + 7);
             for (int i = 0; i < war.isles.Count; i++)
             {

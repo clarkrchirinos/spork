@@ -15,6 +15,10 @@ namespace Spork.TribeStage
             new Color(0.08f, 0.74f, 0.72f), new Color(0.18f, 0.36f, 0.95f), new Color(0.55f, 0.25f, 0.88f), new Color(1f, 0.42f, 0.74f),
         };
 
+        /// The tribe that will live on the island with the mountain of fire wears its colour: orange, or yellow if you are orange.
+        public const string Fiery = "Rumblers";
+        public static int Fire(int yours) => yours == 1 ? 2 : 1;
+
         static float Hue(Color c) { Color.RGBToHSV(c, out float h, out _, out _); return h; }
         static float Gap(float a, float b) { float d = Mathf.Abs(a - b); return Mathf.Min(d, 1f - d); }
 

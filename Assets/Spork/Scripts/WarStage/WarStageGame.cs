@@ -158,8 +158,9 @@ namespace Spork.WarStage
         {
             var war = data.war;
             if (war.raiderColour >= 0 && !string.IsNullOrEmpty(war.raiders.name)) return;
-            var worst = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0).OrderBy(s => s.friends).ThenBy(s => s.hearts).FirstOrDefault();
-            war.raiders = (worst != null ? worst.entry : TribeLibrary.Pick(1, new System.Random(data.map))[0]).Clone();
+            // (Not the ones who belong on the island with the mountain of fire.)
+            var worst = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0 && s.entry.name != TribeColours.Fiery).OrderBy(s => s.friends).ThenBy(s => s.hearts).FirstOrDefault();
+            war.raiders = (worst != null ? worst.entry : TribeLibrary.Pick(2, new System.Random(data.map)).First(t => t.name != TribeColours.Fiery)).Clone();
             if (string.IsNullOrEmpty(war.raiders.name)) war.raiders.name = "Raiders";
             war.raiderColour = worst != null && worst.colour >= 0 && worst.colour != war.colour ? worst.colour : TribeColours.For(war.raiders.design, new[] { war.colour });
         }
@@ -170,8 +171,8 @@ namespace Spork.WarStage
             var war = data.war;
             war.town ??= new Town.Save();
             if (war.town.colour >= 0 && !string.IsNullOrEmpty(war.town.tribe.name)) return;
-            var best = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0 && s.entry.name != war.raiders.name).OrderByDescending(s => s.friends).ThenByDescending(s => s.hearts).FirstOrDefault();
-            war.town.tribe = best != null ? best.entry.Clone() : TribeLibrary.Pick(3, new System.Random(data.map + 77)).First(t => t.name != war.raiders.name);
+            var best = data.tribe?.strangers?.Where(s => s.entry != null && s.entry.design.sections.Count > 0 && s.entry.name != war.raiders.name && s.entry.name != TribeColours.Fiery).OrderByDescending(s => s.friends).ThenByDescending(s => s.hearts).FirstOrDefault();
+            war.town.tribe = best != null ? best.entry.Clone() : TribeLibrary.Pick(3, new System.Random(data.map + 77)).First(t => t.name != war.raiders.name && t.name != TribeColours.Fiery);
             if (string.IsNullOrEmpty(war.town.tribe.name)) war.town.tribe.name = "Quiet Ones";
             war.town.colour = best != null && best.colour >= 0 && best.colour != war.colour && best.colour != war.raiderColour ? best.colour : TribeColours.For(war.town.tribe.design, new[] { war.colour, war.raiderColour });
         }

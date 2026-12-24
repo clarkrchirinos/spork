@@ -128,8 +128,11 @@ namespace Spork.TribeStage
         /// Gives everyone who has none yet a colour that nobody else has, you included.
         void Colours()
         {
+            var fiery = tribes.FirstOrDefault(t => t.entry.name == TribeColours.Fiery);
+            if (fiery != null) fiery.colour = TribeColours.Fire(game.home.colour);
             foreach (var t in tribes)
             {
+                if (t == fiery) continue;
                 var taken = new HashSet<int>(tribes.Where(o => o != t).Select(o => o.colour)) { game.home.colour };
                 if (t.colour < 0 || taken.Contains(t.colour)) t.colour = TribeColours.For(t.entry.design, taken);
             }

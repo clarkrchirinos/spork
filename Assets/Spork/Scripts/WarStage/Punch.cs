@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// V: you punch out in front of you, gun or no gun. It hurts, shoves whoever it meets back, and knocks shields aside. Three
-    /// swings in turn: straight, round from the side, and up from below.
+    /// V: you punch out in front of you, gun or no gun. It hurts, shoves whoever it meets back, and knocks shields aside. It
+    /// goes straight out.
     public class Punch
     {
         /// From one punch to the next; when in it the fist lands; how far it gets (from you to their edge), and what it does.
@@ -13,13 +13,11 @@ namespace Spork.WarStage
         /// How long the fist stays where it met something, and for how long somebody sees stars.
         public const float Sticks = 0.07f, Dizzy = 1.5f;
         const float Pull = 0.055f;
-        public enum Swing { Straight, Round, Up }
 
         readonly WarStageGame game;
         /// Since the last one began; how many there were, and how many met something.
         public float since = 9f;
         public int thrown, landed;
-        public Swing swing;
         bool done = true;
         float stuck, flashed = 9f, dizzy;
         Transform flash, stars;
@@ -44,51 +42,17 @@ namespace Spork.WarStage
             }
         }
 
-        /// Beside the straight way to where it lands (in your view): from the side, or from below.
-        public Vector3 Aside
-        {
-            get
-            {
-                if (since > 0.45f) return Vector3.zero;
-                float k = since < Lands ? 1f - Mathf.Clamp01(since / Lands) : 0f, home = since < Lands ? 0f : Mathf.Sin(Mathf.Clamp01((since - Lands) / 0.32f) * Mathf.PI);
-                return swing switch
-                {
-                    Swing.Round => new Vector3(-0.62f * k + 0.2f * home, 0.05f * k, -0.05f * home),
-                    Swing.Up => new Vector3(-0.1f * k, -0.55f * k + 0.2f * home, 0f),
-                    _ => new Vector3(-0.1f * k, -0.06f * k - 0.05f * home, 0f),
-                };
-            }
-        }
+        /// Where the fist is, seen from your eyes: it comes from right below them and goes straight ahead, never to the side.
+        public Vector3 Place => new Vector3(0f, -0.17f, Mathf.Lerp(Near, Far, Mathf.Clamp01(Out)));
+        /// How far before your eyes it begins (still out of view) and ends.
+        public const float Near = 0.12f, Far = 0.92f;
+        /// The fist is out. (Before that the hand lets go of the gun, and afterwards it takes hold of it again.)
+        public bool FistOut => since >= Pull && Busy;
+        /// How far that hand is from the gun: 0 on it, 1 off it.
+        public float Off => since < Pull ? since / Pull : Busy ? 1f : 1f - Mathf.SmoothStep(0f, 1f, (since - 0.45f) / 0.15f);
 
-        /// How the fist is turned (in your view): it screws itself in.
-        public Quaternion Turn
-        {
-            get
-            {
-                float k = Mathf.Clamp01(Out);
-                return swing switch
-                {
-                    Swing.Round => Quaternion.Euler(14f, Mathf.Lerp(-10f, 26f, k), Mathf.Lerp(-10f, -16f, k)),
-                    Swing.Up => Quaternion.Euler(Mathf.Lerp(10f, -34f, k), 6f, 172f),
-                    _ => Quaternion.Euler(14f, 4f, Mathf.Lerp(80f, 6f, k)),
-                };
-            }
-        }
-
-        /// The view goes along with it (degrees: down, round, tipping).
-        public Vector3 Jolt
-        {
-            get
-            {
-                float o = Out;
-                return swing switch
-                {
-                    Swing.Round => new Vector3(0.6f, 3.2f, -3.4f) * o,
-                    Swing.Up => new Vector3(-3.4f, 0.4f, 1.2f) * o,
-                    _ => new Vector3(1.3f, 1.2f, -1.8f) * o,
-                };
-            }
-        }
+        /// The view goes along with it a little (degrees: down, round, tipping).
+        public Vector3 Jolt => new Vector3(1.1f, 0f, 0f) * Out;
 
         public void Step(float dt)
         {
@@ -98,8 +62,6 @@ namespace Spork.WarStage
             since += dt;
             if (p.punchPressed && since >= Gap && p.Able)
             {
-                // (One soon after another is the next swing.)
-                swing = thrown > 0 && since < 1.6f ? (Swing)(((int)swing + 1) % 3) : Swing.Straight;
                 since = 0f;
                 done = false;
                 thrown++;

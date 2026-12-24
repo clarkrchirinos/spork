@@ -23,8 +23,10 @@ namespace Spork.WarStage
         WarStageGame game;
         readonly Transform[] arms = new Transform[2];
         CreatureLeg[] feet;
-        Vector3 middle;
+        Vector3 middle, shoulder;
         float size, clock, near;
+        /// How far beside the middle the shoulder of the limb that punches is.
+        float aside;
         Light flash;
         /// Your fist, and what it takes the place of while it is out.
         public Transform fist;
@@ -87,6 +89,7 @@ namespace Spork.WarStage
             if (arms[0] != null && arms[1] != null)
             {
                 grip = Grip.Arms;
+                shoulder = arms[1].localPosition;
                 keep.AddRange(arms);
                 middle = t.InverseTransformPoint((arms[0].position + arms[1].position) * 0.5f);
                 size = 0.56f / Mathf.Max(0.05f, Vector3.Distance(arms[0].position, arms[0].Find("hand").position));
@@ -97,6 +100,7 @@ namespace Spork.WarStage
                 feet = new[] { pairs[0], d.FindLeg(pairs[0].pairUid) };
                 foreach (var l in feet) { var parts = body.LegModels(l.uid).ToList(); Trimmings.Wrap(parts[2], game.Colour); keep.AddRange(parts); }
                 middle = t.InverseTransformPoint((body.LegJoints(feet[0].uid).hip + body.LegJoints(feet[1].uid).hip) * 0.5f);
+                aside = t.InverseTransformPoint(body.LegJoints(feet[1].uid).hip).x - middle.x;
                 size = 0.72f / Mathf.Max(0.05f, feet[0].Reach);
                 body.holds = l =>
                 {
@@ -143,9 +147,9 @@ namespace Spork.WarStage
             }
         }
 
-        /// How far that hand is on its way out in a punch, and where it goes: right in front of you.
+        /// How far that hand is on its way out in a punch, and where it is then: on a straight line before you.
         float Strike => game.punch.Out;
-        Vector3 Lands => transform.TransformPoint(new Vector3(-0.06f, -0.17f, 0.86f) + game.punch.Aside);
+        Vector3 Ahead => transform.TransformPoint(game.punch.Place);
 
         Vector3 LeftPlace
         {
@@ -153,7 +157,7 @@ namespace Spork.WarStage
             {
                 float t = game.shooting.reload / game.shooting.n.reload;
                 var by = model.powder.position - gun.up * (0.11f * Mathf.Abs(Mathf.Sin(t * Mathf.PI * 3f)));
-                return Vector3.LerpUnclamped(Vector3.Lerp(front.position, by, LeftAway), Lands, Mathf.Max(Strike, game.punch.Busy && game.punch.since < Punch.Lands ? Mathf.Clamp01(game.punch.since / 0.05f) * 0.55f : 0f));
+                return Vector3.Lerp(Vector3.Lerp(front.position, by, LeftAway), Ahead, game.punch.Off);
             }
         }
 
@@ -207,7 +211,11 @@ namespace Spork.WarStage
             // Its shoulders are under the lens, whatever its shape.
             bt.localRotation = Quaternion.identity;
             bt.localPosition = new Vector3(0.05f, grip == Grip.Arms ? -0.36f : -0.44f, -0.02f) - middle * size + new Vector3(0f, 0.08f, 0.34f) * Mathf.Max(0f, hits);
+            // (It turns that shoulder forward: the leg is right behind the fist.)
+            if (grip == Grip.FrontFeet) bt.localPosition -= new Vector3(aside * size + 0.05f, 0f, 0f) * game.punch.Off;
             body.Animate(0f);
+            // (The arm that punches comes from right behind the fist.)
+            if (grip == Grip.Arms) arms[1].position = Vector3.Lerp(arms[1].parent.TransformPoint(shoulder), transform.TransformPoint(new Vector3(0f, -0.26f, 0.02f)), game.punch.FistOut ? 1f : 0f);
             if (grip == Grip.Arms) for (int i = 0; i < 2; i++) Reach(i);
             Clench();
         }
@@ -215,7 +223,7 @@ namespace Spork.WarStage
         /// While you punch, the open hand is a fist.
         void Clench()
         {
-            bool on = game.punch.Busy && grip != Grip.Shoulder;
+            bool on = game.punch.FistOut && grip != Grip.Shoulder;
             if (on != clenched)
             {
                 clenched = on;
@@ -223,12 +231,7 @@ namespace Spork.WarStage
                 foreach (var r in open) if (r != null) r.enabled = !on;
             }
             if (!on) return;
-            var at = grip == Grip.Arms ? arms[1].Find("hand").position : body.LegJoints(feet[1].uid).foot;
-            // (Nearly in line with the arm behind it.)
-            var from = grip == Grip.Arms ? arms[1].position : body.LegJoints(feet[1].uid).knee;
-            var line = Quaternion.LookRotation(Vector3.Slerp((at - from).normalized, transform.forward, 0.42f), transform.up);
-            fist.SetPositionAndRotation(at + line * new Vector3(0f, 0.01f, 0.075f), line * game.punch.Turn);
-            fist.localScale = Vector3.one * 1.3f;
+            fist.SetPositionAndRotation(Ahead, transform.rotation);
         }
 
         float runs, stowed;

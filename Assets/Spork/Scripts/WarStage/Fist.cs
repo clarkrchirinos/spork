@@ -4,43 +4,17 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// What you see of a punch: a clenched fist, a flash where it lands, and stars round their head.
+    /// What you see of a punch: a round fist, a flash where it lands, and stars round their head.
     public static class Fist
     {
-        /// Along z it goes forward; about 0.2 wide.
+        public const float Size = 0.105f;
+
+        /// A plain round ball.
         public static Transform Make(Transform parent, Color skin)
         {
             var root = new GameObject("fist").transform;
             root.SetParent(parent, false);
-            void Part(string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("fist " + name, build), CellAssets.part, c);
-            var dark = Color.Lerp(skin, Color.black, 0.16f);
-            Part("skin", skin, m =>
-            {
-                MeshKit.Sphere(m, MeshKit.TRS(new Vector3(0f, 0f, 0.012f), Vector3.zero, new Vector3(0.094f, 0.062f, 0.082f)), 26, 16);
-                // (Thinner to the wrist.)
-                StrangerHuts.Tube(m, 12, 20, t => new Vector3(0f, -0.004f, Mathf.Lerp(0f, -0.085f, t)), t => Mathf.Lerp(0.062f, 0.026f, t * t));
-            });
-            // Four fingers, curled in: over the knuckles, down in front and back under.
-            for (int half = 0; half < 2; half++)
-            {
-                int from = half;
-                Part(half == 0 ? "finger skin" : "other finger skin", half == 0 ? skin : Color.Lerp(skin, Color.black, 0.07f), m =>
-                {
-                    for (int i = from; i < 4; i += 2)
-                    {
-                        float x = (i - 1.5f) * 0.05f, big = i is 1 or 2 ? 1f : 0.9f;
-                        StrangerHuts.Tube(m, 18, 14, t =>
-                        {
-                            float a = Mathf.Lerp(2.0f, -2.5f, t);
-                            return new Vector3(x * (1f - 0.08f * t), 0.004f + Mathf.Sin(a) * 0.056f * big, 0.07f + Mathf.Cos(a) * 0.05f * big);
-                        }, t => 0.0285f * big * Mathf.Lerp(1.08f, 0.9f, t));
-                    }
-                });
-            }
-            // (Hard pale knuckles, and a ridge from each over the back of the hand.)
-            Part("knuckles", Color.Lerp(skin, new Color(1f, 0.95f, 0.82f), 0.72f), m => { for (int i = 0; i < 4; i++) { float big = i is 1 or 2 ? 1f : 0.86f; MeshKit.Sphere(m, MeshKit.TRS(new Vector3((i - 1.5f) * 0.05f, 0.084f * big, 0.072f), new Vector3(-10f, 0f, 0f), new Vector3(0.019f, 0.014f, 0.026f) * big), 16, 10); } });
-            Part("ridge skin", Color.Lerp(skin, Color.white, 0.08f), m => { for (int i = 0; i < 4; i++) { float x = (i - 1.5f) * 0.05f; StrangerHuts.Tube(m, 10, 10, t => new Vector3(Mathf.Lerp(x, x * 0.45f, t), Mathf.Lerp(0.062f, 0.033f, t), Mathf.Lerp(0.06f, -0.04f, t)), t => Mathf.Lerp(0.025f, 0.012f, t)); } });
-            Part("thumb skin", dark, m => { StrangerHuts.Tube(m, 18, 14, t => Vector3.Lerp(Vector3.Lerp(new Vector3(0.088f, -0.02f, 0.0f), new Vector3(0.092f, -0.062f, 0.075f), t), Vector3.Lerp(new Vector3(0.092f, -0.062f, 0.075f), new Vector3(-0.012f, -0.052f, 0.112f), t), t), t => Mathf.Lerp(0.034f, 0.027f, t)); MeshKit.Sphere(m, MeshKit.TRS(new Vector3(-0.012f, -0.052f, 0.112f), Vector3.zero, Vector3.one * 0.0272f), 14, 9); });
+            Village.Piece(root, "skin", MeshKit.Cached("fist ball", m => MeshKit.Sphere(m, MeshKit.TRS(Vector3.zero, Vector3.zero, Vector3.one * Size), 32, 20)), CellAssets.part, skin);
             foreach (var r in root.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return root;
         }

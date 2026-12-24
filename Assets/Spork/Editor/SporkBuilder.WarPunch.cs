@@ -49,6 +49,28 @@ namespace Spork.EditorTools
                 Punch();
                 Expect("then you can punch again", war.punch.thrown == 2);
                 Run(1f);
+                // Three quick ones: a round ball that goes straight away from your eyes, each the same.
+                float aside = 0f, first = 9f, last = 0f, back = 0f;
+                int outs = 0, was_ = war.punch.thrown;
+                for (int k = 0; k < 3; k++)
+                {
+                    Punch();
+                    float prev = -9f;
+                    while (war.punch.since < Spork.WarStage.Punch.Gap)
+                    {
+                        war.Step(dt);
+                        if (!war.punch.FistOut || war.hands.grip == GunHands.Grip.Shoulder) continue;
+                        var at = war.hands.transform.InverseTransformPoint(war.hands.fist.position);
+                        outs++;
+                        aside = Mathf.Max(aside, Mathf.Abs(at.x), Mathf.Abs(at.y + 0.17f));
+                        (first, last) = (Mathf.Min(first, at.z), Mathf.Max(last, at.z));
+                        if (war.punch.since < Spork.WarStage.Punch.Lands) { back = Mathf.Max(back, prev - at.z); prev = at.z; }
+                    }
+                }
+                Expect($"every punch goes straight out: from {first:0.00} to {last:0.00} m before your eyes, {aside:0.000} m to the side ({outs} moments)", war.punch.thrown == was_ + 3 && (war.hands.grip == GunHands.Grip.Shoulder || outs > 40 && aside < 0.002f && last > 0.85f && first < 0.3f && back <= 0f));
+                var ball = war.hands.fist.GetComponentsInChildren<MeshFilter>(true);
+                var radii = ball[0].sharedMesh.vertices.Select(v => v.magnitude).ToList();
+                Expect("your fist is a plain round ball", ball.Length == 1 && radii.Max() - radii.Min() < 0.002f);
                 Expect("the key is not told any more", !war.hud.GetComponentsInChildren<UnityEngine.UI.Text>(true).Any(t => t.text.Contains("<b>V</b>")));
 
                 var camp = war.camps.all[0];
@@ -250,7 +272,7 @@ namespace Spork.EditorTools
                         while (war.punch.since < Spork.WarStage.Punch.Gap) war.Step(dt);
                         p.punchPressed = true;
                         for (int i = 0; i < early; i++) war.Step(dt);
-                        Shoot($"{war.punch.swing}-{early}");
+                        Shoot($"out-{early}-{swing}");
                     }
                 var camp = war.camps.all[0];
                 var s = camp.soldiers.First(x => !x.leader);
@@ -263,7 +285,7 @@ namespace Spork.EditorTools
                 Shoot("dizzy");
                 p.punchPressed = true;
                 for (int i = 0; i < 11; i++) war.Step(dt);
-                Shoot("round-hits");
+                Shoot("second-hits");
                 p.gunAway = true;
                 Run(1f);
                 Strike();

@@ -15,6 +15,8 @@ namespace Spork.WarStage
     {
         /// Which island it is (see Island.Use), whose it is, and their colour.
         public int map;
+        /// 1: it has been given land like its tribe (see Island.Give). 0: a save from before that.
+        public int land;
         public TribeEntry tribe = new TribeEntry { name = "" };
         public int colour = -1;
         /// You have been there; the camps you have taken there.
@@ -37,7 +39,7 @@ namespace Spork.WarStage
         {
             var war = d.war;
             war.isles ??= new List<Isle>();
-            if (war.isles.Count == Many - 1) { war.at = Mathf.Clamp(war.at, 0, Many - 1); return; }
+            if (war.isles.Count == Many - 1) { war.at = Mathf.Clamp(war.at, 0, Many - 1); Lay(d); return; }
             war.isles.Clear();
             war.at = 0;
             var used = new List<string> { war.raiders.name, war.town.tribe.name };
@@ -57,19 +59,28 @@ namespace Spork.WarStage
                 war.isles.Add(isle);
             }
             war.isles.Add(new Isle { tribe = war.raiders.Clone(), colour = war.raiderColour });
-            // Their land: other islands than yours, each with everything in its place.
+            Lay(d);
+        }
+
+        /// Their land, like those who live there: other islands than yours, each with everything in its place.
+        static void Lay(SaveData d)
+        {
+            var war = d.war;
             var dice = new System.Random(d.map * 31 + 7);
-            var maps = new List<int> { d.map };
-            foreach (var isle in war.isles)
+            for (int i = 0; i < war.isles.Count; i++)
             {
-                for (int tries = 0; tries < 200; tries++)
+                var isle = war.isles[i];
+                void Give() { Island.Give(isle.map, i + 1, TribeColours.All[Mathf.Clamp(isle.colour, 0, TribeColours.All.Length - 1)]); Island.Use(isle.map); }
+                if (isle.map != 0) Give();
+                if (isle.land == 1) continue;
+                // (An island from an older save stays, if one can still get everywhere on it.)
+                for (int tries = 0; tries < 200 && (isle.map == 0 || !Island.Whole(out _)); tries++)
                 {
-                    isle.map = dice.Next(1, int.MaxValue);
-                    if (maps.Contains(isle.map)) continue;
-                    Island.Use(isle.map);
-                    if (Island.Whole(out _)) break;
+                    if (isle.map != 0) Island.Give(isle.map, LandKind.Usual, Color.white);
+                    do isle.map = dice.Next(1, int.MaxValue); while (isle.map == d.map || war.isles.Exists(o => o != isle && o.map == isle.map));
+                    Give();
                 }
-                maps.Add(isle.map);
+                isle.land = 1;
             }
             Island.Use(d.map);
         }

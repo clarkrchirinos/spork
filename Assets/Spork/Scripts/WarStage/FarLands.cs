@@ -52,6 +52,8 @@ namespace Spork.WarStage
                     v.Add(new Vector3(wx, h, wz));
                     var ground = h > Island.WaterY(wx, wz) * Taller - 0.01f && Island.Depth(wx, wz) > 0f && h > 0f ? new Color(0.3f, 0.68f, 0.8f) : Island.GroundColor(wx, wz);
                     ground.a = 1f;
+                    // (The fire of a volcano, lit like the lamps.)
+                    if (Island.Land.volcano > 0f && (new Vector2(wx, wz) - Island.VolcanoSpot).magnitude < Island.CraterWide) ground = new Color(1f, 0.42f, 0.1f, 0f);
                     c.Add(ground);
                 }
             for (int z = 0; z < Side - 1; z++)
@@ -70,7 +72,7 @@ namespace Spork.WarStage
                 if (h < 2.5f || Island.Depth(x, z) > -1f || R(0f, 1f) > 0.16f + Island.Weights(x, z).y) continue;
                 trees++;
                 float r = R(4.5f, 7.5f), turn = R(0f, 6.3f);
-                var leaf = Leaves[dice.Next(Leaves.Length)] * R(0.85f, 1.1f);
+                var leaf = (Island.Land.kind == LandKind.Usual ? Leaves[dice.Next(Leaves.Length)] : Island.Land.leaves[dice.Next(3)]) * R(0.85f, 1.1f);
                 // A trunk, and a crown of three lumps.
                 Blob(v, c, t, new Vector3(x, h + r * 0.5f, z), new Vector3(r * 0.2f, r * 1.1f, r * 0.2f), new Color(0.3f, 0.2f, 0.22f));
                 Blob(v, c, t, new Vector3(x, h + r * 1.9f, z), new Vector3(r, r * 0.85f, r), leaf);

@@ -10,7 +10,7 @@ namespace Spork.CreatureStage
     /// forest in the middle and east, orange hills in the north and west), cliffs in the hills, a lake in the forest, and
     /// the sea all round. Trees and rocks stand on it. It also keeps creatures on the ground, out of deep water, off
     /// cliffs they can't climb and out of tree trunks and rocks.
-    public class Island : MonoBehaviour
+    public partial class Island : MonoBehaviour
     {
         /// The island's size: the coast is about this far from the middle (it wobbles in and out).
         public const float CoastRadius = 225f, SeaY = 0f, Extent = 270f;
@@ -42,6 +42,7 @@ namespace Spork.CreatureStage
         public static void Use(int map)
         {
             Map = map;
+            Land = lands.TryGetValue(map, out var own) ? own : usual;
             coastSize = new Vector3(16f, 9f, 6f);
             coastTurn = new Vector3(1f, 2.3f, 0.4f);
             patch = Vector2.zero;
@@ -51,7 +52,7 @@ namespace Spork.CreatureStage
             if (map == 0) return;
             var rnd = new System.Random(map);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            coastSize = new Vector3(R(10f, 20f), R(5f, 12f), R(3f, 8f));
+            coastSize = new Vector3(R(10f, 20f), R(5f, 12f), R(3f, 8f)) * Land.bays;
             coastTurn = new Vector3(R(0f, 6.28f), R(0f, 6.28f), R(0f, 6.28f));
             patch = new Vector2(R(20f, 220f), R(20f, 220f));
             // The hills are in the north-west or the north-east, and the lake across from them.
@@ -161,12 +162,12 @@ namespace Spork.CreatureStage
 
         /// The ground's colours: a few shades of each, blended smoothly over the ground (see GroundColor). The grass is
         /// purple in the plains, a slight blue in the forest and a slight orange in the hills.
-        public static readonly Color[] BeachGrass = { new Color(0.5f, 0.25f, 0.6f), new Color(0.56f, 0.29f, 0.66f), new Color(0.45f, 0.22f, 0.55f) };
-        public static readonly Color[] ForestFloor = { new Color(0.34f, 0.38f, 0.6f), new Color(0.4f, 0.44f, 0.67f), new Color(0.29f, 0.33f, 0.54f) };
-        public static readonly Color[] HillGrass = { new Color(0.73f, 0.48f, 0.36f), new Color(0.79f, 0.55f, 0.41f), new Color(0.66f, 0.42f, 0.31f) };
-        public static readonly Color[] Sand = { new Color(0.9f, 0.82f, 0.62f), new Color(0.85f, 0.76f, 0.56f) };
-        public static readonly Color[] Cliff = { new Color(0.48f, 0.42f, 0.4f), new Color(0.55f, 0.48f, 0.44f) };
-        public static readonly Color WetSand = new Color(0.62f, 0.58f, 0.46f);
+        public static Color[] BeachGrass => Land.beach;
+        public static Color[] ForestFloor => Land.forest;
+        public static Color[] HillGrass => Land.hills;
+        public static Color[] Sand => Land.sand;
+        public static Color[] Cliff => Land.cliff;
+        public static Color WetSand => Land.wet;
 
         public struct Obstacle
         {
@@ -246,16 +247,18 @@ namespace Spork.CreatureStage
             var w = Weights(x, z);
             float beach = 1.2f + 2.5f * (1f - t) + Fbm(x * 0.03f, z * 0.03f, 2, 1.1f) * 0.6f;
             // Forest ground always stays above the lake, so only the lake bowl holds water.
-            float forest = Mathf.Max(LakeY + 0.9f, 5f + Fbm(x * 0.018f, z * 0.018f, 3, 5.7f) * 5f);
+            float forest = Mathf.Max(LakeY + 0.9f, 5f + Fbm(x * 0.018f, z * 0.018f, 3, 5.7f) * Land.roll);
+            if (Land.mesas > 0f) forest += Land.mesas * Smooth(0.16f, 0.24f, Fbm(x * 0.021f, z * 0.021f, 2, 31.4f));
             // The lake: a bowl in the forest.
             float ld = (new Vector2(x, z) - LakeSpot).magnitude / LakeRadius;
             if (ld < 1.6f) forest = Mathf.Lerp(LakeY - 2.5f, forest, Smooth(0.55f, 1.6f, ld));
-            float hillRaw = 7f + Mathf.Max(0f, Fbm(x * 0.011f, z * 0.011f, 4, 9.2f) + 0.35f) * 34f;
+            float hillRaw = 7f + Mathf.Max(0f, Fbm(x * 0.011f, z * 0.011f, 4, 9.2f) + 0.35f) * Land.high;
             // Terraces: flat steps with steep risers make cliffs.
-            const float riser = 6f;
+            float riser = Land.riser;
             float f = hillRaw / riser;
             float terr = (Mathf.Floor(f) + Smooth(0.72f, 0.98f, f - Mathf.Floor(f))) * riser;
-            float hills = Mathf.Lerp(hillRaw, terr, 0.8f);
+            float hills = Mathf.Lerp(hillRaw, terr, Land.steps);
+            if (Land.volcano > 0f) hills += Volcano(x, z);
             float h = w.x * beach + w.y * forest + w.z * hills;
             // Down to the sea at the coast: the land slopes over the last stretch into a sand beach at the water.
             float coast = Smooth(1f, 0.86f, t);
@@ -308,6 +311,7 @@ namespace Spork.CreatureStage
             joining = groundMat != null;
             PlantTrees(part, rnd);
             PlaceRocks(part, rnd);
+            PlaceOwn(rnd);
             Join("Scenery", true);
             BuildGrass(rnd);
             Join("Grass", false);
@@ -343,7 +347,10 @@ namespace Spork.CreatureStage
             float water = WaterY(x, z);
             float sandLine = water + 1.1f + Fbm(x * 0.05f, z * 0.05f, 1, 2f) * 0.6f;
             float sandy = Mathf.InverseLerp(sandLine + 0.35f, sandLine - 0.35f, y), rocky = Mathf.InverseLerp(0.72f, 0.58f, nrm.y);
-            kind = new Vector2((1f - sandy) * (1f - rocky), rocky);
+            // (Some land has grass only in patches.)
+            float grown = Land.grass >= 1f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f - Land.grass - 0.09f, 1f - Land.grass + 0.09f, Mathf.PerlinNoise(x * 0.05f + 61f, z * 0.05f + 17f)));
+            if (Land.grass < 1f) c = Color.Lerp(c, Land.patches, grown * 0.75f);
+            kind = new Vector2((1f - sandy) * (1f - rocky) * grown, rocky);
             c = Color.Lerp(c, Shade(Sand), sandy);
             c = Color.Lerp(c, WetSand, Mathf.InverseLerp(water + 0.4f, water - 0.1f, y));
             // Rock on cliffs.
@@ -443,12 +450,7 @@ namespace Spork.CreatureStage
         // ---------- Grass ----------
 
         /// The grass blades of each area, in three shades: purple (like the fish stage's beach), blue and orange.
-        public static readonly Color[][] Blades =
-        {
-            new[] { new Color(0.68f, 0.35f, 0.82f), new Color(0.8f, 0.46f, 0.92f), new Color(0.55f, 0.26f, 0.7f) },
-            new[] { new Color(0.45f, 0.51f, 0.78f), new Color(0.55f, 0.61f, 0.87f), new Color(0.35f, 0.39f, 0.67f) },
-            new[] { new Color(0.88f, 0.6f, 0.44f), new Color(0.95f, 0.69f, 0.52f), new Color(0.77f, 0.5f, 0.37f) },
-        };
+        public static Color[][] Blades => Land.blades;
         public const int GrassTufts = 6000;
         /// The grass is built in squares this many metres across (so far-off squares can be skipped by the camera).
         public const float GrassCell = 60f;
@@ -491,12 +493,17 @@ namespace Spork.CreatureStage
         // ---------- Trees and rocks ----------
 
         /// The trees of each area: leaf colours (plain trees vary a little round these), and the bark.
-        public static readonly Color PlumLeaves = new Color(0.62f, 0.3f, 0.75f), BlueLeaves = new Color(0.25f, 0.5f, 0.9f), OrangeLeaves = new Color(0.95f, 0.62f, 0.2f);
+        public static Color PlumLeaves => Land.leaves[0];
+        public static Color BlueLeaves => Land.leaves[1];
+        public static Color OrangeLeaves => Land.leaves[2];
         /// Fruit trees wear their own colour so they're easy to spot: pink blossom on the beach, light blue in the
         /// blue forest, yellow in the orange hills (so the red fruit shows).
-        public static readonly Color[] FruitLeaves = { new Color(1f, 0.55f, 0.78f), new Color(0.55f, 0.85f, 1f), new Color(1f, 0.9f, 0.3f) };
+        public static Color[] FruitLeaves => Land.fruit;
         public static readonly Color Bark = new Color(0.36f, 0.25f, 0.22f);
-        public const int ForestTrees = 430, BeachTrees = 55, HillTrees = 50, Rocks = 70;
+        public static int ForestTrees => Land.trees[1];
+        public static int BeachTrees => Land.trees[0];
+        public static int HillTrees => Land.trees[2];
+        public static int Rocks => Land.rocks;
         /// About this share of trees grow fruit; the rest are plain.
         public const float FruitShare = 0.3f;
         /// Tree sizes: short ones are about half the usual height, tall ones nearly twice.
@@ -624,8 +631,9 @@ namespace Spork.CreatureStage
         });
 
         /// How tall a tree's trunk is, and how wide its leaves spread, for its kind and size.
-        public static float TrunkHeight(int kind, float size) => (kind == 1 ? 6.5f : kind == 0 ? 3.6f : 3f) * size;
-        public static float LeafSpread(int kind, float size) => (kind == 1 ? 2.2f : kind == 0 ? 1.7f : 1.3f) * Mathf.Lerp(1f, size, 0.75f);
+        public static float TrunkHeight(int kind, float size) => (kind == 1 ? 6.5f : kind == 0 ? 3.6f : 3f) * size * Land.tall;
+        static float TrunkWide(int kind, float size) => (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f) * Land.thick;
+        public static float LeafSpread(int kind, float size) => (kind == 1 ? 2.2f : kind == 0 ? 1.7f : 1.3f) * Mathf.Lerp(1f, size, 0.75f) * Land.wide;
 
         /// A tree standing at foot: a tapering trunk and a few lumpy leaf blobs. Kind: 0 beach plum, 1 forest, 2 hills.
         /// A fruit tree has its own leaf colour; plain trees vary their area's colour a little.
@@ -637,8 +645,8 @@ namespace Spork.CreatureStage
             root.rotation = Quaternion.Euler(0f, seed * 47f % 360f, 0f);
             float trunkH = TrunkHeight(kind, size);
             // Tall trees get thicker trunks, but not as much as they get taller.
-            float trunkR = (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f);
-            var trunk = Piece(root, "trunk", MeshKit.Cached("treeTrunk", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.55f)), Bark);
+            float trunkR = TrunkWide(kind, size);
+            var trunk = Piece(root, "trunk", MeshKit.Cached("treeTrunk", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.55f)), Land.bark);
             trunk.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             trunk.localScale = new Vector3(trunkR, trunkR, trunkH);
             var leaves = fruit ? FruitLeaves[kind] : kind == 0 ? PlumLeaves : kind == 1 ? BlueLeaves : OrangeLeaves;
@@ -650,6 +658,7 @@ namespace Spork.CreatureStage
             }
             int blobs = kind == 1 ? 4 : 3;
             float wide = LeafSpread(kind, size);
+            if (Land.kind != LandKind.Usual) { OwnCrown(root, kind, size, seed, trunkH, wide, leaves); return root; }
             for (int i = 0; i < blobs; i++)
             {
                 var mesh = LeafBlob((seed + i) % 6);
@@ -679,7 +688,7 @@ namespace Spork.CreatureStage
                 for (int tries = 0; made < want[kind] && tries < want[kind] * 40; tries++)
                 {
                     float x = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius;
-                    if (Out(x, z) > 0.9f || (int)AreaAt(x, z) != kind) continue;
+                    if (Out(x, z) > 0.9f || (int)AreaAt(x, z) != kind || Land.volcano > 0f && (new Vector2(x, z) - VolcanoSpot).magnitude < VolcanoWide * 0.55f) continue;
                     float y = Height(x, z);
                     if (y < WaterY(x, z) + 1.2f || Normal(x, z).y < 0.8f) continue;
                     // Forest trees grow in clumps with clearings between.
@@ -693,7 +702,7 @@ namespace Spork.CreatureStage
                     if (!Free(p, (kind == 1 ? 1.8f : 2.5f) * Mathf.Lerp(1f, size, 0.6f))) continue;
                     bool fruit = rnd.NextDouble() < FruitShare;
                     var t = Tree(new Vector3(x, y - 0.1f, z), kind, size, rnd.Next(1000), fruit);
-                    float trunkR = (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f);
+                    float trunkR = TrunkWide(kind, size);
                     obstacles.Add(new Obstacle { at = p, foot = y, radius = trunkR + 0.1f, top = y + 50f, model = t, tree = true, kind = kind, fruit = fruit, crown = y - 0.1f + TrunkHeight(kind, size) * 0.9f, spread = LeafSpread(kind, size) });
                     made++;
                 }
@@ -708,7 +717,7 @@ namespace Spork.CreatureStage
             for (int tries = 0; made < Rocks && tries < Rocks * 40; tries++)
             {
                 float x = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius, z = ((float)rnd.NextDouble() * 2f - 1f) * CoastRadius;
-                if (Out(x, z) > 0.95f) continue;
+                if (Out(x, z) > 0.95f || Land.volcano > 0f && (new Vector2(x, z) - VolcanoSpot).magnitude < CraterWide + 4f) continue;
                 var area = AreaAt(x, z);
                 // Mostly in the hills.
                 if (area != Area.Hills && rnd.NextDouble() < 0.7) continue;
@@ -719,7 +728,7 @@ namespace Spork.CreatureStage
                 if (!Free(p, r + 2f)) continue;
                 var mesh = MeshKit.Cached("islandRock" + made % 8, b => MeshKit.Sphere(b, Matrix4x4.identity, 11, 8, 0.12f, made % 8 + 3));
                 MeshKit.Smooth(mesh, 50f);
-                var go = Piece(transform, "rock", mesh, Color.Lerp(RockColor, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
+                var go = Piece(transform, "rock", mesh, Color.Lerp(Land.rock, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
                 float h = r * (0.6f + (float)rnd.NextDouble() * 0.5f);
                 go.position = new Vector3(x, y + h * 0.25f, z);
                 go.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);

@@ -311,7 +311,44 @@ namespace Spork.WarStage
             if (Walking) Walk(dt);
             else if (story != null) story.Step(dt);
             else discovery.Step(dt);
+            Smoke(dt);
             Tidy(dt);
+        }
+
+        /// Smoke from the volcano and the holes round it.
+        void Smoke(float dt)
+        {
+            var puffs = look.puffs;
+            var eye = cam.transform.position;
+            // What the wind carries: sparks from the volcano, or petals.
+            bool sparks = Island.Land.kind == LandKind.Guns;
+            if ((sparks || Island.Land.kind == LandKind.Best) && puffs.R(0f, 1f) < dt * 4f)
+            {
+                var from = eye + new Vector3(puffs.R(-13f, 13f), puffs.R(0f, 5f), puffs.R(-13f, 13f)) - LandLook.Wind * 4f;
+                if (sparks) puffs.Add(from, LandLook.Wind * puffs.R(1f, 2.4f) + Vector3.up * puffs.R(-0.2f, 0.7f), puffs.R(2.5f, 4.5f), 0.045f, 0.02f, new Color(1f, 0.5f, 0.14f, 0.9f), 0f, 1f);
+                else puffs.Add(from, LandLook.Wind * puffs.R(1f, 2.2f) + Vector3.down * puffs.R(0.2f, 0.6f), puffs.R(3f, 5f), 0.075f, 0.065f, new Color(1f, 0.82f, 0.86f, 0.85f));
+            }
+            for (int i = 0; i < island.vents.Count; i++)
+            {
+                var at = island.vents[i];
+                bool big = i == 0;
+                float far = (eye - at).magnitude;
+                if (!big && far > 90f || puffs.R(0f, 1f) > dt * (big ? 3.2f : 1.6f)) continue;
+                float s = big ? 1f : 0.13f;
+                var grey = Color.Lerp(new Color(0.36f, 0.3f, 0.32f), RenderSettings.fogColor, big ? Mathf.InverseLerp(90f, 420f, far) * 0.75f : 0.2f);
+                grey.a = big ? 0.5f : 0.24f;
+                if (big)
+                {
+                    // (A column that leans with the wind: puffs swell anywhere along it, and rise.)
+                    float up = Mathf.Pow(puffs.R(0f, 1f), 1.3f);
+                    grey.a = 0.62f * (1f - 0.75f * up);
+                    puffs.Add(at + Vector3.up * (4f + up * 78f) + LandLook.Wind * (up * up * 55f) + new Vector3(puffs.R(-4f, 4f), 0f, puffs.R(-4f, 4f)) * (1f + up), Vector3.up * 5f, puffs.R(8f, 12f), 5f + 9f * up, 9f + 19f * up, Color.Lerp(grey, RenderSettings.fogColor, up * 0.35f) * new Color(1f, 1f, 1f, 0f) + new Color(0f, 0f, 0f, grey.a), -5f);
+                }
+                else puffs.Add(at + new Vector3(puffs.R(-5f, 5f), 1f, puffs.R(-5f, 5f)) * s, Vector3.up * puffs.R(5f, 7.5f) * 0.25f + LandLook.Wind * puffs.R(1.6f, 3f) * 0.3f, puffs.R(2.5f, 4f), 5f * s, puffs.R(13f, 19f) * s, grey, -0.8f);
+                // Its glow on the smoke.
+                if (big) puffs.Add(at + Vector3.up * 3f, Vector3.up * 2.5f, 2.4f, 13f, 19f, new Color(1f, 0.42f, 0.12f, 0.16f), 0f, 1f);
+                if (puffs.R(0f, 1f) < 0.7f) puffs.Add(at + new Vector3(puffs.R(-6f, 6f), 0.5f, puffs.R(-6f, 6f)) * s, new Vector3(puffs.R(-1f, 1f), puffs.R(4f, 9f) * Mathf.Max(s, 0.3f), puffs.R(-1f, 1f)), puffs.R(1.2f, 2.4f), 0.22f * Mathf.Max(s, 0.3f), 0.04f, new Color(1f, 0.55f, 0.15f, 1f), 1.5f, 1f);
+            }
         }
 
         // ---------- Outside ----------

@@ -46,6 +46,7 @@ namespace Spork.UI
                         // Light from one side, so the hills can be seen.
                         float light = 1f + Mathf.Clamp((Island.Height(wx - 4f, wz + 4f) - Island.Height(wx + 4f, wz - 4f)) * -0.035f, -0.3f, 0.3f);
                         c = Color.Lerp(grass, Island.Sand[0], Mathf.Clamp01((t - 0.9f) / 0.05f)) * light;
+                        if (Island.Land.volcano > 0f && (new Vector2(wx, wz) - Island.VolcanoSpot).magnitude < Island.LavaWide + 3f) c = new Color(1f, 0.5f, 0.15f);
                         c.a = 1f;
                     }
                     px[y * n + x] = c;

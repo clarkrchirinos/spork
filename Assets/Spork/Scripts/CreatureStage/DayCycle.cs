@@ -143,12 +143,13 @@ namespace Spork.CreatureStage
                 sun.color = Color.Lerp(a.sun, b.sun, k);
                 sun.intensity = Mathf.Lerp(a.strength, b.strength, k);
             }
-            RenderSettings.fogColor = Color.Lerp(a.haze, b.haze, k);
+            var air = Island.Land.air;
+            RenderSettings.fogColor = Color.Lerp(a.haze, b.haze, k) * air;
             RenderSettings.ambientSkyColor = Color.Lerp(a.up, b.up, k);
             RenderSettings.ambientEquatorColor = Color.Lerp(a.side, b.side, k);
             RenderSettings.ambientGroundColor = Color.Lerp(a.down, b.down, k);
-            if (cam != null) cam.backgroundColor = Color.Lerp(a.sky, b.sky, k);
-            LandLook.Air(RenderSettings.fogColor, Color.Lerp(a.sky, b.sky, k), Color.Lerp(a.top, b.top, k), sun, NightAt(t));
+            if (cam != null) cam.backgroundColor = Color.Lerp(a.sky, b.sky, k) * air;
+            LandLook.Air(RenderSettings.fogColor, Color.Lerp(a.sky, b.sky, k) * air, Color.Lerp(a.top, b.top, k), sun, NightAt(t));
         }
     }
 }

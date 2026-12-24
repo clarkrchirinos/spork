@@ -116,6 +116,15 @@ namespace Spork.EditorTools
                 war = OpenAbroad(3);
                 var town = war.camps.town;
                 Place(war, "before the best tribe's town", () => { war.player.Stand(war.Ground(town.at + (war.startAt - town.at).normalized * 24f), 0f); LookAt(war, town.at + Vector3.up); }, true);
+                // The other two islands: on the beach looking inland, and before the town. The volcano smokes for ten seconds first.
+                foreach (int k in new[] { 1, 2 })
+                {
+                    war = OpenAbroad(k);
+                    var there = war.camps.town;
+                    for (int i = 0; i < 600; i++) war.Step(1f / 60f);
+                    Place(war, $"on the beach of island {k}", () => LookAt(war, k == 2 ? new Vector3(Island.VolcanoSpot.x, Island.LavaY, Island.VolcanoSpot.y) : there.at + Vector3.up), false);
+                    Place(war, $"before the town of island {k}", () => { war.player.Stand(war.Ground(BeforeTown(war, 26f)), 0f); LookAt(war, there.at + Vector3.up); }, false);
+                }
             }
             finally
             {

@@ -61,6 +61,25 @@ half3 LandMood(float2 p)
     return lerp(half3(0.72, 0.9, 1.12), half3(1.2, 1.0, 0.9), smoothstep(0.15, 0.85, warm)) * (0.8 + 0.4 * light);
 }
 
+float4 _SporkBurnt[32];     // x, z, how wide, and how black it is (up to 1; what is more than 1 still glows)
+int _SporkBurntCount;
+// Burnt ground: how black (x), and how hot (y).
+half2 LandBurnt(float2 p)
+{
+    half2 k = 0;
+    if (_SporkBurntCount > 0)
+    {
+        float rough = (SeaNoise(p * 1.3) - 0.5) * 0.4 + (SeaNoise(p * 4.1) - 0.5) * 0.25;
+        for (int i = 0; i < _SporkBurntCount; i++)
+        {
+            float4 s = _SporkBurnt[i];
+            half within = smoothstep(1.05, 0.6, distance(p, s.xy) / s.z + rough);
+            k = max(k, within * half2(min(s.w, 1), max(s.w - 1, 0)));
+        }
+    }
+    return k;
+}
+
 // How much sun comes through the clouds: soft shadows drifting over the land. None at night.
 half LandClouds(float2 p)
 {

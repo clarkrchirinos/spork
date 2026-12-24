@@ -59,6 +59,9 @@ namespace Spork.CreatureStage
         public SpeciesBook book;
         public DayCycle day;
         public LandLook look;
+        /// One thing to do at a time, and what happens by itself now and then (meteor showers, fires).
+        public LandGoals goals;
+        public LandEvents events;
         public readonly Gameplay.AutoSave autoSave = new Gameplay.AutoSave();
         /// The places the creature has found (by name).
         public readonly HashSet<string> found = new HashSet<string>();
@@ -77,6 +80,8 @@ namespace Spork.CreatureStage
         public const string MakerCode = "sporklnd";
         /// Typing this while walking opens the designer's tribe maker (the strangers who land in the tribe stage).
         public const string TribeCode = "sporktrb";
+        /// Typing these while walking starts a meteor shower, or a fire (for testing).
+        public const string StarsCode = "skyfall", BurnCode = "wildfire";
         /// Typing this while walking fills the brain bar and goes straight to the hilltop scene and the tribe stage (for testing).
         public const string FireCode = "gotribe";
 
@@ -87,6 +92,7 @@ namespace Spork.CreatureStage
             BuildWorld(saved != null ? saved.map : Island.UseNew());
             if (saved != null) LoadSave(saved);
             else BeginFromHandoff();
+            events.on = true;
         }
 
         /// Straight after the fish stage's ending the fish is waiting in the hand-off; played on its own, the stage starts
@@ -154,6 +160,9 @@ namespace Spork.CreatureStage
             day = new GameObject("Time of day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
             look = LandLook.Make(camera, island);
+            events = new GameObject("Events").AddComponent<LandEvents>();
+            events.Init(this, Application.isPlaying ? System.Environment.TickCount : 5);
+            goals = new LandGoals(this);
             ending = new GameObject("Hilltop ending").AddComponent<HilltopEnding>();
             ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;
@@ -162,6 +171,7 @@ namespace Spork.CreatureStage
             unlocked.Clear();
             hasWalked = false;
             FillBelly();
+            goals.Begin();
             mode = Mode.Walking;
             RefreshHud();
         }
@@ -214,6 +224,7 @@ namespace Spork.CreatureStage
             foreach (var l in design.legs) unlocked.Add(l.footId);
             hasWalked = false;
             player.Apply(design);
+            goals.Begin();
             OpenEditor(true);
         }
 
@@ -237,7 +248,8 @@ namespace Spork.CreatureStage
             var s = new Gameplay.SaveData
             {
                 stage = Gameplay.StageHandoff.CreatureScene, map = Island.Map, creature = design.Clone(), dna = dna, xp = xp, deaths = deaths,
-                position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health, hunger = player.hunger
+                position = player.transform.position, yaw = player.transform.eulerAngles.y, health = player.health, hunger = player.hunger,
+                landGoal = (int)goals.At, landCount = goals.count
             };
             s.unlocked.AddRange(unlocked);
             s.places.AddRange(found);
@@ -300,6 +312,7 @@ namespace Spork.CreatureStage
             cam.Snap();
             foreach (var id in s.pack) wild.Invite(FromId(id));
             wild.PackToPlayer(player);
+            goals.Begin(s.landGoal, s.landCount);
             mode = Mode.Walking;
             hud.Show(true);
             RefreshHud();
@@ -331,6 +344,8 @@ namespace Spork.CreatureStage
         /// Opens the creature editor. newCreature: the first time, straight after the fish stage. lastTime: before the first fire.
         public void OpenEditor(bool newCreature = false, bool lastTime = false)
         {
+            events.Stop();
+            goals.Hide();
             mode = Mode.Editing;
             // Always good light to work in, whatever the time outside.
             day.Noon();
@@ -356,6 +371,8 @@ namespace Spork.CreatureStage
         /// Out of the walking view, into a maker's list.
         void LeaveIsland()
         {
+            events.Stop();
+            goals.Hide();
             mode = Mode.Editing;
             day.Noon();
             cam.follow = false;
@@ -413,8 +430,9 @@ namespace Spork.CreatureStage
             if (!hasWalked)
             {
                 hasWalked = true;
-                hud.Toast(design.name + " has legs now! Walk with W and the mouse, Space to jump. Explore the island: eat, make friends or fight to grow your brain.", 9f);
+                hud.Toast(design.name + " has legs now! Walk with W and the mouse, Space to jump. What to do next is at the top. Eating, making friends and fighting grow your brain.", 12f);
             }
+            else goals.Changed();
         }
 
         public void StartWalking(CreatureDesign d)
@@ -498,7 +516,7 @@ namespace Spork.CreatureStage
                 bool near = n.fought || n.HasFriend || new Vector2(p.x - n.at.x, p.z - n.at.z).magnitude < MeetWithin;
                 if (!near) continue;
                 n.met = true;
-                if (!n.beaten && !hud.ToastShowing) hud.Toast("You met the " + n.Name + "! " + Tip(n.entry.kind) + "  (B: creature book)", 5f);
+                if (!n.beaten) hud.Toast("You met the " + n.Name + "! " + Tip(n.entry.kind) + "  (B: creature book)", 5f);
             }
         }
 
@@ -639,12 +657,21 @@ namespace Spork.CreatureStage
         void Ate(int gotDna)
         {
             eaten++;
+            goals.Ate();
             dna += gotDna;
             player.Heal(FoodHeal);
             player.Feed(FoodFill);
             player.body.MouthVisual?.Act(player.clock);
             hud.SetDna(dna);
             AddXp(Brain.EatXp, "food");
+        }
+
+        /// DNA for something else (why: shown in the little pop-up).
+        public void GetDna(int much, string why)
+        {
+            dna += much;
+            hud.SetDna(dna);
+            hud.Pop("+" + much + " DNA  " + why);
         }
 
         // ---------- Hunger ----------
@@ -685,13 +712,13 @@ namespace Spork.CreatureStage
             if (!saidHungry)
             {
                 saidHungry = true;
-                hud.Toast("Your stomach is growling. Find something to eat!", 5f);
+                hud.Toast("Your stomach is growling. Find something to eat!", 5f, true);
             }
             if (!starving) return;
             if (!saidStarving)
             {
                 saidStarving = true;
-                hud.Toast("You are starving! Eat something soon, or you will faint.", 5f);
+                hud.Toast("You are starving! Eat something soon, or you will faint.", 5f, true);
             }
             starveIn -= dt;
             if (starveIn > 0f) return;
@@ -891,7 +918,7 @@ namespace Spork.CreatureStage
             fightingUntil = clock + TargetShowTime;
         }
 
-        void HurtPlayer(float amount)
+        public void HurtPlayer(float amount)
         {
             // (The ending or the egg may have started earlier in this same moment: nothing can hurt it then.)
             if (player.health <= 0f || mode != Mode.Walking) return;
@@ -905,6 +932,7 @@ namespace Spork.CreatureStage
         public void Die()
         {
             deaths++;
+            events.Stop();
             int lost = Mathf.CeilToInt(dna * DeathDnaLoss);
             dna -= lost;
             mating.Cancel();
@@ -919,7 +947,7 @@ namespace Spork.CreatureStage
             cam.Snap();
             fighting = null;
             RefreshHud();
-            hud.Toast(design.name + " was beaten and woke up at the nest." + (lost > 0 ? " Lost " + lost + " DNA." : ""), 5f);
+            hud.Toast(design.name + " was beaten and woke up at the nest." + (lost > 0 ? " Lost " + lost + " DNA." : ""), 5f, true);
         }
 
         void StepFighting()
@@ -994,7 +1022,7 @@ namespace Spork.CreatureStage
             hud.Step(dt);
             mating.Step(dt);
             hud.StepDamage(dt, cam.Cam);
-            if (mode == Mode.Ending) { day.Show(ending.DayTime); ending.Step(dt); look.Keep(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y), 3.6f); look.Step(dt, player.transform.position, 1f); return; }
+            if (mode == Mode.Ending) { events.Stop(); goals.Hide(); day.Show(ending.DayTime); ending.Step(dt); look.Keep(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y), 3.6f); look.Step(dt, player.transform.position, 1f); return; }
             if (mode == Mode.Walking)
             {
                 day.Step(dt, player.transform.position);
@@ -1011,6 +1039,7 @@ namespace Spork.CreatureStage
                     hud.Toast("This is your nest. Press E here to call a mate: you lay an egg and can change your creature in the editor.", 7f);
                 }
                 hud.SetPack(wild.pack.Count);
+                events.Step(dt);
                 StepLook(dt);
                 cam.Step(dt);
                 StepFighting();
@@ -1018,6 +1047,7 @@ namespace Spork.CreatureStage
                 hud.SetHint(Hint());
                 if (clock >= nextPlaceCheck) { nextPlaceCheck = clock + 0.5f; CheckPlaces(); CheckNests(); }
                 StepHunger(dt);
+                goals.Step(dt);
                 hud.SetHealth(player.health);
                 hud.SetStamina(player.stamina, player.tired);
                 hud.StepStamina(player.Sprinting, dt);
@@ -1074,6 +1104,11 @@ namespace Spork.CreatureStage
             {
                 typed = "";
                 OpenTribeMaker();
+            }
+            else if (typed.EndsWith(StarsCode) || typed.EndsWith(BurnCode))
+            {
+                events.Begin(typed.EndsWith(StarsCode) ? LandEvents.Kind.Stars : LandEvents.Kind.Fire);
+                typed = "";
             }
             else if (typed.EndsWith(FireCode))
             {

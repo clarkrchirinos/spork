@@ -10,7 +10,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 |---|---|
 | View and movement | Camera behind the creature, like the fish. W/A/S/D walks and the mouse turns. **Also** click-to-walk: press Tab to show the pointer, then click the ground to walk there (or click a creature to walk up to it). |
 | Extra moves | **Space** jump. **Shift** sprint (stamina bar, like the fish). **Wings:** hold Space in the air to glide. |
-| Goal | A **brain bar of 5 segments** that fills with **XP**. There are no set objectives: XP comes from the things you do (below). |
+| Goal | A **brain bar of 5 segments** that fills with **XP**. XP comes from the things you do (below). Under the bar stands **one goal at a time** (what, how far along, and how far away and which way, in words), with a golden marker over the place; no arrow. |
 | XP from | Befriending a whole species, beating a whole species, each single creature befriended or beaten, eating, and finding new places. |
 | Food | **Fruit trees and hunting.** Plant-eaters shake fruit off trees and eat it. Meat-eaters must hunt: no meat lies around, only what drops from creatures you beat. Omnivores do both. The mouth decides, as in the fish stage. |
 | Making friends | **Social moves:** Sing, Dance and Pose. The other creature does a move and you **copy it** in time. Fill its friendship bar to make it a friend. |
@@ -64,6 +64,14 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 - **Meat:** only from creatures you beat (the fish stage's meat chunk).
 - Each bite heals a little and gives DNA and a tiny bit of XP.
 - Each area has its own fruit: purple beach plums, blue forest pods, orange hill gourds.
+
+### One goal at a time, and what happens by itself
+- Goals, one after the other: eat 3 things, find a place, meet a nest, make a friend or win a fight, dig up bones, go home and change the creature, take a friend along, win over a whole nest, find every place, beat a giant, fill the brain. Each is worth 10 DNA. What is done already is passed over; the goal is saved.
+- News stands in small words at the left.
+- Every few minutes of walking something happens, never next to a nest, and never while fighting, making friends or mating:
+  - **Meteor shower:** shooting stars first, then rocks. A glowing circle shows for 2.7 seconds where each will land. Some bring a star shard: 8 DNA for picking it up.
+  - **Fire:** it breaks out by a tree and spreads through the grass. Landing on a flame from a jump stamps it out (3 DNA each, 20 more for putting the whole fire out). Left alone it burns itself out. The black ground grows over again.
+  - Both hurt, but never leave the creature with less than 15% health. Creatures near run away. Nothing of it is saved.
 
 ### The brain bar and XP
 - At the top of the screen, a bar of **5 brain-shaped segments**. Each needs 100 XP (shown as a thin fill inside the segment).
@@ -305,6 +313,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckCreatureHandoff`:** the end of the shore scene stores the fish and loads the stage; it begins in the editor with that creature, the free extras unlocked, DNA + 30; Walk! puts it at the nest.
 - **`CheckCreatureWalking`:** W walks forward on the ground, the mouse turns, it follows hills up and down; jump leaves the ground and lands; wings glide slower than falling; no legs = slow slither; sprint uses stamina; it can't walk into deep sea or up cliffs; click-to-walk reaches the clicked spot; the camera stays behind it and is never hidden.
 - **`CheckCreatureFood`:** shaking a tree drops fruit; a plant-eater eats fruit but not meat, a meat-eater the reverse, an omnivore both; eating heals and gives DNA and XP.
+- **`CheckLandEvents`:** each goal leads to the next and says where; the goal is saved; meteor showers and fires come only now and then, are told in time, can be got out of, never beat the creature, and leave nothing behind.
 - **`CheckCreatureSocial`:** a right copy fills the friendship bar, a wrong one lowers it; social parts and pack friends make it fill faster; befriending every creature at a nest befriends the species, gives XP and a part; giants can't be befriended.
 - **`CheckCreatureSpeed`:** at four spots on the island, a step of the game stays under 4 ms and fewer than 1,200 separate things are drawn (trees, rocks and grass are joined into big meshes to keep it so).
 - **`CheckCreatureFighting`:** shy creatures run only from a sprint at them or an attack; giants are slower than walking; beaten creatures can be eaten; biting lowers health; a beaten creature drops meat; beating a whole nest beats the species; fighting a species blocks befriending it; a fierce species attacks near its nest; a giant takes many hits and gives 155 XP.

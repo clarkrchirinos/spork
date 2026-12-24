@@ -376,6 +376,49 @@ namespace Spork.CreatureStage
             if (lawn != null) CellAssets.Kill(lawn.GetComponent<MeshRenderer>().sharedMaterial);
             if (grade != null) CellAssets.Kill(grade.sharedProfile);
             Shader.SetGlobalInteger(TreadCountId, 0);
+            Shader.SetGlobalInteger(BurntCountId, 0);
+        }
+
+        // ---------- Burnt ground ----------
+
+        /// Ground that burnt: how wide, and how long ago (it takes a moment to spread, glows a while, and in time grass grows again).
+        public class Burn { public Vector3 at; public float radius, age, grows; }
+        public const int MostBurns = 32;
+        public const float BurnGlows = 14f, BurnStays = 100f, BurnHeals = 40f;
+        public readonly List<Burn> burns = new List<Burn>();
+        readonly Vector4[] sentBurns = new Vector4[MostBurns];
+        static readonly int BurntId = Shader.PropertyToID("_SporkBurnt"), BurntCountId = Shader.PropertyToID("_SporkBurntCount");
+
+        public Burn Scorch(Vector3 at, float radius, float grows = 0.15f)
+        {
+            if (burns.Count >= MostBurns) burns.RemoveAt(0);
+            var b = new Burn { at = at, radius = radius, grows = Mathf.Max(0.01f, grows) };
+            burns.Add(b);
+            return b;
+        }
+
+        /// How black the ground is there, 0..1 (for the checks).
+        public float BurntAt(Vector3 p)
+        {
+            float k = 0f;
+            foreach (var b in burns) if (new Vector2(p.x - b.at.x, p.z - b.at.z).magnitude < b.radius * 0.6f) k = Mathf.Max(k, Black(b));
+            return k;
+        }
+
+        static float Black(Burn b) => Mathf.Clamp01(b.age / b.grows) * (1f - Mathf.InverseLerp(BurnStays, BurnStays + BurnHeals, b.age));
+
+        void StepBurns(float dt)
+        {
+            foreach (var b in burns) b.age += dt;
+            burns.RemoveAll(b => b.age > BurnStays + BurnHeals);
+            for (int i = 0; i < burns.Count; i++)
+            {
+                var b = burns[i];
+                float k = Mathf.Clamp01(b.age / b.grows);
+                sentBurns[i] = new Vector4(b.at.x, b.at.z, b.radius * Mathf.Lerp(0.35f, 1f, k), Black(b) + k * Mathf.Clamp01(1f - b.age / BurnGlows));
+            }
+            if (burns.Count > 0) Shader.SetGlobalVectorArray(BurntId, sentBurns);
+            Shader.SetGlobalInteger(BurntCountId, burns.Count);
         }
 
         // ---------- Every moment ----------
@@ -398,6 +441,7 @@ namespace Spork.CreatureStage
         /// focus: what the view is about; the grass grows round it. tall: how high it stands (0..1). Then forgets the treads.
         public void Step(float dt, Vector3 focus, float tall)
         {
+            StepBurns(dt);
             for (int i = 0; i < treads.Count; i++) sent[i] = treads[i];
             Shader.SetGlobalVectorArray(TreadsId, sent);
             Shader.SetGlobalInteger(TreadCountId, treads.Count);

@@ -13,7 +13,7 @@ namespace Spork.CreatureStage
         /// (While something else moves the camera it has its usual width.)
         public bool follow { get => following; set { following = value; if (!value && Cam != null && width > 0f) Cam.fieldOfView = width; } }
         /// How wide it usually sees; and 1 while the creature sprints, which makes it a little wider.
-        float width, dip;
+        float width, dip, shake, shaking;
         public float rush;
         public const float RushWidth = 7f;
         public float yaw, pitch = 16f;
@@ -85,6 +85,9 @@ namespace Spork.CreatureStage
         /// The creature came down this fast: the view gives a little with it.
         public void Dip(float speed) => dip = Mathf.Max(dip, Mathf.InverseLerp(1f, 11f, speed) * 0.4f * creatureSize);
 
+        /// Something heavy hit the ground: the view trembles this much (0..1).
+        public void Shake(float much) => shake = Mathf.Max(shake, Mathf.Clamp01(much));
+
         public void Step(float dt)
         {
             if (!follow || Cam == null || target == null) return;
@@ -94,6 +97,12 @@ namespace Spork.CreatureStage
             dip *= Mathf.Exp(-7f * dt);
             Cam.transform.position = Vector3.Lerp(Cam.transform.position, to, 1f - Mathf.Exp(-Catch * dt));
             Cam.transform.rotation = Quaternion.Slerp(Cam.transform.rotation, Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up), 1f - Mathf.Exp(-Catch * 1.5f * dt));
+            if (shake > 0.01f)
+            {
+                shaking += dt;
+                Cam.transform.rotation *= Quaternion.Euler(Mathf.Sin(shaking * 47f) * shake, Mathf.Sin(shaking * 39f + 1f) * shake * 0.7f, 0f);
+                shake *= Mathf.Exp(-5f * dt);
+            }
         }
 
         /// Where a point on the screen lands on the ground (for click-to-walk), by stepping along the ray.

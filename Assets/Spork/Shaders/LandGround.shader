@@ -125,6 +125,14 @@ Shader "Spork/LandGround"
                     n = normalize(n + float3(at.x, 0, at.y) * pebble * 3 + (float3(crumbs, 1, SeaNoise(p * 17 + 60)) - float3(0.5, 1, 0.5)) * 0.3 * near * worn);
                     all = lerp(all, lerp(earth, c, 0.08), worn);
                 }
+                half burnt = LandBurnt(p).x;
+                if (burnt > 0.01)
+                {
+                    // Black, with patches of grey ash.
+                    half3 soot = lerp(half3(0.02, 0.016, 0.018), half3(0.17, 0.155, 0.16), 0.7 * smoothstep(0.5, 0.85, SeaNoise(p * 2.7))) * (0.65 + 0.7 * SeaNoise(p * 13));
+                    all = lerp(all, soot, burnt * 0.95);
+                    worn = max(worn, burnt);
+                }
                 float close = saturate(1.15 - far / 24);
                 if (close > 0)
                 {
@@ -188,6 +196,9 @@ Shader "Spork/LandGround"
                         c = lerp(c, LandColor(w.xz).rgb * 0.9, 0.45 * smoothstep(0.62, 0.9, n.y + (lumps - 0.5) * 0.5));
                     }
                 }
+                half2 fire = LandBurnt(w.xz);
+                // (A fire at its foot blackens a tree.)
+                if (scenery) c = lerp(c, half3(0.04, 0.03, 0.028), fire.x * 0.88 * saturate(1.6 - (w.y - LandHeight(w.xz)) / 7));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
                 float nl = dot(n, sun.direction);
@@ -204,6 +215,8 @@ Shader "Spork/LandGround"
                 if (leaves > 0.5) light += sun.color * c * pow(saturate(dot(-v, sun.direction)), 3) * 0.8 * shade;
                 half3 o = c * light;
                 if (scenery && leaves < 0.5) o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 24) * 0.07 * shade;
+                // Embers in the ash.
+                if (!scenery && fire.y > 0.01) o += half3(2.3, 0.42, 0.05) * fire.y * smoothstep(0.6, 0.95, SeaNoise(w.xz * 7) * 0.62 + SeaNoise(w.xz * 19) * 0.5) * (0.7 + 0.3 * sin(_Time.y * 3 + SeaNoise(w.xz * 2) * 20));
                 return half4(MixFog(o, i.fog), 1);
             }
             ENDHLSL

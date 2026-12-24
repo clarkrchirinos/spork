@@ -355,13 +355,15 @@ namespace Spork.FishStage
         }
 
         /// A splinter of the rock, all aglow: a six-sided crystal pointed at both ends.
-        Transform MakeShard()
+        Transform MakeShard() => MakeShard(transform, game.glowMaterial);
+
+        public static Transform MakeShard(Transform parent, Material glow)
         {
             // Its faces glow in three shades, so it looks cut and not flat.
             var shades = new[] { new Color(2f, 1.25f, 0.6f), new Color(1.7f, 0.62f, 0.22f), new Color(1.05f, 0.26f, 0.2f) };
             var rings = new[] { new Vector2(-0.45f, 0f), new Vector2(-0.16f, 0.17f), new Vector2(0.12f, 0.15f), new Vector2(0.5f, 0f) };
             var t = new GameObject("Glowing shard").transform;
-            t.SetParent(transform, false);
+            t.SetParent(parent, false);
             for (int shade = 0; shade < shades.Length; shade++)
             {
                 var b = new MeshKit.Builder();
@@ -373,7 +375,7 @@ namespace Spork.FishStage
                         if (rings[ring].y > 0f) b.TriOut(P(ring, x), P(ring, x + 1), P(ring + 1, x), Vector3.zero);
                         if (rings[ring + 1].y > 0f) b.TriOut(P(ring, x + 1), P(ring + 1, x + 1), P(ring + 1, x), Vector3.zero);
                     }
-                var side = Piece(t, "face", b.Build("skyShard" + shade), game.glowMaterial, Vector3.zero, Quaternion.identity, Vector3.one * 1.3f);
+                var side = Piece(t, "face", b.Build("skyShard" + shade), glow, Vector3.zero, Quaternion.identity, Vector3.one * 1.3f);
                 CellAssets.Tint(side.GetComponent<Renderer>(), shades[shade]);
             }
             return t;

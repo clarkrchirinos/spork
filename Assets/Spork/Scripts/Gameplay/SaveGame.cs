@@ -34,6 +34,8 @@ namespace Spork.Gameplay
         public int map;
         /// How full its belly is (a save from before there was hunger starts full).
         public float hunger = 1f;
+        /// Which goal it is at, and how much of it is done (see LandGoals).
+        public int landGoal, landCount;
         public List<string> places = new List<string>(), friends = new List<string>(), beatenOnce = new List<string>(), pack = new List<string>();
         public List<int> foughtNests = new List<int>(), beatenNests = new List<int>(), metNests = new List<int>(), dugPiles = new List<int>();
         // The tribe stage (with the creature, the DNA and the island above).

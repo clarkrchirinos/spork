@@ -37,7 +37,8 @@ Shader "Spork/LandLeaves"
                 float far = distance(w, _WorldSpaceCameraPos), gone = saturate((_SporkLeafReach - far) / 14);
                 // Fewer and bigger ones further off.
                 float keep = lerp(1, 0.38, saturate((far - 14) / 34));
-                if (v.at.z > keep || gone <= 0) { o.pos = float4(0, 0, -10, 1); return o; }
+                half burnt = LandBurnt(w.xz).x;
+                if (v.at.z > keep * (1 - 0.6 * burnt) || gone <= 0) { o.pos = float4(0, 0, -10, 1); return o; }
                 float big = dot(float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21), length(UNITY_MATRIX_M._m02_m12_m22)), 0.3333);
                 float own = v.at.w, len = clamp(big * 0.18, 0.17, 0.42) * (0.7 + 0.6 * frac(own * 7.3)) * gone / sqrt(keep);
                 float turn = own * 40;
@@ -57,7 +58,7 @@ Shader "Spork/LandLeaves"
                 half3 c = UNITY_ACCESS_INSTANCED_PROP(Props, _Leaf).rgb;
                 float patch = SeaNoise(v.pos.xz * 2.7 + v.pos.y * 2);
                 c *= (0.55 + 0.8 * frac(own * 13.1)) * (0.78 + 0.4 * patch) * lerp(0.74, 1.16, saturate(n.y * 0.6 + 0.5)) * lerp(0.7, 1.12, v.at.y);
-                o.color = lerp(c, c * half3(1.2, 1.08, 0.85), frac(own * 5.9) * 0.7);
+                o.color = lerp(lerp(c, c * half3(1.2, 1.08, 0.85), frac(own * 5.9) * 0.7), half3(0.075, 0.045, 0.032), burnt * 0.88);
                 o.lamps = FireLight(w, n);
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;

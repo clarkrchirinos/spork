@@ -49,6 +49,7 @@ Shader "Spork/LandGrass"
                 float patch = 0.55 + 0.75 * SeaNoise(p * 0.16 + 4);
                 float tall = lerp(_Tall.x, _Tall.y, v.at.z * v.at.z) * patch * edge * smoothstep(0.45, 0.95, g.a) * _SporkView.z;
                 if (_SporkWornOn > 0.5) tall *= 1 - LandWorn(p);
+                tall *= 1 - LandBurnt(p).x;
                 float2 press = 0;
                 float crush = 0;
                 for (int i = 0; i < _SporkTreadCount; i++)

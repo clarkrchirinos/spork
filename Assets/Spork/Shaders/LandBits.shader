@@ -45,7 +45,7 @@ Shader "Spork/LandBits"
                     size = edge * grassy * smoothstep(0.5, 0.62, SeaNoise(p * 0.13 + 31)) * lerp(0.4, 0.95, v.at.z) * _SporkView.z;
                     for (int i = 0; i < _SporkTreadCount; i++) { float4 s = _SporkTreads[i]; size *= smoothstep(s.z * 0.8, s.z * 1.3, length(p - s.xy) - 0.2); }
                     // (Not in the water.)
-                    size *= step(0.6, high);
+                    size *= step(0.6, high) * (1 - LandBurnt(p).x);
                 }
                 else
                 {

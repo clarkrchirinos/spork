@@ -46,6 +46,8 @@ namespace Spork.CreatureStage
         public bool inPack;
         /// Hunting: the creature a fierce one is after (and until when), or the one running from it.
         public WildCreature prey, hunter;
+        /// Running from something that happened there (a rock from the sky, a fire).
+        public Vector3? fear;
         public float huntUntil, nextHunt;
         /// How much it is flinching from a hit (1 just hit, 0 not).
         public float flinch;
@@ -362,7 +364,7 @@ namespace Spork.CreatureStage
                     if (playerAround && (w.angry || dist < GiantNotice)) w.state = WildCreature.State.Chase;
                     break;
             }
-            if (w.state == WildCreature.State.Flee && w.clock > w.until) { w.state = WildCreature.State.Wander; w.angry = false; w.hunter = null; }
+            if (w.state == WildCreature.State.Flee && w.clock > w.until) { w.state = WildCreature.State.Wander; w.angry = false; w.hunter = null; w.fear = null; }
             if (w.state == WildCreature.State.Chase)
             {
                 float fromHome = new Vector3(p.x - w.home.x, 0f, p.z - w.home.z).magnitude;
@@ -400,6 +402,11 @@ namespace Spork.CreatureStage
                     {
                         var th = w.Position - w.hunter.Position; th.y = 0f;
                         if (th.sqrMagnitude > 1e-4f) wish = th.normalized;
+                    }
+                    if (w.fear.HasValue)
+                    {
+                        var tf = w.Position - w.fear.Value; tf.y = 0f;
+                        if (tf.sqrMagnitude > 1e-4f) wish = tf.normalized;
                     }
                     speed = w.Speed * 1.5f;
                     break;
@@ -507,6 +514,22 @@ namespace Spork.CreatureStage
             w.state = WildCreature.State.Flee;
             w.until = w.clock + FleeTime;
             w.hunter = null;
+            w.fear = null;
+        }
+
+        /// Something frightening happens there: whoever is this near runs away from it. (Not the giants, nor your pack.)
+        public int Scare(Vector3 from, float within)
+        {
+            int ran = 0;
+            foreach (var w in all)
+            {
+                if (w.gone || w.Giant || w.inPack || !w.Awake || w.state == WildCreature.State.Social) continue;
+                if (new Vector2(w.Position.x - from.x, w.Position.z - from.z).magnitude > within + w.Radius) continue;
+                Flee(w);
+                w.fear = from;
+                ran++;
+            }
+            return ran;
         }
 
         // ---------- Hunting ----------

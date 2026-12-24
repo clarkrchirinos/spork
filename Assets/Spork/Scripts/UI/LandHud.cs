@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace Spork.UI
 {
     /// The creature stage's screen: the brain bar of 5 segments along the top (each fills with XP, shown as a fill inside
-    /// the segment, with the XP count under the bar), DNA at the top right, health and hunger at the bottom left, stamina at the
+    /// the segment, with the XP count beside it) with the goal under it, DNA at the top right, news in small words at the left, health and hunger at the bottom left, stamina at the
     /// bottom middle while sprinting, a hint line saying what left click or E does here, messages, and the hurt flash.
     public class LandHud : MonoBehaviour
     {
@@ -16,16 +16,18 @@ namespace Spork.UI
         public readonly Image[] brainFill = new Image[Segments];
         readonly RectTransform[] brainRt = new RectTransform[Segments];
         readonly float[] pulse = new float[Segments];
-        public Text xpText, dnaText, toastText, popText, hintText;
+        public Text xpText, dnaText, popText, hintText, goalText, wayText;
+        /// What just happened, in small words at the left.
+        public EventList events;
         public Image hintBox;
-        Image toastBox, hurt, fade;
+        Image hurt, fade;
         RectTransform healthFill, hungerFill, staminaFill, popRt;
         Image hungerFillImage;
         /// The belly's colour, and its colour when it is low.
         public static readonly Color HungerColor = new Color(0.98f, 0.66f, 0.25f), HungryColor = new Color(0.92f, 0.36f, 0.16f);
         Image staminaFillImage;
         public CanvasGroup staminaGroup;
-        float toastUntil, hurtNow, popTime = -1f, staminaShownUntil = -1f, clock;
+        float hurtNow, popTime = -1f, staminaShownUntil = -1f, clock;
         public float health = 1f, hunger = 1f, stamina = 1f;
         public int xp;
 
@@ -79,17 +81,17 @@ namespace Spork.UI
             canvas = UiKit.MakeCanvas(gameObject, 10);
             var root = canvas.transform;
 
-            // Top: brain-shaped segments in a row, the XP under them.
-            const float step = 74f, size = 58f;
-            float width = 96f + Segments * step + 150f;
+            // Top: brain-shaped segments in a row, and the goal under them.
+            const float step = 74f, size = 58f, from = 128f, high = 126f;
+            float width = from * 2f + Segments * step - (step - size);
             var top = UiKit.Box(root, "Top bar", UiKit.Panel, UiKit.Round).rectTransform
-                .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-width * 0.5f, -112f), new Vector2(width * 0.5f, -12f));
+                .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-width * 0.5f, -12f - high), new Vector2(width * 0.5f, -12f));
             UiKit.Label(top, "Brain", 17, UiKit.Muted, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform
-                .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -56f), new Vector2(90f, -10f));
+                .Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -36f), new Vector2(from - 8f, -10f));
             var brain = FishHud.BrainSprite();
             for (int i = 0; i < Segments; i++)
             {
-                float x0 = 92f + i * step;
+                float x0 = from + i * step;
                 var empty = UiKit.Box(top, "brain " + (i + 1), UiKit.Well, brain);
                 brainRt[i] = empty.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x0, -10f - size * 0.8f), new Vector2(x0 + size, -10f));
                 var fill = UiKit.Box(empty.transform, "fill", BrainPink, brain);
@@ -100,11 +102,18 @@ namespace Spork.UI
                 brainFill[i] = fill;
             }
             dnaText = UiKit.Label(top, "DNA 0", 22, UiKit.Accent, TextAnchor.MiddleRight, FontStyle.Bold);
-            dnaText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -58f), new Vector2(-18f, -12f));
+            dnaText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-from + 4f, -36f), new Vector2(-20f, -10f));
             packText = UiKit.Label(top, "", 16, UiKit.Muted, TextAnchor.MiddleRight, FontStyle.Bold);
-            packText.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-150f, 6f), new Vector2(-18f, 40f));
-            xpText = UiKit.Label(top, "", 18, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            xpText.rectTransform.Place(new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(14f, 6f), new Vector2(-14f, 40f));
+            packText.rectTransform.Place(new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-from + 4f, -60f), new Vector2(-20f, -36f));
+            xpText = UiKit.Label(top, "", 16, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            xpText.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -60f), new Vector2(from - 2f, -36f));
+            goalText = UiKit.Label(top, "", 20, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+            goalText.rectTransform.Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 32f), new Vector2(-14f, 62f));
+            goalText.resizeTextForBestFit = true;
+            goalText.resizeTextMinSize = 14;
+            goalText.resizeTextMaxSize = 20;
+            wayText = UiKit.Label(top, "", 16, UiKit.Muted, TextAnchor.MiddleCenter, FontStyle.Bold);
+            wayText.rectTransform.Place(Vector2.zero, new Vector2(1f, 0f), new Vector2(14f, 8f), new Vector2(-14f, 32f));
 
             healthFill = Meter(root, "Health", 16f, new Color(0.93f, 0.3f, 0.32f));
             hungerFill = Meter(root, "Hunger", 108f, HungerColor);
@@ -123,23 +132,14 @@ namespace Spork.UI
             popText = UiKit.Label(root, "", 22, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             popText.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.6f);
             popRt = popText.rectTransform;
-            popRt.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -160f), new Vector2(200f, -124f));
+            popRt.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-240f, -200f), new Vector2(240f, -164f));
 
-            toastBox = UiKit.Box(root, "Message", UiKit.Panel, UiKit.Round);
-            PopIn.On(toastBox);
-            toastBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-420f, -212f), new Vector2(420f, -136f));
-            toastText = UiKit.Label(toastBox.transform, "", 19, UiKit.Ink, TextAnchor.MiddleCenter);
-            toastText.rectTransform.Fill(8f);
-            toastText.resizeTextForBestFit = true;
-            toastText.resizeTextMinSize = 13;
-            toastText.resizeTextMaxSize = 19;
-            toastBox.raycastTarget = false;
-            toastBox.gameObject.SetActive(false);
+            events = new EventList(root);
 
             // The creature being fought: its name and a health bar, under the brain bar.
             targetBox = UiKit.Box(root, "Target", UiKit.Panel, UiKit.Round);
             targetBox.raycastTarget = false;
-            targetBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -270f), new Vector2(200f, -220f));
+            targetBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-200f, -262f), new Vector2(200f, -212f));
             targetText = UiKit.Label(targetBox.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
             targetText.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -24f), new Vector2(-8f, -3f));
             var twell = UiKit.Box(targetBox.transform, "meter", UiKit.Well, UiKit.Round).rectTransform
@@ -150,7 +150,7 @@ namespace Spork.UI
             // Making friends: the creature's name, the friendship bar, and the move it's doing with a closing ring.
             friendBox = UiKit.Box(root, "Friendship", UiKit.Panel, UiKit.Round);
             friendBox.raycastTarget = false;
-            friendBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-230f, -352f), new Vector2(230f, -220f));
+            friendBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-230f, -344f), new Vector2(230f, -212f));
             friendName = UiKit.Label(friendBox.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold);
             friendName.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(8f, -26f), new Vector2(-8f, -4f));
             var fwell = UiKit.Box(friendBox.transform, "meter", UiKit.Well, UiKit.Round).rectTransform
@@ -311,15 +311,22 @@ namespace Spork.UI
             targetFill.offsetMin = targetFill.offsetMax = Vector2.zero;
         }
 
-        public void Toast(string text, float secs = 4f)
-        {
-            toastText.text = text;
-            toastBox.gameObject.SetActive(true);
-            toastUntil = clock + secs;
-        }
+        /// Something to tell, in small words at the left. bad: it is something to look out for.
+        public void Toast(string text, float secs = 4f, bool bad = false) => events.Add(text, secs, bad);
 
-        public string LastToast => toastText.text;
-        public bool ToastShowing => toastBox.gameObject.activeSelf;
+        public string LastToast => events.Last;
+        public bool ToastShowing => events.Showing > 0;
+
+        static readonly Color Watch = new Color(1f, 0.55f, 0.42f), Well = new Color(0.55f, 0.95f, 0.6f);
+
+        /// The one thing to do now, and where it is in words. danger: look out; done: it was just done.
+        public void SetGoal(string text, string way, bool danger, bool done)
+        {
+            if (goalText.text != text) goalText.text = text;
+            if (wayText.text != way) wayText.text = way;
+            goalText.color = danger ? Watch : UiKit.Accent;
+            wayText.color = done ? Well : UiKit.Muted;
+        }
 
         public void Pop(string text)
         {
@@ -334,12 +341,12 @@ namespace Spork.UI
         public void Step(float dt)
         {
             clock += dt;
-            if (toastBox.gameObject.activeSelf && clock > toastUntil) toastBox.gameObject.SetActive(false);
+            events.Step(dt, -16f);
             if (popTime >= 0f)
             {
                 popTime += dt;
                 float k = popTime / 1.2f;
-                popRt.anchoredPosition = new Vector2(0f, -142f + k * 30f);
+                popRt.anchoredPosition = new Vector2(0f, -182f + k * 26f);
                 popText.color = new Color(UiKit.Accent.r, UiKit.Accent.g, UiKit.Accent.b, 1f - k);
                 if (k >= 1f) { popTime = -1f; popText.text = ""; }
             }

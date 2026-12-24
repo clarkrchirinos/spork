@@ -142,8 +142,9 @@ namespace Spork.Cell
             var face = new Vector3[at.Length];
             for (int i = 0; i < tris.Length; i += 3)
             {
-                // (As long as the triangle is big: big ones count for more.)
-                var n = Vector3.Cross(at[tris[i + 1]] - at[tris[i]], at[tris[i + 2]] - at[tris[i]]);
+                // (As long as the triangle is big: big ones count for more. A thousand times bigger, because Unity takes the way of
+                // something tiny for none at all, and then the smallest pieces would be lit from the wrong side.)
+                var n = Vector3.Cross((at[tris[i + 1]] - at[tris[i]]) * 1000f, (at[tris[i + 2]] - at[tris[i]]) * 1000f);
                 face[tris[i]] = face[tris[i + 1]] = face[tris[i + 2]] = n;
             }
             var next = new int[at.Length];

@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, CheckPunch, CheckStory, CheckKin, CheckLands, CheckWarSounds, CheckWarMusic, CheckHomecoming, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews, RenderPunchPreviews, RenderStoryPreviews, RenderHomecomingPreviews, RenderKinPreviews, RenderLandPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, CheckPunch, CheckStory, CheckKin, CheckLands, CheckWarSounds, CheckWarMusic, CheckFriends, CheckWarLessons, CheckHomecoming, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews, RenderPunchPreviews, RenderStoryPreviews, RenderFriendsPreviews, RenderLessonsPreviews, RenderHomecomingPreviews, RenderKinPreviews, RenderLandPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]

@@ -408,6 +408,7 @@ namespace Spork.WarStage
             {
                 story = null;
                 data.war.story = false;
+                data.war.lesson = 1;
                 GoOut();
                 Save();
             });
@@ -460,6 +461,7 @@ namespace Spork.WarStage
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
+            pause.AddMore("Show me how to play", () => !Overseas && !hud.lessons.On, () => { pause.Close(); hud.lessons.Begin(); });
             pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
@@ -475,8 +477,15 @@ namespace Spork.WarStage
                 hud.events.Add($"The island of the {isle.tribe.name}. {(data.war.at == 1 ? "Gun lovers" : "They")} have {camps.all.Count - camps.Taken} camps here.", 12f);
                 return;
             }
+            if (data.war.lesson > 0) { hud.lessons.Begin(data.war.lesson - 1); return; }
             if (told || Sailing) return;
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
+            Taught();
+        }
+
+        /// What there is to know about your island, once you know how everything works.
+        public void Taught()
+        {
             string them = data.war.town.tribe.name;
             if (camps.Hunting) hud.events.Add($"The {them} have camps here (the flags at the top). Some roam about with spears: keep away from them!", 14f);
         }
@@ -570,6 +579,7 @@ namespace Spork.WarStage
         {
             player.LetGo();
             hud.Used("map");
+            hud.lessons.Mapped();
             map.Open(boat.Beside && !camps.Fighting);
         }
 

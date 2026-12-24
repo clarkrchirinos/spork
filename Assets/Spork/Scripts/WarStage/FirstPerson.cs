@@ -17,7 +17,7 @@ namespace Spork.WarStage
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move, look;
-        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed, hidePressed, squadPressed, mapPressed, punchPressed;
+        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed, hidePressed, squadPressed, mapPressed, punchPressed, skipPressed;
         /// Your gun is put away (H).
         public bool gunAway;
 
@@ -108,6 +108,7 @@ namespace Spork.WarStage
                 squadPressed |= kb.tabKey.wasPressedThisFrame;
                 mapPressed |= kb.mKey.wasPressedThisFrame;
                 punchPressed |= kb.vKey.wasPressedThisFrame;
+                skipPressed |= kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
             }
             aimHeld = shootHeld = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
@@ -121,7 +122,7 @@ namespace Spork.WarStage
         public void LetGo()
         {
             move = look = Vector2.zero;
-            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = hidePressed = squadPressed = mapPressed = punchPressed = false;
+            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = hidePressed = squadPressed = mapPressed = punchPressed = skipPressed = false;
         }
 
         public void Step(float dt)

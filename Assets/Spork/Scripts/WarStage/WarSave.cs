@@ -22,6 +22,8 @@ namespace Spork.WarStage
         public bool discovered;
         /// Your first gun is made, and the story of the four islands is to be told now.
         public bool story;
+        /// Which of the first lessons outside you are at, counted from 1 (0: none, or all done).
+        public int lesson;
         /// The end has been seen.
         public bool ended;
 

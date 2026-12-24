@@ -12,6 +12,7 @@ namespace Spork.UI
         public Canvas canvas;
         public Image fade;
         public EventList events;
+        public WarLessons lessons;
         public Text shots, targets, prompt, damage;
         public RectTransform cross, strip, bar;
         /// The marks on the strip: home, then the camps.
@@ -103,6 +104,7 @@ namespace Spork.UI
                 tips.Add((id, t));
             }
             LayTips();
+            lessons = new WarLessons(g, canvas.transform);
             events = new EventList(canvas.transform);
             fade = UiKit.Box(canvas.transform, "Fade", Color.black, null);
             fade.rectTransform.Fill(-800f);
@@ -374,7 +376,7 @@ namespace Spork.UI
         /// Dark, and slowly light again.
         public void Dark() => dark = 1f;
 
-        public float TipsBottom => tips.Count == 0 ? -20f : -20f - Tall;
+        public float TipsBottom => lessons.Showing ? -16f - WarLessons.High : tips.Count == 0 ? -20f : -20f - Tall;
         /// (Never more than seven at once; the next one comes when one has been used.)
         const int MostTips = 3;
         float Tall => Mathf.Min(MostTips, tips.Count) * 27f + 16f;
@@ -450,7 +452,8 @@ namespace Spork.UI
             // (Nothing but the sky while they carry you, and the sea while you sail.)
             bool only = game.Carried || game.Sailing || game.view != null;
             foreach (var c in new Component[] { strip, away, gunBox, shots, targets, doing, bar }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
-            tipBox.gameObject.SetActive(tips.Count > 0 && !only);
+            lessons.Step(dt, only);
+            tipBox.gameObject.SetActive(tips.Count > 0 && !only && !lessons.Showing);
             ShowHealth();
             ShowSquad();
             ShowRounds(only);

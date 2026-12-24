@@ -26,6 +26,12 @@ namespace Spork.EditorTools
         /// Your own game (a copy of the save), in the war stage, all over the island: -speedSave <file>.
         const string Own = "spork.playspeed.own";
         static bool own;
+        /// The cell stage as it is played, swimming about in every zone, and on to the next stages: -speedCell.
+        const string Cell = "spork.playspeed.cell";
+        static bool cell;
+        static readonly bool watch = System.Environment.GetCommandLineArgs().Contains("-speedScripts");
+        static int zone;
+        static double loadBegan, slowest;
         static readonly List<(string name, ProfilerRecorder r)> markers = new List<(string, ProfilerRecorder)>();
         static readonly Dictionary<string, int> events = new Dictionary<string, int>();
         static int spot;
@@ -59,9 +65,11 @@ namespace Spork.EditorTools
                 gc = On(ProfilerCategory.Memory, "GC.Collect");
                 alloc = On(ProfilerCategory.Memory, "GC Allocated In Frame");
                 own = SessionState.GetBool(Own, false);
-                if (own)
+                cell = SessionState.GetBool(Cell, false);
+                if (cell) scenes = new[] { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage" };
+                if (own) scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
+                if (own || cell)
                 {
-                    scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
                     var some = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
                     Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(some);
                     foreach (var h in some)
@@ -85,6 +93,7 @@ namespace Spork.EditorTools
             var args = System.Environment.GetCommandLineArgs();
             int i = System.Array.IndexOf(args, "-speedSave");
             SessionState.SetBool(Own, i >= 0);
+            SessionState.SetBool(Cell, args.Contains("-speedCell") || args.Contains("-speedLoad"));
             if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
             EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
@@ -106,7 +115,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -117,6 +126,9 @@ namespace Spork.EditorTools
                 d.xp = Mathf.Min(d.xp, 1);
                 SaveGame.Open(d);
             }
+            // (The cell goes on to the fish stage, as it does when ! is pressed.)
+            if (cell && scenes[at] == "CellStage") SaveGame.Open(Swimmer(0));
+            if (cell && scenes[at] == "FishStage") StageHandoff.Store(Swimmer(0).cell, 50);
             if (scenes[at] == "WarStage")
             {
                 var d = WarStageGame.OnItsOwn(0);
@@ -125,9 +137,74 @@ namespace Spork.EditorTools
                 d.war.guns[0] = GunDesign.Ready(GunType.Pistol, TribeColours.All[Mathf.Max(0, d.war.colour)]);
                 StageHandoff.StoreWar(d, true);
             }
-            if (at > 0) SceneManager.LoadScene(scenes[at]);
+            slowest = 0;
+            // (Out of the pool the way a player goes: that is prepared, and has a fade.)
+            if (cell && scenes[at] == "FishStage") Object.FindAnyObjectByType<CellStageGame>().SkipToFish();
+            else if (at > 0) SceneManager.LoadScene(scenes[at]);
+            zone = -1;
+            loadBegan = at > 0 ? Now : 0;
             began = Now;
             startFrame = Time.frameCount;
+        }
+
+        /// Seconds in each zone. (-speedLoad: only how long going from one stage to the next takes.)
+        static readonly float ZoneTime = System.Environment.GetCommandLineArgs().Contains("-speedLoad") ? 0.7f : 9f;
+
+        static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
+
+        /// Swims round the pool, in one zone after the other, with a cell that has a bit of everything.
+        static void Swim(double now)
+        {
+            var g = Object.FindAnyObjectByType<CellStageGame>();
+            if (g == null || g.player == null) return;
+            int z = Mathf.Min((int)((now - began) / ZoneTime), Zones.All.Length - 1);
+            if (z != zone)
+            {
+                if (zone >= 0) Report();
+                frames.Clear();
+                zone = z;
+                if (z > 0) g.LoadSave(Swimmer(z));
+                Debug.Log($"[Spork] play: zone {z}: {g.mode}, {g.creatures.creatures.Count} creatures, {g.food.items.Count} food, {g.obstacles.obstacles.Count} obstacles, {Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length} things to draw");
+            }
+            float t = (float)(now - began), a = t * 0.35f, r = 40f + 30f * Mathf.Sin(t * 0.5f);
+            g.player.transform.position = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+            g.player.Heal();
+            g.safeUntil = Time.time + 5f;
+            // Which scripts the time goes to: Unity's own profiler watches a few frames in the middle of each zone.
+            // (Only when asked, -speedScripts: starting and stopping it holds the game up.)
+            int f = watch ? frames.Count % 120 : -1;
+            if (f == 90) UnityEditorInternal.ProfilerDriver.enabled = true;
+            else if (f == 100)
+            {
+                UnityEditorInternal.ProfilerDriver.enabled = false;
+                Scripts();
+            }
+            if (frames.Count % 300 == 299) Debug.Log("[Spork] play: a usual frame: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 200000).OrderByDescending(m => m.r.LastValue).Take(30).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0.0}")));
+        }
+
+        /// Says which scripts took the longest in the last frame the profiler saw.
+        static void Scripts()
+        {
+            int last = UnityEditorInternal.ProfilerDriver.lastFrameIndex;
+            using var view = UnityEditorInternal.ProfilerDriver.GetHierarchyFrameDataView(last - 1, 0, UnityEditor.Profiling.HierarchyFrameDataView.ViewModes.MergeSamplesWithTheSameName,
+                UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime, false);
+            if (view == null || !view.valid) { Debug.Log("[Spork] play: scripts: nothing seen"); return; }
+            var found = new List<(string name, float ms, float calls)>();
+            void Look(int id, int deep)
+            {
+                var kids = new List<int>();
+                view.GetItemChildren(id, kids);
+                foreach (int k in kids)
+                {
+                    string name = view.GetItemName(k);
+                    float ms = view.GetItemColumnDataAsFloat(k, UnityEditor.Profiling.HierarchyFrameDataView.columnTotalTime);
+                    if (ms < 0.1f) continue;
+                    if (name.Contains("Update()")) found.Add((name, ms, view.GetItemColumnDataAsFloat(k, UnityEditor.Profiling.HierarchyFrameDataView.columnCalls)));
+                    else if (deep < 14) Look(k, deep + 1);
+                }
+            }
+            Look(view.GetRootItemID(), 0);
+            Debug.Log("[Spork] play: scripts: " + string.Join(", ", found.OrderByDescending(m => m.ms).Take(12).Select(m => $"{m.name.Substring(m.name.LastIndexOf(':') + 1)} {m.ms:0.0} ({m.calls:0})")));
         }
 
         static void Report()
@@ -145,6 +222,14 @@ namespace Spork.EditorTools
             frame = Time.frameCount;
             AudioListener.volume = 0f;
             double now = Now;
+            // (The first picture of a stage: this is how long the loading took.)
+            if (loadBegan > 0) slowest = System.Math.Max(slowest, now - System.Math.Max(last, loadBegan));
+            if (loadBegan > 0 && SceneManager.GetActiveScene().name == scenes[at])
+            {
+                Debug.Log($"[Spork] play: LOADING {scenes[at]} took {(now - loadBegan) * 1000:0} ms, standing still for {slowest * 1000:0} ms");
+                loadBegan = 0;
+            }
+            if (cell && scenes[at] == "CellStage" && frame > startFrame + 5) Swim(now);
             var cam = Camera.main;
             double draw = 0;
             double Ms(ProfilerRecorder r) => r.Valid ? r.LastValue * 1e-6 : 0;
@@ -184,7 +269,7 @@ namespace Spork.EditorTools
                     Debug.Log($"[Spork] play: frame {frames.Count}: to place {spot}");
                 }
             }
-            if (own && frame > startFrame + 1 && (now - last) * 1000 > 25)
+            if ((own || cell) && frame > startFrame + 1 && (now - last) * 1000 > 25)
                 Debug.Log($"[Spork] play: HITCH frame {frames.Count}, {(now - last) * 1000:0} ms: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 1500000).OrderByDescending(m => m.r.LastValue).Take(40).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0}")) + " | events: " + string.Join(", ", events.Select(e => $"{e.Key} {e.Value}")));
             events.Clear();
             if (frame > startFrame + 1) frames.Add(((now - last) * 1000, draw, Ms(update), Ms(late), Ms(ui), Ms(gc), alloc.Valid ? alloc.LastValue : 0));

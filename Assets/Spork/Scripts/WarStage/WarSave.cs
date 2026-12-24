@@ -22,6 +22,8 @@ namespace Spork.WarStage
         public bool discovered;
         /// Your first gun is made, and the story of the four islands is to be told now.
         public bool story;
+        /// The end has been seen.
+        public bool ended;
 
         /// The other tribes have been made into versions of your creature (see Kin).
         public bool kin;

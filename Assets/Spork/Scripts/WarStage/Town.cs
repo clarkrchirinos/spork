@@ -315,7 +315,7 @@ namespace Spork.WarStage
         /// The last of the four towns.
         void AllDone()
         {
-            if (game.data.war.AllSettled) camps.News("All four islands are yours, or your friends. There is nobody left to fight!");
+            if (game.data.war.AllSettled) camps.News("All four islands are yours, or your friends. There is nobody left to fight!" + (game.Overseas ? " Sail home!" : ""));
         }
 
         bool toldGate, toldShield, called;

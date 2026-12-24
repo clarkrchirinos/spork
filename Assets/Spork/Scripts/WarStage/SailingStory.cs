@@ -13,20 +13,23 @@ namespace Spork.WarStage
     /// After the first gun: why there is a war. Long ago some of your people sailed away to other islands. In all those years each
     /// group changed, until they were tribes of their own. Now everyone gets a picture of your gun: two love it, two hate it.
     /// It plays on real beaches of your island, full size, but for the map in the middle. Holding any key skips it.
-    public class SailingStory : MonoBehaviour
+    /// (Its other half, at the end of the stage, is in Homecoming.cs.)
+    public partial class SailingStory : MonoBehaviour
     {
-        public enum Shot { Farewell, Sea, Map, Walls, Guns, Best, Village, News, GunsJoy, BestJoy, WallsNo, VillageNo, Fleet, Shore }
+        public enum Shot { Farewell, Sea, Map, Walls, Guns, Best, Village, News, GunsJoy, BestJoy, WallsNo, VillageNo, Fleet, Shore, Return, GunsEnd, BestEnd, WallsEnd, VillageEnd, Feast, Together }
         /// How long each of them is.
-        static readonly float[] Lasts = { 5.6f, 4.4f, 4.4f, 3.7f, 3.3f, 3.3f, 3.3f, 5.2f, 3.4f, 3.4f, 3.4f, 3.4f, 4.2f, 4.4f };
-        public static float At(Shot s) => Lasts.Take((int)s).Sum();
-        public static float Over => Lasts.Sum();
+        static readonly float[] Lasts = { 5.6f, 4.4f, 4.4f, 3.7f, 3.3f, 3.3f, 3.3f, 5.2f, 3.4f, 3.4f, 3.4f, 3.4f, 4.2f, 4.4f, 5.8f, 3.9f, 3.9f, 3.6f, 3.6f, 7.5f, 5f };
+        static readonly Shot[] Begins = Enumerable.Range(0, (int)Shot.Return).Select(i => (Shot)i).ToArray(), Ends = Enumerable.Range((int)Shot.Return, 7).Select(i => (Shot)i).ToArray();
+        public static float At(Shot s) => (s >= Shot.Return ? Ends : Begins).TakeWhile(x => x != s).Sum(x => Lasts[(int)x]);
+        public static float Over => Begins.Sum(x => Lasts[(int)x]);
+        public static float EndsAfter => Ends.Sum(x => Lasts[(int)x]);
         const float High = 300f, Toy = 6.2f / 225f, Tall = 1.9f, Long = 3.3f, Dip = 0.22f;
         static readonly Vector3[] Spots = { Vector3.zero, new Vector3(-17f, 0f, 13f), new Vector3(4f, 0f, 21f), new Vector3(20f, 0f, 11f) };
 
         public float clock;
         public Shot shot;
         /// Rafts sail close by just now.
-        public bool OnSea => !done && shot is Shot.Farewell or Shot.Sea or Shot.Fleet;
+        public bool OnSea => !done && shot is Shot.Farewell or Shot.Sea or Shot.Fleet or Shot.Return;
         public Canvas canvas;
         public Text words;
         public HoldToSkip skip;
@@ -42,6 +45,9 @@ namespace Spork.WarStage
             public CreatureBody body;
             public Vector3 at;
             public float yaw, size, phase;
+            /// Is it singing for joy, and when did its mouth last open?
+            public bool sings;
+            public float sung = -99f;
             public CreatureLeg waves;
             public Transform[] arms = new Transform[2];
         }
@@ -68,7 +74,8 @@ namespace Spork.WarStage
         readonly Color[] colours = new Color[5];
         readonly List<GameObject> hidden = new List<GameObject>();
         readonly List<(Transform dot, int isle, float k)> dots = new List<(Transform, int, float)>();
-        readonly List<Transform> toyBoats = new List<Transform>(), toyHuts = new List<Transform>();
+        readonly List<Transform> toyBoats = new List<Transform>();
+        public readonly List<Transform> toyHuts = new List<Transform>();
         Transform map, sea;
         Material water;
         int changed = -1;
@@ -96,14 +103,19 @@ namespace Spork.WarStage
             CellAssets.shareTints = true;
             try
             {
-                MakeHome();
-                for (int i = 1; i < 5; i++) MakeTribe(i, i == 4 ? war.town.tribe.hut : war.isles[i - 1].tribe.hut);
-                MakeFleet();
+                if (ending) MakeHomecoming();
+                else
+                {
+                    MakeHome();
+                    for (int i = 1; i < 5; i++) MakeTribe(i, i == 4 ? war.town.tribe.hut : war.isles[i - 1].tribe.hut);
+                    MakeFleet();
+                }
             }
             finally { CellAssets.shareTints = false; }
             MakeMap();
             Island.Use(war.MapOf(war.at, g.data.map));
             MakeScreen();
+            if (ending) MakeCard();
             Step(0f, false);
         }
 
@@ -125,6 +137,9 @@ namespace Spork.WarStage
                         bad += (Island.Depth(q.x, q.z) > 0f ? 2f : 0f) + Mathf.Max(0f, Mathf.Abs(q.y - p.y - d * 0.09f) - 0.4f) * 1.2f;
                     }
                 bad += Mathf.Max(0f, 45f - Flat(p - game.fireAt).magnitude) * 2f;
+                // (At the end there are camps, and your boat.)
+                if (game.boat != null) bad += Mathf.Max(0f, 26f - Flat(p - game.boat.beach).magnitude) * 3f;
+                if (game.camps != null) foreach (var c in game.camps.all) bad += Mathf.Max(0f, 32f - Flat(p - c.at).magnitude) * 3f;
                 all.Add((p, bad));
             }
             var spots = new List<Vector3>();
@@ -421,6 +436,13 @@ namespace Spork.WarStage
             Shot.BestJoy => $"The {names[3]} love it too. They all make guns!",
             Shot.WallsNo => $"The {names[1]} hate violence.",
             Shot.VillageNo => $"The {names[4]} hate it too.",
+            Shot.Return => "The war is over. The lost families come home.",
+            Shot.GunsEnd => $"The {names[2]} lay down their guns.",
+            Shot.BestEnd => $"So do the {names[3]}.",
+            Shot.WallsEnd => Friends(Kin.Walls) ? $"The {names[1]} wanted peace all along." : $"The {names[1]} fly your flag now.",
+            Shot.VillageEnd => Friends(4) ? $"The {names[4]} are your friends again." : $"The {names[4]} fly your flag now.",
+            Shot.Feast => "Tonight, everybody dances round one fire.",
+            Shot.Together => "Four islands, and one big family again.",
             _ => "And that is how the war began.",
         };
 
@@ -432,19 +454,25 @@ namespace Spork.WarStage
         {
             if (done) return;
             clock += dt;
-            if (skip.Step(dt, holding) || clock >= Over) { Finish(); return; }
+            if (ending)
+            {
+                if (!CardShowing && (skip.Step(dt, holding) || clock >= EndsAfter)) ShowCard();
+                if (CardShowing) { Together(clock - At(Shot.Together), dt); return; }
+            }
+            else if (skip.Step(dt, holding) || clock >= Over) { Finish(); return; }
             float t = clock;
+            var order = ending ? Ends : Begins;
             int n = 0;
-            while (n < Lasts.Length - 1 && t >= Lasts[n]) t -= Lasts[n++];
-            shot = (Shot)n;
-            Show(t, dt);
+            while (n < order.Length - 1 && t >= Lasts[(int)order[n]]) t -= Lasts[(int)order[n++]];
+            shot = order[n];
+            if (ending) ShowEnding(t, dt); else Show(t, dt);
             // Each line fades in and out; two shots with the same words keep them.
-            float last = Lasts[n];
+            float last = Lasts[(int)shot];
             bool same0 = shot is Shot.Sea or Shot.Shore, same1 = shot is Shot.Farewell or Shot.Fleet;
             float shows = Mathf.Min(same0 ? 1f : Part(t, 0.15f, 0.6f), same1 ? 1f : 1f - Part(t, last - 0.4f, last - 0.05f));
             words.text = Saying;
             words.color = new Color(UiKit.Ink.r, UiKit.Ink.g, UiKit.Ink.b, shows);
-            float dark = Mathf.Max(1f - Part(t, 0f, n == 0 ? 0.9f : Dip), Part(t, last - (n == Lasts.Length - 1 ? 0.9f : Dip), last - 0.02f));
+            float dark = Mathf.Max(1f - Part(t, 0f, n == 0 ? 0.9f : Dip), shot == Shot.Together ? 0f : Part(t, last - (n == order.Length - 1 ? 0.9f : Dip), last - 0.02f));
             fade.color = new Color(0f, 0f, 0f, dark);
         }
 
@@ -491,6 +519,12 @@ namespace Spork.WarStage
                 var hip = f.body.LegJoints(f.waves.uid).hip;
                 var up = hip + f.root.rotation * new Vector3(0.42f + 0.3f * Mathf.Sin(t), 0.72f, 0.3f) * reach * 0.95f;
                 f.body.holds = l => l.uid == f.waves.uid ? (up, f.root.rotation * Quaternion.Euler(-75f, 0f, -25f * Mathf.Sin(t))) : ((Vector3, Quaternion)?)null;
+            }
+            // (Singing: its mouth opens again and again.)
+            if (f.sings && clock - f.sung > 0.55f)
+            {
+                f.sung = clock + 0.1f * Mathf.Sin(f.phase * 5f);
+                f.body.MouthVisual?.Act(clock + f.phase);
             }
             f.body.Tick(dt, 0f);
             f.body.Animate(clock + f.phase);

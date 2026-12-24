@@ -27,6 +27,8 @@ namespace Spork.WarStage
         public const string SceneName = StageHandoff.WarScene;
         /// Typing this on the card or outside shows the discovery again, without saving anything (for testing).
         public const string AgainCode = TribeStageGame.WarCode;
+        /// Typing this outside at home shows how it all ends, without saving anything (for testing).
+        public const string EndCode = "reunion";
         /// The time of day of the discovery.
         public const float Evening = 0.605f;
 
@@ -313,8 +315,8 @@ namespace Spork.WarStage
                 home.Flicker(dt);
                 look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
             }
-            if (Walking) Walk(dt);
-            else if (story != null) story.Step(dt);
+            if (story != null) story.Step(dt);
+            else if (Walking) Walk(dt);
             else discovery.Step(dt);
             Smoke(dt);
             Tidy(dt);
@@ -470,6 +472,52 @@ namespace Spork.WarStage
             hud.events.Add("Your gun works! Try it on the targets.", 8f);
             string them = data.war.town.tribe.name;
             if (camps.Hunting) hud.events.Add($"The {them} have camps here (the flags at the top). Some roam about with spears: keep away from them!", 14f);
+        }
+
+        /// How long there has been nothing left to do here; so long after that, it ends.
+        float calm;
+        public const float EndPause = 7f;
+
+        /// Every town is settled, and you are home: the families that were lost come back.
+        void WaitForEnd(float dt)
+        {
+            if (data.war.ended || Overseas || !data.war.AllSettled || hud.Talking || fallen > 0f || camps.Fighting || Sailing || view != null) { calm = 0f; return; }
+            if (calm == 0f) hud.events.Add("The war is over! Look, boats are coming to your island.", 8f);
+            calm += dt;
+            if (calm >= EndPause) TellEnd();
+        }
+
+        bool onlyShown;
+        /// shown: only to look at, nothing is saved.
+        public void TellEnd(bool shown = false)
+        {
+            onlyShown = shown;
+            calm = 0f;
+            player.LetGo();
+            hud.canvas.enabled = false;
+            hands.gameObject.SetActive(false);
+            float was = day.time;
+            story = new GameObject("Homecoming").AddComponent<SailingStory>();
+            story.ending = true;
+            story.Init(this, () =>
+            {
+                story = null;
+                day.time = was;
+                day.Apply();
+                hud.canvas.enabled = true;
+                hands.gameObject.SetActive(true);
+                player.Step(0f);
+                hands.Step(0f);
+                if (!onlyShown) hud.events.Add("The islands are at peace. Go wherever you like.", 10f);
+            });
+        }
+
+        /// The card at the end shows.
+        public void Ended()
+        {
+            if (onlyShown || data.war.ended) return;
+            data.war.ended = true;
+            Save();
         }
 
         bool toldBoat;
@@ -682,6 +730,7 @@ namespace Spork.WarStage
             if (hit != TargetsHit && hit == Targets.Count) hud.events.Add("You hit every target!");
             TargetsHit = hit;
             hud.Step(dt);
+            WaitForEnd(dt);
         }
 
         /// E: what there is to do where you are. True if you went to the workbench.
@@ -793,6 +842,7 @@ namespace Spork.WarStage
         {
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
+            if (typed.EndsWith(EndCode) && Walking && !Overseas && !Making && !Paused && !Sailing && story == null && view == null && fallen <= 0f) { typed = ""; TellEnd(true); return; }
             if (!typed.EndsWith(AgainCode) || !Walking && !Making && !discovery.CardShowing || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);
@@ -812,6 +862,7 @@ namespace Spork.WarStage
                 MainMenu.FreeMouse();
                 if (Keyboard.current != null && (Keyboard.current.escapeKey.wasPressedThisFrame || Keyboard.current.mKey.wasPressedThisFrame)) map.Close();
             }
+            else if (story != null) MainMenu.FreeMouse();
             else if (Walking)
             {
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)

@@ -156,11 +156,48 @@ namespace Spork.UI
                 // Where the raiders are, when they attack it.
                 Mark(new Color(1f, 0.55f, 0.2f), true).transform.parent.name = "raid";
             }
+            if (game.camps.landing != null)
+            {
+                // And those who come over the sea.
+                landing = Mark(new Color(1f, 0.55f, 0.2f), true);
+                landing.transform.parent.name = "landing";
+            }
             BoatMark();
             away = UiKit.Label(canvas.transform, "", 16, UiKit.Ink, TextAnchor.UpperCenter);
             away.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-150f, -72f), new Vector2(150f, -48f));
             away.raycastTarget = false;
             away.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+            // What there is to do, and which way (dark behind it, so it can be read before a white cloud).
+            goalBox = UiKit.Box(canvas.transform, "Goal", new Color(0.1f, 0.05f, 0.08f, 0.6f), UiKit.Round);
+            goalBox.raycastTarget = false;
+            goal = UiKit.Label(canvas.transform, "", 21, UiKit.Accent, TextAnchor.UpperCenter, FontStyle.Bold);
+            goal.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-420f, -106f), new Vector2(420f, -76f));
+            goalWay = UiKit.Label(canvas.transform, "", 17, UiKit.Ink, TextAnchor.UpperCenter);
+            goalWay.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-300f, -132f), new Vector2(300f, -106f));
+            foreach (var g in new[] { goal, goalWay }) { g.raycastTarget = false; g.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.75f); }
+            goals = new WarGoals(game);
+        }
+
+        Image landing;
+        public WarGoals goals;
+        public Text goal, goalWay;
+        public Image goalBox;
+        static readonly Color Watch = new Color(1f, 0.62f, 0.4f);
+
+        /// (Not in the lessons, which say themselves what to do, nor while somebody talks.)
+        void ShowGoal(float dt, bool only)
+        {
+            goals.Step(dt, only || lessons.On || Talking || game.fallen > 0f);
+            bool other = goal.text != goals.Text || goalWay.text != goals.Way;
+            if (goal.text != goals.Text) goal.text = goals.Text;
+            if (goalWay.text != goals.Way) goalWay.text = goals.Way;
+            if (other)
+            {
+                float half = Mathf.Max(goal.preferredWidth, goalWay.preferredWidth) * 0.5f + 16f;
+                goalBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-half, goals.Way == "" ? -108f : -132f), new Vector2(half, -72f));
+            }
+            goalBox.enabled = goals.Text != "";
+            goal.color = goals.Danger ? Watch : UiKit.Accent;
         }
 
         /// A little boat: a sail on a hull.
@@ -185,23 +222,25 @@ namespace Spork.UI
             for (int i = 0; i < marks.Count; i++)
             {
                 var camp = i == 0 || i > game.camps.all.Count ? null : game.camps.all[i - 1];
-                bool isBoat = i == marks.Count - 1, isTown = !isBoat && i == game.camps.all.Count + 1, isRaid = !isBoat && i > game.camps.all.Count + 1;
+                bool isBoat = i == marks.Count - 1, isLanding = landing != null && i == marks.Count - 2, isTown = !isBoat && !isLanding && i == game.camps.all.Count + 1, isRaid = !isBoat && !isLanding && i > game.camps.all.Count + 1;
                 // (On another island there is no home.)
                 if (i == 0 && game.Overseas) { marks[i].gameObject.SetActive(false); continue; }
+                if (isLanding && !game.camps.landing.On) { marks[i].gameObject.SetActive(false); continue; }
                 bool isFriends = isRaid && town.raid == null && town.FriendsHere && !town.friends.Empty;
                 if (isRaid && town.raid == null && !isFriends) { marks[i].gameObject.SetActive(false); continue; }
-                var to = Vector3.ProjectOnPlane((isBoat ? game.boat.beach : isFriends ? town.FriendsAt : isRaid ? town.RaidAt : isTown ? town.at : camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
+                var to = Vector3.ProjectOnPlane((isBoat ? game.boat.beach : isLanding ? game.camps.landing.At : isFriends ? town.FriendsAt : isRaid ? town.RaidAt : isTown ? town.at : camp == null ? game.startAt : camp.at) - p.transform.position, Vector3.up);
                 float off = to.sqrMagnitude < 1f ? 0f : Mathf.DeltaAngle(p.yaw, Quaternion.LookRotation(to).eulerAngles.y);
                 bool on = Mathf.Abs(off) < StripAngle && to.magnitude > 12f;
                 if (marks[i].gameObject.activeSelf != on) marks[i].gameObject.SetActive(on);
                 if (!on) continue;
                 marks[i].anchoredPosition = new Vector2(off / StripAngle * StripHalf, 0f);
                 if (isRaid) markImages[i].color = isFriends ? town.friends.colour : new Color(1f, 0.55f, 0.2f);
+                if (isLanding) markImages[i].color = game.camps.landing.crew.colour;
                 if (isTown) markImages[i].color = town.IsBeaten ? game.Colour : town.post.colour;
                 if (camp != null) markImages[i].color = camp.taken ? game.Colour : game.RaiderColour;
                 if (Mathf.Abs(off) >= nearest) continue;
                 nearest = Mathf.Abs(off);
-                away.text = (isBoat ? "Boat" : isFriends ? "Their friends" : isRaid ? "Raiders" : isTown ? (town.IsBeaten ? "Your town" : "Town") : camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
+                away.text = (isBoat ? "Boat" : isLanding ? game.camps.landing.Name : isFriends ? "Their friends" : isRaid ? "Raiders" : isTown ? (town.IsBeaten ? "Your town" : "Town") : camp == null ? "Home" : camp.taken ? "Your camp" : "Camp") + "  " + Mathf.RoundToInt(to.magnitude) + " m";
             }
         }
 
@@ -457,6 +496,7 @@ namespace Spork.UI
             ShowHealth();
             ShowSquad();
             ShowRounds(only);
+            ShowGoal(dt, only);
             fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, dark));
             // The four lines stand as far apart as the shots can stray.
             float gap = 7f + 450f * Mathf.Tan(s.Spread * Mathf.Deg2Rad) / Mathf.Tan(game.cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
@@ -469,8 +509,7 @@ namespace Spork.UI
             shots.text = p.gunAway ? "<b>H</b>  take out your gun" : s.Reloading ? "Reloading" : s.left + " / " + s.n.shots;
             // (The targets only matter at home.)
             bool home = !game.Overseas && Vector3.ProjectOnPlane(p.transform.position - game.startAt, Vector3.up).magnitude < 45f;
-            string todo = game.camps.town?.ToDo ?? "";
-            targets.text = todo != "" ? todo : home ? $"Targets hit: {game.TargetsHit} of {game.Targets.Count}" : $"Camps taken: {game.camps.Taken} of {game.camps.all.Count}";
+            targets.text = home ? $"Targets hit: {game.TargetsHit} of {game.Targets.Count}" : $"Camps taken: {game.camps.Taken} of {game.camps.all.Count}";
             shots.fontSize = p.gunAway ? 18 : 30;
             shots.color = p.gunAway ? UiKit.Ink : s.left <= s.n.shots / 4 && !s.Reloading ? UiKit.Accent : UiKit.Ink;
 

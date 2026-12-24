@@ -74,29 +74,37 @@ namespace Spork.WarStage
             return best == Vector3.zero ? g.finder.Landings(1)[0] : best;
         }
 
+        /// Where a raft lies before a beach.
+        public static Vector3 Dock(Vector3 beach)
+        {
+            Vector3 way = Flat(beach).normalized, p = beach;
+            for (int i = 0; i < 120 && Island.Depth(p.x, p.z) < 0.35f; i++) p += way * 0.4f;
+            p += way * 3f;
+            p.y = Island.SeaY;
+            return p;
+        }
+
         public Boat(WarStageGame g, Vector3 at)
         {
             game = g;
             beach = at;
             away = Flat(at).normalized;
-            dock = at;
-            for (int i = 0; i < 120 && Island.Depth(dock.x, dock.z) < 0.35f; i++) dock += away * 0.4f;
-            dock += away * 3f;
-            dock.y = Island.SeaY;
+            dock = Dock(at);
             raft = StrangerHuts.Raft(g.transform, g.Colour);
             g.island.obstacles.Add(new Island.Obstacle { at = new Vector2(dock.x, dock.z), radius = 2.4f, top = 0.8f, foot = -2f });
             Float(0f, 0f);
         }
 
         /// So far out, and turned so far round to the sea (0 to 1).
-        void Float(float far, float turned)
+        void Float(float far, float turned) => Float(raft, dock, away, far, turned, clock);
+        public static void Float(Transform raft, Vector3 dock, Vector3 away, float far, float turned, float clock)
         {
             float sway = Mathf.Lerp(0.25f, 1f, far / 12f);
             raft.SetPositionAndRotation(dock + away * far + Vector3.up * (0.1f + 0.09f * sway * Mathf.Sin(clock * 1.7f)),
                 Quaternion.LookRotation(-away) * Quaternion.Euler(0f, 180f * turned, 0f) * Quaternion.Euler(2.2f * sway * Mathf.Sin(clock * 1.3f), 0f, 3f * sway * Mathf.Sin(clock * 1.1f + 1f)));
         }
 
-        public bool Beside => trip == Trip.None && game.fallen <= 0f && Flat(game.player.transform.position - beach).magnitude < Near;
+        public bool Beside => trip == Trip.None && game.fallen <= 0f && !(game.camps?.landing?.On ?? false) && Flat(game.player.transform.position - beach).magnitude < Near;
 
         public void Leave(int island)
         {

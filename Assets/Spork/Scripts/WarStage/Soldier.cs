@@ -285,7 +285,8 @@ namespace Spork.WarStage
 
         public void Run()
         {
-            if (!Standing || mood == Mood.Flee) return;
+            // (From a raft there is nowhere to go.)
+            if (!Standing || mood == Mood.Flee || deck.HasValue) return;
             Set(Mood.Flee);
             camp.camps.News("One of them runs away!");
             going = false;

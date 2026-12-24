@@ -71,6 +71,8 @@ namespace Spork.WarStage
         public string[] gifts;
         /// How far your flag is up (0 to 1), and since it was raised.
         public float raised;
+        /// How fast it goes up and down (all the way in a second is 1).
+        public float pace = 1f / 1.6f;
         bool told;
         Color shown;
 
@@ -96,10 +98,13 @@ namespace Spork.WarStage
         /// The flag moves in the wind, and changes when it is yours.
         public void Wave(float dt)
         {
-            raised = Mathf.MoveTowards(raised, taken ? 1f : 0f, dt / 1.6f);
+            raised = Mathf.MoveTowards(raised, taken ? 1f : 0f, dt * pace);
             if (taken) Repaint(dt);
             if (cloth != null) Flag(camps.clock);
         }
+
+        /// It only blows in the wind.
+        public void Blow() => Flag(camps.clock);
 
         /// Everything painted in their colour, how far it is from the flag, and how much of their colour is in it.
         List<(Renderer r, Color was, Color to, float far)> painted;
@@ -214,12 +219,15 @@ namespace Spork.WarStage
         public readonly List<Camp> roam = new List<Camp>();
         /// They leave you alone when there is peace with their town.
         public bool Hunting => town != null && town.kind == 0 && town.save.state == 0;
-        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || roam.Exists(c => c.Fighting) || town != null && (town.raid != null || town.Fights);
+        public bool Fighting => all.Exists(c => !c.taken && c.Fighting) || roam.Exists(c => c.Fighting) || town != null && (town.raid != null || town.Fights) || landing != null && landing.Ashore;
         public Town town;
         public Squad squad;
+        /// Those who come over the sea to your village (null: you aren't at home).
+        public Landing landing;
+        IEnumerable<Soldier> Landed => landing != null && landing.On ? landing.crew.soldiers : Enumerable.Empty<Soldier>();
         public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).Concat(Hunting ? roam : Enumerable.Empty<Camp>()).SelectMany(c => c.soldiers);
         /// Everybody your shots can hit: not your own squad, nor people without guns.
-        public IEnumerable<Soldier> Hittable => town == null ? Soldiers : Soldiers.Concat(town.Armed);
+        public IEnumerable<Soldier> Hittable => (town == null ? Soldiers : Soldiers.Concat(town.Armed)).Concat(Landed);
 
         /// Whom this one fights now.
         public IEnumerable<IFoe> FoesOf(Soldier s)
@@ -231,7 +239,7 @@ namespace Spork.WarStage
                     if (s.camp.spears && !Hunting) break;
                     if (game.player.Able) yield return game.player;
                     foreach (var m in squad.members) if (m.soldier.Able) yield return m.soldier;
-                    if (s.camp.raid) foreach (var o in town.post.soldiers) if (o.Able && !o.leader) yield return o;
+                    if (town != null && s.camp == town.raid) foreach (var o in town.post.soldiers) if (o.Able && !o.leader) yield return o;
                     break;
                 case Side.Town:
                     if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
@@ -242,6 +250,8 @@ namespace Spork.WarStage
                 default:
                     // They hold their fire until somebody fights, you shoot, or you say so.
                     foreach (var c in Hunting ? all.Concat(roam) : all) if (!c.taken && (c.Fighting || squad.loose > 0f && Flat(c.at - game.player.transform.position).magnitude < 75f || squad.Attacks(c))) foreach (var o in c.soldiers) if (o.Able) yield return o;
+                    // (On their rafts they are too far off for your squad.)
+                    if (landing != null && landing.Ashore) foreach (var o in Landed) if (o.Able) yield return o;
                     if (town == null) break;
                     if (town.raid != null) foreach (var o in town.raid.soldiers) if (o.Able) yield return o;
                     if (town.hostile && (town.Fights || squad.Attacks(town.post) || squad.loose > 0f && Flat(town.at - game.player.transform.position).magnitude < 75f)) foreach (var o in town.FriendsHere ? town.post.soldiers.Concat(town.friends.soldiers) : town.post.soldiers) if (o.Able) yield return o;
@@ -271,6 +281,7 @@ namespace Spork.WarStage
             if (where is Vector3 w) town = new Town(this, w);
             if (Hunting || town != null && town.kind == 0 && town.save.state == 1) Roam();
             squad = new Squad(this);
+            if (!g.Overseas) landing = new Landing(this);
         }
 
         // ---------- Finding the places ----------
@@ -534,6 +545,7 @@ namespace Spork.WarStage
             foreach (var t in thrown) t.Step(dt);
             thrown.RemoveAll(t => t.Gone);
             town?.Step(dt);
+            landing?.Step(dt);
             squad.Step(dt);
         }
 
@@ -569,6 +581,7 @@ namespace Spork.WarStage
             squad.New();
             town?.Thin();
             if (Taken == all.Count) News("All the camps on this island are yours!");
+            if (Taken == Landing.CalledAfter && Landing.Calls(war, war.at)) News($"Word from home: boats of the {war.isles[war.at - 1].tribe.name} are on their way to your village!", true);
             game.Save();
         }
 
@@ -582,6 +595,6 @@ namespace Spork.WarStage
         }
 
         /// You were beaten: the camps you haven't taken are as they were.
-        public void Again() { foreach (var t in thrown) t.End(); thrown.Clear(); foreach (var c in all) c.Again(); foreach (var c in roam) c.Again(); town?.Again(); }
+        public void Again() { foreach (var t in thrown) t.End(); thrown.Clear(); foreach (var c in all) c.Again(); foreach (var c in roam) c.Again(); town?.Again(); landing?.Again(); }
     }
 }

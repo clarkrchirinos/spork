@@ -149,6 +149,15 @@ namespace Spork.WarStage
             nextFizz = 0f;
         }
 
+        /// The sails of those who come to your village.
+        float Rafts(bool outside)
+        {
+            if (!outside || game.camps?.landing == null || game.camps.landing.stage != Landing.Stage.Sailing) return 0f;
+            float most = 0f;
+            foreach (var r in game.camps.landing.Rafts) most = Mathf.Max(most, Hear(r.position, 70f));
+            return VolumeOf(Noise.Sail) * most;
+        }
+
         public void Step(float dt)
         {
             clock += dt;
@@ -156,7 +165,7 @@ namespace Spork.WarStage
             bool outside = game.Walking && !game.Making, story = game.story != null;
             bool sails = game.Sailing || story && game.story.OnSea;
             air.want = outside || story ? VolumeOf(Noise.Air) : 0f;
-            sail.want = sails ? VolumeOf(Noise.Sail) * (game.Sailing ? 1f - game.boat.Dark : 1f) : 0f;
+            sail.want = sails ? VolumeOf(Noise.Sail) * (game.Sailing ? 1f - game.boat.Dark : 1f) : Rafts(outside);
             volcano.want = outside && Island.Land.volcano > 0f ? VolumeOf(Noise.Volcano) * Hear(new Vector3(Island.VolcanoSpot.x, Island.LavaY, Island.VolcanoSpot.y), FarOf(Noise.Volcano)) : 0f;
             fire.want = outside && !game.Sailing ? FireVolume * Fire() : 0f;
             foreach (var l in loops)

@@ -57,7 +57,15 @@ namespace Spork.WarStage
         public Vector3 Heap { get; private set; }
 
         /// Somebody of the village who sees it.
-        public class Folk { public CreatureBody body; public Vector3 at; public Quaternion turn; public float delay; public float hop; public float since = 99f; }
+        public class Folk
+        {
+            public CreatureBody body;
+            public Vector3 at, home;
+            public Quaternion turn;
+            public float delay, hop, since = 99f;
+            /// In a hut, while the village is attacked.
+            public bool hidden;
+        }
         public readonly List<Folk> folk = new List<Folk>();
 
         WarStageGame game;
@@ -239,7 +247,7 @@ namespace Spork.WarStage
                 var to = Vector3.ProjectOnPlane(fire - p, Vector3.up);
                 var turn = Quaternion.LookRotation(near ? Vector3.ProjectOnPlane(p - game.hutAt, Vector3.up) : to);
                 go.transform.SetPositionAndRotation(p, turn);
-                folk.Add(new Folk { body = b, at = p, turn = turn, delay = 0.05f + 0.07f * (folk.Count * 3 % 5), hop = 0.7f + 0.25f * (folk.Count % 3) });
+                folk.Add(new Folk { body = b, at = p, home = p, turn = turn, delay = 0.05f + 0.07f * (folk.Count * 3 % 5), hop = 0.7f + 0.25f * (folk.Count % 3) });
             }
         }
 
@@ -579,12 +587,18 @@ namespace Spork.WarStage
         public void Village(float dt, Vector3 you)
         {
             all += dt;
+            var landing = game.camps?.landing;
+            bool danger = landing != null && landing.Danger, cheers = landing != null && landing.Cheering;
             for (int i = 0; i < hut.flags.Count; i++) hut.flags[i].localRotation = Quaternion.Euler(0f, (i == 0 ? 180f : 0f) + 6f * Mathf.Sin(all * 1.6f + i), -8f + 3f * Mathf.Sin(all * 1.1f + i));
             foreach (var f in folk)
             {
                 f.since += dt;
-                bool near = (you - f.at).magnitude < 9f, scared = f.since < 2.5f;
-                if (near)
+                float pace = Hide(f, danger, dt);
+                if (f.hidden) continue;
+                // (Saved: they jump for joy.)
+                if (cheers && pace == 0f && f.since > 0.62f + f.delay) f.since = 0f;
+                bool near = (you - f.at).magnitude < 9f, scared = f.since < 2.5f && !cheers || danger;
+                if (near && pace == 0f)
                 {
                     var to = Vector3.ProjectOnPlane(you - f.at, Vector3.up);
                     if (to.sqrMagnitude > 0.1f) f.turn = Quaternion.RotateTowards(f.turn, Quaternion.LookRotation(to), 90f * dt);
@@ -594,9 +608,37 @@ namespace Spork.WarStage
                 f.body.airborne = high > 0.02f;
                 f.body.lookAt = near ? you + Vector3.up : (Vector3?)null;
                 foreach (var e in f.body.eyes) e.wide = scared ? 22f : 0f;
-                f.body.Tick(dt, 0f);
+                f.body.Tick(dt, pace / f.body.transform.localScale.x);
                 f.body.Animate(all + f.delay * 40f);
             }
+        }
+
+        /// Into the nearest hut while they attack the village, and back to its place afterwards. Gives back how fast it goes.
+        float Hide(Folk f, bool danger, float dt)
+        {
+            if (f.hidden)
+            {
+                if (danger) return 0f;
+                f.hidden = false;
+                f.body.gameObject.SetActive(true);
+            }
+            var to = danger ? game.DoorNear(f.at) : f.home;
+            var way = Vector3.ProjectOnPlane(to - f.at, Vector3.up);
+            if (way.magnitude < 0.3f)
+            {
+                if (!danger) return 0f;
+                f.hidden = true;
+                f.body.gameObject.SetActive(false);
+                return 0f;
+            }
+            float pace = danger ? 4.2f : 1.6f;
+            var step = way.normalized * Mathf.Min(pace * dt, way.magnitude);
+            // Round the fire.
+            var off = Vector3.ProjectOnPlane(f.at + step - game.fireAt, Vector3.up);
+            if (off.magnitude < 1.4f && off.magnitude > 0.01f) step += Vector3.Cross(Vector3.up, off).normalized * pace * dt + off.normalized * (1.4f - off.magnitude);
+            f.at = game.Ground(f.at + step);
+            f.turn = Quaternion.RotateTowards(f.turn, Quaternion.LookRotation(way), 400f * dt);
+            return pace;
         }
 
         /// It goes about its evening; at the bang it jumps in the air, turns round there, and stares at the hut.

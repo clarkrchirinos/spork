@@ -22,6 +22,9 @@ namespace Spork.WarStage
         /// You have been there; the camps you have taken there.
         public bool landed;
         public List<int> camps = new List<int>();
+        /// How often they came to your village to win one back, and that you beat them there (see Landing).
+        public int came;
+        public bool repelled;
         /// Its town, and how things stand with it.
         public Town.Save town = new Town.Save();
     }

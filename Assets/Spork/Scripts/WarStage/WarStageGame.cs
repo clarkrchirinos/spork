@@ -29,6 +29,8 @@ namespace Spork.WarStage
         public const string AgainCode = TribeStageGame.WarCode;
         /// Typing this outside at home shows how it all ends, without saving anything (for testing).
         public const string EndCode = "reunion";
+        /// And this lets boats attack the village at once, only to look at it.
+        public const string BoatsCode = "sails";
         /// The time of day of the discovery.
         public const float Evening = 0.605f;
 
@@ -214,6 +216,12 @@ namespace Spork.WarStage
         public bool Free(Vector3 p, float room) => Island.Depth(p.x, p.z) < -0.05f && !island.InObstacle(p + Vector3.up * 0.1f, room, out _);
 
         readonly List<Vector3> built = new List<Vector3>();
+        /// Before the door of the nearest hut (or other building) of your village.
+        public Vector3 DoorNear(Vector3 p)
+        {
+            var b = built.OrderBy(h => (h - p).sqrMagnitude).First();
+            return b + Vector3.ProjectOnPlane(fireAt - b, Vector3.up).normalized * 2.2f;
+        }
 
         /// The village as it was left. The first hut is the one of the discovery (see hutAt).
         void PlaceBuildings()
@@ -805,7 +813,7 @@ namespace Spork.WarStage
                 d = (d.sqrMagnitude < 1e-6f ? Vector2.right : d.normalized) * radius;
                 p = new Vector3(at.x + d.x, p.y, at.z + d.y);
             }
-            foreach (var f in Folk) From(f.at, room + 0.45f);
+            foreach (var f in Folk) if (!f.hidden) From(f.at, room + 0.45f);
             foreach (var c in camps.roam) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             foreach (var c in camps.all) if (!c.taken) foreach (var s in c.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             if (camps.town != null)
@@ -816,6 +824,7 @@ namespace Spork.WarStage
                 foreach (var f in camps.town.folk) if (!f.hidden) From(f.at, room + 0.4f);
             }
             foreach (var t in Targets) From(t.kind == RangeTarget.Kind.Slider ? t.thing.position : t.at, room + 0.2f);
+            if (camps.landing != null && camps.landing.Ashore) foreach (var s in camps.landing.crew.soldiers) if (s.Standing) From(s.at, room + s.wide * 0.8f);
             if (!Overseas) From(fireAt, room + 0.75f);
             return p;
         }
@@ -882,6 +891,7 @@ namespace Spork.WarStage
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
             if (typed.EndsWith(EndCode) && Walking && !Overseas && !Making && !Paused && !Sailing && story == null && view == null && fallen <= 0f) { typed = ""; TellEnd(true); return; }
+            if (typed.EndsWith(BoatsCode) && Walking && !Overseas && !Making && !Paused && !Sailing && story == null && view == null && fallen <= 0f && !camps.Fighting) { typed = ""; camps.landing.Begin(true); return; }
             if (!typed.EndsWith(AgainCode) || !Walking && !Making && !discovery.CardShowing || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);

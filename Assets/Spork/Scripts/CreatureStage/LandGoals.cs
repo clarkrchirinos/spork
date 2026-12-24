@@ -35,8 +35,14 @@ namespace Spork.CreatureStage
         public LandGoals(CreatureStageGame g)
         {
             game = g;
-            marker = new GameObject("goal marker").transform;
-            marker.SetParent(g.island.transform, false);
+            marker = Marker(g.island.transform);
+        }
+
+        /// The golden marker that hangs over a place (the war stage has it too).
+        public static Transform Marker(Transform parent)
+        {
+            var marker = new GameObject("goal marker").transform;
+            marker.SetParent(parent, false);
             marker.gameObject.AddComponent<MeshFilter>().sharedMesh = MeshKit.Cached("nestMarker", b =>
             {
                 MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one), 4, 0.35f, 0.6f);
@@ -47,6 +53,7 @@ namespace Spork.CreatureStage
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             CellAssets.Tint(r, LandMating.Gold);
             marker.gameObject.SetActive(false);
+            return marker;
         }
 
         /// Starts at this goal, with so much of it done (from a save); what is done already is passed over.
@@ -246,9 +253,14 @@ namespace Spork.CreatureStage
                 && (new Vector2(to.Value.x, to.Value.z) - Island.NestSpot).magnitude > 3f;
             if (marker.gameObject.activeSelf != on) marker.gameObject.SetActive(on);
             if (!on) return;
-            // From far off it is bigger and higher up, over the trees.
-            float far = Vector3.Distance(game.cam.Cam.transform.position, to.Value), size = Mathf.Clamp(far * 0.034f, 0.9f, 5f);
-            marker.position = to.Value + Vector3.up * (2.4f + size * 1.3f + Mathf.Clamp(far * 0.05f, 0f, 5f) + Mathf.Sin(clock * 2f) * 0.18f * size);
+            Hover(marker, to.Value, game.cam.Cam.transform.position, clock);
+        }
+
+        /// Over that place, seen from there: from far off it is bigger and higher up, over the trees.
+        public static void Hover(Transform marker, Vector3 to, Vector3 eye, float clock)
+        {
+            float far = Vector3.Distance(eye, to), size = Mathf.Clamp(far * 0.034f, 0.9f, 5f);
+            marker.position = to + Vector3.up * (2.4f + size * 1.3f + Mathf.Clamp(far * 0.05f, 0f, 5f) + Mathf.Sin(clock * 2f) * 0.18f * size);
             marker.localScale = Vector3.one * size;
             marker.rotation = Quaternion.Euler(0f, clock * 60f, 0f);
         }

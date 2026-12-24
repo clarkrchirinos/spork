@@ -94,7 +94,7 @@ namespace Spork.WarStage
         public IEnumerable<Soldier> Armed => (save.state == 0 && raid == null ? post.soldiers : Enumerable.Empty<Soldier>()).Concat(raid != null ? raid.soldiers : Enumerable.Empty<Soldier>()).Concat(FriendsHere ? friends.soldiers : Enumerable.Empty<Soldier>());
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
         float Away => Flat(game.player.transform.position - at).magnitude;
-        public int GuardsNow => Mathf.Max(LeastGuards[kind], MostGuards[kind] - camps.Taken);
+        public int GuardsNow => Mathf.Max(LeastGuards[kind], MostGuards[kind] - camps.Taken) - (kind > 0 && game.data.war.isles[kind - 1].repelled ? 1 : 0);
 
         public Town(Camps c, Vector3 where)
         {
@@ -703,6 +703,9 @@ namespace Spork.WarStage
             AllDone();
             game.Save();
         }
+
+        /// Where there is something to do for it (see ToDo).
+        public Vector3 Place => raid != null ? RaidAt : GivesUp ? post.flagAt : save.sorry ? at : save.step == 1 && !nearest.taken ? nearest.at : save.step == 2 && !save.drum ? drumAt : at;
 
         /// What there is to do here (empty: nothing).
         public string ToDo => save.state != 0 ? "" : raid != null ? "Beat the raiders" : GivesUp ? "Raise your flag in the town" : Foes ? "" : save.wrongs > 1 ? "" : save.sorry ? $"Say sorry to the chief of the {Name}"

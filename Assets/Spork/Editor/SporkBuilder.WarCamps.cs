@@ -267,7 +267,7 @@ namespace Spork.EditorTools
                 watch.Restart();
                 war = OpenOutside();
                 Expect($"the whole stage with its camps is there in {watch.Elapsed.TotalSeconds:0.0} s", watch.Elapsed.TotalSeconds < 8.0);
-                Expect("the strip has a mark for home, each camp, the town, its raiders and the boat", war.hud.marks.Count == 7);
+                Expect("the strip has a mark for home, each camp, the town, its raiders, the boats that come for your village and yours", war.hud.marks.Count == 8 && war.hud.marks.Count(m => m.name == "landing") == 1);
             }
             finally { AutoSave.On = false; SaveGame.pathOverride = null; Time.timeScale = 1f; AudioListener.pause = false; Island.Use(0); }
             Debug.Log("[Spork] camps check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));

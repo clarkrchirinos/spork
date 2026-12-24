@@ -26,7 +26,7 @@ namespace Spork.WarStage
         public static float Caught => Bangs[Bangs.Length - 1];
         /// In the second scene: when it goes off. In the third: when its eyes open, when it coughs, when it has its idea.
         public const float Boom = 1.5f, Wake = 1.2f, IdeaAt = 4.6f;
-        public static readonly float[] Coughs = { 2.7f, 3.25f };
+        public static readonly float[] Coughs = { 2.7f, 3.14f };
         public const string Title = "Black powder!", Words = "Your chief has a very bright idea.\nIt wants to build a gun!";
         /// The room is this high above the island.
         const float RoomHigh = 300f;
@@ -294,7 +294,7 @@ namespace Spork.WarStage
             if (phase == Phase.None) return;
             clock += dt;
             all += dt;
-            if (phase < Phase.Card && skip.Step(dt, held)) { ShowCard(); Pose(dt); return; }
+            if (phase < Phase.Card && skip.Step(dt, held)) { game.noises.Hush(); ShowCard(); Pose(dt); return; }
             if (phase == Phase.Powder && clock >= PowderTime) Next(Phase.Blast);
             else if (phase == Phase.Blast && clock >= BlastTime) Next(Phase.Black);
             else if (phase == Phase.Black && clock >= BlackTime) ShowCard();
@@ -389,6 +389,7 @@ namespace Spork.WarStage
             while (done < Bangs.Length && t >= Bangs[done]) Bang(done++);
             if (fizz > 0f)
             {
+                game.noises.Fizzing();
                 PowderHut.Paint(room.embers, new Color(3f, 0.85f, 0.12f) * (Mathf.Pow(fizz, 0.6f) * (0.8f + 0.2f * Mathf.Sin(t * 31f))));
                 int n = Mathf.FloorToInt((t - Caught) * 34f) - Mathf.FloorToInt((t - dt - Caught) * 34f);
                 for (int i = 0; i < n; i++) Spark(1.2f + 2.2f * fizz, 0.5f + 0.4f * fizz);
@@ -424,6 +425,7 @@ namespace Spork.WarStage
         void Bang(int i)
         {
             bool hard = i >= Soft;
+            game.noises.Play(Noise.Rocks, null, hard ? 1f : 0.6f);
             Puff.Add(At(Heap + new Vector3(0f, 0.05f, 0.12f)), Vector3.zero, 0.16f, hard ? 0.3f : 0.14f, 0.05f, new Color(1f, 0.85f, 0.45f, 0.9f), 0f, 1f);
             for (int k = 0; k < (hard ? 16 : 7); k++) Spark(hard ? 2f : 1.3f, hard ? 0.5f : 0.35f);
             // The powder is knocked about, too.
@@ -475,6 +477,8 @@ namespace Spork.WarStage
             float t = clock, since = t - Boom;
             bool gone = since >= 0f;
             float force = gone ? Mathf.Exp(-since * 1.1f) : 0f;
+            // (Heard from outside.)
+            if (!gone) game.noises.Fizzing(0.5f);
             if (gone && done == 0) { done = 1; GoOff(); }
             for (int i = 0; i < hut.openings.Count; i++)
             {
@@ -527,6 +531,7 @@ namespace Spork.WarStage
         void GoOff()
         {
             var black = hut.root;
+            game.noises.Play(Noise.Boom);
             PowderHut.Soot(black, 0.42f);
             foreach (var o in hut.openings)
             {
@@ -618,6 +623,7 @@ namespace Spork.WarStage
         {
             holding = false;
             float idea = t - IdeaAt;
+            if (idea > 0f && idea <= dt && phase == Phase.Black) game.noises.Play(Noise.Idea);
             // It pops up, a little too big at first, and settles.
             Bulb = idea <= 0f ? 0f : Mathf.Max(0f, 1f - Mathf.Exp(-idea * 7f) * Mathf.Cos(idea * 15f));
             bool on = Bulb > 0.001f;
@@ -647,6 +653,8 @@ namespace Spork.WarStage
                 done++;
                 chief.MouthVisual?.Act(all);
                 if (phase == Phase.Card) continue;
+                // (The one sound has both coughs in it.)
+                if (done == 1) game.noises.Play(Noise.Cough);
                 for (int i = 0; i < 7; i++) Puff.Add(chief.MouthPoint, new Vector3(Puff.R(-0.35f, 0.35f), Puff.R(0f, 0.5f), Puff.R(0.7f, 1.4f)), Puff.R(0.9f, 1.5f), 0.05f, Puff.R(0.16f, 0.3f), new Color(0.62f, 0.6f, 0.62f, 0.55f));
             }
             // What hangs in the air clears.

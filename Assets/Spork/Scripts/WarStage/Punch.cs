@@ -136,10 +136,13 @@ namespace Spork.WarStage
                 if (met == null)
                 {
                     // (A wall, a trunk: a little dust.)
-                    if ((at - eye).magnitude < Gets - 0.1f) puffs.Burst(at, 0.06f, 7, 1.1f, 0.45f, 0.14f, LandLook.Dust(at, 0.4f), 3f);
+                    if ((at - eye).magnitude >= Gets - 0.1f) return;
+                    game.noises.Play(Noise.Punch, null, 0.7f);
+                    puffs.Burst(at, 0.06f, 7, 1.1f, 0.45f, 0.14f, LandLook.Dust(at, 0.4f), 3f);
                     return;
                 }
                 landed++;
+                game.noises.Play(Noise.Punch);
                 stuck = Sticks;
                 p.kick += 1.4f;
                 // What you see of it is where your fist is.

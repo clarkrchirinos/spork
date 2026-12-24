@@ -286,6 +286,7 @@ namespace Spork.UI
             if (!Open_(d)) return false;
             Remember();
             Design.Put(d.id, along);
+            game.noises.Play(Noise.Part);
             warnUntil = -1f;
             Rebuild();
             return true;

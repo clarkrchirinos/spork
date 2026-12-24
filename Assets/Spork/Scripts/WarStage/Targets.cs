@@ -49,6 +49,7 @@ namespace Spork.WarStage
             hits++;
             since = 0f;
             var puffs = look.puffs;
+            noises.Play(kind == Kind.Jar ? Noise.Jar : Noise.Hitwood, Middle);
             if (kind == Kind.Jar)
                 for (int i = 0; i < 22; i++) puffs.Add(Middle, new Vector3(puffs.R(-1f, 1f), puffs.R(0.2f, 1.6f), puffs.R(-1f, 1f)) * 2.6f, puffs.R(0.6f, 1.1f), puffs.R(0.05f, 0.11f), 0.04f, i % 3 == 0 ? new Color(0.85f, 0.66f, 0.5f) : clay, 9f);
             else
@@ -78,13 +79,14 @@ namespace Spork.WarStage
         }
 
         LandLook look;
+        WarSounds noises;
         static readonly Color clay = new Color(0.78f, 0.42f, 0.27f);
 
         static void Part(Transform parent, string name, Color c, System.Action<MeshKit.Builder> build) => Village.Piece(parent, name, MeshKit.Cached("range " + name + " " + parent.name, build), CellAssets.part, c);
 
         static RangeTarget Make(WarStageGame game, Kind kind, Vector3 at, Vector3 from)
         {
-            var t = new RangeTarget { kind = kind, at = at, facing = Vector3.ProjectOnPlane(from - at, Vector3.up).normalized, look = game.look };
+            var t = new RangeTarget { kind = kind, at = at, facing = Vector3.ProjectOnPlane(from - at, Vector3.up).normalized, look = game.look, noises = game.noises };
             t.root = new GameObject("target").transform;
             t.root.SetParent(game.transform, false);
             t.root.SetPositionAndRotation(at, Quaternion.LookRotation(t.facing));

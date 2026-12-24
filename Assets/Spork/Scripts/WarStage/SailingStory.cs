@@ -25,6 +25,8 @@ namespace Spork.WarStage
 
         public float clock;
         public Shot shot;
+        /// Rafts sail close by just now.
+        public bool OnSea => !done && shot is Shot.Farewell or Shot.Sea or Shot.Fleet;
         public Canvas canvas;
         public Text words;
         public HoldToSkip skip;
@@ -715,6 +717,7 @@ namespace Spork.WarStage
             Here(i);
             Float(s, news[i], -5.6f, 5.6f, 205f, 0.5f);
             float glad = Part(t, 0.25f, 0.6f);
+            if (t >= 0.4f && t - dt < 0.4f) game.noises.Play(Noise.Cheer);
             var chief = years[i][3];
             Stand(s, chief, dt, Mathf.Abs(Mathf.Sin(clock * 5.6f)) * 0.62f * glad, true, 12f * Mathf.Sin(clock * 3f));
             var puffs = game.look.puffs;
@@ -729,6 +732,7 @@ namespace Spork.WarStage
                 if (t < 0.7f || beat >= dt || dt <= 0f) continue;
                 var gun = f.gun.GetComponent<GunBody>();
                 Vector3 at = gun.muzzle.position, up = f.gun.forward;
+                game.noises.Play(WarSounds.Of(gun.design.type), at, 0.4f);
                 puffs.Add(at + up * 0.1f, up * 1.5f, 0.1f, 0.42f, 0.2f, new Color(1f, 0.86f, 0.45f, 1f), 0f, 1f);
                 for (int n = 0; n < 6; n++) puffs.Add(at, up * puffs.R(5f, 10f) + Random.insideUnitSphere * 1.6f, puffs.R(0.3f, 0.6f), 0.05f, 0.015f, new Color(1f, 0.7f, 0.25f, 1f), 5f, 1f);
                 for (int n = 0; n < 3; n++) puffs.Add(at + up * 0.2f, up * puffs.R(0.6f, 1.6f) + Vector3.up * 0.4f, puffs.R(0.8f, 1.3f), 0.12f, 0.5f, new Color(0.8f, 0.78f, 0.8f, 0.3f));

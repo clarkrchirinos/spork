@@ -690,6 +690,7 @@ namespace Spork.WarStage
         {
             save.state = 1;
             save.step = 4;
+            game.noises.Play(Noise.Cheer);
             camps.News($"Peace with the {Name}!");
             camps.Give(Peaceful[kind]);
             camps.squad.Joined();

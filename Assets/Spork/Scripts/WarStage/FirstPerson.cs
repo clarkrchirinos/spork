@@ -53,6 +53,7 @@ namespace Spork.WarStage
             if (game.fallen > 0f || health <= 0f) return;
             health = Mathf.Max(0f, health - damage);
             sinceHurt = 0f;
+            game.noises.Play(Noise.Youhit);
             kick += Mathf.Min(3f, damage * 0.12f);
             blows.RemoveAll(b => (b.from - from).magnitude < 2f || clock - b.at > 2f);
             blows.Add((from, clock));

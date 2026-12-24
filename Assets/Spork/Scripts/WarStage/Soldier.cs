@@ -247,6 +247,7 @@ namespace Spork.WarStage
             if (!Standing || limping) return false;
             if (Shielded(from))
             {
+                game.noises.Play(Noise.Shield, hitAt);
                 // Splinters; and a heavy shot knocks the shield down for a moment.
                 game.look.puffs.Burst(hitAt + Flat(from - at).normalized * 0.3f, 0.06f, 8, 2f, 0.45f, 0.14f, new Color(0.7f, 0.52f, 0.38f, 0.8f), 5f);
                 if (damage >= KnockFrom) lowered = 1.8f;
@@ -256,6 +257,7 @@ namespace Spork.WarStage
             }
             health -= damage;
             hurt = 0f;
+            if (health > 0f) game.noises.Play(Noise.Enemyhit, Middle);
             // (No blood: a puff of dust out of its clothes.)
             game.look.puffs.Burst(hitAt, 0.08f, 6, 1.3f, 0.5f, 0.16f, new Color(0.95f, 0.88f, 0.75f, 0.6f), 2f);
             if (health <= 0f)
@@ -275,6 +277,7 @@ namespace Spork.WarStage
         void Fall()
         {
             Set(Mood.Down);
+            game.noises.Play(Noise.Faint, Middle);
             foreach (var e in body.eyes) e.shut = 1f;
             game.look.puffs.Burst(at + Vector3.up * 0.2f, 0.5f, 10, 1.2f, 0.7f, 0.3f, LandLook.Dust(at, 0.6f), 2f);
         }
@@ -323,7 +326,7 @@ namespace Spork.WarStage
             // (Whoever saw you first shoots from where it stands; the others look for a good place.)
             spotIn = 2.4f;
             wait = 0.5f;
-            game.sounds?.Growl();
+            game.noises.Play(Noise.Alarm, Middle);
             foreach (var s in camp.soldiers) if (s != this && Flat(s.at - at).magnitude < 26f) s.Alarm(from, true);
         }
 
@@ -690,6 +693,8 @@ namespace Spork.WarStage
             firing = 0.9f;
             bool hit = Reaches(from, way, Mathf.Min(far + 25f, 70f), out var end) && shots > 1;
             Flash(from, end);
+            // (Those of the tribe with the big guns, on its walls too.)
+            game.noises.Play(camp.fights == Fighter.Big ? Noise.Biggun : WarSounds.Of(type), from);
             if (hit)
             {
                 struck++;

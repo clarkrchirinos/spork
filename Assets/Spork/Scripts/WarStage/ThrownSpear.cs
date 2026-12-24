@@ -33,6 +33,7 @@ namespace Spork.WarStage
             // As high as it needs to be to come down there.
             float t = Mathf.Max(0.15f, Vector3.Distance(at, to) / Pace);
             velocity = (to - at) / t + Vector3.up * (0.5f * Falls * t);
+            c.game.noises.Play(Noise.Throw, at);
             Show();
         }
 
@@ -78,6 +79,7 @@ namespace Spork.WarStage
                 if (!Shooting.Solid(camps.game, tip) || clock < 0.08f) continue;
                 at = tip - velocity.normalized * size * 0.7f;
                 stuck = 0f;
+                camps.game.noises.Play(Noise.Stick, tip);
                 if (Island.Depth(tip.x, tip.z) <= 0f) camps.game.look.puffs.Burst(tip, 0.08f, 6, 1.1f, 0.5f, 0.16f, LandLook.Dust(tip, 0.5f), 4f);
                 break;
             }

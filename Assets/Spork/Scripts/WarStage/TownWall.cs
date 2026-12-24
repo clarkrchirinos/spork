@@ -107,6 +107,7 @@ namespace Spork.WarStage
             bool big = game.data.war.Gun.type == GunType.Shotgun && !game.punch.Striking;
             health -= damage * (big ? 1f : SmallShots);
             shake = 1f;
+            game.noises.Play(Noise.Hitwood, hitAt);
             game.look.puffs.Burst(hitAt, 0.12f, big ? 14 : 5, 2.6f, 0.7f, 0.2f, new Color(0.62f, 0.45f, 0.34f, 0.8f), 6f);
             game.camps.town?.GateHit(big);
             if (Broken) Break();
@@ -116,6 +117,7 @@ namespace Spork.WarStage
         void Break()
         {
             game.look.puffs.Burst(gate + Vector3.up * 1.2f, 1.6f, 40, 3.4f, 1.1f, 0.4f, new Color(0.7f, 0.55f, 0.42f, 0.7f), 4f);
+            game.noises.Play(Noise.Gate, gate);
             game.camps.News("The gate is broken!");
         }
 

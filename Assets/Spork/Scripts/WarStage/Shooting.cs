@@ -24,6 +24,7 @@ namespace Spork.WarStage
         readonly WarStageGame game;
         /// What the gun you carry can do.
         public GunNumbers n;
+        GunType type;
         public int left, fired, hits;
         /// The damage of the last shot, all pellets together.
         public float lastDamage;
@@ -39,6 +40,7 @@ namespace Spork.WarStage
         /// Another gun, loaded.
         public void SetGun(GunDesign d)
         {
+            type = d.type;
             n = d.Numbers();
             left = n.shots;
             reload = 0f;
@@ -66,13 +68,14 @@ namespace Spork.WarStage
             if (p.gunAway) { reload = 0f; p.shootPressed = p.reloadPressed = false; return; }
             // (One hand is busy punching.)
             if (game.punch.Busy) { p.shootPressed = p.reloadPressed = false; return; }
+            if (p.shootPressed && left == 0) game.noises.Play(Noise.Empty);
             if (Reloading)
             {
                 reload += dt;
                 if (reload >= n.reload) { reload = 0f; left = n.shots; }
             }
             // (Empty, it reloads by itself.)
-            else if ((p.reloadPressed && left < n.shots) || (left == 0 && since > 0.35f)) reload = Mathf.Max(dt, 1e-4f);
+            else if ((p.reloadPressed && left < n.shots) || (left == 0 && since > 0.35f)) { reload = Mathf.Max(dt, 1e-4f); game.noises.Play(Noise.Reload); }
             else if ((p.shootPressed || n.goesOn && p.shootHeld) && since >= n.gap && left > 0) Fire();
             p.shootPressed = p.reloadPressed = false;
         }
@@ -82,12 +85,15 @@ namespace Spork.WarStage
             float spread = Spread;
             left--;
             fired++;
+            game.noises.Play(WarSounds.Of(type));
             since = 0f;
             var cam = game.cam.transform;
             var puffs = game.look.puffs;
             float reach = Mathf.Min(n.reach * Beyond, Farthest), damage = 0f;
             IHittable struck = null;
             hitBy.Clear();
+            Noise? met = null;
+            var metAt = Vector3.zero;
             for (int i = 0; i < n.pellets; i++)
             {
                 var off = Random.insideUnitCircle * spread;
@@ -107,11 +113,14 @@ namespace Spork.WarStage
                     // Dust, or spray, or splinters.
                     float deep = Island.Depth(lastAt.x, lastAt.z);
                     bool ground = lastAt.y < game.finder.GroundY(lastAt.x, lastAt.z) + 0.15f;
+                    // (One sound, however many pellets.)
+                    if (deep <= 0f || !ground) (met, metAt) = (ground ? Noise.Hitdirt : Noise.Hitwood, lastAt);
                     puffs.Burst(lastAt, 0.06f, n.pellets > 1 ? 3 : 7, 1.4f, 0.6f, 0.2f, ground && deep <= 0f ? LandLook.Dust(lastAt, 0.5f) : deep > 0f ? new Color(0.92f, 0.98f, 1f, 0.6f) : new Color(0.62f, 0.45f, 0.36f, 0.6f), 4f);
                 }
                 if (hit != null) hitAt = lastAt;
                 if (i < 4) game.hands.Flash(lastAt, i == 0);
             }
+            if (met.HasValue) game.noises.Play(met.Value, metAt);
             lastHit = struck;
             lastDamage = damage;
             game.player.kick += n.kick;

@@ -15,5 +15,7 @@ Sounds picked before (steps, spears, mumbling, campfire, water ...) are used aga
 32 kinds, two or three takes each, are on the "War stage" tab of the picker page as `clips/war-<kind>-<take>.mp3`:
 pistol, fast, shotgun, sniper, biggun, reload, empty, hitwood, hitdirt, jar, shield, punch, enemyhit, faint, alarm, youhit, throw, stick, gate, flag, won, cheer, rocks, fizz, boom, cough, idea, part, sail, air, gulls, volcano.
 - "Copy my picks" on the page gives a line such as `War sounds: pistol 2, fast 1, ...`.
-- Next: bring the picked takes into the game, cut to where the sound starts and ends (as the page does), quiet, with a check that every one plays at its moment.
+- The picks (2026-12-23): pistol 1, fast 3, shotgun 3, sniper 3, biggun 3, reload 3, empty 3, hitwood 2, hitdirt 2, jar 3, shield 1, punch 1, enemyhit 2, faint 2, alarm 1, youhit 2, throw 3, stick 3, gate 3, flag 1, won 2, cheer 3, rocks 2, fizz 3, boom 3, cough 1, idea 3, part 2, sail 2, air 3, gulls 2, volcano 2.
+- They are in `Resources/Sounds/War`, one channel, cut and levelled as on the page (the three loops end over their own start). `WarSounds.cs` plays them: `game.noises.Play(Noise.Jar, where)`; volumes and distances are in its table.
+- `CheckWarSounds` plays through it all and says which sound was never heard.
 - No war stage music yet.

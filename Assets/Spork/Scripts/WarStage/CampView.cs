@@ -25,7 +25,7 @@ namespace Spork.WarStage
         readonly Text words, more;
         public readonly Canvas canvas;
         float ring;
-        bool cheered;
+        bool cheered, flies;
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
         static float Smooth(float k) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k));
@@ -140,7 +140,12 @@ namespace Spork.WarStage
             p.LetGo();
             p.look = Vector2.zero;
             t += dt;
-            if (t > Raise) camp.Wave(dt);
+            if (t > Raise)
+            {
+                if (!flies) game.noises.Play(Noise.Flag);
+                flies = true;
+                camp.Wave(dt);
+            }
             Colours(dt);
             // They are glad: you, and those of your squad who are here.
             float glad = Mathf.Clamp01((t - 1.6f) / 0.4f);
@@ -175,6 +180,7 @@ namespace Spork.WarStage
                 }
             if (cheered || camp.raised < 0.98f) return;
             cheered = true;
+            game.noises.Play(camp.side == Side.Town ? Noise.Cheer : Noise.Won);
             var top = camp.flagAt + Vector3.up * (Camps.PoleHigh + 0.2f);
             for (int i = 0; i < 46; i++)
                 puffs.Add(top, new Vector3(puffs.R(-1f, 1f), puffs.R(0.2f, 1.5f), puffs.R(-1f, 1f)) * 4.2f, puffs.R(0.8f, 1.6f), 0.17f, 0.09f, i % 3 == 0 ? new Color(1f, 0.82f, 0.3f) : i % 3 == 1 ? Color.white : mine, 3.4f, 1f);

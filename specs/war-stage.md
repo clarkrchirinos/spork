@@ -4,7 +4,7 @@ The fifth of Spork's stages: cell → fish → creature → tribe → **war** �
 
 Your chief discovers black powder by accident and invents the gun. You build your guns yourself, sail to other islands with a small squad, and see the war through the chief's own eyes. Four towns stand on four islands. Two of them love guns, two of them hate violence. When all four are settled, the stage is done.
 
-Status: started 2026-12-23. Piece 1 (the discovery) is built, as the opening of the war stage (`plans/war-discovery.md`). Piece 2 (walking in first person, a first gun, nine targets) is built (`plans/war-first-person.md`). Piece 3 (the gun maker with its four types) is built (`plans/war-gun-maker.md`); the user is to try it. Piece 4 (three camps of enemies on your island) is built (`plans/war-camps.md`); the user is to try it. Piece 5 (the weak town, peace, the squad, being carried home) is built (`plans/war-weak-town.md`); the user is to try it. Piece 6a (the boat, the sea map, three more islands with camps) is built (`plans/war-boat-islands.md`); the user is to try it. At home the weak town now stands across the island, holds the camps, and has people with spears all over it (`plans/war-rumblers.md`). Piece 6b (the three towns over the sea) is built (`plans/war-three-towns.md`); the user is to try it. Your flag now paints a camp in your colour, V punches, and spears are thrown (`plans/war-punch-and-throws.md`). Piece 6c (the sailing story) and better looks are built (`plans/war-sailing-story.md`); the story was made anew, the tribes are versions of you, the punch looks better, and a camp you take is shown from above (`plans/war-kin-and-story-two.md`); the user is to try them. Piece 7 (the end: the lost families come home, and a card) is built (`plans/war-ending.md`), and the picked sounds are in. Next: the user plays it all.
+Status: started 2026-12-23. Piece 1 (the discovery) is built, as the opening of the war stage (`plans/war-discovery.md`). Piece 2 (walking in first person, a first gun, nine targets) is built (`plans/war-first-person.md`). Piece 3 (the gun maker with its four types) is built (`plans/war-gun-maker.md`); the user is to try it. Piece 4 (three camps of enemies on your island) is built (`plans/war-camps.md`); the user is to try it. Piece 5 (the weak town, peace, the squad, being carried home) is built (`plans/war-weak-town.md`); the user is to try it. Piece 6a (the boat, the sea map, three more islands with camps) is built (`plans/war-boat-islands.md`); the user is to try it. At home the weak town now stands across the island, holds the camps, and has people with spears all over it (`plans/war-rumblers.md`). Piece 6b (the three towns over the sea) is built (`plans/war-three-towns.md`); the user is to try it. Your flag now paints a camp in your colour, V punches, and spears are thrown (`plans/war-punch-and-throws.md`). Piece 6c (the sailing story) and better looks are built (`plans/war-sailing-story.md`); the story was made anew, the tribes are versions of you, the punch looks better, and a camp you take is shown from above (`plans/war-kin-and-story-two.md`); the user is to try them. Piece 7 (the end: the lost families come home, and a card) is built (`plans/war-ending.md`), and the picked sounds are in. Boats now attack your village, a golden line says one thing to do at a time, and a check plays the whole stage (`plans/war-comes-to-you.md`). Next: the user plays it all.
 
 ## Decisions (from the user, 2026-12-23)
 
@@ -67,6 +67,12 @@ Each island has **3 camps** and **1 main town**. Taking the camps first makes th
 ### Making peace
 Only at the two towns that hate violence. Walk in with the gun put away (hold H) and they talk to you. Each wants three things, for example: clear the camp of gun lovers that bothers them, bring back something stolen, protect them during one attack. When all are done, they join you: the weak town gives new squad members, the great-defense town gives shield parts. Shooting anybody there ends the talks; you can say sorry once by doing one thing more.
 
+### Boats that attack your village
+The two tribes that love guns come for you. Once you have two of their camps, word comes from home; sail back, and two rafts arrive a little later (with one camp they also come, once you have been at home for a while). They run for the flag in your village and pull it down for 25 seconds; beside it you keep it up. Beat them all: their town has a guard fewer for good, somebody new joins the squad if there is room, and they never come again. Lose the flag, or be beaten: they win back one camp. Each tribe comes twice at most. Typing `sails` while walking about at home shows it at once, and saves nothing.
+
+### One thing to do at a time
+Under the strip at the top: what, how far and which way, with a golden marker over the place. It follows from how things stand, is never saved, and forces nothing. Hidden during the lessons, talks and stories.
+
 ### Beating a town
 Beat the guards round the square, then the town's chief. It gives up when it is beaten; the flag of your tribe goes up and the parts in its workshop are yours.
 
@@ -107,6 +113,7 @@ An ordinary enemy has 100 health.
 | `Soldier.cs`, `SoldierMind.cs` | Enemies; seeing, hearing, cover, and the four towns' ways of fighting |
 | `Squad.cs` | Your four and their orders |
 | `Towns.cs`, `Camps.cs`, `PeaceTasks.cs` | Placing them, taking them, talking |
+| `Landing.cs`, `WarGoals.cs` | The boats that attack your village; the one thing to do at a time |
 | `UI/GunMaker.cs`, `UI/WarHud.cs`, `UI/WarMap.cs` | Screens |
 
 - **Used again:** `Island` (its land is one island at a time, so each of the four is its own number and sailing loads the next), `WayFinder`, `CreatureBody`, `TribeDress`, `Headdress`, `StrangerHuts`, `VillageWall`, `DayCycle`, `LandLook`, `UiKit`.
@@ -143,7 +150,8 @@ New batch checks in `Editor/SporkBuilder.War.cs`:
 - **`CheckTowns`:** camps weaken their town; peace works at two towns only; shooting ends the talks.
 - **`CheckSquad`:** orders; carried home; over 4,000 times 1 in 4 is lost, and never all four.
 - **`CheckWarSave`**, **`CheckWarSpeed`** (under 5 ms a step in the biggest fight).
-- **`CheckWarWhole`:** scripted play from the tribe stage's ending to the last card, once with two peaces, once with none.
+- **`CheckLanding`**, **`CheckLandingIsles`**, **`CheckWarGoals`:** the boats; the right words and place for every situation.
+- **`CheckWarWhole`** (two peaces), **`CheckWarWholeFight`** (none): scripted play from the discovery to the last card, doing only what the golden line says. The long ways are left out; it closes the game and goes on by Continue on every island.
 
 **By hand (the user):** play it from the discovery to the end. About an hour, and is it fun?
 

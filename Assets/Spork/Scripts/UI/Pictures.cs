@@ -102,7 +102,7 @@ namespace Spork.UI
             p.Line(Yellow, 24f, 40f, 9f, 52f, 40f, 6f).Line(Dark, 46f, 38f, 2f, 48f, 62f, 2f).Dot(Color.white, 26f, 57f, 7.5f).Dot(Dark, 25f, 57f, 4f);
         });
 
-        public static Sprite Of(Good g) => g == Good.Fish ? FishPicture : Of(g switch { Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, Good.Shell => Thing.Shell, Good.Meat => Thing.Meat, Good.Hide => Thing.Hide, _ => Thing.Fruit });
+        public static Sprite Of(Good g) => g == Good.Food ? Of(TribeDiet.Kind(g)) : g == Good.Fish ? FishPicture : Of(g switch { Good.Wood => Thing.Wood, Good.Stone => Thing.Stone, Good.Shell => Thing.Shell, Good.Meat => Thing.Meat, Good.Hide => Thing.Hide, _ => Thing.Fruit });
 
         /// Two marks for a silly pair: a puff of soot with stars for eyes.
         public static Sprite Oops => Make("oops", p =>
@@ -136,18 +136,21 @@ namespace Spork.UI
             }
         });
 
-        public static Sprite Of(Idea idea) => Make("idea " + idea, p =>
+        /// (Cooking and baskets show what your tribe eats.)
+        public static Sprite Of(Idea idea) => Make("idea " + idea + (idea == Idea.Cooking && !TribeDiet.Meat ? " fruit" : idea == Idea.Baskets && !TribeDiet.Plants ? " meat" : ""), p =>
         {
             switch (idea)
             {
                 case Idea.Cooking:
                     Flame(p, 50f, 4f, 0.62f);
                     p.Line(Bark, 10f, 66f, 3f, 90f, 66f, 3f);
+                    if (!TribeDiet.Meat) { foreach (float x in new[] { 26f, 50f, 74f }) p.Dot(Red, x, 67f, 12f).Dot(Color.Lerp(Red, Color.white, 0.45f), x - 4f, 72f, 3.5f); break; }
                     p.Line(Meat, 36f, 68f, 18f, 62f, 66f, 13f).Line(Color.Lerp(Meat, Color.white, 0.35f), 32f, 76f, 5f, 44f, 78f, 4f);
                     break;
                 case Idea.Baskets:
                     for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 8f, b = (i + 1) * Mathf.PI / 8f; p.Line(Bark, 50f + Mathf.Cos(a) * 30f, 52f + Mathf.Sin(a) * 36f, 3.5f, 50f + Mathf.Cos(b) * 30f, 52f + Mathf.Sin(b) * 36f, 3.5f); }
-                    p.Dot(Red, 38f, 58f, 11f).Dot(Red, 60f, 58f, 12f);
+                    if (TribeDiet.Plants) p.Dot(Red, 38f, 58f, 11f).Dot(Red, 60f, 58f, 12f);
+                    else { Joint(p, 40f, 60f, 0.5f); Joint(p, 62f, 62f, 0.5f); }
                     for (int i = 0; i < 4; i++) p.Line(i % 2 == 0 ? Straw : Color.Lerp(Straw, Bark, 0.45f), 34f - i * 2.5f, 17f + i * 11f, 6f, 66f + i * 2.5f, 17f + i * 11f, 6f);
                     break;
                 case Idea.Fishing:

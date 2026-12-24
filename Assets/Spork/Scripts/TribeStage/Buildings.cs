@@ -81,7 +81,15 @@ namespace Spork.TribeStage
         public const float GardenFull = 12f, GrowTime = 12f;
         /// A bridge's width, how far above the water its ends are at least, and how long its model is before it is stretched.
         public const float BridgeWidth = 3.4f, BridgeDry = 0.7f, BridgeModel = 50f;
-        public static Info Of(BuildingKind k) => Kinds[(int)k];
+        public static Info Of(BuildingKind k)
+        {
+            var info = Kinds[(int)k];
+            // (What is kept in these goes by what your tribe eats.)
+            if (k == BuildingKind.Gathering && !TribeDiet.Plants) info.does = "for gatherers, who bring shells, with their baskets";
+            else if (k == BuildingKind.Gathering && !TribeDiet.Meat) info.does = "for gatherers, with baskets, gardens and cooking";
+            else if (k == BuildingKind.Hunting && !TribeDiet.Meat) info.does = "for hunters, with their spears and slings";
+            return info;
+        }
 
         /// How far from the fire they can be, and the room to walk between two of them.
         public const float Nearest = 8f, Farthest = 38f, Alley = 2.2f;
@@ -137,7 +145,7 @@ namespace Spork.TribeStage
         public string Locked(BuildingKind kind)
         {
             var v = game.home;
-
+            if (!TribeDiet.Has(kind)) return kind == BuildingKind.Garden ? "Your tribe only eats meat." : "Your tribe only eats plants.";
             var idea = Of(kind).idea;
             if (idea == Idea.None || v.Uses(idea)) return null;
             return v.Knows(idea) && Ideas.HutOf(idea) is BuildingKind hut ? "Build a " + Of(hut).name.ToLowerInvariant() + " first." : "Nobody has thought of that yet.";

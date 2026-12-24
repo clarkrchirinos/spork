@@ -166,8 +166,10 @@ namespace Spork.UI
         {
             get
             {
-                foreach (var j in new[] { Job.Gatherer, Job.Builder, Job.Hunter, Job.Guard }) if (game.home.CountOf(j) == 0) return j;
-                return Job.Gatherer;
+                // (Whoever brings the food first.)
+                Job feeds = TribeDiet.Plants ? Job.Gatherer : Job.Hunter, other = TribeDiet.Plants ? Job.Hunter : Job.Gatherer;
+                foreach (var j in new[] { feeds, Job.Builder, other, Job.Guard }) if (game.home.CountOf(j) == 0) return j;
+                return feeds;
             }
         }
 

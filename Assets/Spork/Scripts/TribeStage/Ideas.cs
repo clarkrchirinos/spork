@@ -10,7 +10,7 @@ namespace Spork.TribeStage
     /// What can be put on the thinking stone.
     public enum Thing { Fruit, Meat, Wood, Stone, Shell, Fire, Hide }
 
-    /// The 15 ideas, which two things lead to each, and what they do.
+    /// The 15 ideas, which two things lead to each, and what they do. (Tribes that eat only plants or only meat have 14.)
     public static class Ideas
     {
         public class Info
@@ -25,11 +25,14 @@ namespace Spork.TribeStage
 
         /// What lies on the stone costs this many each (fire is free).
         public const int Cost = 2;
-        public const int Count = 15;
+        public static int Count => All.Length;
 
         static Info I(Idea idea, Thing a, Thing b, string how, string does, string hint, bool later = false) => new Info { idea = idea, a = a, b = b, how = how, does = does, hint = hint, later = later };
 
-        public static readonly Info[] All =
+        /// The ideas this tribe can have.
+        public static Info[] All => !TribeDiet.Meat ? PlantEaters : !TribeDiet.Plants ? MeatEaters : Anything;
+
+        static readonly Info[] Anything =
         {
             I(Idea.Cooking, Thing.Meat, Thing.Fire, "Meat, roasted over the fire.", "Hunters bring twice as much meat.", "Dinner could be so much better."),
             I(Idea.Baskets, Thing.Fruit, Thing.Wood, "Thin twigs woven into something to put fruit in.", "Everyone carries twice as much.", "Something to carry more fruit with."),
@@ -48,8 +51,29 @@ namespace Spork.TribeStage
             I(Idea.Rafts, Thing.Wood, Thing.Hide, "Logs to float on, and a hide for a sail.", "A raft in your tribe's colour lies at the beach. One day you will sail it.", "It floats, but how do we catch the wind?", true),
         };
 
+        /// Without meat they bake their fruit, and nobody thinks of fishing.
+        static readonly Info[] PlantEaters = Anything.Where(i => i.idea != Idea.Fishing).Select(i => i.idea == Idea.Cooking
+            ? I(Idea.Cooking, Thing.Fruit, Thing.Fire, "Fruit, baked by the fire till it is soft and sweet.", "Gatherers bring twice as much fruit.", "Dinner could be so much better.") : i).ToArray();
+
+        /// Without fruit there is nothing to plant, and the red for their faces comes from a stone.
+        static readonly Info[] MeatEaters = Anything.Where(i => i.idea != Idea.Garden).Select(i => i.idea switch
+        {
+            Idea.Baskets => I(Idea.Baskets, Thing.Meat, Thing.Wood, "Thin twigs woven into something to put meat in.", "Everyone carries twice as much.", "Something to carry more meat with."),
+            Idea.FacePaint => I(Idea.FacePaint, Thing.Stone, Thing.Fire, "A red stone, baked in the fire and ground to dust.", "Your tribe wears its own colours.", "That red dust never comes off. Hmm..."),
+            _ => i,
+        }).ToArray();
+
+        /// What strangers like, among the ideas this tribe can have.
+        public static int[] Liked(int[] likes)
+        {
+            var can = likes.Select(i => Of((Idea)i) != null ? i : (int)((Idea)i == Idea.Garden ? Idea.Fishing : Idea.Garden)).ToArray();
+            for (int i = 1; i < can.Length; i++) if (can[i] == can[i - 1]) can[i] = (int)Idea.Drums;
+            return can;
+        }
+
         static readonly (Thing a, Thing b, string words)[] Silly =
         {
+            (Thing.Wood, Thing.Shell, "A stick with a shell on it. Very pretty. What is it for?"),
             (Thing.Fruit, Thing.Meat, "It tastes of fruit. And of meat. Nobody wants any more."),
             (Thing.Fruit, Thing.Stone, "The stone is sticky now. So is everybody else."),
             (Thing.Fruit, Thing.Fire, "Pop! Hot fruit, all over the village."),
@@ -70,7 +94,7 @@ namespace Spork.TribeStage
         public static BuildingKind? HutOf(Idea idea) => idea switch
         {
             Idea.Baskets => BuildingKind.Gathering, Idea.Garden => BuildingKind.Gathering,
-            Idea.Spears => BuildingKind.Hunting, Idea.Slings => BuildingKind.Hunting, Idea.Cooking => BuildingKind.Hunting,
+            Idea.Spears => BuildingKind.Hunting, Idea.Slings => BuildingKind.Hunting, Idea.Cooking => TribeDiet.Meat ? BuildingKind.Hunting : BuildingKind.Gathering,
             Idea.Fishing => BuildingKind.Fishing,
             _ => null,
         };

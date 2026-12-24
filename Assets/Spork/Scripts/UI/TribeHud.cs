@@ -122,7 +122,7 @@ namespace Spork.UI
         RectTransform tip;
 
         static readonly Job[] Jobs = { Job.Gatherer, Job.Hunter, Job.Builder, Job.Guard, Job.Fisher };
-        static readonly string[] Does = { "fruit and shells", "meat and hides", "builds, wood, stone", "keeps watch", "fish from the sea" };
+        static string[] Does => new[] { TribeDiet.Plants ? "fruit and shells" : "shells", TribeDiet.Meat ? "meat and hides" : "hides", "builds, wood, stone", "keeps watch", "fish from the sea" };
         /// The fishers' line, which is only there with a hut to fish from.
         readonly List<GameObject> fisherLine = new List<GameObject>();
         RectTransform jobsBox;
@@ -164,7 +164,7 @@ namespace Spork.UI
             {
                 int i = (int)Row[n];
                 var spot = goodSpot[i] = UiKit.Rect("good " + Row[n], stores.transform);
-                spot.gameObject.SetActive(Row[n] == Good.Fruit || Row[n] == Good.Wood || Row[n] == Good.Stone);
+                spot.gameObject.SetActive(Row[n] == TribeDiet.Kind(Good.Food) || Row[n] == Good.Wood || Row[n] == Good.Stone);
                 var dot = UiKit.Box(spot, "picture", Color.white, Pictures.Of(Row[n]));
                 dot.type = Image.Type.Simple;
                 dot.raycastTarget = false;

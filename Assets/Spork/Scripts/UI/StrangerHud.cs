@@ -303,7 +303,7 @@ namespace Spork.UI
             askButton.gameObject.SetActive(invite || !t.Full && !going && !war && !pays && (f.Ask == Ask.Bring || f.Ask == Ask.Help));
             if (invite) askButton.GetComponentInChildren<Text>().text = "Invite them to a feast: " + Strangers.FeastFood + " food";
             else if (f.Ask != Ask.None) askButton.GetComponentInChildren<Text>().text = f.Ask == Ask.Bring ? "Bring " + f.much + " " + Strangers.Name(f.Good) + " (have " + game.home.Count(f.Good) + ")" : "Send " + Strangers.Helpers + " to help";
-            likes.text = "<b>What they like</b>\n" + string.Join("\n", t.entry.likes.Select(i => t.liked.Contains(i) ? Ideas.Name((Idea)i) + ": you have it!" : "An idea: <i>" + Ideas.Of((Idea)i).hint + "</i>"));
+            likes.text = "<b>What they like</b>\n" + string.Join("\n", Ideas.Liked(t.entry.likes).Select(i => t.liked.Contains(i) ? Ideas.Name((Idea)i) + ": you have it!" : "An idea: <i>" + Ideas.Of((Idea)i).hint + "</i>"));
             bool gifts = game.home.Knows(Idea.Gifts);
             giftButton.gameObject.SetActive(!t.gifted && !t.Full && !war && !pays);
             attackButton.gameObject.SetActive(t.CanBeAttacked);

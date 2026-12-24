@@ -81,13 +81,13 @@ namespace Spork.UI
             backButton = Press(root, "Back", "Back", 20, Close);
             Put(backButton, 1064f, 22f, 108f, 44f);
 
-            var things = (Thing[])Enum.GetValues(typeof(Thing));
+            var things = ((Thing[])Enum.GetValues(typeof(Thing))).Where(TribeDiet.Has).ToArray();
             for (int i = 0; i < things.Length; i++)
             {
                 var t = things[i];
                 var b = Press(root, "thing " + t, "", 16, () => Pick(t));
-                // Four, and three below them in the middle.
-                Put(b, 32f + i % 4 * 124f + i / 4 * 62f, 122f + i / 4 * 134f, 116f, 124f);
+                // Four, and the others below them in the middle.
+                Put(b, 32f + i % 4 * 124f + i / 4 * (8 - things.Length) * 62f, 122f + i / 4 * 134f, 116f, 124f);
                 Picture(b.transform, Pictures.Of(t), 0f).rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-38f, -80f), new Vector2(38f, -4f));
                 var name = b.GetComponentInChildren<Text>();
                 name.text = t.ToString();

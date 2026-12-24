@@ -179,6 +179,7 @@ namespace Spork.WarStage
             // (The sea map draws every island first.)
             for (int i = 0; i < Isles.Many; i++) { WarMap.Draw(data.war.MapOf(i, data.map)); FarLands.Of(data.war.MapOf(i, data.map)); }
             Island.Use(data.war.MapOf(data.war.at, data.map));
+            TribeDiet.Set(data.creature);
             UiKit.tribe = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;

@@ -15,7 +15,7 @@ namespace Spork.EditorTools
     public static partial class SporkBuilder
     {
         static readonly System.Action[] TribeChecksA = { CheckTribeMaker, BuildTribeStage, CheckWayFinder, CheckTribeOrders, CheckVillage, CheckIdeas, CheckIdeasIslands, CheckWorkHuts, CheckHutJobs, CheckSheds, CheckFirstFire, CheckTribeSave, CheckTutorial, CheckFireParty, CheckDances, CheckTribeSounds, CheckSharedIsland, CheckTribeDress, CheckTribeEnding };
-        static readonly System.Action[] TribeChecksB = { CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckFeast, CheckTribeMap, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeWild, CheckTribeSpeed,
+        static readonly System.Action[] TribeChecksB = { CheckStrangers, CheckStrangersIslands, CheckTribeFights, CheckRaids, CheckFeast, CheckTribeMap, CheckTribeWall, CheckTribeWallIslands, CheckDream, CheckTribeColours, CheckTribeFeel, CheckThinkingHut, CheckTribeWild, CheckTribeDiet, CheckTribeSpeed,
             RenderTribePreviews, RenderVillagePreviews, RenderIdeasPreviews, RenderStrangersPreviews, RenderFightPreviews, RenderWorkHutPreviews, RenderShedPreviews, RenderFeastPreviews, RenderSharedPreviews, RenderEndingPreviews };
 
         /// Runs just the tribe stage's checks, in one go (CheckEverything runs these too).

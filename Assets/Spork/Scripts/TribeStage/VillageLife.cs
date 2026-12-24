@@ -59,7 +59,8 @@ namespace Spork.TribeStage
         public void StartLife(TribeStageGame g, params int[] has)
         {
             game = g;
-            for (int i = 0; i < Kinds && i < has.Length; i++) goods[i] = has[i];
+            // (Food they don't eat, from an older save, counts as what they do.)
+            for (int i = 0; i < Kinds && i < has.Length; i++) goods[(int)TribeDiet.Kind((Good)i)] += has[i];
             stone = new GameObject("thinking stone").AddComponent<ThinkingStone>();
             stone.Init(g, this);
             FireLight(0f);
@@ -85,15 +86,17 @@ namespace Spork.TribeStage
             foreach (var b in buildings) if (WorkHuts.Is(b.kind) && b.Done) game.buildings.LayTools(b);
         }
 
-        /// How much one brings from some work: twice as much meat once they can cook, twice as much of all with baskets.
-        public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (s.work == Work.Hunt && Uses(Idea.Cooking) ? 2 : 1) * (Uses(Idea.Baskets) ? 2 : 1);
+        /// How much one brings from some work: twice as much meat (or fruit, for plant eaters) once they can cook, twice as much of
+        /// all with baskets.
+        public int Carries(Worksite s) => s.work == Work.Dropped ? s.much : s.Brings * (Cooks(s.work) && Uses(Idea.Cooking) ? 2 : 1) * (Uses(Idea.Baskets) ? 2 : 1);
+        static bool Cooks(Work w) => TribeDiet.Meat ? w == Work.Hunt : w == Work.Fruit || w == Work.Garden;
 
         /// How much longer some work takes: without rods they scoop up fish with a net.
         public const float NetSlow = 4f;
         public float Slow(Worksite s) => s.work == Work.Fish && !Uses(Idea.Fishing) ? NetSlow : 1f;
 
         /// The hides that come along with a hunter's meat.
-        public int Hides(Worksite s) => s.work == Work.Hunt ? Uses(Idea.Baskets) ? 4 : 2 : 0;
+        public int Hides(Worksite s) => s.work == Work.Hunt && s.Gives != Good.Hide ? Uses(Idea.Baskets) ? 4 : 2 : 0;
 
         /// How much faster they walk here: on the paths in and round the village.
         public const float PathSpeed = 4f / 3f;
@@ -170,8 +173,8 @@ namespace Spork.TribeStage
 
         public void Put(Good g, int much)
         {
-            if (g == Good.Food) g = Good.Fruit;
-            goods[(int)g] = Mathf.Min(Limit, goods[(int)g] + much);
+            g = TribeDiet.Kind(g);
+            goods[(int)g] = Mathf.Max(goods[(int)g], Mathf.Min(Limit, goods[(int)g] + much));
             Heaps();
         }
 
@@ -336,12 +339,12 @@ namespace Spork.TribeStage
             switch (m.job)
             {
                 case Job.Gatherer:
-                    bool shells = Count(Good.Shell) * ShellShare < Count(Good.Food);
+                    bool shells = !TribeDiet.Plants || Count(Good.Shell) * ShellShare < Count(Good.Food);
                     site = shells ? Get(Work.Shell, Good.Shell, out spot) : Get(Work.Fruit, Good.Fruit, out spot);
                     if (site == null) site = shells ? Get(Work.Fruit, Good.Fruit, out spot) : Get(Work.Shell, Good.Shell, out spot);
                     break;
                 case Job.Hunter:
-                    site = Get(Work.Hunt, Good.Meat, out spot);
+                    site = Get(Work.Hunt, TribeDiet.Kind(Good.Meat) == Good.Meat ? Good.Meat : Good.Hide, out spot);
                     break;
                 case Job.Fisher:
                     site = Get(Work.Fish, Good.Fish, out spot);

@@ -377,7 +377,7 @@ namespace Spork.TribeStage
         /// An idea of yours that they like wins a heart, once each.
         void LookAtIdeas(StrangerTribe t)
         {
-            foreach (int idea in t.entry.likes)
+            foreach (int idea in Ideas.Liked(t.entry.likes))
             {
                 if (t.liked.Contains(idea) || !game.home.Knows((Idea)idea)) continue;
                 t.liked.Add(idea);

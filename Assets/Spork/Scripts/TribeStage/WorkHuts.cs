@@ -12,7 +12,7 @@ namespace Spork.TribeStage
     public static class WorkHuts
     {
         internal static readonly Color Straw = new Color(0.9f, 0.7f, 0.36f), DarkStraw = new Color(0.68f, 0.48f, 0.24f), Leaf = new Color(0.36f, 0.66f, 0.42f), PaleLeaf = new Color(0.52f, 0.76f, 0.42f),
-            Fruit = new Color(0.9f, 0.24f, 0.2f), Bone = new Color(0.97f, 0.93f, 0.82f), Skin = new Color(0.85f, 0.6f, 0.36f), DarkSkin = new Color(0.58f, 0.36f, 0.22f),
+            Fruit = new Color(0.9f, 0.24f, 0.2f), Baked = new Color(0.8f, 0.38f, 0.16f), Bone = new Color(0.97f, 0.93f, 0.82f), Skin = new Color(0.85f, 0.6f, 0.36f), DarkSkin = new Color(0.58f, 0.36f, 0.22f),
             Plank = new Color(0.66f, 0.47f, 0.33f), Board = new Color(0.45f, 0.5f, 0.52f), DarkBoard = new Color(0.36f, 0.41f, 0.45f), Net = new Color(0.88f, 0.84f, 0.7f), Fish = new Color(1f, 0.6f, 0.25f);
 
         public static bool Is(BuildingKind k) => k == BuildingKind.Gathering || k == BuildingKind.Hunting || k == BuildingKind.Fishing;
@@ -63,8 +63,18 @@ namespace Spork.TribeStage
             }
             Piece("low leaves", Leaf, b => Leaves(b, 9, 0f, 1.62f, 3f, 2.5f));
             Piece("high leaves", PaleLeaf, b => Leaves(b, 7, 0.5f, 2.2f, 3.2f, 1.75f));
-            Piece("fruit", Fruit, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 3.42f, 0f), Vector3.zero, new Vector3(0.4f, 0.38f, 0.4f)), 14, 9));
-            Piece("stalk", Island.Bark, b => Stick(b, new Vector3(0f, 3.75f, 0f), new Vector3(0.1f, 4.1f, 0f), 0.06f, 0.04f));
+            if (!TribeDiet.Plants)
+            {
+                // (Meat eaters gather shells: a big one stands on top.)
+                var shell = new GameObject("shell").transform;
+                shell.SetParent(root, false);
+                shell.localPosition = new Vector3(0f, 3.62f, 0f);
+                shell.localRotation = Quaternion.Euler(-74f, 0f, 0f);
+                shell.localScale = Vector3.one * 1.9f;
+                Village.Piece(shell, "top shell", Worksites.ShellMesh, CellAssets.part, Worksites.ShellColors[1]);
+            }
+            else Piece("fruit", Fruit, b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 3.42f, 0f), Vector3.zero, new Vector3(0.4f, 0.38f, 0.4f)), 14, 9));
+            if (TribeDiet.Plants) Piece("stalk", Island.Bark, b => Stick(b, new Vector3(0f, 3.75f, 0f), new Vector3(0.1f, 4.1f, 0f), 0.06f, 0.04f));
             Door(root, key, b => Sheet(b, 6, 4, (u, v) => { float y = v * 1.42f; return Round(Front + (u * 2f - 1f) * 0.36f * Mathf.Sqrt(1f - v * v * 0.92f), Wide(y) + 0.19f, y); }), 0.72f, 2.75f);
         }
 
@@ -198,14 +208,28 @@ namespace Spork.TribeStage
         public static void Tools(BuildingKind kind, Transform root, Predicate<Idea> known)
         {
             void Piece(string name, Color c, Action<MeshKit.Builder> build) => Village.Piece(root, name, MeshKit.Cached("work hut " + name, build), CellAssets.part, c);
+            // Something to eat on a stick over a few coals, beside the hut: meat, or fruit for plant eaters.
+            void Spit(float x, float z)
+            {
+                Piece("spit" + (TribeDiet.Meat ? "" : " for fruit"), Log, b =>
+                {
+                    foreach (float s in new[] { -1f, 1f }) foreach (float t in new[] { -1f, 1f }) Stick(b, new Vector3(x + t * 0.18f, 0f, z + s * 0.62f), new Vector3(x - t * 0.06f, 0.88f, z + s * 0.62f), 0.045f, 0.035f);
+                    Stick(b, new Vector3(x, 0.77f, z - 0.75f), new Vector3(x, 0.77f, z + 0.75f), 0.035f, 0.035f);
+                });
+                if (!TribeDiet.Meat) Piece("baked fruit", Baked, b => { for (int i = -1; i <= 1; i++) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, 0.77f, z + i * 0.33f), Vector3.zero, new Vector3(0.16f, 0.17f, 0.15f)), 9, 7); });
+                else Piece("roast", new Color(0.62f, 0.25f, 0.18f), b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, 0.77f, z), Vector3.zero, new Vector3(0.19f, 0.19f, 0.36f)), 10, 7, 0.06f, 4));
+                Village.Piece(root, "cooking coals", MeshKit.Cached("work hut coals" + (TribeDiet.Meat ? "" : " for fruit"), b => { for (int i = 0; i < 7; i++) { float a = i * 2.4f, r = 0.07f * i * 0.6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x + Mathf.Cos(a) * r, 0.07f, z + Mathf.Sin(a) * r), Vector3.zero, new Vector3(0.12f, 0.09f, 0.12f)), 6, 4, 0.15f, i + 1); } }), CellAssets.glow, new Color(1.5f, 0.4f, 0.08f));
+            }
             if (kind == BuildingKind.Gathering)
             {
                 var spots = new[] { new Vector3(-1.5f, 0f, 1.6f), new Vector3(-0.98f, 0f, 2.1f) };
                 if (known(Idea.Baskets))
                 {
                     Piece("baskets", Straw, b => { foreach (var p in spots) { MeshKit.Cone(b, Up(p.x, 0f, p.z), 12, 0.24f, 0.36f, 0.34f); MeshKit.Cone(b, Up(p.x, 0.34f, p.z), 12, 0.37f, 0.07f, 0.37f); } });
-                    Piece("basket fruit", Fruit, b => { foreach (var p in spots) for (int i = 0; i < 7; i++) { float a = i * 1.05f, r = i == 6 ? 0f : 0.2f; MeshKit.Sphere(b, MeshKit.TRS(p + new Vector3(Mathf.Cos(a) * r, i == 6 ? 0.55f : 0.44f, Mathf.Sin(a) * r), Vector3.zero, Vector3.one * 0.13f), 7, 5); } });
+                    if (!TribeDiet.Plants) Piece("basket shells", Worksites.ShellColors[1], b => { foreach (var p in spots) for (int i = 0; i < 7; i++) { float a = i * 1.05f, r = i == 6 ? 0f : 0.2f; MeshKit.Cone(b, MeshKit.TRS(p + new Vector3(Mathf.Cos(a) * r, i == 6 ? 0.5f : 0.4f, Mathf.Sin(a) * r), new Vector3(-90f, i * 47f, 0f), Vector3.one), 7, 0.13f, 0.15f, 0.02f); } });
+                    else Piece("basket fruit", Fruit, b => { foreach (var p in spots) for (int i = 0; i < 7; i++) { float a = i * 1.05f, r = i == 6 ? 0f : 0.2f; MeshKit.Sphere(b, MeshKit.TRS(p + new Vector3(Mathf.Cos(a) * r, i == 6 ? 0.55f : 0.44f, Mathf.Sin(a) * r), Vector3.zero, Vector3.one * 0.13f), 7, 5); } });
                 }
+                if (!TribeDiet.Meat && known(Idea.Cooking)) Spit(2.35f, -0.2f);
                 if (known(Idea.Garden))
                 {
                     // A rake against the wall, and seedlings in a tray.
@@ -252,18 +276,7 @@ namespace Spork.TribeStage
                     });
                     Piece("sling stones", Island.RockColor, b => { for (int i = 0; i < 6; i++) { float a = i * 1.257f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(1.72f + (i == 5 ? 0f : Mathf.Cos(a) * 0.17f), i == 5 ? 0.27f : 0.1f, 2.18f + (i == 5 ? 0f : Mathf.Sin(a) * 0.14f)), Vector3.zero, Vector3.one * 0.12f), 7, 5); } });
                 }
-                if (known(Idea.Cooking))
-                {
-                    // Meat on a stick over a few coals, beside the tent.
-                    const float x = 2.12f, z = 0.35f;
-                    Piece("spit", Log, b =>
-                    {
-                        foreach (float s in new[] { -1f, 1f }) foreach (float t in new[] { -1f, 1f }) Stick(b, new Vector3(x + t * 0.18f, 0f, z + s * 0.62f), new Vector3(x - t * 0.06f, 0.88f, z + s * 0.62f), 0.045f, 0.035f);
-                        Stick(b, new Vector3(x, 0.77f, z - 0.75f), new Vector3(x, 0.77f, z + 0.75f), 0.035f, 0.035f);
-                    });
-                    Piece("roast", new Color(0.62f, 0.25f, 0.18f), b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x, 0.77f, z), Vector3.zero, new Vector3(0.19f, 0.19f, 0.36f)), 10, 7, 0.06f, 4));
-                    Village.Piece(root, "cooking coals", MeshKit.Cached("work hut coals", b => { for (int i = 0; i < 7; i++) { float a = i * 2.4f, r = 0.07f * i * 0.6f; MeshKit.Sphere(b, MeshKit.TRS(new Vector3(x + Mathf.Cos(a) * r, 0.07f, z + Mathf.Sin(a) * r), Vector3.zero, new Vector3(0.12f, 0.09f, 0.12f)), 6, 4, 0.15f, i + 1); } }), CellAssets.glow, new Color(1.5f, 0.4f, 0.08f));
-                }
+                if (TribeDiet.Meat && known(Idea.Cooking)) Spit(2.12f, 0.35f);
             }
             else if (known(Idea.Fishing))
             {

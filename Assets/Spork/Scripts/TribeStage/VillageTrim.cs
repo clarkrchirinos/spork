@@ -294,9 +294,10 @@ namespace Spork.TribeStage
                     Piece("crystals", TribeDress.Ice, m => { MeshKit.Crystal(m, at * MeshKit.TRS(new Vector3(0f, 0.5f, 0f), new Vector3(4f, 15f, 6f), new Vector3(0.17f, 0.5f, 0.17f))); MeshKit.Crystal(m, at * MeshKit.TRS(new Vector3(0.17f, 0.32f, 0.1f), new Vector3(20f, 0f, -28f), new Vector3(0.1f, 0.3f, 0.1f))); });
                     break;
                 default:
-                    // Two sticks in the sand with fish drying between them.
+                    // Two sticks in the sand with fish drying between them (or slices of fruit, if yours eat only plants).
                     Piece("sticks", StrangerHuts.Pole, m => { foreach (float x in new[] { -0.6f, 0.6f }) StrangerHuts.Stick(m, P(x, -0.3f, 0f), P(x * 0.95f, 1.3f, 0f), 0.05f, 0.04f); StrangerHuts.Stick(m, P(-0.75f, 1.22f, 0f), P(0.75f, 1.22f, 0f), 0.03f, 0.03f); });
-                    Piece("fruit", new Color(1f, 0.6f, 0.25f), m => { for (int i = -1; i <= 1; i++) { MeshKit.Sphere(m, at * MeshKit.TRS(new Vector3(i * 0.34f, 0.92f, 0f), new Vector3(0f, i * 20f, 0f), new Vector3(0.1f, 0.2f, 0.05f)), 10, 8); MeshKit.Cone(m, at * MeshKit.TRS(new Vector3(i * 0.34f, 1.06f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(1f, 0.4f, 1f)), 7, 0.03f, 0.14f, 0.1f); } });
+                    if (!TribeDiet.Meat) Piece("drying fruit", JobWear.GoodColor(Good.Fruit), m => { for (int i = -2; i <= 2; i++) MeshKit.Sphere(m, at * MeshKit.TRS(new Vector3(i * 0.24f, 1.06f, 0f), new Vector3(0f, i * 25f, 0f), new Vector3(0.1f, 0.12f, 0.045f)), 10, 8); });
+                    else Piece("fruit", new Color(1f, 0.6f, 0.25f), m => { for (int i = -1; i <= 1; i++) { MeshKit.Sphere(m, at * MeshKit.TRS(new Vector3(i * 0.34f, 0.92f, 0f), new Vector3(0f, i * 20f, 0f), new Vector3(0.1f, 0.2f, 0.05f)), 10, 8); MeshKit.Cone(m, at * MeshKit.TRS(new Vector3(i * 0.34f, 1.06f, 0f), new Vector3(-90f, 0f, 0f), new Vector3(1f, 0.4f, 1f)), 7, 0.03f, 0.14f, 0.1f); } });
                     break;
             }
         }

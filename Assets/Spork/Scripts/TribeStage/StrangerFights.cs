@@ -138,7 +138,7 @@ namespace Spork.TribeStage
             var who = t.village.members.FindLast(m => m.CanFight && m.state == Member.State.Working);
             if (who == null) { t.payIn = 5f; return; }
             t.payIn = PayEvery;
-            who.Bring(Payment[rnd.Next(Payment.Length)], t.Standing == Standing.Friend ? FriendGives : Pays);
+            who.Bring(TribeDiet.Kind(Payment[rnd.Next(Payment.Length)]), t.Standing == Standing.Friend ? FriendGives : Pays);
         }
 
         public void Paid(Member m)

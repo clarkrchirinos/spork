@@ -59,10 +59,10 @@ namespace Spork.TribeStage
 
         public bool Free(Member m) => work == Work.Build || work == Work.Hunt || work == Work.Help || taken == null || taken == m;
 
-        public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, Work.Hunt => Good.Meat, Work.Fish => Good.Fish, Work.Dropped => good, _ => Good.Fruit };
+        public Good Gives => work switch { Work.Wood => Good.Wood, Work.Stone => Good.Stone, Work.Shell => Good.Shell, Work.Hunt => TribeDiet.Meat ? Good.Meat : Good.Hide, Work.Fish => Good.Fish, Work.Dropped => good, _ => Good.Fruit };
         /// How long the work takes (seconds; buildings have their own), and how much it brings.
         public float Time => work switch { Work.Fruit => 2.5f, Work.Shell => 1.5f, Work.Wood => 5f, Work.Stone => 6f, Work.Fish => 5f, Work.Garden => 2f, Work.Dropped => 0.6f, _ => 1f };
-        public int Brings => work switch { Work.Shell => 2, Work.Hunt => 6, Work.Build => 0, Work.Think => 0, Work.Dropped => much, _ => 3 };
+        public int Brings => work switch { Work.Shell => 2, Work.Hunt => TribeDiet.Meat ? 6 : 2, Work.Build => 0, Work.Think => 0, Work.Dropped => much, _ => 3 };
 
         public string Words => work switch
         {
@@ -104,7 +104,8 @@ namespace Spork.TribeStage
             home = homeAt;
             food = new GameObject("Food").AddComponent<LandFood>();
             food.transform.SetParent(transform, false);
-            food.Init(island);
+            // (For meat eaters there is no fruit in the trees, and there are no berry bushes. Those trees are only good for wood.)
+            if (TribeDiet.Plants) food.Init(island);
             foreach (var t in food.trees)
             {
                 var o = t.o;
@@ -113,7 +114,7 @@ namespace Spork.TribeStage
             foreach (var b in food.bushes) all.Add(new Worksite { work = Work.Fruit, bush = b, at = b.at, radius = 0.6f, middle = b.at + Vector3.up * 0.5f, size = 0.9f });
             foreach (var o in island.obstacles)
             {
-                if (o.tree && o.fruit) continue;
+                if (o.tree && o.fruit && TribeDiet.Plants) continue;
                 var at = new Vector3(o.at.x, o.foot, o.at.y);
                 all.Add(o.tree ? new Worksite { work = Work.Wood, at = at, radius = o.radius, middle = new Vector3(o.at.x, o.crown + o.spread * 0.35f, o.at.y), size = o.spread * 1.1f }
                     : new Worksite { work = Work.Stone, at = at, radius = o.radius, middle = at + Vector3.up * (o.top - o.foot) * 0.4f, size = o.radius * 1.15f });
@@ -126,7 +127,7 @@ namespace Spork.TribeStage
         public void Sort() => all.Sort((a, b) => Flat(a.at - home).CompareTo(Flat(b.at - home)));
         static float Flat(Vector3 d) => d.x * d.x + d.z * d.z;
 
-        static Mesh ShellMesh => MeshKit.Cached("tribeShell", b =>
+        public static Mesh ShellMesh => MeshKit.Cached("tribeShell", b =>
         {
             // A fan of ribs from one corner.
             for (int i = -3; i <= 3; i++)

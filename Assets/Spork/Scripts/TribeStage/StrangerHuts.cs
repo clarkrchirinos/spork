@@ -512,6 +512,7 @@ namespace Spork.TribeStage
             Good[] things = shape == 0 ? new[] { Good.Fruit, Good.Wood, Good.Shell } : shape == 1 ? new[] { Good.Meat, Good.Hide, Good.Stone } : shape == 2 ? new[] { Good.Wood, Good.Stone, Good.Meat } : new[] { Good.Fish, Good.Shell, Good.Fruit };
             for (int i = 0; i < things.Length; i++)
             {
+                things[i] = TribeDiet.Kind(things[i]);
                 var heap = new GameObject("shed goods").transform;
                 heap.SetParent(root, false);
                 heap.localPosition = new Vector3(2.55f, 0f, (i - 1) * 0.72f);

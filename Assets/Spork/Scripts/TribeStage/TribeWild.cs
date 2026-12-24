@@ -133,12 +133,12 @@ namespace Spork.TribeStage
             }
         }
 
-        /// A wild one was beaten: it leaves its meat, and another one comes after a while. A giant only goes home.
+        /// A wild one was beaten: it leaves its meat (its hide, for plant eaters), and another one comes after a while. A giant only goes home.
         public void Beaten(Member m)
         {
             if (m.Giant) { DrivenOff(); return; }
             game.look.puffs.Burst(m.Middle, 0.4f, 12, 1.8f, 0.8f, 0.4f, new Color(1f, 1f, 1f, 0.6f));
-            game.fights.Drop(Good.Meat, 6, m.Position);
+            game.fights.Drop(TribeDiet.Meat ? Good.Meat : Good.Hide, TribeDiet.Meat ? 6 : 2, m.Position);
             m.GoAway();
         }
 

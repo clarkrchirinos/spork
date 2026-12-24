@@ -61,15 +61,16 @@ namespace Spork.EditorTools
             Debug.Log("[Spork] Built " + TribeScenePath);
         }
 
-        static TribeStageGame OpenTribeStage(int map = 0)
+        static TribeStageGame OpenTribeStage(int map = 0, CreatureDesign creature = null)
         {
             ReleaseUiInput();
             if (!File.Exists(TribeScenePath)) BuildTribeStage();
             EditorSceneManager.OpenScene(TribeScenePath, OpenSceneMode.Single);
             var game = Object.FindAnyObjectByType<TribeStageGame>();
             Random.InitState(5);
-            game.BuildWorld(map);
-            game.Begin(CreatureDesign.Starter());
+            creature ??= CreatureDesign.Starter();
+            game.BuildWorld(map, creature);
+            game.Begin(creature);
             return game;
         }
 

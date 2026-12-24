@@ -402,10 +402,11 @@ namespace Spork.TribeStage
                 if (!prey.Struck(village.Uses(Idea.Spears) ? SpearHit : 1f)) { if (gap <= close) prey.HitBack(this); return; }
                 if (gap <= close) { Got(village.Carries(site)); return; }
                 // Hit from far off: it has to go and get the meat.
-                fetch = new GameObject("meat").transform;
+                fetch = new GameObject(TribeDiet.Meat ? "meat" : "hide").transform;
                 fetch.SetParent(village.transform, false);
                 fetch.position = new Vector3(prey.Position.x, finder.GroundY(prey.Position.x, prey.Position.z), prey.Position.z);
-                ThinkingStone.MeatModel(fetch);
+                if (TribeDiet.Meat) ThinkingStone.MeatModel(fetch);
+                else Village.Piece(fetch, "heap", JobWear.GoodMesh(Good.Hide, 1), CellAssets.part, JobWear.GoodColor(Good.Hide));
                 tries = 0;
                 GoTo(fetch.position);
                 return;

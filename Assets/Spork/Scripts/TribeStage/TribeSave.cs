@@ -101,8 +101,11 @@ namespace Spork.TribeStage
         public void Restore(TribeSave s, CreatureDesign creature)
         {
             eaten = s.eaten;
+            var back = new List<(Good good, int much)>();
             foreach (var k in s.members)
             {
+                // (Nobody fishes in a tribe that eats only plants.)
+                if ((Job)k.job == Job.Fisher && !TribeDiet.Has(BuildingKind.Fishing)) k.job = (int)Job.Gatherer;
                 bool other = !string.IsNullOrEmpty(k.looks);
                 var m = game.Join(this, other ? JsonUtility.FromJson<CreatureDesign>(k.looks) : creature, (Job)k.job, k.chief, other ? Member.ChiefSize : 1f);
                 m.strong = other;
@@ -112,13 +115,15 @@ namespace Spork.TribeStage
                 if (k.grown < 1f) m.Grow(k.grown);
                 if (k.resting > 0f) m.Rest(k.resting);
                 if (k.load <= 0) continue;
-                m.carrying = (Good)k.carrying;
+                m.carrying = TribeDiet.Kind((Good)k.carrying);
                 m.load = k.load;
                 m.hides = k.hides;
                 m.wear.Carry(m.carrying);
             }
             foreach (var k in s.buildings)
             {
+                // A building that this tribe has no use for any more: what it cost comes back.
+                if (!TribeDiet.Has((BuildingKind)k.kind)) { back.AddRange(Buildings.Of((BuildingKind)k.kind).Price); continue; }
                 var b = game.buildings.Put((BuildingKind)k.kind, k.at, k.far, k.progress, k.gates, k.yaw < 0f ? (float?)null : k.yaw);
                 if (b.Done) Finished(b, false);
                 b.crop = k.crop;
@@ -129,14 +134,27 @@ namespace Spork.TribeStage
             if (s.version < 1 && !stone.Built && game.buildings.Room(BuildingKind.Thinking) is Vector3 room)
                 Finished(game.buildings.Put(BuildingKind.Thinking, room, room, 1f), false);
             foreach (var k in s.eggs) PutEgg(k.at, k.left);
-            foreach (int i in s.ideas) stone.found.Add((Idea)i);
-            for (int i = 0; i + 1 < s.tried.Count; i += 2) stone.tried.Add(((Thing)s.tried[i], (Thing)s.tried[i + 1]));
+            foreach (int i in s.ideas) if (Ideas.Of((Idea)i) != null) stone.found.Add((Idea)i);
+            // (A pair that was no good before may lead to something now, and the other way round.)
+            for (int i = 0; i + 1 < s.tried.Count; i += 2)
+            {
+                Thing a = (Thing)s.tried[i], b = (Thing)s.tried[i + 1];
+                if (TribeDiet.Has(a) && TribeDiet.Has(b) && Ideas.From(a, b) == Idea.None) stone.tried.Add((a, b));
+            }
             // (What was known worked without a hut then, so they get the huts for it.)
             if (s.version < 2)
                 foreach (var hut in new[] { BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Fishing })
                     if (Ideas.In(hut).Any(Knows) && !Stands(hut) && game.buildings.Room(hut) is Vector3 place) Finished(game.buildings.Put(hut, place, place, 1f), false);
             foreach (var idea in stone.found.ToList()) Learned(idea);
-            if (s.lying.Count == 2) stone.Lay((Thing)s.lying[0], (Thing)s.lying[1], s.tinkered);
+            if (s.lying.Count == 2)
+            {
+                Thing a = (Thing)s.lying[0], b = (Thing)s.lying[1];
+                if (TribeDiet.Has(a) && TribeDiet.Has(b)) stone.Lay(a, b, s.tinkered);
+                else back.AddRange(Ideas.Price(a, b));
+            }
+            foreach (var (good, much) in back) Put(good, much);
+            if (s.buildings.Exists(k => !TribeDiet.Has((BuildingKind)k.kind)))
+                game.hud.Event(TribeDiet.Plants ? "Your tribe only eats plants, so the fishing hut is gone. What it cost is back in your store." : "Your tribe only eats meat, so the gardens are gone. What they cost is back in your store.", 9f);
         }
     }
 }

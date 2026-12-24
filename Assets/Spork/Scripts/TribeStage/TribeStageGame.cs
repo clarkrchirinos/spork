@@ -95,7 +95,7 @@ namespace Spork.TribeStage
             // A saved game goes back to its own island, and so does the creature that has just found fire.
             var saved = SaveGame.TakePending(SceneName);
             var from = StageHandoff.TakeTribe();
-            BuildWorld(saved != null ? saved.map : from.creature != null ? from.map : Island.UseNew());
+            BuildWorld(saved != null ? saved.map : from.creature != null ? from.map : Island.UseNew(), saved != null ? saved.creature : from.creature);
             if (saved != null) LoadSave(saved);
             else
             {
@@ -114,10 +114,12 @@ namespace Spork.TribeStage
             return was;
         }
 
-        /// Builds the stage on island number map (see Island.Map).
-        public void BuildWorld(int map)
+        /// Builds the stage on island number map (see Island.Map), for a tribe of this creature: what it eats decides which food
+        /// there is.
+        public void BuildWorld(int map, CreatureDesign creature = null)
         {
             Island.Use(map);
+            TribeDiet.Set(creature);
             UI.UiKit.tribe = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
@@ -196,7 +198,8 @@ namespace Spork.TribeStage
             CellAssets.Kill(v.gameObject);
         }
 
-        /// What a new tribe has: fruit, wood (enough for the first hut), stone, shells, meat.
+        /// What a new tribe has: fruit, wood (enough for the first hut), stone, shells, meat. (Plant eaters get fruit for the meat, and
+        /// meat eaters the other way round.)
         static int[] FirstGoods => new[] { 14, Buildings.Of(BuildingKind.Hut).wood, 5, 5, 6, 0 };
 
         /// A new tribe by its fire: the chief and four others, and the friends that came along. fire: it starts with the night
@@ -205,7 +208,8 @@ namespace Spork.TribeStage
         {
             NewHome(FirstGoods);
             Join(home, creature, Job.None, true);
-            foreach (var job in new[] { Job.Gatherer, Job.Gatherer, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
+            var feeds = TribeDiet.Plants ? Job.Gatherer : Job.Hunter;
+            foreach (var job in new[] { feeds, feeds, Job.Builder, Job.Guard }) Join(home, creature, fire ? Job.None : job);
             BringPack(friends);
             strangers.Begin(Random.Range(1, 1000000));
             wild.Begin(packKinds);
@@ -650,7 +654,7 @@ namespace Spork.TribeStage
             var store = Buildings.Of(BuildingKind.Store);
             if (strangers.tribes.Exists(t => t.Raiding) || strangers.Feasting != null) return strangers.Goal();
             if (wild.GiantAtYou) return "A giant is " + (wild.doing == TribeWild.Doing.Stamping ? "stamping on your village" : "coming") + "! Pick your fighters, then click the giant.";
-            if (v.Hungry || food < 5) return "Food is running out! Send someone to a fruit tree, or make more gatherers.";
+            if (v.Hungry || food < 5) return "Food is running out! " + (TribeDiet.Plants ? "Send someone to a fruit tree, or make more gatherers." : "Send someone to hunt, or make more hunters.");
             if (jobless > 0) return jobless + (jobless == 1 ? " of your tribe has" : " of your tribe have") + " no job. " + (v.buildings.Exists(b => b.Done && WorkHuts.Is(b.kind)) ? "Pick them and click a hut for work, or click Tribe at the top left." : "Click Tribe at the top left, then + next to a job.");
             var site = v.buildings.Find(b => !b.Done);
             if (site != null) return "Your " + Buildings.Of(site.kind).name.ToLowerInvariant() + " is being built: " + Mathf.FloorToInt(site.progress * 100f) + "%.";
@@ -680,7 +684,7 @@ namespace Spork.TribeStage
                 return v.Has((Good.Wood, store.wood), (Good.Stone, store.stone)) ? "Build a store: it " + store.does + "." : "Get " + store.wood + " wood and " + store.stone + " stone for a store.";
             foreach (var kind in new[] { BuildingKind.Fishing, BuildingKind.Gathering, BuildingKind.Hunting, BuildingKind.Garden, BuildingKind.Bridge, BuildingKind.Wall })
                 if (buildings.Locked(kind) == null && !v.buildings.Exists(b => b.kind == kind) && v.Has(Buildings.Of(kind).Price)) return "You can build a " + Buildings.Of(kind).name.ToLowerInvariant() + " now: " + Buildings.Of(kind).does + ".";
-            if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring meat, and hides to try on the thinking stone.";
+            if (stone.found.Count < Ideas.Count && v.Count(Good.Hide) == 0 && v.CountOf(Job.Hunter) == 0) return "Make somebody a hunter: they bring " + (TribeDiet.Meat ? "meat, and " : "") + "hides to try on the thinking stone.";
             if (stone.found.Count < Ideas.Count && Mathf.Repeat(clock, 60f) < 30f) return "You have " + stone.found.Count + " of " + Ideas.Count + " ideas. Try two more things on the thinking stone.";
             return full ? "Your tribe is as big as it can be. Well done!" : "Make your tribe grow: " + v.members.Count + " of " + Village.MaxMembers + ".";
         }

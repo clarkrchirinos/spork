@@ -79,9 +79,11 @@ namespace Spork.TribeStage
                 t.localPosition = Table(i, 0.32f);
                 t.localRotation = Quaternion.Euler(0f, i * 50f, 0f);
                 t.localScale = Vector3.one * 0.62f;
-                Village.Piece(t, "heap", JobWear.GoodMesh(goods[i], 3), CellAssets.part, JobWear.GoodColor(goods[i]));
+                var good = TribeDiet.Kind(goods[i]);
+                Village.Piece(t, "heap", JobWear.GoodMesh(good, 3), CellAssets.part, JobWear.GoodColor(good));
             }
-            Village.Piece(root, "roast", MeshKit.Cached("feast roast", b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 1.34f, 0f), Vector3.zero, new Vector3(0.62f, 0.3f, 0.32f)), 12, 8, 0.06f, 4)), CellAssets.part, new Color(0.62f, 0.25f, 0.18f));
+            if (!TribeDiet.Meat) Village.Piece(root, "baked fruit", MeshKit.Cached("feast baked fruit", b => { for (int i = -1; i <= 1; i++) MeshKit.Sphere(b, MeshKit.TRS(new Vector3(i * 0.5f, 1.34f, 0f), Vector3.zero, new Vector3(0.24f, 0.27f, 0.27f)), 12, 8); }), CellAssets.part, WorkHuts.Baked);
+            else Village.Piece(root, "roast", MeshKit.Cached("feast roast", b => MeshKit.Sphere(b, MeshKit.TRS(new Vector3(0f, 1.34f, 0f), Vector3.zero, new Vector3(0.62f, 0.3f, 0.32f)), 12, 8, 0.06f, 4)), CellAssets.part, new Color(0.62f, 0.25f, 0.18f));
             return root;
         }
 
@@ -95,7 +97,7 @@ namespace Spork.TribeStage
             Village.Piece(root, "helping", MeshKit.Cached("feast helping", b =>
             {
                 for (int i = 0; i < 7; i++) { float a = i * Whole / 6f, r = i == 6 ? 0f : 0.15f; MeshKit.Sphere(b, MeshKit.TRS(Round(a, r, i == 6 ? 0.29f : 0.2f), Vector3.zero, Vector3.one * 0.1f), 7, 5); }
-            }), CellAssets.part, JobWear.GoodColor(Good.Fruit));
+            }), CellAssets.part, JobWear.GoodColor(Good.Food));
             return root;
         }
     }

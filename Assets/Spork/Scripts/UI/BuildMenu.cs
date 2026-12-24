@@ -39,6 +39,7 @@ namespace Spork.UI
         float nextLook, clock;
 
         public bool IsOpen => root.gameObject.activeSelf;
+        public bool Has(BuildingKind kind) => cards.ContainsKey(kind);
         public Button Of(BuildingKind kind) => cards[kind].button;
         public string Words(BuildingKind kind) => cards[kind].title.text + ": " + cards[kind].about.text + " " + cards[kind].state.text;
         public bool ShowsLock(BuildingKind kind) => cards[kind].padlock.enabled;
@@ -72,7 +73,8 @@ namespace Spork.UI
             {
                 float x = 16f + c * (Wide + Gap);
                 Put(UiKit.Label(root, Columns[c].title, 17, UiKit.Accent, TextAnchor.MiddleLeft, FontStyle.Bold), x + 4f, 58f, Wide, 28f);
-                for (int r = 0; r < Columns[c].kinds.Length; r++) Make(Columns[c].kinds[r], x, Top + r * (High + Gap));
+                var kinds = Columns[c].kinds.Where(TribeDiet.Has).ToArray();
+                for (int r = 0; r < kinds.Length; r++) Make(kinds[r], x, Top + r * (High + Gap));
             }
             var tips = UiKit.Label(root, "<b>Give a job:</b> pick some members, then click a hut for work. They go there and get its job.\n<b>Turn a building:</b> press R while you place it (Shift and R: the other way).", 17, UiKit.Muted, TextAnchor.MiddleLeft);
             tips.supportRichText = true;
@@ -109,7 +111,7 @@ namespace Spork.UI
             float at = 0f;
             foreach (var (good, much) in info.Price)
             {
-                Put(Picture(price, Pictures.Of(good == Good.Food ? Good.Fruit : good)), at, 1f, 26f, 26f);
+                Put(Picture(price, Pictures.Of(good)), at, 1f, 26f, 26f);
                 var t = UiKit.Label(price, much.ToString(), 18, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
                 Put(t, at + 28f, 0f, 24f, 28f);
                 card.costs.Add((good, much, t));

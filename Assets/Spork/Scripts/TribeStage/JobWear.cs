@@ -163,13 +163,13 @@ namespace Spork.TribeStage
             Village.Piece(load, "load", GoodMesh(good.Value, 1), CellAssets.part, GoodColor(good.Value));
         }
 
-        public static Color GoodColor(Good g) => g switch
+        public static Color GoodColor(Good g) => (g == Good.Food ? TribeDiet.Kind(g) : g) switch
         {
             Good.Fruit => new Color(0.9f, 0.24f, 0.2f), Good.Food => new Color(0.9f, 0.24f, 0.2f), Good.Meat => new Color(0.74f, 0.27f, 0.25f), Good.Hide => new Color(0.85f, 0.6f, 0.36f), Good.Fish => new Color(1f, 0.6f, 0.25f), Good.Wood => new Color(0.6f, 0.4f, 0.26f), Good.Stone => new Color(0.68f, 0.66f, 0.68f), _ => new Color(1f, 0.82f, 0.74f),
         };
 
         /// A little heap of something: level 1 is an armful, 5 a full store.
-        public static Mesh GoodMesh(Good g, int level) => MeshKit.Cached("heap " + g + level, b =>
+        public static Mesh GoodMesh(Good g, int level) => g == Good.Food ? GoodMesh(TribeDiet.Kind(g), level) : MeshKit.Cached("heap " + g + level, b =>
         {
             int left = level * (level + 1) / 2 + 2, row = level + 1;
             for (int y = 0; left > 0 && row > 0; y++, row--)

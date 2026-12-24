@@ -194,7 +194,7 @@ namespace Spork.WarStage
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(cam, glowMaterial);
             day.time = Evening;
-            look = LandLook.Make(cam);
+            look = LandLook.Make(cam, island);
             look.PlantFlowers();
             FarLands.Around(transform, this);
             if (Overseas) { finder = new WayFinder(island, fireAt); return; }

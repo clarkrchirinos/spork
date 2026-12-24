@@ -19,6 +19,11 @@ namespace Spork.CreatureStage
 
         public Puffs puffs;
         public Transform grass, motes;
+        /// The leaves of the trees near you, and stones and plants on the ground (only where Rich was called).
+        public Leaves leaves;
+        Transform bits, lawn;
+        /// How wide the second, thicker layer of grass round your feet is.
+        public const float LawnBox = 27f;
         /// Where the grass is trodden down (x, z, how wide, 0 for feet or 1 for a place kept clear).
         public readonly List<Vector4> treads = new List<Vector4>();
         readonly Vector4[] sent = new Vector4[MostTreads];
@@ -95,7 +100,7 @@ namespace Spork.CreatureStage
 
         // ---------- Setting up ----------
 
-        public static LandLook Make(Camera camera)
+        public static LandLook Make(Camera camera, Island island)
         {
             var look = new GameObject("Land look").AddComponent<LandLook>();
             look.cam = camera;
@@ -107,6 +112,7 @@ namespace Spork.CreatureStage
             look.grass = look.NewGrass();
             look.motes = Sea.Specks(look.transform, "LandMotes", 260, 30f, 5);
             look.Grade();
+            look.CloseBy(island);
             look.Step(0f, camera != null ? camera.transform.position : Vector3.zero, 1f);
             return look;
         }
@@ -147,6 +153,96 @@ namespace Spork.CreatureStage
             r2.shadowCastingMode = ShadowCastingMode.Off;
             return go.transform;
         }
+
+        /// What you see from close by: leaves on the trees, stones, plants, and low grass between the long blades.
+        void CloseBy(Island island)
+        {
+            leaves = Leaves.On(island);
+            var go = new GameObject("stones and plants");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = Bits();
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = Sea.Look("LandBits");
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            bits = go.transform;
+            // Low, thick grass between the long blades.
+            lawn = new GameObject("low grass").transform;
+            lawn.SetParent(grass, false);
+            lawn.gameObject.AddComponent<MeshFilter>().sharedMesh = grass.GetComponent<MeshFilter>().sharedMesh;
+            var l = lawn.gameObject.AddComponent<MeshRenderer>();
+            var mat = new Material(grass.GetComponent<MeshRenderer>().sharedMaterial) { name = "low grass", hideFlags = HideFlags.DontSave };
+            mat.SetFloat("_Near", 1f);
+            mat.SetFloat("_Box", LawnBox);
+            mat.SetFloat("_Wide", 0.013f);
+            mat.SetVector("_Tall", new Vector4(0.12f, 0.27f, 0f, 0f));
+            l.sharedMaterial = mat;
+            l.shadowCastingMode = ShadowCastingMode.Off;
+        }
+        static readonly int FeetId = Shader.PropertyToID("_SporkFeet");
+
+        /// Stones and broad-leaved plants, each with its place in a square that goes along with the view (see LandBits.shader).
+        static Mesh Bits() => MeshKit.CachedMesh("landBits", () =>
+        {
+            const int stones = 3400, plants = 620, around = 6, fronds = 8, parts = 5;
+            var rnd = new System.Random(77);
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var at = new List<Vector4>();
+            var part = new List<Vector2>();
+            var t = new List<int>();
+            Vector4 place = default;
+            void Point(Vector3 p, Vector3 way, float kind, float along) { v.Add(p); n.Add(way.normalized); at.Add(place); part.Add(new Vector2(kind, along)); }
+            void Next() => place = new Vector4((float)rnd.NextDouble(), (float)rnd.NextDouble(), (float)rnd.NextDouble(), (float)rnd.NextDouble());
+            for (int i = 0; i < stones; i++)
+            {
+                Next();
+                int k = v.Count;
+                foreach (var (y, r) in new[] { (0f, 1f), (0.42f, 0.8f) })
+                    for (int j = 0; j < around; j++)
+                    {
+                        float a = (j + y) * Mathf.PI * 2f / around, far = r * (0.82f + 0.3f * (float)rnd.NextDouble());
+                        Point(new Vector3(Mathf.Cos(a) * far, y, Mathf.Sin(a) * far), new Vector3(Mathf.Cos(a), 0.25f + y * 1.6f, Mathf.Sin(a)), 0f, 0f);
+                    }
+                Point(Vector3.up * 0.6f, Vector3.up, 0f, 0f);
+                for (int j = 0; j < around; j++)
+                {
+                    int j1 = (j + 1) % around;
+                    t.AddRange(new[] { k + j, k + around + j, k + j1, k + j1, k + around + j, k + around + j1, k + around + j, k + around * 2, k + around + j1 });
+                }
+            }
+            for (int i = 0; i < plants; i++)
+            {
+                Next();
+                for (int f = 0; f < fronds; f++)
+                {
+                    float a = f * 2.39996f + (float)rnd.NextDouble() * 0.5f, high = 0.45f + 0.5f * (float)rnd.NextDouble(), far = 0.5f + 0.4f * (float)rnd.NextDouble(), wide = 0.09f + 0.05f * (float)rnd.NextDouble();
+                    var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    var side = new Vector3(-out_.z, 0f, out_.x);
+                    int k = v.Count;
+                    for (int j = 0; j <= parts; j++)
+                    {
+                        // Up and over, folded along the middle.
+                        float u = j / (float)parts, w = wide * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.05f, 1f, u)), 0.75f);
+                        var mid = out_ * (far * u) + Vector3.up * (high * Mathf.Sin(u * 2.3f));
+                        var up = (Vector3.up * far - out_ * (high * 2.3f * Mathf.Cos(u * 2.3f))).normalized;
+                        Point(mid + side * w + up * w * 0.35f, up - side * 0.4f, 1f, u);
+                        Point(mid, up, 1f, u * 0.55f);
+                        Point(mid - side * w + up * w * 0.35f, up + side * 0.4f, 1f, u);
+                        if (j == parts) continue;
+                        int b = k + j * 3;
+                        t.AddRange(new[] { b, b + 3, b + 1, b + 1, b + 3, b + 4, b + 1, b + 4, b + 2, b + 2, b + 4, b + 5 });
+                    }
+                }
+            }
+            var m = new Mesh { indexFormat = IndexFormat.UInt32 };
+            m.SetVertices(v);
+            m.SetNormals(n);
+            m.SetUVs(0, at);
+            m.SetUVs(1, part);
+            m.SetTriangles(t, 0);
+            m.bounds = new Bounds(Vector3.zero, new Vector3(Box, 80f, Box));
+            return m;
+        });
 
         /// The land is brighter at the edges of the screen than the sea is.
         void Grade()
@@ -277,6 +373,7 @@ namespace Spork.CreatureStage
         {
             Shader.SetGlobalFloat(WornOnId, 0f);
             if (wornPicture != null) CellAssets.Kill(wornPicture);
+            if (lawn != null) CellAssets.Kill(lawn.GetComponent<MeshRenderer>().sharedMaterial);
             if (grade != null) CellAssets.Kill(grade.sharedProfile);
             Shader.SetGlobalInteger(TreadCountId, 0);
         }
@@ -309,6 +406,17 @@ namespace Spork.CreatureStage
             if (grass.gameObject.activeSelf != tall > 0.01f) grass.gameObject.SetActive(tall > 0.01f);
             grass.position = focus;
             if (cam != null) motes.position = cam.transform.position;
+            if (bits != null) bits.position = focus;
+            if (lawn != null && cam != null)
+            {
+                // (Round your feet, and mostly ahead of you. From high up nobody sees it.)
+                Vector3 eye = cam.transform.position, ahead = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+                bool low = tall > 0.01f && eye.y - Island.Height(eye.x, eye.z) < 14f;
+                if (lawn.gameObject.activeSelf != low) lawn.gameObject.SetActive(low);
+                var feet = eye + ahead * (LawnBox * 0.32f);
+                Shader.SetGlobalVector(FeetId, new Vector4(feet.x, feet.z, 0f, 0f));
+            }
+            if (leaves != null && cam != null) leaves.Step(cam.transform.position);
             puffs.Step(dt);
         }
 

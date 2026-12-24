@@ -12,12 +12,61 @@ Shader "Spork/LandSky"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma editor_sync_compilation
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Land.hlsl"
             #include "Space.hlsl"
             half4 _SporkSunColor;
             struct V { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             V vert(float4 p : POSITION) { V o; o.pos = TransformObjectToHClip(p.xyz); o.dir = p.xyz; return o; }
+            // Round heaps on heaps, 0 to 1.
+            float Billow(float3 p) { return (1 - abs(SpaceNoise(p) * 2 - 1)) * 0.5 + (1 - abs(SpaceNoise(p * 2.1 + 7) * 2 - 1)) * 0.3 + (1 - abs(SpaceNoise(p * 4.3 + 3) * 2 - 1)) * 0.2; }
+            // How thick the clouds are at a place overhead.
+            float Thick(float3 q)
+            {
+                float where = SpaceCloud(q * 0.62 + 4, 3);
+                return where * 1.2 - 0.555 + (Billow(q * 1.9) - 0.5) * 0.24 + (Billow(q * 6.5 + 9) - 0.5) * 0.09;
+            }
+            // Heaped clouds with bright edges and greyer bellies; and towers of them far off over the sea.
+            half3 FineClouds(half3 c, float3 d, float3 sd, float sun, float night, half3 warm)
+            {
+                half3 white = lerp(lerp(half3(1.4, 1.4, 1.42), _SporkSunColor.rgb * 0.85, 0.4), _SporkSkyLow.rgb * 1.7, night);
+                half3 grey = lerp(_SporkSkyMid.rgb, _SporkSkyLow.rgb, 0.5) * lerp(0.74, 0.8, night);
+                float up = max(d.y, 0);
+                // Far off.
+                float2 flat_ = normalize(d.xz + 1e-5);
+                float drift = _Time.y * 0.0012;
+                float tall = smoothstep(0.36, 0.62, SpaceCloud(float3(flat_ * 1.9 + float2(23.4, 61.8) + drift, 3), 3)) * 0.24;
+                float3 far = float3(flat_ * 13 + float2(51, 17), d.y * 21);
+                float bulge = Billow(far * 0.55) * 0.65 + Billow(far * 1.5 + 5) * 0.35;
+                float edge = tall * (0.35 + 0.9 * bulge) - up;
+                float on = smoothstep(0, 0.012, edge) * smoothstep(0.0, 0.035, up) * smoothstep(0.02, 0.06, tall);
+                if (on > 0.001)
+                {
+                    float to = Billow(far * 0.55 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.65 + Billow(far * 1.5 + 5 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.35;
+                    half lit = saturate(0.6 + (bulge - to) * 1.5 + 0.3 * smoothstep(0.05, 0, edge));
+                    half3 cc = lerp(grey, white, lit) + warm * pow(sun, 6) * 0.25;
+                    c = lerp(c, lerp(cc, _SporkSkyLow.rgb, 0.62 - 0.35 * saturate(up / 0.16)), on * lerp(0.95, 0.6, night));
+                }
+                // Overhead.
+                // (Far from the middle of the noise, where it mirrors itself.)
+                float3 q = float3(37.3, 91.7, 5) + float3(d.xz / (up + 0.16) * 0.85 + _SporkWind.xy * _Time.y * 0.007, _Time.y * 0.004);
+                float k = Thick(q), high = smoothstep(0.05, 0.2, up);
+                float over = smoothstep(0.0, 0.075, k) * high;
+                if (over > 0.001)
+                {
+                    float2 way = sd.xz / (sd.y + 0.35);
+                    float shadow = max(0, Thick(q + float3(way * 0.11, 0))) + max(0, Thick(q + float3(way * 0.26, 0))) * 0.7;
+                    half lit = exp(-shadow * 5.5) * (1 - 0.35 * smoothstep(0.05, 0.3, k));
+                    half3 cc = lerp(grey, white, saturate(lit * 1.15));
+                    // The sun through the thin edges.
+                    cc += warm * (pow(sun, 10) * 0.6 + pow(sun, 60)) * smoothstep(0.16, 0.0, k) * 0.7;
+                    c = lerp(c, cc, over * lerp(0.96, 0.6, night));
+                }
+                // Thin streaks, very high.
+                float streak = SpaceCloud(float3(q.x * 0.35 + q.y * 0.1, q.y * 1.5, 9) + SpaceNoise(q * 0.8) * 0.4, 4);
+                return lerp(c, white, smoothstep(0.5, 0.8, streak) * 0.28 * high * (1 - over) * (1 - night));
+            }
             half4 frag(V i) : SV_Target
             {
                 float3 d = normalize(i.dir), sd = normalize(_SporkSunTo.xyz);
@@ -37,17 +86,7 @@ Shader "Spork/LandSky"
                 }
                 half3 warm = _SporkSunColor.rgb * (1 - night);
                 c += warm * (pow(sun, 8) * 0.12 + pow(sun, 90) * 0.3) + warm * smoothstep(0.9991, 0.9995, sun) * 2.5;
-                // Clouds, lighter on the side toward the sun.
-                float2 p = d.xz / (up + 0.2) * 0.75 + _SporkWind.xy * _Time.y * 0.006;
-                float3 q2 = float3(p, _Time.y * 0.004);
-                float bend = SpaceNoise(q2 * 1.7) * 0.6;
-                float cl = SpaceCloud(q2 + bend, 5), to = SpaceCloud(q2 + bend + float3(sd.xz, 0) * 0.14, 5);
-                float on = smoothstep(0.47, 0.72, cl) * smoothstep(0.015, 0.16, up);
-                half3 dark = lerp(_SporkSkyMid.rgb, _SporkSkyLow.rgb, 0.6) * 0.9;
-                half3 bright = lerp(half3(1.08, 1.06, 1.04) * lerp(half3(1, 1, 1), _SporkSunColor.rgb, 0.6), _SporkSkyLow.rgb * 1.5, night);
-                half3 cc = lerp(dark, bright, saturate(0.55 + (cl - to) * 5)) + warm * pow(sun, 8) * 0.3;
-                c = lerp(c, cc, on * lerp(0.88, 0.55, night));
-                return half4(c, 1);
+                return half4(FineClouds(c, d, sd, sun, night, warm), 1);
             }
             ENDHLSL
         }

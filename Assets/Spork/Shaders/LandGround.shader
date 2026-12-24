@@ -44,6 +44,7 @@ Shader "Spork/LandGround"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma editor_sync_compilation
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
@@ -74,6 +75,8 @@ Shader "Spork/LandGround"
                 o.kind = v.kind;
                 return o;
             }
+
+            float3 LandLean(float3 n, float2 slope) { return normalize(n - float3(slope.x, 0, slope.y)); }
 
             // Clumps and blades of grass, ripples in the sand, layers in the rock; it leans the light a little too.
             half3 Ground(half3 c, float3 w, float2 kind, inout float3 n)
@@ -122,6 +125,18 @@ Shader "Spork/LandGround"
                     n = normalize(n + float3(at.x, 0, at.y) * pebble * 3 + (float3(crumbs, 1, SeaNoise(p * 17 + 60)) - float3(0.5, 1, 0.5)) * 0.3 * near * worn);
                     all = lerp(all, lerp(earth, c, 0.08), worn);
                 }
+                float close = saturate(1.15 - far / 24);
+                if (close > 0)
+                {
+                    // Grains, crumbs and small hollows. Under the grass it is dark.
+                    float very = saturate(1.1 - far / 7), e = 0.018;
+                    float here = LandGrain(p, very);
+                    float2 slope = float2(LandGrain(p + float2(e, 0), very), LandGrain(p + float2(0, e), very)) - here;
+                    half bare = saturate(max(worn, sand * 0.55 + rock));
+                    n = LandLean(n, slope * close * lerp(0.6, 2.6, bare));
+                    all *= 1 + (here - 0.5) * close * lerp(0.35, 0.85, bare);
+                    all *= lerp(1, 0.7, close * grass * (1 - worn));
+                }
                 return all;
             }
 
@@ -140,24 +155,44 @@ Shader "Spork/LandGround"
                     float3 lean = float3(SpaceNoise(w * 4.1 + 13), SpaceNoise(w * 4.1 + 29), SpaceNoise(w * 4.1 + 47)) - 0.42;
                     n = normalize(n + lean * 0.9);
                     c *= (0.62 + a * 0.5 + b * 0.55) * lerp(0.74, 1.12, saturate(n.y * 0.6 + 0.5));
+                    // Under the leaves that stand out from it (see LandLeaves): dark, with the shapes of more leaves.
+                    float far = distance(w, _WorldSpaceCameraPos), under = saturate((_SporkLeafReach - far) / 26);
+                    c *= lerp(1, LeafShapes(w * 3.6, n), under * smoothstep(60, 25, far));
                 }
                 else if (i.kind.x < 0.75)
                 {
                     float grain = SpaceNoise(w * float3(3.1, i.kind.x > 0.01 ? 0.7 : 3.1, 3.1)) * 0.6 + SpaceNoise(w * float3(9, i.kind.x > 0.01 ? 1.6 : 9, 9)) * 0.4;
                     c *= 0.74 + grain * 0.6;
+                    if (i.kind.x > 0.01)
+                    {
+                        // Bark: long plates with deep grooves between them, mossy toward the ground.
+                        float2 round = w.xz * 15 + 31 + SpaceNoise(w * 2.3) * 1.6; float up = w.y * 1.9;
+                        float g0 = SpaceNoise(float3(round, up)), g1 = SpaceNoise(float3(round + float2(0.45, 0), up)), g2 = SpaceNoise(float3(round + float2(0, 0.45), up));
+                        float groove = smoothstep(0.46, 0.3, g0);
+                        c *= (1 - 0.42 * groove) * (0.74 + 0.32 * SpaceNoise(w * float3(27, 7, 22) + 9) + 0.34 * SpaceNoise(w * float3(70, 9, 55) + 4));
+                        n = normalize(n - float3(g1 - g0, 0, g2 - g0) * 1.5);
+                        float feet = saturate(1 - (w.y - LandHeight(w.xz)) / 0.9);
+                        c = lerp(c, LandColor(w.xz).rgb * 0.55, 0.55 * feet * smoothstep(0.35, 0.65, SpaceNoise(w * 3.3)));
+                    }
                     if (i.kind.x < 0.01)
                     {
                         // Rocks: worn round at the edges by the light, cracks, darker feet, and a little of the ground's colour on top.
                         float lumps = SpaceCloud(w * 0.9, 3), crack = SpaceCracks(w * 0.55 + 4);
                         n = normalize(n + (float3(SpaceNoise(w * 1.7), SpaceNoise(w * 1.7 + 20), SpaceNoise(w * 1.7 + 40)) - 0.5) * 0.55);
                         c *= (0.78 + lumps * 0.5) * (1 - 0.45 * smoothstep(0.05, 0.012, crack)) * lerp(0.6, 1.08, smoothstep(0, 1.3, w.y - LandHeight(w.xz)));
+                        // Close by: grains and pits, layers, and light on the worn edges.
+                        float close = saturate(1.2 - distance(w, _WorldSpaceCameraPos) / 30);
+                        float3 q = w * 9 + 31; float a = SpaceNoise(q), b = SpaceNoise(w * 27 + 3);
+                        n = normalize(n + (float3(SpaceNoise(q + float3(0.4, 0, 0)), SpaceNoise(q + float3(0, 0.4, 0)), SpaceNoise(q + float3(0, 0, 0.4))) - a) * -0.7 * close);
+                        c *= (1 + (a - 0.5) * 0.16 * close + (b - 0.5) * 0.3 * close + (SpaceNoise(w * 61) - 0.5) * 0.28 * close * close) * (0.88 + 0.24 * SeaNoise(float2(w.y * 5 + lumps * 3, 4)));
                         c = lerp(c, LandColor(w.xz).rgb * 0.9, 0.45 * smoothstep(0.62, 0.9, n.y + (lumps - 0.5) * 0.5));
                     }
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
                 float nl = dot(n, sun.direction);
-                half3 around = SampleSH(n);
+                // (Light comes back from the ground and through the crown, too.)
+                half3 around = lerp(SampleSH(n), SampleSH(float3(0, 1, 0)), leaves * 0.45);
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                     AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                     around *= ao.indirectAmbientOcclusion;

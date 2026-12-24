@@ -35,12 +35,13 @@ namespace Spork.CreatureStage
         {
             cam = c;
             sun = FindAnyObjectByType<Light>();
-            // Daytime is just how the stage was already lit.
+            if (sun != null) sun.shadowStrength = 0.9f;
+            // A strong warm sun that isn't too high, and blue light from the sky in the shade.
             var noon = new Look
             {
-                pitch = 48f, strength = sun != null ? sun.intensity : 1.35f, sun = sun != null ? sun.color : C(1f, 0.96f, 0.86f),
+                pitch = 37f, strength = 1.75f, sun = C(1f, 0.92f, 0.76f),
                 sky = Island.Sky, haze = Island.Haze, top = C(0.3f, 0.55f, 0.88f),
-                up = RenderSettings.ambientSkyColor, side = RenderSettings.ambientEquatorColor, down = RenderSettings.ambientGroundColor
+                up = C(0.56f, 0.68f, 0.92f), side = C(0.52f, 0.52f, 0.62f), down = C(0.34f, 0.28f, 0.3f)
             };
             var gold = new Look
             {

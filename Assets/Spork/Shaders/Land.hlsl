@@ -13,12 +13,38 @@ half4 _SporkSkyLow, _SporkSkyMid, _SporkSkyTop;
 float4 _SporkTreads[48];    // x, z, how wide, and what: 0 somebody's feet, 1 a place kept clear
 int _SporkTreadCount;
 TEXTURE2D(_SporkWorn); SAMPLER(sampler_SporkWorn);
+// Leaves on top of each other, as light and dark on a bunch of them: every cell of space holds one, long and pointed, and the
+// one that lies highest is seen.
+float LeafShapes(float3 q, float3 n)
+{
+    float3 cell = floor(q - 0.5);
+    float best = -9, tone = 0;
+    for (int k = 0; k < 8; k++)
+    {
+        float3 c = cell + float3(k & 1, (k >> 1) & 1, k >> 2);
+        float3 r = frac(sin(float3(dot(c, float3(127.1, 311.7, 74.7)), dot(c, float3(269.5, 183.3, 246.1)), dot(c, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+        float3 way = r - 0.5;
+        way = normalize(way - n * dot(way, n) + 1e-3);
+        float3 d = q - (c + 0.25 + r * 0.5);
+        d -= n * dot(d, n);
+        float along = dot(d, way), side = length(d - way * along), t = saturate(along * 0.62 + 0.5);
+        // (Broad near its stalk, pointed at its tip.)
+        float inside = 1 - side / (0.05 + 0.5 * sin(3.14159 * sqrt(t))) - saturate(abs(along) - 0.8) * 6;
+        float up = r.y + min(inside * 6, 1) * 2;
+        if (up > best) { best = up; tone = inside < 0 ? 0.42 : (0.62 + 0.5 * r.z) * (0.7 + 0.4 * t) * (0.86 + 0.14 * smoothstep(0.02, 0.07, side)); }
+    }
+    return tone;
+}
+float _SporkLeafReach;  // how far off trees have leaves one by one
 float _SporkWornOn;     // 1 if there is such a picture
 
 float2 LandUv(float2 p) { return ((p + _SporkLand.x) / _SporkLand.y + 0.5) / _SporkLand.z; }
 float LandHeight(float2 p) { return SAMPLE_TEXTURE2D_LOD(_SporkLandHeight, sampler_SporkLandHeight, LandUv(p), 0).r; }
 // rgb = the ground's colour, a = how much grass grows there.
 half4 LandColor(float2 p) { return SAMPLE_TEXTURE2D_LOD(_SporkLandColor, sampler_SporkLandColor, LandUv(p), 0); }
+
+// Crumbs and grains, for looking at the ground from close by.
+float LandGrain(float2 p, float close) { return SeaNoise(p * 7.3) * 0.45 + SeaNoise(p * 23 + 5) * 0.32 + (SeaNoise(p * 67 + 9) - 0.5) * 0.23 * close + 0.115; }
 
 // Where feet have worn the grass away: 0 grass, 1 bare earth, with an uneven edge.
 half LandWorn(float2 p)

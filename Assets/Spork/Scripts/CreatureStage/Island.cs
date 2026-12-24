@@ -291,6 +291,7 @@ namespace Spork.CreatureStage
             for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
             obstacles.Clear();
             places.Clear();
+            crowns.Clear();
             groundMaterial = groundMat != null ? groundMat : part;
             bakedHeight = new float[BakeSide * BakeSide];
             bakedColour = new Color[BakeSide * BakeSide];
@@ -544,6 +545,7 @@ namespace Spork.CreatureStage
                     var p = kv.Value[i];
                     combine[i] = new CombineInstance { mesh = p.mesh, transform = p.at.localToWorldMatrix };
                     var c = linear ? p.color.linear : p.color;
+                    if (p.at.name == "leaves") crowns.Add(new Crown { at = p.at.position, turn = p.at.rotation, size = p.at.lossyScale, which = p.mesh.name[p.mesh.name.Length - 1] - '0', color = p.color });
                     var kind = p.at.name switch { "leaves" => new Vector2(0.5f, 1f), "trunk" => new Vector2(0.5f, 0f), "tuft" => new Vector2(1f, 0f), _ => Vector2.zero };
                     for (int v = p.mesh.vertexCount; v > 0; v--) { colors.Add(c); kinds.Add(kind); }
                 }
@@ -576,60 +578,6 @@ namespace Spork.CreatureStage
             return go.transform;
         }
 
-        /// A round bunch of leaves, about 1 across from the middle: a ball with softer balls growing out of it, smooth all over.
-        static Mesh LeafBlob(int which) => MeshKit.CachedMesh("softLeaves" + which, () =>
-        {
-            const int lon = 16, lat = 10;
-            var rnd = new System.Random(which * 31 + 5);
-            var bumps = new Vector3[13];
-            for (int i = 0; i < bumps.Length; i++)
-            {
-                // Spread evenly over the ball, with a little chance.
-                float y = 1f - (i + 0.5f) * 2f / bumps.Length, a = i * 2.39996f + (float)rnd.NextDouble() * 0.7f, r = Mathf.Sqrt(1f - y * y);
-                bumps[i] = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
-            }
-            var verts = new List<Vector3>();
-            void Point(Vector3 d)
-            {
-                float near = 0f;
-                foreach (var b in bumps) near = Mathf.Max(near, Vector3.Dot(d, b));
-                verts.Add(d * (0.76f + 0.32f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.78f, 0.99f, near))));
-            }
-            Point(Vector3.up);
-            for (int j = 1; j < lat; j++)
-                for (int i = 0; i < lon; i++)
-                {
-                    float th = Mathf.PI * j / lat, ph = 2f * Mathf.PI * (i + (j % 2) * 0.5f) / lon;
-                    Point(new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph)));
-                }
-            Point(Vector3.down);
-            var tris = new List<int>();
-            int At(int j, int i) => 1 + (j - 1) * lon + (i + lon) % lon;
-            void Face(int a, int b, int c)
-            {
-                if (Vector3.Dot(Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]), verts[a] + verts[b] + verts[c]) < 0f) (b, c) = (c, b);
-                tris.Add(a); tris.Add(b); tris.Add(c);
-            }
-            for (int i = 0; i < lon; i++)
-            {
-                Face(0, At(1, i), At(1, i + 1));
-                Face(verts.Count - 1, At(lat - 1, i), At(lat - 1, i + 1));
-                for (int j = 1; j < lat - 1; j++)
-                {
-                    // (Every other row is shifted half a step.)
-                    int s = j % 2;
-                    Face(At(j, i), At(j, i + 1), At(j + 1, i + s));
-                    Face(At(j + 1, i + s), At(j + 1, i + s - 1), At(j, i));
-                }
-            }
-            var m = new Mesh();
-            m.SetVertices(verts);
-            m.SetTriangles(tris, 0);
-            m.RecalculateNormals();
-            m.RecalculateBounds();
-            return m;
-        });
-
         /// How tall a tree's trunk is, and how wide its leaves spread, for its kind and size.
         public static float TrunkHeight(int kind, float size) => (kind == 1 ? 6.5f : kind == 0 ? 3.6f : 3f) * size * Land.tall;
         static float TrunkWide(int kind, float size) => (kind == 1 ? 0.38f : 0.26f) * Mathf.Lerp(1f, size, 0.7f) * Land.thick;
@@ -646,7 +594,7 @@ namespace Spork.CreatureStage
             float trunkH = TrunkHeight(kind, size);
             // Tall trees get thicker trunks, but not as much as they get taller.
             float trunkR = TrunkWide(kind, size);
-            var trunk = Piece(root, "trunk", MeshKit.Cached("treeTrunk", b => MeshKit.Cone(b, Matrix4x4.identity, 7, 1f, 1f, 0.55f)), Land.bark);
+            var trunk = Piece(root, "trunk", Trunk(seed % 4), Land.bark);
             trunk.localRotation = Quaternion.Euler(-90f, 0f, 0f);
             trunk.localScale = new Vector3(trunkR, trunkR, trunkH);
             var leaves = fruit ? FruitLeaves[kind] : kind == 0 ? PlumLeaves : kind == 1 ? BlueLeaves : OrangeLeaves;
@@ -668,6 +616,7 @@ namespace Spork.CreatureStage
                 blob.localPosition = new Vector3(Mathf.Cos(a) * spread * (i == 0 ? 0f : 1f), trunkH * (kind == 1 ? 0.92f : 0.95f) + (i == 0 ? 0.6f : 0f) * size, Mathf.Sin(a) * spread * (i == 0 ? 0f : 1f));
                 float r = wide * (i == 0 ? 1.15f : 0.85f);
                 blob.localScale = new Vector3(r, r * (kind == 2 ? 0.7f : 0.85f), r);
+                if (i > 0) Branch(root, trunkH * (0.5f + 0.09f * i), blob.localPosition, trunkR * 0.42f);
             }
             return root;
         }
@@ -726,8 +675,7 @@ namespace Spork.CreatureStage
                 var p = new Vector2(x, z);
                 float r = 1f + (float)rnd.NextDouble() * (area == Area.Hills ? 2.6f : 1.4f);
                 if (!Free(p, r + 2f)) continue;
-                var mesh = MeshKit.Cached("islandRock" + made % 8, b => MeshKit.Sphere(b, Matrix4x4.identity, 11, 8, 0.12f, made % 8 + 3));
-                MeshKit.Smooth(mesh, 50f);
+                var mesh = Boulder(made % 8);
                 var go = Piece(transform, "rock", mesh, Color.Lerp(Land.rock, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
                 float h = r * (0.6f + (float)rnd.NextDouble() * 0.5f);
                 go.position = new Vector3(x, y + h * 0.25f, z);

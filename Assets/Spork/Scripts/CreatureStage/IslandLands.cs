@@ -144,6 +144,8 @@ namespace Spork.CreatureStage
                 var t = Piece(transform, name, mesh, c);
                 t.SetPositionAndRotation(at, Quaternion.Euler(0f, turn, 0f));
                 t.localScale = Vector3.one * size;
+                // (The light goes round them, but not over their edges.)
+                if (name == "rock" && !mesh.name.StartsWith("slab")) MeshKit.Smooth(mesh, 42f);
                 return t;
             }
             Vector3 Way(float a, float up) => new Vector3(Mathf.Cos(a) * Mathf.Cos(up), Mathf.Sin(up), Mathf.Sin(a) * Mathf.Cos(up));
@@ -162,7 +164,7 @@ namespace Spork.CreatureStage
                             p.y = Height(p.x, p.z) - 0.4f;
                             int w = (i + k) % 5;
                             float high = R(1.6f, 3.4f);
-                            var t = Put(p, "rock", MeshKit.Cached("slab" + w, b => { MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(-90f, w * 31f, 0f), Vector3.one), 5 + w % 2, 1.15f, 0.82f, 0.98f); MeshKit.Cone(b, MeshKit.TRS(Vector3.up * 0.8f, new Vector3(-90f, w * 31f, 0f), Vector3.one), 5 + w % 2, 0.985f, 0.14f, 0.72f); }), Color.Lerp(Land.rock, Land.cliff[k % 2], R(0f, 0.8f)), 1f, turn + R(-9f, 9f));
+                            var t = Put(p, "rock", Slab(w), Color.Lerp(Land.rock, Land.cliff[k % 2], R(0f, 0.8f)), 1f, turn + R(-9f, 9f));
                             t.localScale = new Vector3(1.05f, high, R(0.7f, 0.95f));
                             Block(p, 1f, high);
                         }
@@ -231,7 +233,7 @@ namespace Spork.CreatureStage
                         {
                             var p = at + Quaternion.Euler(0f, turn, 0f) * Vector3.right * (k == 0 ? 0.9f : -0.9f) * size * (i % 2);
                             p.y = Height(p.x, p.z) - 0.5f;
-                            Put(p, "rock", MeshKit.Cached("horn rock", b => StrangerHuts.Tube(b, 14, 9, t => new Vector3(1.5f * t * t - 0.9f * t * t * t, 4.6f * t, 0f), t => 0.62f * Mathf.Pow(1f - t, 0.75f) + 0.02f)), Color.Lerp(Land.rock, Land.cliff[1], R(0f, 0.7f)), size, turn + k * 180f);
+                            Put(p, "rock", MeshKit.Cached("horn rock", b => StrangerHuts.Tube(b, 26, 18, t => new Vector3(1.5f * t * t - 0.9f * t * t * t, 4.6f * t, 0f), t => 0.62f * Mathf.Pow(1f - t, 0.75f) + 0.02f)), Color.Lerp(Land.rock, Land.cliff[1], R(0f, 0.7f)), size, turn + k * 180f);
                             Block(p, 0.6f * size, 4f * size);
                         }
                     });
@@ -246,6 +248,8 @@ namespace Spork.CreatureStage
                             {
                                 float a = (k - 1) * Mathf.PI / 4f, r = k == 0 ? 0f : k % 2 == 0 ? 0.98f : 0.86f, high = (k == 0 ? 3.2f : 1f + 2f * Mathf.Abs(Mathf.Sin(k * 2.1f + w * 1.7f)));
                                 MeshKit.Cone(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), new Vector3(-90f, 0f, 0f), Vector3.one), 6, 0.47f, high, 0.44f);
+                                // (The edge at the top is worn.)
+                                MeshKit.Cone(b, MeshKit.TRS(new Vector3(Mathf.Cos(a) * r, high, Mathf.Sin(a) * r), new Vector3(-90f, 0f, 0f), Vector3.one), 6, 0.44f, 0.07f, 0.35f);
                             }
                         }), Color.Lerp(Land.rock, Color.black, R(0f, 0.25f)), size, R(0f, 360f));
                         Block(at, 1.4f * size, 2.4f * size);
@@ -253,7 +257,7 @@ namespace Spork.CreatureStage
                     // Small holes with smoke and a glow.
                     Scatter(9, 4f, 0.9f, (p, a) => (p - middle).magnitude > CraterWide + 12f, (at, i) =>
                     {
-                        Put(at + Vector3.down * 0.2f, "rock", MeshKit.Cached("vent", b => MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(-90f, 0f, 0f), Vector3.one), 11, 1.5f, 1.1f, 0.5f)), Land.rock, 1f, R(0f, 360f));
+                        Put(at + Vector3.down * 0.2f, "rock", MeshKit.Cached("vent", b => MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(-90f, 0f, 0f), Vector3.one), 24, 1.5f, 1.1f, 0.5f)), Land.rock, 1f, R(0f, 360f));
                         var glow = Instantiate(lava.gameObject, transform).transform;
                         glow.name = "vent glow";
                         glow.position = at + Vector3.up * 0.72f;
@@ -270,7 +274,7 @@ namespace Spork.CreatureStage
                         float turn = R(0f, 360f), size = R(0.8f, 1.5f);
                         int w = i % 3;
                         float reach = 2.5f - 0.35f * w, top = 4.2f + 0.9f * w;
-                        Put(at + Vector3.down * 0.7f, "rock", MeshKit.Cached("arch" + w, b => StrangerHuts.Tube(b, 26, 10, t => new Vector3(-Mathf.Cos(t * Mathf.PI) * reach, Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * Mathf.PI)), 0.72f) * top, 0.25f * Mathf.Sin(t * 9f)), t => 0.2f + 0.34f * Mathf.Pow(Mathf.Abs(t * 2f - 1f), 1.6f))), Color.Lerp(Land.rock, Color.white, R(0f, 0.35f)), size, turn);
+                        Put(at + Vector3.down * 0.7f, "rock", MeshKit.Cached("arch" + w, b => StrangerHuts.Tube(b, 44, 18, t => new Vector3(-Mathf.Cos(t * Mathf.PI) * reach, Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * Mathf.PI)), 0.72f) * top, 0.25f * Mathf.Sin(t * 9f)), t => (0.2f + 0.34f * Mathf.Pow(Mathf.Abs(t * 2f - 1f), 1.6f)) * (1f + 0.09f * Mathf.Sin(t * 31f + w) + 0.06f * Mathf.Sin(t * 57f)))), Color.Lerp(Land.rock, Color.white, R(0f, 0.35f)), size, turn);
                         foreach (float s in new[] { -1f, 1f }) Block(at + Quaternion.Euler(0f, turn, 0f) * Vector3.right * (s * reach * size), 0.62f * size, 4f);
                     });
                     // Plants like the plumes on their heads.
@@ -297,7 +301,7 @@ namespace Spork.CreatureStage
         void OwnCrown(Transform root, int kind, float size, int seed, float trunkH, float wide, Color leaves)
         {
             Color Shade(int i) => Color.Lerp(leaves, i % 2 == 0 ? Color.white : Color.black, 0.09f * (i % 3));
-            void Bunch(int i, Vector3 at, Vector3 big) { var b = Piece(root, "leaves", LeafBlob((seed + i) % 6), Shade(i)); b.localPosition = at; b.localScale = big; b.localRotation = Quaternion.Euler(0f, i * 77f, 0f); }
+            void Bunch(int i, Vector3 at, Vector3 big) { if (i > 0 && Land.kind != LandKind.Guns) Branch(root, Mathf.Min(trunkH * (0.62f + 0.05f * i), at.y - big.y), at, TrunkWide(kind, size) * 0.4f); var b = Piece(root, "leaves", LeafBlob((seed + i) % 6), Shade(i)); b.localPosition = at; b.localScale = big; b.localRotation = Quaternion.Euler(0f, i * 77f, 0f); }
             Vector3 Out(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
             switch (Land.kind)
             {
@@ -310,7 +314,7 @@ namespace Spork.CreatureStage
                     // Three branches like horns, with a little fire at the end of each.
                     for (int i = 0; i < 3; i++)
                     {
-                        var arm = Piece(root, "trunk", MeshKit.Cached("horn branch", b => StrangerHuts.Tube(b, 10, 6, t => new Vector3(1.05f * Mathf.Sin(t * 1.7f), t * 1.25f, 0f), t => 0.13f * (1f - 0.8f * t))), Land.bark);
+                        var arm = Piece(root, "trunk", MeshKit.Cached("horn branch", b => StrangerHuts.Tube(b, 14, 12, t => new Vector3(1.05f * Mathf.Sin(t * 1.7f), t * 1.25f, 0f), t => 0.13f * (1f - 0.8f * t))), Land.bark);
                         arm.localPosition = Vector3.up * trunkH * 0.86f;
                         arm.localRotation = Quaternion.Euler(0f, i * 120f + seed * 13f, 0f);
                         arm.localScale = Vector3.one * wide * 1.25f;

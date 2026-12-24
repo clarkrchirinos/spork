@@ -7,6 +7,7 @@ Shader "Spork/LandGrass"
     {
         _Box ("How wide the square is (m)", Float) = 60
         _Tall ("Shortest and tallest (m)", Vector) = (0.16, 0.46, 0, 0)
+        _Near ("A second, lower and thicker layer round your feet", Float) = 0
         _Wide ("Half a blade's width (m)", Float) = 0.017
     }
     SubShader
@@ -28,8 +29,9 @@ Shader "Spork/LandGrass"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Tall;
-                float _Box, _Wide;
+                float _Box, _Wide, _Near;
             CBUFFER_END
+            float4 _SporkFeet;  // the middle of the layer round your feet
             float4 _SporkView;  // the middle of the square (x, z), and how high the grass is now (0..1)
 
             struct Attributes { float4 pos : POSITION; float4 at : TEXCOORD0; };
@@ -38,7 +40,7 @@ Shader "Spork/LandGrass"
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
-                float2 mid = _SporkView.xy;
+                float2 mid = _Near > 0.5 ? _SporkFeet.xy : _SporkView.xy;
                 float2 p = mid + (frac(v.at.xy - mid / _Box + 0.5) - 0.5) * _Box;
                 half4 g = LandColor(p);
                 float t = v.pos.y;
@@ -77,6 +79,8 @@ Shader "Spork/LandGrass"
                 o.lamps = FireLight(world, float3(0, 1, 0));
                 o.color = g.rgb * LandMood(p) * lerp(0.6, 1.42, t) * (0.86 + 0.3 * v.at.w);
                 o.color = lerp(o.color, o.color * half3(1.12, 1.05, 0.98) + 0.025, t);
+                // Darker between the blades, and here and there a dry or a young one.
+                o.color *= lerp(0.55, 1.12, t) * lerp(half3(0.88, 0.96, 1.08), half3(1.22, 1.08, 0.82), frac(v.at.w * 17.3) * frac(v.at.w * 5.1));
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;
             }

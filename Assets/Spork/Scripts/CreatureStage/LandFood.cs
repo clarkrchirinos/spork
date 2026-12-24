@@ -188,10 +188,13 @@ namespace Spork.CreatureStage
                 if (near) continue;
                 int area = (int)Island.AreaAt(x, z);
                 var bush = new Bush { at = p, area = area, left = BerriesPerBush };
-                bush.model = Model("bush", BushMesh(made % 3), Color.Lerp(BushColor[area], Color.white, (float)rnd.NextDouble() * 0.12f));
+                var shade = Color.Lerp(BushColor[area], Color.white, (float)rnd.NextDouble() * 0.12f);
+                bush.model = Model("bush", BushMesh(made % 3), shade);
                 Model("stem", BushStem, Island.Bark, bush.model);
                 bush.model.position = p;
                 bush.model.rotation = Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f);
+                // (Leaves grow on it like on the trees.)
+                island.crowns.Add(new Island.Crown { at = p + Vector3.up * 0.5f, turn = bush.model.rotation, size = new Vector3(0.68f, 0.5f, 0.68f), which = made % 6, color = shade });
                 for (int i = 0; i < BerriesPerBush; i++)
                 {
                     float a = i * Mathf.PI * 2f / BerriesPerBush + 0.3f;

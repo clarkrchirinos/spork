@@ -153,7 +153,7 @@ namespace Spork.CreatureStage
             book.Build(this);
             day = new GameObject("Time of day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
-            look = LandLook.Make(camera);
+            look = LandLook.Make(camera, island);
             ending = new GameObject("Hilltop ending").AddComponent<HilltopEnding>();
             ending.Init(this);
             if (Keyboard.current != null) Keyboard.current.onTextInput += OnTyped;

@@ -10,7 +10,7 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
 |---|---|
 | View and movement | Camera behind the creature, like the fish. W/A/S/D walks and the mouse turns. **Also** click-to-walk: press Tab to show the pointer, then click the ground to walk there (or click a creature to walk up to it). |
 | Extra moves | **Space** jump. **Shift** sprint (stamina bar, like the fish). **Wings:** hold Space in the air to glide. |
-| Goal | A **brain bar of 5 segments** that fills with **XP**. XP comes from the things you do (below). Under the bar stands **one goal at a time** (what, how far along, and how far away and which way, in words), with a golden marker over the place; no arrow. |
+| Goal | A **brain bar of 8 segments** that fills with **XP**. XP comes from the things you do (below). Under the bar stands **one goal at a time** (what, how far along, and how far away and which way, in words), with a golden marker over the place; no arrow. |
 | XP from | Befriending a whole species, beating a whole species, each single creature befriended or beaten, eating, and finding new places. |
 | Food | **Fruit trees and hunting.** Plant-eaters shake fruit off trees and eat it. Meat-eaters must hunt: no meat lies around, only what drops from creatures you beat. Omnivores do both. The mouth decides, as in the fish stage. |
 | Making friends | **Social moves:** Sing, Dance and Pose. The other creature does a move and you **copy it** in time. Fill its friendship bar to make it a friend. |
@@ -74,8 +74,8 @@ The fish has crawled out of the sea onto a big island. It grows legs and becomes
   - Both hurt, but never leave the creature with less than 15% health. Creatures near run away. Nothing of it is saved.
 
 ### The brain bar and XP
-- At the top of the screen, a bar of **5 brain-shaped segments**. Each needs 100 XP (shown as a thin fill inside the segment).
-- When a segment fills: it glows, a chime and *"Your brain grew!"*, and the creature grows a little (about 13% each time).
+- At the top of the screen, a bar of **8 brain-shaped segments**. Each needs 100 XP (shown as a thin fill inside the segment).
+- When a segment fills: it glows, a chime and *"Your brain grew!"*, and the creature grows a little (about 13% each time, and only about 3% for each of the last three).
 - XP (suggested numbers, easy to change):
 
 | Doing | XP |
@@ -318,7 +318,7 @@ New batch checks in `SporkBuilder.Creature.cs`, added to `CheckEverything`:
 - **`CheckCreatureSpeed`:** at four spots on the island, a step of the game stays under 4 ms and fewer than 1,200 separate things are drawn (trees, rocks and grass are joined into big meshes to keep it so).
 - **`CheckCreatureFighting`:** shy creatures run only from a sprint at them or an attack; giants are slower than walking; beaten creatures can be eaten; biting lowers health; a beaten creature drops meat; beating a whole nest beats the species; fighting a species blocks befriending it; a fierce species attacks near its nest; a giant takes many hits and gives 155 XP.
 - **`CheckCreaturePack`:** inviting works only with friends and stops at 3; the pack follows and attacks your target; a beaten pack friend goes home.
-- **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 500 XP starts the ending, which ends on the card.
+- **`CheckCreatureBrain`:** 100 XP fills a segment and grows the creature; 800 XP starts the ending, which ends on the card.
 - **`CheckCreatureNest`:** E at the nest calls a mate → egg → editor → hatch; dying wakes you at the nest with a tenth less DNA; bone piles give a new part once each.
 - **`CheckCreatureEditor`:** folders (each part in one, a full folder fits), a dragged part follows the cursor and snaps onto the skin, parts and eyes anywhere, mirroring, body height with feet on the floor, lifting a foot, spine dots (show near the cursor, scroll thicker, drag bends), arms, locked parts, DNA costs.
 - **`CheckSpineDrag`:** holding the body and dragging pulls that part along with the cursor in every direction; the rest follows whole, parts and legs stay on, the floor stops it; pulled about at random it never breaks; strange shapes save and walk.

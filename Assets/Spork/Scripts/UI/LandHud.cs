@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The creature stage's screen: the brain bar of 5 segments along the top (each fills with XP, shown as a fill inside
+    /// The creature stage's screen: the brain bar of 8 segments along the top (each fills with XP, shown as a fill inside
     /// the segment, with the XP count beside it) with the goal under it, DNA at the top right, news in small words at the left, health and hunger at the bottom left, stamina at the
     /// bottom middle while sprinting, a hint line saying what left click or E does here, messages, and the hurt flash.
     public class LandHud : MonoBehaviour
@@ -82,7 +82,7 @@ namespace Spork.UI
             var root = canvas.transform;
 
             // Top: brain-shaped segments in a row, and the goal under them.
-            const float step = 74f, size = 58f, from = 128f, high = 126f;
+            const float step = 64f, size = 52f, from = 128f, high = 122f;
             float width = from * 2f + Segments * step - (step - size);
             var top = UiKit.Box(root, "Top bar", UiKit.Panel, UiKit.Round).rectTransform
                 .Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-width * 0.5f, -12f - high), new Vector2(width * 0.5f, -12f));

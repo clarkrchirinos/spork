@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Spork.WarStage
 {
-    /// The main town of an island. At home the weak one, that hates guns: come without yours and talk, do three things for it,
-    /// and there is peace; or beat its few guards and its chief. Over the sea the one with the thick walls (peace is possible there
+    /// The main town of an island. At home the weak one, that hates guns: come without yours and talk, do three things for it
+    /// or bring it shells (see TownTrust), and there is peace; or beat its few guards and its chief. Over the sea the one with the thick walls (peace is possible there
     /// too), the one with the big guns, and the one that is good at everything: those two only fight.
     /// (The camps at home are of the same tribe: those who took up guns, and do not listen to the chief any more.)
     public partial class Town
@@ -30,6 +30,8 @@ namespace Spork.WarStage
             /// How often you shot at them; and whether they still wait for you to make up for it.
             public int wrongs;
             public bool sorry;
+            /// The shells you have given them.
+            public int given;
         }
 
         public const float FearFar = 26f, FearFor = 7f, RaidFrom = 52f;
@@ -628,9 +630,12 @@ namespace Spork.WarStage
                     say.Add(save.step == 0 ? "You drove the gun lovers out of the camp near us! Now we can sleep." : "The camp is gone! Now we can sleep. Thank you.");
                     if (save.drum) { Drum(say); return (say, () => Next(3)); }
                     AskDrum(say);
+                    // (What else they would like, the first time.)
+                    if (save.step == 0) say.Add(ShellWords(2));
                     return (say, () => Next(2));
                 }
                 say.Add(save.step == 0 ? "Some of ours have taken up guns, and don't listen to me any more. All the camps are theirs, and the camp near us shoots all night long. Take it, and we will believe that you mean well." : "They are still in the camp near us. Raise your flag there, and come back.");
+                if (save.step == 0) say.Add(ShellWords(1));
                 return (say, () => Next(1));
             }
             if (save.step == 2)
@@ -674,9 +679,11 @@ namespace Spork.WarStage
                     say.Add("The camp near our wall is gone! We can fetch water again.");
                     if (save.drum) { Horn(); return (say, () => next(3)); }
                     say.Add($"One more thing. The {Raiders} stole our great shell horn. It is in another of their camps. Will you bring it back?");
+                    if (save.step == 0) say.Add(ShellWords(2));
                     return (say, () => next(2));
                 }
                 say.Add(save.step == 0 ? $"But the {Raiders} have a camp near us, and shoot at everybody who goes out for water. Take that camp, and we will trust you." : "They are still in the camp near us. Raise your flag there, and come back.");
+                if (save.step == 0) say.Add(ShellWords(1));
                 return (say, () => next(1));
             }
             if (save.step == 2)

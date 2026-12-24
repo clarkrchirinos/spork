@@ -291,7 +291,7 @@ namespace Spork.EditorTools
                         me.Fight(() => camp.Empty && !war.camps.Fighting, 150f, camp.at);
                         Lost();
                     }
-                    else if (words.StartsWith("Meet") || words.StartsWith("Tell") || words.StartsWith("Bring") || words.StartsWith("Talk") || words.StartsWith("Say sorry"))
+                    else if (words.StartsWith("Meet") || words.StartsWith("Tell") || words.StartsWith("Bring") || words.StartsWith("Talk") || words.StartsWith("Say sorry") || words.StartsWith("Give the chief"))
                     {
                         if (!peace)
                         {
@@ -308,7 +308,7 @@ namespace Spork.EditorTools
                         StandByChief(war);
                         for (float t = 0f; t < 8f && !town.CanTalk; t += Follower.dt) me.Step();
                         StandByChief(war);
-                        if (Listen(war) == "") for (float t = 0f; t < 5f; t += Follower.dt) me.Step();
+                        if ((words.StartsWith("Give") ? GiveAll(war) : Listen(war)) == "") for (float t = 0f; t < 5f; t += Follower.dt) me.Step();
                     }
                     else if (words.StartsWith("Find"))
                     {
@@ -349,7 +349,9 @@ namespace Spork.EditorTools
                 var end = me.war.data.war;
                 Expect($"following only the goals, it gets to the end{(stuck != null ? ": " + stuck : "")}", ended && stuck == null);
                 Expect($"with {(peace ? "two" : "no")} peaces ({string.Join(", ", Enumerable.Range(0, 4).Select(i => end.TownOf(i).state == 1 ? "peace" : end.TownOf(i).state == 2 ? "beaten" : "open"))})", Enumerable.Range(0, 4).Count(i => end.TownOf(i).state == 1) == (peace ? 2 : 0) && end.AllSettled);
-                Expect($"and it is saved ({sails} times over the sea, {landings} times boats came)", landings == 2 && end.ended && SaveGame.Read().war.ended && SaveGame.Read().war.AllSettled);
+                // (Each of the two tribes comes once, and once more if you couldn't keep your flag up.)
+                int flags = tries.Where(k => k.Key.StartsWith("0 Defend") || k.Key.StartsWith("0 They pull")).Sum(k => k.Value);
+                Expect($"and it is saved ({sails} times over the sea, {landings} times boats came, {flags} times you couldn't stop them)", landings >= 2 && landings <= 2 + Mathf.Min(2, flags) && end.ended && SaveGame.Read().war.ended && SaveGame.Read().war.AllSettled);
                 Expect($"it asked for {seen.Count} different things", seen.Count > 6);
                 string hard = string.Join("; ", tries.Select(k => $"{k.Key} x{k.Value}"));
                 Debug.Log($"[Spork] it takes {me.played / 60f:0} minutes without the ways and the talks, and was beaten {me.beaten} times{(hard != "" ? $" ({hard})" : "")}; the slowest step took {me.worst:0} ms ({me.slow})");

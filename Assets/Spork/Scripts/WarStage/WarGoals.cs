@@ -65,6 +65,8 @@ namespace Spork.WarStage
             }
             // (Word from home; not in the middle of a fight.)
             if (Landing.Calls(war, war.at) && !camps.Fighting) return ($"Sail home: the {town.Name} are on their way to your village!", game.boat.beach, true);
+            // (Enough shells: that is the shortest way.)
+            if (town.Affordable && !camps.Fighting) return ($"Give the chief of the {town.Name} your shells ({town.Left}), and they trust you", town.at, false);
             string count = $"  ({camps.Taken} of {camps.all.Count})";
             bool at = Off(town.at) < TownNear;
             var camp = Nearest();

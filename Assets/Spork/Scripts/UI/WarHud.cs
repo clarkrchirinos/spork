@@ -90,6 +90,7 @@ namespace Spork.UI
             damage.rectTransform.Place(Vector2.one * 0.5f, Vector2.one * 0.5f, new Vector2(30f, 10f), new Vector2(130f, 44f));
             foreach (var t in new[] { prompt, damage }) { t.raycastTarget = false; t.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f); }
 
+            MakeShells();
             MakeStrip();
             MakeHealth();
             MakeSquad();
@@ -444,11 +445,62 @@ namespace Spork.UI
             var camps = game.camps;
             if (Talking || game.fallen > 0f || game.Sailing) return "";
             if (camps.AtFlag != null) return "<b>E</b>  raise your flag";
-            if (camps.town != null && camps.town.CanTalk) return "<b>E</b>  talk";
+            if (camps.town != null && camps.town.CanTalk) return camps.town.TakesShells ? "<b>E</b>  talk        <b>G</b>  give shells" : "<b>E</b>  talk";
             if (camps.town != null && camps.town.AtDrum) return "<b>E</b>  take the " + camps.town.Thing;
+            if (camps.hunt.AtBasket is Camp full) return $"<b>E</b>  take the shells ({full.shells})";
             if (game.AtBench) return "<b>E</b>  change your gun";
             if (game.boat != null && game.boat.Beside && !camps.Fighting) return "<b>E</b>  sail to another island";
             return camps.squad.AtHand is Squad.Member m ? $"<b>E</b>  give {m.mate.name} another gun" : "";
+        }
+
+        // ---------- Shells ----------
+
+        /// How many you have, at the top right; and beside a chief how far they trust you.
+        public RectTransform purse, trust;
+        public Text shellCount, trustWords;
+        Image trustBar;
+        Transform shellPicture;
+        int shown = -1;
+        float shellPop = 9f;
+
+        void MakeShells()
+        {
+            var box = UiKit.Box(canvas.transform, "Shells", new Color(0.1f, 0.05f, 0.08f, 0.42f), UiKit.Round);
+            purse = box.rectTransform.Place(Vector2.one, Vector2.one, new Vector2(-126f, -58f), new Vector2(-18f, -14f));
+            var i = UiKit.Box(purse, "shell", Color.white, Pictures.Of(TribeStage.Good.Shell));
+            i.type = Image.Type.Simple;
+            shellPicture = i.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, -15f), new Vector2(42f, 15f));
+            shellCount = UiKit.Label(purse, "0", 24, UiKit.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            shellCount.rectTransform.Fill(0f);
+            shellCount.rectTransform.offsetMax = new Vector2(-14f, 0f);
+            shellCount.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+
+            var back = UiKit.Box(canvas.transform, "Trust", new Color(0.1f, 0.05f, 0.08f, 0.6f), UiKit.Round);
+            trust = back.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 172f), new Vector2(190f, 232f));
+            trustWords = UiKit.Label(trust, "", 18, UiKit.Ink, TextAnchor.MiddleCenter);
+            trustWords.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(8f, -34f), new Vector2(-8f, -6f));
+            var well = UiKit.Box(trust, "well", new Color(0f, 0f, 0f, 0.5f), UiKit.Round);
+            well.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(20f, 11f), new Vector2(-20f, 23f));
+            trustBar = UiKit.Box(well.transform, "full", new Color(1f, 0.72f, 0.68f), UiKit.Round);
+            trustBar.rectTransform.Fill(2f);
+            foreach (var g in purse.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+            foreach (var g in trust.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
+            trust.gameObject.SetActive(false);
+        }
+
+        void ShowShells(float dt, bool only)
+        {
+            int have = game.data.war.shells;
+            if (shown != have) { if (shown >= 0) shellPop = 0f; shown = have; shellCount.text = have.ToString(); }
+            shellPop += dt;
+            shellPicture.localScale = Vector3.one * (1f + 0.45f * Mathf.Exp(-shellPop * 7f));
+            var town = game.camps.town;
+            bool on = !only && !Talking && game.fallen <= 0f && town != null && town.TakesShells && game.camps.AtFlag == null;
+            if (trust.gameObject.activeSelf != on) trust.gameObject.SetActive(on);
+            if (!on) return;
+            string w = town.Left == 1 ? "They trust you for one shell more" : town.Trust <= 0f ? $"They trust you for {town.Left} shells" : $"They trust you for {town.Left} shells more";
+            if (trustWords.text != w) trustWords.text = w;
+            trustBar.rectTransform.anchorMax = new Vector2(Mathf.Max(0.04f, town.Trust), 1f);
         }
 
         Image gunBox;
@@ -490,12 +542,13 @@ namespace Spork.UI
             ShowStrip();
             // (Nothing but the sky while they carry you, and the sea while you sail.)
             bool only = game.Carried || game.Sailing || game.view != null;
-            foreach (var c in new Component[] { strip, away, gunBox, shots, targets, doing, bar }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
+            foreach (var c in new Component[] { strip, away, gunBox, shots, targets, doing, bar, purse }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
             lessons.Step(dt, only);
             tipBox.gameObject.SetActive(tips.Count > 0 && !only && !lessons.Showing);
             ShowHealth();
             ShowSquad();
             ShowRounds(only);
+            ShowShells(dt, only);
             ShowGoal(dt, only);
             fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, dark));
             // The four lines stand as far apart as the shots can stray.

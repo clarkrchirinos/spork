@@ -39,8 +39,12 @@ namespace Spork.WarStage
         /// The tribe that loves guns most: it has the camps on your island. And its colour.
         public TribeEntry raiders = new TribeEntry { name = "" };
         public int raiderColour = -1;
-        /// The camps you have taken.
-        public List<int> camps = new List<int>();
+        /// The camps you have taken, and those whose basket of shells you have emptied.
+        public List<int> camps = new List<int>(), baskets = new List<int>();
+
+        /// The shells you carry, all you have ever found here, and that some came along from your village.
+        public int shells, found;
+        public bool purse;
 
         /// The weak town, and how things stand with it.
         public Town.Save town = new Town.Save();
@@ -69,6 +73,7 @@ namespace Spork.WarStage
         /// Every town is yours or your friend.
         public bool AllSettled => town.state != 0 && isles.Count == Isles.Many - 1 && isles.TrueForAll(i => i.town != null && i.town.state != 0);
         public List<int> CampsOf(int island) => island == 0 ? camps : isles[island - 1].camps;
+        public List<int> BasketsOf(int island) => island == 0 ? baskets ??= new List<int>() : isles[island - 1].baskets ??= new List<int>();
         /// Whose camps there are on an island: at home the weak town's own tribe; on the one with the thick walls those of the big guns bother them.
         public (TribeEntry who, int colour) RaidersOf(int island) => island == 0 ? (town.tribe, town.colour) : (isles[Mathf.Max(island, 2) - 1].tribe, isles[Mathf.Max(island, 2) - 1].colour);
 

@@ -69,6 +69,10 @@ namespace Spork.WarStage
         public bool taken;
         /// The parts you find here.
         public string[] gifts;
+        /// Its basket, the shells in it, and how many there are (0: it is empty).
+        public Transform basket, heap;
+        public Vector3 basketAt;
+        public int shells;
         /// How far your flag is up (0 to 1), and since it was raised.
         public float raised;
         /// How fast it goes up and down (all the way in a second is 1).
@@ -234,6 +238,8 @@ namespace Spork.WarStage
         public Squad squad;
         /// Those who come over the sea to your village (null: you aren't at home).
         public Landing landing;
+        /// What lies on the beach, and what is in the baskets of the camps.
+        public ShellHunt hunt;
         IEnumerable<Soldier> Landed => landing != null && landing.On ? landing.crew.soldiers : Enumerable.Empty<Soldier>();
         public IEnumerable<Soldier> Soldiers => all.Where(c => !c.taken).Concat(Hunting ? roam : Enumerable.Empty<Camp>()).SelectMany(c => c.soldiers);
         /// Everybody your shots can hit: not your own squad, nor people without guns.
@@ -292,6 +298,7 @@ namespace Spork.WarStage
             if (Hunting || town != null && town.kind == 0 && town.save.state == 1) Roam();
             squad = new Squad(this);
             if (!g.Overseas) landing = new Landing(this);
+            hunt = new ShellHunt(this);
         }
 
         // ---------- Finding the places ----------
@@ -451,6 +458,7 @@ namespace Spork.WarStage
                 // (Over the sea one of them goes round behind you.)
                 if (c.from > 0) c.soldiers[c.soldiers.Count - 1].flank = i % 2 * 2 - 1;
             }
+            ShellHunt.Put(this, c, plot);
             Tidy(plot);
             c.Step(0f, at + Vector3.right * 200f);
             return c;
@@ -572,6 +580,7 @@ namespace Spork.WarStage
             town?.Step(dt);
             landing?.Step(dt);
             squad.Step(dt);
+            hunt.Step(dt);
         }
 
         /// Never more than so many shoot at you at once (`Tough.AtOnce`).

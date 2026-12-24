@@ -500,6 +500,7 @@ namespace Spork.WarStage
         public void Taught()
         {
             string them = data.war.town.tribe.name;
+            if (camps.town != null && camps.town.save.state == 0) hud.events.Add("Shells lie on the beaches and in the camps. A gift of shells wins the town's trust.", 14f);
             if (camps.Hunting) hud.events.Add($"The {them} have camps here (the flags at the top). Some roam about with spears: keep away from them!", 14f);
         }
 
@@ -754,11 +755,13 @@ namespace Spork.WarStage
                 if (gone) return;
             }
             // (While somebody talks to you, you stand still.)
-            if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = player.punchPressed = false; }
+            if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = player.punchPressed = player.givePressed = false; }
             if (player.usePressed && Use()) return;
             player.usePressed = false;
             if (player.squadPressed) camps.squad.Command();
             player.squadPressed = false;
+            if (player.givePressed && camps.town != null && camps.town.TakesShells) { var (lines, then) = camps.town.GiveShells(); hud.Talk("Chief of the " + camps.town.Name, lines, then); }
+            player.givePressed = false;
             day.Step(dt, player.transform.position);
             player.Step(dt);
             punch.Step(dt);
@@ -794,6 +797,7 @@ namespace Spork.WarStage
             }
             else if (camps.town != null && camps.town.CanTalk) { var (lines, then) = camps.town.Talk(); hud.Talk("Chief of the " + camps.town.Name, lines, then); }
             else if (camps.town != null && camps.town.AtDrum) camps.town.TakeDrum();
+            else if (camps.hunt.AtBasket is Camp full) camps.hunt.Take(full);
             else if (AtBench) { OpenMaker(); return true; }
             else if (boat.Beside && !camps.Fighting) { OpenMap(); return true; }
             else if (camps.squad.AtHand is Squad.Member m) camps.squad.Change(m);

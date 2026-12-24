@@ -8,10 +8,10 @@ namespace Spork.TribeStage
     /// and round things are smooth.
     public static class Craft
     {
-        public enum Kind { Painted, Wood, Reeds, Cloth, Stone, Amber, Crystal }
+        public enum Kind { Painted, Wood, Reeds, Cloth, Stone, Amber, Crystal, Iron }
 
         static readonly Dictionary<string, Kind> kinds = new Dictionary<string, Kind>();
-        static readonly int KindId = Shader.PropertyToID("_Kind"), ColorId = Shader.PropertyToID("_BaseColor");
+        static readonly int KindId = Shader.PropertyToID("_Kind"), FineId = Shader.PropertyToID("_Fine"), ColorId = Shader.PropertyToID("_BaseColor");
         static Material material;
         static MaterialPropertyBlock block;
 
@@ -24,6 +24,7 @@ namespace Spork.TribeStage
             Are(Kind.Cloth, "wall, walls, panels, hides, hide, cloth, bands, patches, painted band, sail, dot, ridge, shed hide, shed hides, shed panel, shed bands, shed cloth, slings, mantle, stripe, tray, seedling tray, shed ridge, shield");
             Are(Kind.Amber, "seeds, glowing stone");
             Are(Kind.Crystal, "crystals");
+            Are(Kind.Iron, "iron");
             Are(Kind.Stone, "stones, stone, more stones, top stones, rock, hollows, spear points, stick point, hammer head, sling stones, jars, ashes, earth, spines, horns, teeth, studs, slabs, shed horns, shed tusks");
         }
 
@@ -41,12 +42,12 @@ namespace Spork.TribeStage
             return kinds.TryGetValue(name, out var kind) ? kind : Kind.Painted;
         }
 
-        /// Makes one piece of a model.
-        public static void Piece(Transform parent, string name, Mesh mesh, Color c)
+        /// Makes one piece of a model. (as: what it is made of, if its name doesn't say so; fine: how much finer its grain is, for small things held close.)
+        public static void Piece(Transform parent, string name, Mesh mesh, Color c, Kind? as_ = null, float fine = 1f)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            var kind = Of(name, c);
+            var kind = as_ ?? Of(name, c);
             // (Stones may keep some of their corners.)
             MeshKit.Smooth(mesh, kind == Kind.Stone ? 44f : 62f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -55,6 +56,7 @@ namespace Spork.TribeStage
             r.sharedMaterial = material;
             block ??= new MaterialPropertyBlock();
             block.SetFloat(KindId, (float)kind);
+            block.SetFloat(FineId, fine);
             block.SetColor(ColorId, c);
             r.SetPropertyBlock(block);
         }

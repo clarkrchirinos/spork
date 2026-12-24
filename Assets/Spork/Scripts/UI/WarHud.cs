@@ -32,7 +32,7 @@ namespace Spork.UI
         {
             ("walk", "<b>W A S D</b>  walk"), ("shoot", "<b>Left click</b>  shoot"), ("aim", "<b>Hold right click</b>  aim"), ("reload", "<b>R</b>  reload"),
             ("run", "<b>Shift</b>  run"), ("jump", "<b>Space</b>  jump"), ("duck", "<b>Hold C</b>  duck"),
-            ("hide", "<b>H</b>  put your gun away"), ("squad", "<b>Tab</b>  squad: stay or follow"), ("map", "<b>M</b>  sea map"),
+            ("punch", "<b>V</b>  punch"), ("hide", "<b>H</b>  put your gun away"), ("squad", "<b>Tab</b>  squad: stay or follow"), ("map", "<b>M</b>  sea map"),
         };
 
         public void Build(WarStageGame g)
@@ -61,6 +61,10 @@ namespace Spork.UI
                 m.anchoredPosition = Quaternion.Euler(0f, 0f, 45f + i * 90f) * Vector3.right * 15f;
                 m.GetChild(0).GetComponent<Image>().color = UiKit.Accent;
             }
+            // (Dark behind it, so it can be read on sand and snow.)
+            gunBox = UiKit.Box(canvas.transform, "Gun", new Color(0.1f, 0.05f, 0.08f, 0.42f), UiKit.Round);
+            gunBox.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-250f, 6f), new Vector2(-18f, 108f));
+            gunBox.raycastTarget = false;
             shots = UiKit.Label(canvas.transform, "", 30, UiKit.Ink, TextAnchor.LowerRight, FontStyle.Bold);
             shots.rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-320f, 26f), new Vector2(-34f, 90f));
             shots.raycastTarget = false;
@@ -69,6 +73,15 @@ namespace Spork.UI
             targets.raycastTarget = false;
             targets.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
             shots.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.7f);
+
+            // Your shots, one by one: the ones left are light. (Under the number.)
+            for (int i = 0; i < MostRounds; i++)
+            {
+                var r = UiKit.Box(canvas.transform, "round", UiKit.Ink, UiKit.Round);
+                r.raycastTarget = false;
+                r.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.5f);
+                rounds.Add(r);
+            }
 
             prompt = UiKit.Label(canvas.transform, "", 24, UiKit.Ink, TextAnchor.MiddleCenter);
             prompt.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-300f, 120f), new Vector2(300f, 170f));
@@ -395,6 +408,32 @@ namespace Spork.UI
             return camps.squad.AtHand is Squad.Member m ? $"<b>E</b>  give {m.mate.name} another gun" : "";
         }
 
+        Image gunBox;
+        const int MostRounds = 40;
+        public readonly List<Image> rounds = new List<Image>();
+        int roundsFor = -1;
+
+        void ShowRounds(bool only)
+        {
+            var s = game.shooting;
+            int n = Mathf.Min(s.n.shots, MostRounds);
+            bool show = !only && !game.player.gunAway;
+            // Thinner when there are many, so they take the same room.
+            float step = Mathf.Min(13f, 190f / Mathf.Max(1, n)), wide = Mathf.Max(2.5f, step * 0.55f);
+            if (roundsFor != n)
+                for (int i = 0; i < n; i++) rounds[i].rectTransform.Place(new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-34f - (n - 1 - i) * step - wide, 14f), new Vector2(-34f - (n - 1 - i) * step, 28f));
+            roundsFor = n;
+            float full = s.Reloading ? s.reload / s.n.reload * n : s.left;
+            for (int i = 0; i < rounds.Count; i++)
+            {
+                bool on = show && i < n;
+                if (rounds[i].gameObject.activeSelf != on) rounds[i].gameObject.SetActive(on);
+                if (!on) continue;
+                bool there = n - 1 - i < full;
+                rounds[i].color = !there ? new Color(0.1f, 0.05f, 0.08f, 0.5f) : s.Reloading || s.left <= s.n.shots / 4 ? UiKit.Accent : new Color(1f, 0.93f, 0.76f, 0.95f);
+            }
+        }
+
         /// A hit, and how hard it was.
         public void Struck(float hard) { struck = 0f; damage.text = Mathf.RoundToInt(hard).ToString(); }
 
@@ -408,10 +447,11 @@ namespace Spork.UI
             ShowStrip();
             // (Nothing but the sky while they carry you, and the sea while you sail.)
             bool only = game.Carried || game.Sailing;
-            foreach (var c in new Component[] { strip, away, shots, targets, doing, bar }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
+            foreach (var c in new Component[] { strip, away, gunBox, shots, targets, doing, bar }) if (c.gameObject.activeSelf == only) c.gameObject.SetActive(!only);
             tipBox.gameObject.SetActive(tips.Count > 0 && !only);
             ShowHealth();
             ShowSquad();
+            ShowRounds(only);
             fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, dark));
             // The four lines stand as far apart as the shots can stray.
             float gap = 7f + 450f * Mathf.Tan(s.Spread * Mathf.Deg2Rad) / Mathf.Tan(game.cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
@@ -435,6 +475,7 @@ namespace Spork.UI
             if (p.ducked > 0.9f) Used("duck");
             if (p.aimed > 0.9f) Used("aim");
             if (s.fired > 0) Used("shoot");
+            if (game.punch.thrown > 0) Used("punch");
             if (s.Reloading) Used("reload");
             if (p.gunAway && !only) Used("hide");
             if (game.camps.squad.order != Squad.Order.Follow || game.camps.squad.members.Count == 0) Used("squad");

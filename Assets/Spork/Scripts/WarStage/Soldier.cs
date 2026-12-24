@@ -163,9 +163,10 @@ namespace Spork.WarStage
         }
 
         /// A long stick with a stone tip.
-        void Spear()
+        void Spear() => SpearModel(gun.transform, colour);
+
+        public static void SpearModel(Transform t, Color colour)
         {
-            var t = gun.transform;
             Camps.Part(t, "spear stick", StrangerHuts.Pole, b => StrangerHuts.Stick(b, new Vector3(0f, 0f, -0.5f), new Vector3(0f, 0f, 0.84f), 0.03f, 0.023f));
             Camps.Part(t, "spear stones", new Color(0.86f, 0.88f, 0.95f), b => { MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.8f), Vector3.zero, new Vector3(1f, 0.4f, 1f)), 4, 0.03f, 0.09f, 0.1f); MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, 0.89f), Vector3.zero, new Vector3(1f, 0.4f, 1f)), 4, 0.1f, 0.27f, 0.002f); });
             // A tassel of cloth strips below the tip.
@@ -393,7 +394,8 @@ namespace Spork.WarStage
             if (mood != Mood.Down)
             {
                 Watch(dt);
-                if (Side == Side.Yours && mood != Mood.Fight) Follow(dt);
+                if (stumble > 0f) Stumble(dt);
+                else if (Side == Side.Yours && mood != Mood.Fight) Follow(dt);
                 else switch (mood)
                 {
                     case Mood.Calm: Idle(dt); break;
@@ -541,6 +543,48 @@ namespace Spork.WarStage
             if (going) Go(dt, FightPace * 1.15f); else Face(where, 220f, dt);
         }
 
+        /// Throwing: drawing back (seconds left), until it may throw again, and until it has its next spear in its hands.
+        float toss, tossIn = 0.6f, empty;
+        public const float TossFor = 0.75f, TossNear = 6f, TossFar = 17f, NextSpear = 2.6f;
+        public int tosses;
+        public bool Tossing => toss > 0f;
+        public bool HasSpear => camp.spears && empty <= 0f;
+
+        void Throw()
+        {
+            tosses++;
+            fired++;
+            empty = NextSpear;
+            tossIn = Random.Range(5f, 8f);
+            if (foe == null) return;
+            // (Where you are going, but only a little: whoever steps aside gets away.)
+            var to = foe.Middle + Random.insideUnitSphere * 0.35f;
+            camp.camps.thrown.Add(new ThrownSpear(camp.camps, this, gun.transform.position + Vector3.up * 0.25f, to, gun.transform.lossyScale.x));
+        }
+
+        /// Pushed back by a fist: it stumbles, and what it was about to do comes to nothing.
+        public void Shove(Vector3 from)
+        {
+            if (!Standing || perch) return;
+            shoved = Flat(at - from).normalized * 5.5f;
+            stumble = 0.5f;
+            jab = toss = charge = firing = 0f;
+            if (shield != null) lowered = Mathf.Max(lowered, 1.8f);
+            wait = Mathf.Max(wait, 0.7f);
+        }
+
+        Vector3 shoved;
+        public float stumble;
+
+        void Stumble(float dt)
+        {
+            stumble -= dt;
+            shoved *= Mathf.Exp(-6f * dt);
+            var p = game.Ground(at + shoved * dt);
+            if (!game.finder.Stands(p) || camp.camps.town?.wall != null && camp.camps.town.wall.Blocks(at, p)) return;
+            at = new Vector3(p.x, game.finder.GroundY(p.x, p.z), p.z);
+        }
+
         float jab;
 
         /// With a spear: right up to you, draw back, and stab. (You see it coming, and can step back.)
@@ -548,6 +592,17 @@ namespace Spork.WarStage
         {
             ducked = Mathf.MoveTowards(ducked, 0f, dt * 4f);
             wait -= dt;
+            empty -= dt;
+            tossIn -= dt;
+            if (toss > 0f)
+            {
+                // Drawn back, it stands still: now you can step aside.
+                going = false;
+                Face(where, 200f, dt);
+                toss -= dt;
+                if (toss <= 0f && sees) Throw();
+                return;
+            }
             float gets = SpearGets + wide + (foe != null ? foe.Wide : 0f);
             bool Reach(float more) => foe != null && foe.Able && away < gets + more && Mathf.Abs(foe.Feet.y - at.y) < 1.8f;
             if (jab > 0f)
@@ -562,6 +617,9 @@ namespace Spork.WarStage
                 foe.Hurt(SpearHurts, at);
                 return;
             }
+            if (sees && foe != null && foe.Able && empty <= 0f && tossIn <= 0f && away > TossNear && away < TossFar) { toss = TossFor; return; }
+            // (Without a spear it keeps a little away.)
+            if (empty > 0f && away < 5.5f) { going = false; Face(where, 300f, dt); return; }
             if (sees && Reach(-0.2f))
             {
                 going = false;
@@ -704,7 +762,8 @@ namespace Spork.WarStage
             at = home;
             health = most;
             left = n.shots;
-            notice = reload = wait = shout = firing = ducked = kick = jab = charge = lowered = 0f;
+            notice = reload = wait = shout = firing = ducked = kick = jab = charge = lowered = toss = empty = stumble = 0f;
+            tossIn = 0.6f;
             unseen = hurt = 99f;
             sees = going = covered = limping = false;
             foe = null;
@@ -857,7 +916,8 @@ namespace Spork.WarStage
             // The gun points at you when it fights, else a little down.
             kick *= Mathf.Exp(-9f * dt);
             var fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            if (gun.gameObject.activeSelf == gunAway) gun.gameObject.SetActive(!gunAway);
+            bool hide = gunAway || camp.spears && empty > 0f;
+            if (gun.gameObject.activeSelf == hide) gun.gameObject.SetActive(!hide);
             var aim = mood == Mood.Fight && shout < 0.5f && foe != null ? (foe.Middle - gun.transform.position).normalized : mood == Mood.Down ? transform.forward : (fwd + Vector3.down * 0.3f).normalized;
             // (A spear stands up while it isn't needed.)
             if (camp.spears && mood < Mood.Fight) aim = (fwd * 0.35f + Vector3.up).normalized;
@@ -870,6 +930,8 @@ namespace Spork.WarStage
                 float push = jab <= 0f ? 0f : k < 0.5f ? -0.4f * Mathf.SmoothStep(0f, 1f, k / 0.5f) : k < 0.62f ? Mathf.Lerp(-0.4f, 0.75f, (k - 0.5f) / 0.12f) : 0.75f * (1f - Mathf.SmoothStep(0f, 1f, (k - 0.62f) / 0.38f));
                 gun.transform.localPosition = Vector3.zero;
                 gun.transform.position += gun.transform.forward * push;
+                // Up over its shoulder, and back.
+                if (toss > 0f) { float b = Mathf.SmoothStep(0f, 1f, (TossFor - toss) / 0.35f); gun.transform.position += Vector3.up * 0.32f * b - gun.transform.forward * 0.55f * b; }
             }
 
             if (shield != null)

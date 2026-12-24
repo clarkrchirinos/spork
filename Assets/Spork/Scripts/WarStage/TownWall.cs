@@ -104,7 +104,7 @@ namespace Spork.WarStage
         public bool Hit(float damage, Vector3 from, Vector3 hitAt)
         {
             if (Broken || Free) return false;
-            bool big = game.data.war.Gun.type == GunType.Shotgun;
+            bool big = game.data.war.Gun.type == GunType.Shotgun && !game.punch.Striking;
             health -= damage * (big ? 1f : SmallShots);
             shake = 1f;
             game.look.puffs.Burst(hitAt, 0.12f, big ? 14 : 5, 2.6f, 0.7f, 0.2f, new Color(0.62f, 0.45f, 0.34f, 0.8f), 6f);

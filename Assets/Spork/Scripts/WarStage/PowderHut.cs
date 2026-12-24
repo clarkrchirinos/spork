@@ -34,6 +34,18 @@ namespace Spork.WarStage
             return block.GetFloat(SootId);
         }
 
+        /// The colour it was painted in.
+        public static bool Painted(Renderer r, out Color c)
+        {
+            c = default;
+            if (!r.HasPropertyBlock()) return false;
+            block ??= new MaterialPropertyBlock();
+            r.GetPropertyBlock(block);
+            if (!block.HasColor(ColorId)) return false;
+            c = block.GetColor(ColorId);
+            return true;
+        }
+
         public static void Paint(Renderer r, Color c)
         {
             block ??= new MaterialPropertyBlock();

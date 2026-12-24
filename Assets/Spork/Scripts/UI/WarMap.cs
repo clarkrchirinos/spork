@@ -21,6 +21,8 @@ namespace Spork.UI
 
         const float Size = 300f;
         static readonly Vector2[] Spots = { new Vector2(-495f, -120f), new Vector2(-165f, 120f), new Vector2(165f, -120f), new Vector2(495f, 120f) };
+        /// Where an island is on the map (up is north).
+        public static Vector2 Where(int island) => Spots[island];
         static readonly Dictionary<int, Sprite> drawn = new Dictionary<int, Sprite>();
 
         /// An island from above, in its own colours. (It changes the island in use, so whoever calls it sets that afterwards.)

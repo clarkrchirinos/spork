@@ -96,7 +96,7 @@ namespace Spork.EditorTools
                 Expect($"9 m away it sees you after {seen:0.0} s and shouts, with your gun away too", a.Fighting && p.health == FirstPerson.Most);
                 float hit = 0f;
                 for (; hit < 12f && p.health >= FirstPerson.Most; hit += dt) war.Step(dt);
-                Expect($"it runs up and stabs you {hit:0.0} s later: {FirstPerson.Most - p.health:0} of your health", hit > 1.5f && hit < 8f && a.struck == 1 && FirstPerson.Most - p.health <= Soldier.SpearHurts + 0.1f);
+                Expect($"it throws its spear or stabs you {hit:0.0} s later: {FirstPerson.Most - p.health:0} of your health", hit > 1.5f && hit < 8f && a.struck == 1 && FirstPerson.Most - p.health <= (a.tosses > 0 ? ThrownSpear.Hurts : Soldier.SpearHurts) + 0.1f);
                 Run(6f, () => p.health = 100f);
                 int stabs = a.fired;
                 Expect($"and goes on ({stabs} stabs in 6 s), {a.Away:0.0} m off: close by but not inside you", stabs >= 3 && stabs <= 6 && a.Away < Soldier.SpearGets + a.wide + ((IFoe)p).Wide + 0.2f && a.Away > 0.7f);

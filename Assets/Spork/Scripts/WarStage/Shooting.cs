@@ -64,6 +64,8 @@ namespace Spork.WarStage
             var p = game.player;
             since += dt;
             if (p.gunAway) { reload = 0f; p.shootPressed = p.reloadPressed = false; return; }
+            // (One hand is busy punching.)
+            if (game.punch.Busy) { p.shootPressed = p.reloadPressed = false; return; }
             if (Reloading)
             {
                 reload += dt;

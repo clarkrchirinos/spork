@@ -24,7 +24,7 @@ namespace Spork.WarStage
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
         /// Beaches where it can lie: open, by the sea, and to be walked to.
-        static List<Vector3> Beaches(WarStageGame g)
+        public static List<Vector3> Beaches(WarStageGame g)
         {
             var spots = new List<Vector3>();
             for (int a = 0; a < 360; a += 3)

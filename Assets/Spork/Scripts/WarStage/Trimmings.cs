@@ -219,6 +219,7 @@ namespace Spork.WarStage
         /// Warmer light, cooler shadows and stronger colours than in the stages seen from further off.
         public static void Grade(GameObject on)
         {
+            if (on.GetComponent<Volume>() != null) return;
             var volume = on.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 8f;

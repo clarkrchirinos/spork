@@ -1,5 +1,5 @@
 // What the tribes make things of. _Kind says what this piece is: 0 painted, 1 wood, 2 reeds, 3 cloth and hides, 4 stone, 5 amber,
-// 6 crystal.
+// 6 crystal, 7 iron and gold.
 // TEXCOORD3 = which way the wood grows (none: down the slope). Pieces are darker near the ground, where they get dirty.
 Shader "Spork/Craft"
 {
@@ -7,6 +7,7 @@ Shader "Spork/Craft"
     {
         [MainColor] _BaseColor ("Colour", Color) = (1, 1, 1, 1)
         _Kind ("What it is made of", Float) = 0
+        _Fine ("How much finer its grain is", Float) = 1
         _Soot ("Black with soot", Range(0, 1)) = 0
     }
     SubShader
@@ -16,7 +17,7 @@ Shader "Spork/Craft"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
-            float _Kind, _Soot;
+            float _Kind, _Fine, _Soot;
         CBUFFER_END
         ENDHLSL
 
@@ -45,12 +46,14 @@ Shader "Spork/Craft"
                 float4 own : TEXCOORD2;     // the place on the piece itself, and fog
                 float3 ownNormal : TEXCOORD3;
                 float3 grain : TEXCOORD4;
+                float3 seen : TEXCOORD5;    // the place seen from the eye (finer than the place in the world, far from its middle)
             };
 
             Varyings vert(Attributes v)
             {
                 Varyings o;
                 o.world = TransformObjectToWorld(v.positionOS.xyz);
+                o.seen = o.world - _WorldSpaceCameraPos;
                 o.positionCS = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normalOS);
                 o.own = float4(v.positionOS.xyz, ComputeFogFactor(o.positionCS.z));
@@ -73,7 +76,7 @@ Shader "Spork/Craft"
 
             half4 frag(Varyings i) : SV_Target
             {
-                float3 n = normalize(i.normal), w = i.world, p = i.own.xyz, v = GetWorldSpaceNormalizeViewDir(w);
+                float3 n = normalize(i.normal), w = i.world, p = i.own.xyz * max(_Fine, 1), v = GetWorldSpaceNormalizeViewDir(w);
                 half3 c = _BaseColor.rgb;
                 float far = distance(w, _WorldSpaceCameraPos), near = saturate(1.25 - far / 48), fine = saturate(1.2 - far / 22);
                 float3 up = normalize(TransformWorldToObjectDir(float3(0, 1, 0), false));
@@ -133,13 +136,23 @@ Shader "Spork/Craft"
                     c *= 0.7 + 0.6 * SpaceNoise(p * 6 + v * 0.6);
                     gleam = 1.2;
                 }
+                else if (kind == 7)
+                {
+                    // Beaten metal: dents from the hammer, fine scratches, darker in the hollows, bare where it is rubbed.
+                    float dents = SpaceNoise(p * 5.5) * 0.65 + SpaceNoise(p * 12 + 4) * 0.35, rub = SpaceCloud(p * 2.1 + 7, 3);
+                    float scratch = Strands(p, grain, 95, 3);
+                    c *= 0.7 + 0.35 * dents + 0.3 * smoothstep(0.45, 0.75, rub);
+                    c *= 1 + (scratch - 0.5) * 0.34 * fine;
+                    h = dents * 0.035 * near;
+                    gleam = 0.55;
+                }
                 else
                 {
                     // Small bright things, that catch the light from all around.
                     c *= 0.9 + 0.2 * SpaceNoise(p * 9) + (SpaceNoise(p * 34) - 0.5) * 0.12 * fine;
                     wrap = 0.45; gleam = 0.16; soft = 1.5;
                 }
-                if (h > 0) n = Relief(n, w, h, 0.8);
+                if (h > 0) n = Relief(n, i.seen, h / max(_Fine, 1), 0.8);
 
                 if (_Soot > 0)
                 {
@@ -166,6 +179,19 @@ Shader "Spork/Craft"
                 half3 o = c * (sun.color * lit * shade + around + FireLight(w, n));
                 o += around * edge * 0.16 * (0.4 + c);
                 o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 28) * gleam * shade;
+                if (kind == 7)
+                {
+                    // The sky and the land in it, soft, stronger at the edges.
+                    float3 r = reflect(-v, n);
+                    half3 sky = lerp(_SporkSkyLow.rgb, _SporkSkyMid.rgb, smoothstep(0, 0.35, r.y));
+                    sky = lerp(sky, _SporkSkyTop.rgb, smoothstep(0.35, 0.95, r.y));
+                    half3 seen = lerp(SampleSH(float3(0, -1, 0)) * 0.55, sky, smoothstep(-0.16, 0.1, r.y));
+                    half3 tint = c / max(max(c.r, max(c.g, c.b)), 0.05);
+                    // (Not as blue as the sky is.)
+                    seen = lerp(dot(seen, half3(0.3, 0.55, 0.15)), seen, 0.4);
+                    o = lerp(o * 0.8, seen * lerp(tint, 1, edge), (0.26 + 0.5 * edge) * (1 - _Soot) * lerp(0.75, 1, shade));
+                    o += sun.color * tint * pow(saturate(dot(n, normalize(sun.direction + v))), 110) * 1.5 * shade * (1 - _Soot);
+                }
                 // Amber glows from inside: more where you look straight into it.
                 if (kind == 5 && _Soot < 0.5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
                 if (kind == 6 && _Soot < 0.5) o += c * (0.22 + 0.5 * pow(saturate(dot(n, v)), 2));

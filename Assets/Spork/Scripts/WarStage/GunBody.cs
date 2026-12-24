@@ -28,9 +28,16 @@ namespace Spork.WarStage
         public readonly List<(GunPart part, Transform model)> models = new List<(GunPart, Transform)>();
         Transform all;
 
-        static readonly Color Iron = new Color(0.3f, 0.31f, 0.36f), Bone = new Color(0.96f, 0.9f, 0.77f), Clay = new Color(0.78f, 0.42f, 0.27f), Gold = new Color(1f, 0.74f, 0.24f), Ember = new Color(2.2f, 0.8f, 0.16f), Shell = new Color(1f, 0.78f, 0.7f);
+        static readonly Color Iron = new Color(0.4f, 0.39f, 0.41f), Bone = new Color(0.96f, 0.9f, 0.77f), Clay = new Color(0.78f, 0.42f, 0.27f), Gold = new Color(1f, 0.74f, 0.24f), Ember = new Color(2.2f, 0.8f, 0.16f), Shell = new Color(1f, 0.78f, 0.7f);
 
-        static void Part(Transform parent, string name, Color c, string key, System.Action<MeshKit.Builder> build, Material mat = null) => Village.Piece(parent, name, MeshKit.Cached("gun " + key + " " + name, build), mat != null ? mat : CellAssets.part, c);
+        static void Part(Transform parent, string name, Color c, string key, System.Action<MeshKit.Builder> build, Material mat = null)
+        {
+            var mesh = MeshKit.Cached("gun " + key + " " + name, build);
+            if (mat != null) { Village.Piece(parent, name, mesh, mat, c); return; }
+            // (Seen from close by: the grain is as fine as the gun is small. The workbench is as big as other things.)
+            bool metal = c == Iron || c == Gold || name == "fins";
+            Craft.Piece(parent, name, mesh, c, metal ? Craft.Kind.Iron : name is "stock" or "wood" or "stick" ? Craft.Kind.Wood : null, key == "bench" ? 1f : 7f);
+        }
         static Transform Group(Transform parent, string name, Vector3 at) { var t = new GameObject(name).transform; t.SetParent(parent, false); t.localPosition = at; return t; }
         static Vector3 Circle(float t, float r, float y = 0f, float z = 0f) => new Vector3(Mathf.Cos(t * StrangerHuts.Whole) * r, y + Mathf.Sin(t * StrangerHuts.Whole) * r, z);
         static float Ends(float t, float sharp) => Mathf.Sqrt(Mathf.Clamp01(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.03f, 0.97f, t)) * sharp));
@@ -118,8 +125,8 @@ namespace Spork.WarStage
         {
             string key = design.type.ToString();
             float len = f.front - f.back;
-            Part(all, "stock", design.a, key, b => StrangerHuts.Tube(b, 28, 14, t => new Vector3(0f, 0.036f + 0.01f * Mathf.Sin(t * 3.1f), Mathf.Lerp(f.back, f.front + 0.03f, t)), t => f.thick * Mathf.Lerp(1.1f, 0.85f, t) * Ends(t, 3f)));
-            Part(all, "body", Iron, key, b => StrangerHuts.Tube(b, 26, 16, t => new Vector3(0f, Axis, Mathf.Lerp(f.back + 0.045f, f.front + 0.012f, t)), t => f.thick * Ends(t, 9f)));
+            Part(all, "stock", design.a, key, b => StrangerHuts.Tube(b, 28, 24, t => new Vector3(0f, 0.036f + 0.01f * Mathf.Sin(t * 3.1f), Mathf.Lerp(f.back, f.front + 0.03f, t)), t => f.thick * Mathf.Lerp(1.1f, 0.85f, t) * Ends(t, 3f)));
+            Part(all, "body", Iron, key, b => StrangerHuts.Tube(b, 26, 28, t => new Vector3(0f, Axis, Mathf.Lerp(f.back + 0.045f, f.front + 0.012f, t)), t => f.thick * Ends(t, 9f)));
             Part(all, "bands", design.b, key, b =>
             {
                 foreach (float k in new[] { 0.5f, 0.93f })
@@ -167,22 +174,22 @@ namespace Spork.WarStage
             switch (id)
             {
                 case "long":
-                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 30, 16, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (Mathf.Lerp(1.05f, 0.85f, k) + (k > 0.94f ? 0.25f : 0f))));
+                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 30, 28, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (Mathf.Lerp(1.05f, 0.85f, k) + (k > 0.94f ? 0.25f : 0f))));
                     Wraps(r + 0.003f, 0.3f, 0.6f);
                     Hole(0f);
                     break;
                 case "wide":
-                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 24, 18, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (0.78f + 0.22f * k * k + (k > 0.93f ? 0.08f : 0f))));
+                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 24, 28, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (0.78f + 0.22f * k * k + (k > 0.93f ? 0.08f : 0f))));
                     Part(t, "hoops", Gold, key, b => { foreach (float z in new[] { 0.2f, 0.62f }) StrangerHuts.Bent(b, 22, 0.006f, k => Circle(k, r * (0.8f + 0.22f * z * z), 0f, l * z)); });
                     Hole(0f);
                     break;
                 case "twin":
-                    Part(t, "barrel", Iron, key, b => { foreach (float s in new[] { -1f, 1f }) StrangerHuts.Tube(b, 20, 14, k => new Vector3(s * r * 0.62f, 0f, Mathf.Lerp(-0.02f, l, k)), k => r * (k > 0.93f ? 0.68f : 0.58f)); });
+                    Part(t, "barrel", Iron, key, b => { foreach (float s in new[] { -1f, 1f }) StrangerHuts.Tube(b, 20, 22, k => new Vector3(s * r * 0.62f, 0f, Mathf.Lerp(-0.02f, l, k)), k => r * (k > 0.93f ? 0.68f : 0.58f)); });
                     Wraps(r * 1.28f, 0.45f);
                     Hole(-r * 0.62f, r * 0.62f);
                     break;
                 default:
-                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 24, 16, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (0.95f + 0.4f * Mathf.Pow(k, 7f))));
+                    Part(t, "barrel", Iron, key, b => StrangerHuts.Tube(b, 24, 28, k => Vector3.forward * Mathf.Lerp(-0.02f, l, k), k => r * (0.95f + 0.4f * Mathf.Pow(k, 7f))));
                     Hole(0f);
                     break;
             }

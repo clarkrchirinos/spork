@@ -97,7 +97,53 @@ namespace Spork.WarStage
         public void Wave(float dt)
         {
             raised = Mathf.MoveTowards(raised, taken ? 1f : 0f, dt / 1.6f);
+            if (taken) Repaint(dt);
             if (cloth != null) Flag(camps.clock);
+        }
+
+        /// Everything painted in their colour, how far it is from the flag, and how much of their colour is in it.
+        List<(Renderer r, Color was, Color to, float far)> painted;
+        /// How far round the flag it is your colour now.
+        float spread = -1f;
+        public const float SpreadPace = 13f;
+        /// All of it is yours.
+        public bool Repainted => painted != null && painted.Count == 0;
+
+        /// Your colour runs over the whole camp, from the flag outwards: the huts' cloth and bands, the little flags, the bench.
+        void Repaint(float dt)
+        {
+            if (Repainted) return;
+            var mine = camps.game.Colour;
+            if (painted == null)
+            {
+                painted = new List<(Renderer, Color, Color, float)>();
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (cloth != null && r.transform.IsChildOf(cloth) || r.GetComponentInParent<CreatureBody>(true) != null) continue;
+                    if (!PowderHut.Painted(r, out var c)) continue;
+                    bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;
+                    var to = Same(c, colour) ? mine : r.name == "young petals" ? c + (mine - colour) * 0.5f : c;
+                    if (!Same(to, c)) painted.Add((r, c, to, Vector3.ProjectOnPlane(r.bounds.center - flagAt, Vector3.up).magnitude));
+                }
+                // (It was yours already when you came.)
+                if (raised >= 1f) spread = 999f;
+            }
+            if (raised < 0.55f) return;
+            if (spread < 0f)
+            {
+                spread = 0f;
+                var puffs = camps.game.look.puffs;
+                for (int i = 0; i < 30; i++) { var way = Quaternion.Euler(0f, i * 12f, 0f) * Vector3.forward; puffs.Add(flagAt + Vector3.up * 0.5f + way * 0.6f, way * puffs.R(4f, 9f) + Vector3.up * puffs.R(0.5f, 2.2f), puffs.R(0.7f, 1.2f), 0.09f, 0.05f, mine, 2.5f, 1f); }
+            }
+            spread += dt * SpreadPace;
+            for (int i = painted.Count - 1; i >= 0; i--)
+            {
+                var (r, was, to, far) = painted[i];
+                float k = Mathf.Clamp01((spread - far) / 4f);
+                if (k <= 0f) continue;
+                if (r != null) PowderHut.Paint(r, Color.Lerp(was, to, k));
+                if (k >= 1f || r == null) painted.RemoveAt(i);
+            }
         }
 
         void Flag(float clock)
@@ -156,6 +202,8 @@ namespace Spork.WarStage
         public readonly WarStageGame game;
         public readonly List<Camp> all = new List<Camp>();
         public float clock;
+        /// The spears in the air, and those that stick somewhere.
+        public readonly List<ThrownSpear> thrown = new List<ThrownSpear>();
         /// Where the lanterns hang.
         public readonly List<Vector3> lamps = new List<Vector3>();
         public int Taken => all.Count(c => c.taken);
@@ -474,6 +522,8 @@ namespace Spork.WarStage
             clock += dt;
             foreach (var c in all) c.Step(dt, game.player.transform.position);
             foreach (var c in roam) c.Step(dt, game.player.transform.position);
+            foreach (var t in thrown) t.Step(dt);
+            thrown.RemoveAll(t => t.Gone);
             town?.Step(dt);
             squad.Step(dt);
         }
@@ -523,6 +573,6 @@ namespace Spork.WarStage
         }
 
         /// You were beaten: the camps you haven't taken are as they were.
-        public void Again() { foreach (var c in all) c.Again(); foreach (var c in roam) c.Again(); town?.Again(); }
+        public void Again() { foreach (var t in thrown) t.End(); thrown.Clear(); foreach (var c in all) c.Again(); foreach (var c in roam) c.Again(); town?.Again(); }
     }
 }

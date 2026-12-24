@@ -39,11 +39,15 @@ namespace Spork.WarStage
         public DayCycle day;
         public LandLook look;
         public Discovery discovery;
+        /// The story of the four islands, while it is told.
+        public SailingStory story;
+        public Gulls gulls;
         public Village home;
         public WayFinder finder;
         /// Walking about outside (null until you do).
         public FirstPerson player;
         public Shooting shooting;
+        public Punch punch;
         public GunHands hands;
         public WarHud hud;
         public GunMaker maker;
@@ -127,7 +131,7 @@ namespace Spork.WarStage
             discovery.Init(this);
             discovery.Begin(data.war.discovered);
             // (Seen before: straight outside, or to the maker if there is no gun yet.)
-            if (data.war.discovered) { if (data.war.Gun.Finished) GoOut(); else OpenMaker(); }
+            if (data.war.discovered) { if (!data.war.Gun.Finished) OpenMaker(); else if (data.war.story) TellStory(); else GoOut(); }
             // (Closing the game during the scene comes back to its start.)
             Save();
             if (Keyboard.current != null) Keyboard.current.onTextInput += TypeForCheck;
@@ -159,15 +163,20 @@ namespace Spork.WarStage
         void BuildWorld()
         {
             // (The sea map draws every island first.)
-            for (int i = 0; i < Isles.Many; i++) WarMap.Draw(data.war.MapOf(i, data.map));
+            for (int i = 0; i < Isles.Many; i++) { WarMap.Draw(data.war.MapOf(i, data.map)); FarLands.Of(data.war.MapOf(i, data.map)); }
             Island.Use(data.war.MapOf(data.war.at, data.map));
             UiKit.tribe = this;
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
             cam = Camera.main;
+            // (As far as the islands on the horizon.)
+            cam.farClipPlane = 1000f;
             CreatureStageGame.Atmosphere(cam);
             island = new GameObject("Island").AddComponent<Island>();
+            // (The sea is clear and blue near by, and hazy only far out.)
+            waterMaterial = new Material(waterMaterial) { hideFlags = HideFlags.DontSave };
+            waterMaterial.SetFloat("_TrueFog", 1f);
             island.Build(partMaterial, waterMaterial, groundMaterial);
             fireAt = Ground(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y));
             day = new GameObject("Day").AddComponent<DayCycle>();
@@ -175,6 +184,7 @@ namespace Spork.WarStage
             day.time = Evening;
             look = LandLook.Make(cam);
             look.PlantFlowers();
+            FarLands.Around(transform, this);
             if (Overseas) { finder = new WayFinder(island, fireAt); return; }
             home = new GameObject("Your village").AddComponent<Village>();
             home.Init("Your village", fireAt, island, finder = new WayFinder(island, fireAt), true);
@@ -296,6 +306,7 @@ namespace Spork.WarStage
                 look.Fire(fireAt, 1f, Walking ? day.Night : 0f, dt);
             }
             if (Walking) Walk(dt);
+            else if (story != null) story.Step(dt);
             else discovery.Step(dt);
             Tidy(dt);
         }
@@ -317,7 +328,7 @@ namespace Spork.WarStage
             if (maker == null) { maker = new GameObject("Gun maker").AddComponent<GunMaker>(); maker.Init(this); }
             maker.Open(() =>
             {
-                if (!outside) { GoOut(); return; }
+                if (!outside) { data.war.story = true; Save(); TellStory(); return; }
                 day.time = was;
                 day.Apply();
                 hud.canvas.enabled = true;
@@ -329,6 +340,22 @@ namespace Spork.WarStage
                 player.Step(0f);
                 hands.Step(0f);
                 hud.events.Add($"You carry your {GunDesign.NameOf(data.war.Gun.type).ToLowerInvariant()} now.");
+            });
+        }
+
+        /// Why there is a war; then outside.
+        void TellStory()
+        {
+            discovery.Leave();
+            Firelight.Dark();
+            Trimmings.Grade(look.gameObject);
+            story = new GameObject("Sailing story").AddComponent<SailingStory>();
+            story.Init(this, () =>
+            {
+                story = null;
+                data.war.story = false;
+                GoOut();
+                Save();
             });
         }
 
@@ -344,6 +371,7 @@ namespace Spork.WarStage
             sounds = new GameObject("Sounds").AddComponent<CreatureSounds>();
             sounds.Build();
             shooting = new Shooting(this);
+            punch = new Punch(this);
             player = new GameObject("Player").AddComponent<FirstPerson>();
             player.Init(this, data.war.chief, ChiefHeight());
             if (Overseas)
@@ -381,6 +409,8 @@ namespace Spork.WarStage
             pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
+            gulls = new Gulls(this);
+            gulls.Step(0f);
             if (data.war.sailing) { data.war.sailing = false; boat.Arrive(); }
             foreach (var words in data.war.tell) hud.events.Add(words, 12f);
             bool told = data.war.tell.Count > 0;
@@ -477,6 +507,7 @@ namespace Spork.WarStage
             day.Step(dt, player.transform.position);
             camps.Step(dt);
             boat.Step(dt);
+            gulls.Step(dt);
             if (gone) return;
             hands.gameObject.SetActive(!Sailing);
             hud.Step(dt);
@@ -571,17 +602,19 @@ namespace Spork.WarStage
                 if (gone) return;
             }
             // (While somebody talks to you, you stand still.)
-            if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = false; }
+            if (hud.Talking) { player.move = Vector2.zero; player.jumpPressed = player.shootPressed = player.aimHeld = player.shootHeld = player.hidePressed = player.squadPressed = player.punchPressed = false; }
             if (player.usePressed && Use()) return;
             player.usePressed = false;
             if (player.squadPressed) camps.squad.Command();
             player.squadPressed = false;
             day.Step(dt, player.transform.position);
             player.Step(dt);
+            punch.Step(dt);
             shooting.Step(dt);
             foreach (var t in Targets) t.Step(dt);
             camps.Step(dt);
             boat.Step(dt);
+            gulls.Step(dt);
             if (Carried) camps.squad.Carry(fallen - DarkFor, dt);
             hands.Step(dt);
             Lights(dt);

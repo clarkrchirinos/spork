@@ -99,7 +99,7 @@ namespace Spork.WarStage
                     int i = l.uid == feet[0].uid ? 0 : l.uid == feet[1].uid ? 1 : -1;
                     if (i < 0) return null;
                     // (The sole lies against the gun.)
-                    return (i == 0 ? handle.position : LeftPlace, transform.rotation * (i == 0 ? Quaternion.Euler(-20f, 0f, 62f) : Quaternion.Euler(-10f, 0f, -58f)));
+                    return (i == 0 ? handle.position : LeftPlace, transform.rotation * (i == 0 ? Quaternion.Euler(-20f, 0f, 62f) : Quaternion.Slerp(Quaternion.Euler(-10f, 0f, -58f), Quaternion.Euler(-78f, 0f, -12f), Strike * 1.4f)));
                 };
             }
             else
@@ -135,13 +135,17 @@ namespace Spork.WarStage
             }
         }
 
+        /// How far that hand is on its way out in a punch, and where it goes: right in front of you.
+        float Strike => game.punch.Out;
+        Vector3 Fist => transform.TransformPoint(new Vector3(-0.02f, -0.1f, 0.98f));
+
         Vector3 LeftPlace
         {
             get
             {
                 float t = game.shooting.reload / game.shooting.n.reload;
                 var by = model.powder.position - gun.up * (0.11f * Mathf.Abs(Mathf.Sin(t * Mathf.PI * 3f)));
-                return Vector3.Lerp(front.position, by, LeftAway);
+                return Vector3.LerpUnclamped(Vector3.Lerp(front.position, by, LeftAway), Fist, Strike);
             }
         }
 
@@ -166,7 +170,11 @@ namespace Spork.WarStage
             // Put away: down and out of sight.
             stowed = Mathf.MoveTowards(stowed, p.gunAway || game.fallen > 0f ? 1f : 0f, dt * 3.5f);
             bool shows = stowed < 1f;
-            if (gun.gameObject.activeSelf != shows) { gun.gameObject.SetActive(shows); body.gameObject.SetActive(shows); }
+            // (Without the gun you see only the fist, while it is out.)
+            bool limbs = shows || game.punch.Busy;
+            if (gun.gameObject.activeSelf != shows) gun.gameObject.SetActive(shows);
+            if (body.gameObject.activeSelf != limbs) body.gameObject.SetActive(limbs);
+            float hits = Strike;
 
             float kick = Mathf.Exp(-s.since * 11f), run = p.Running ? 1f : 0f, away = LeftAway;
             runs = Mathf.MoveTowards(runs, run, dt * 5f);
@@ -176,6 +184,8 @@ namespace Spork.WarStage
             at += Vector3.up * (0.004f * Mathf.Sin(clock * 1.7f) * (1f - p.aimed)) + new Vector3(0f, 0.012f, -0.075f) * kick;
             at += new Vector3(-0.03f, -0.05f, -0.03f) * runs + new Vector3(0.0f, -0.05f, -0.04f) * away + new Vector3(0f, -0.06f, -0.14f) * near;
             at += new Vector3(0.05f, -0.55f, -0.12f) * Mathf.SmoothStep(0f, 1f, stowed);
+            // A punch: the gun goes aside; without a hand to spare it is the gun itself that is thrust out.
+            at += grip == Grip.Shoulder ? new Vector3(-0.1f, 0.03f, 0.4f) * hits : new Vector3(0.09f, -0.05f, -0.1f) * Mathf.Max(0f, hits);
             if (!p.grounded) at.y -= Mathf.Clamp(p.vy, -5f, 5f) * 0.006f;
             gun.localPosition = at;
             gun.localRotation = Quaternion.Euler(-swing.x - 11f * kick + 16f * runs - 16f * away - 55f * near, -swing.y - 22f * runs + 10f * away, -swing.y * 1.5f + 6f * runs + 14f * away);
@@ -188,7 +198,7 @@ namespace Spork.WarStage
             var bt = body.transform;
             // Its shoulders are under the lens, whatever its shape.
             bt.localRotation = Quaternion.identity;
-            bt.localPosition = new Vector3(0.05f, grip == Grip.Arms ? -0.36f : -0.44f, -0.02f) - middle * size;
+            bt.localPosition = new Vector3(0.05f, grip == Grip.Arms ? -0.36f : -0.44f, -0.02f) - middle * size + new Vector3(0f, 0.08f, 0.34f) * Mathf.Max(0f, hits);
             body.Animate(0f);
             if (grip == Grip.Arms) for (int i = 0; i < 2; i++) Reach(i);
         }

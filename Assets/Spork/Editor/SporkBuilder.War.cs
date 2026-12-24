@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, CheckPunch, CheckStory, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews, RenderPunchPreviews, RenderStoryPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -334,6 +334,7 @@ namespace Spork.EditorTools
                 war.data.war.guns[0] = GunDesign.Ready(GunType.Pistol, war.Colour);
                 war.maker.Choose(GunType.Pistol);
                 war.maker.Finish();
+                PassStory(war);
                 war.Step(dt);
                 PressContinue();
                 war = StartStage<WarStageGame>(WarScenePath);
@@ -461,12 +462,13 @@ namespace Spork.EditorTools
                 war.data.war.guns[0] = GunDesign.Ready(GunType.Pistol, war.Colour);
                 war.maker.Choose(GunType.Pistol);
                 war.maker.doneButton.onClick.Invoke();
+                PassStory(war);
                 var p = war.player;
                 void Run(float secs, System.Action each = null) { for (float t = 0f; t < secs; t += dt) { each?.Invoke(); war.Step(dt); } }
                 Run(0.5f);
                 Expect("it leads outside, near the hut, in the morning", war.Walking && !show.canvas.gameObject.activeSelf && Vector3.Distance(p.transform.position, war.hutAt) < 9f && war.day.time < 0.1f);
                 Expect("the view is at the chief's eyes", Vector3.Distance(war.cam.transform.position, p.Eye) < 0.1f && p.tall > 1f && p.tall < 2.3f && Mathf.Abs(p.Eye.y - p.transform.position.y - p.tall) < 0.01f);
-                Expect("the screen lists the keys", war.hud.tips.Count == 10 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
+                Expect("the screen lists the keys", war.hud.tips.Count == 11 && war.hud.shots.text == $"{war.shooting.n.shots} / {war.shooting.n.shots}");
 
                 // ---------- Moving ----------
                 // (A long free stretch, so that nothing is in the way.)
@@ -638,6 +640,8 @@ namespace Spork.EditorTools
                 p.squadPressed = true;
                 Run(0.1f);
                 p.squadPressed = true;
+                Run(0.1f);
+                p.punchPressed = true;
                 Run(0.1f);
                 p.mapPressed = true;
                 war.Step(dt);
@@ -920,6 +924,7 @@ namespace Spork.EditorTools
 
                 // ---------- Out with it ----------
                 m.doneButton.onClick.Invoke();
+                PassStory(war);
                 Run(0.3f);
                 var p = war.player;
                 Expect("with a finished gun it goes outside, with that gun", war.Walking && !war.Making && !m.canvas.enabled && war.hands.model.design == war.data.war.Gun && war.data.war.Gun.In(GunSlot.Barrel).id == "wide" && war.hands.model.models.Count == war.data.war.Gun.parts.Count && war.shooting.left == war.data.war.Gun.Numbers().shots);
@@ -1018,6 +1023,7 @@ namespace Spork.EditorTools
                 string made = JsonUtility.ToJson(war.maker.Design);
                 war.maker.Finish();
                 Expect("leaving the maker saves the gun", JsonUtility.ToJson(SaveGame.Read().war.Gun) == made && SaveGame.Read().war.carried == (int)GunType.Shotgun);
+                PassStory(war);
                 PressContinue();
                 war = StartStage<WarStageGame>(WarScenePath);
                 war.Step(dt);
@@ -1089,6 +1095,7 @@ namespace Spork.EditorTools
                 Shoot("padlocks", m.canvas);
                 GunParts.AllOpen = true;
                 m.Finish();
+                PassStory(war);
                 Run(1.5f);
                 for (int i = 0; i < 4; i++)
                 {

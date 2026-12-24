@@ -6,6 +6,7 @@ Shader "Spork/LandWater"
     {
         [MainColor] _BaseColor ("Deep", Color) = (0.07, 0.36, 0.56, 1)
         _Shallow ("Shallow", Color) = (0.3, 0.78, 0.8, 1)
+        _TrueFog ("Haze by how far each spot is, not by the corners of the sheet", Float) = 0
     }
     SubShader
     {
@@ -25,6 +26,7 @@ Shader "Spork/LandWater"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor, _Shallow;
+                float _TrueFog;
             CBUFFER_END
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float fog : TEXCOORD1; };
             Varyings vert(float4 p : POSITION)
@@ -82,7 +84,8 @@ Shader "Spork/LandWater"
                 foam = max(foam, saturate(rings) * 0.45 * smoothstep(0.02, 0.15, depth));
                 c = lerp(c, half3(1, 1, 1) * lerp(day, 1, 0.15), saturate(foam) * 0.92);
                 a = max(a, saturate(foam) * 0.9);
-                return half4(MixFog(c, i.fog), a);
+                float fog = _TrueFog > 0.5 ? ComputeFogFactor(TransformWorldToHClip(i.world).z) : i.fog;
+                return half4(MixFog(c, fog), a);
             }
             ENDHLSL
         }

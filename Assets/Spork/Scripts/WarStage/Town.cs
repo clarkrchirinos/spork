@@ -284,7 +284,7 @@ namespace Spork.WarStage
             wronged = true;
             save.wrongs++;
             save.sorry = save.wrongs == 1;
-            camps.News(save.wrongs == 1 ? $"You shot at the {Name}. They don't want to talk now." : $"You shot at the {Name} again. There will be no peace.");
+            camps.News(save.wrongs == 1 ? $"You attacked the {Name}. They don't want to talk now." : $"You attacked the {Name} again. There will be no peace.");
             game.Save();
         }
 

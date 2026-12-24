@@ -17,7 +17,7 @@ namespace Spork.WarStage
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move, look;
-        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed, hidePressed, squadPressed, mapPressed;
+        public bool runHeld, duckHeld, jumpPressed, jumpHeld, aimHeld, shootPressed, shootHeld, reloadPressed, usePressed, hidePressed, squadPressed, mapPressed, punchPressed;
         /// Your gun is put away (H).
         public bool gunAway;
 
@@ -106,6 +106,7 @@ namespace Spork.WarStage
                 hidePressed |= kb.hKey.wasPressedThisFrame;
                 squadPressed |= kb.tabKey.wasPressedThisFrame;
                 mapPressed |= kb.mKey.wasPressedThisFrame;
+                punchPressed |= kb.vKey.wasPressedThisFrame;
             }
             aimHeld = shootHeld = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
@@ -119,7 +120,7 @@ namespace Spork.WarStage
         public void LetGo()
         {
             move = look = Vector2.zero;
-            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = hidePressed = squadPressed = mapPressed = false;
+            runHeld = duckHeld = jumpHeld = jumpPressed = aimHeld = shootPressed = shootHeld = reloadPressed = usePressed = hidePressed = squadPressed = mapPressed = punchPressed = false;
         }
 
         public void Step(float dt)
@@ -141,7 +142,7 @@ namespace Spork.WarStage
             var flat = Quaternion.Euler(0f, yaw, 0f);
             var wish = Vector2.ClampMagnitude(move, 1f);
             Running = runHeld && wish.y > 0.1f && !duckHeld && !aimHeld;
-            aimed = Mathf.MoveTowards(aimed, aimHeld && !game.shooting.Reloading ? 1f : 0f, dt * 6f);
+            aimed = Mathf.MoveTowards(aimed, aimHeld && !game.shooting.Reloading && !game.punch.Busy ? 1f : 0f, dt * 6f);
             float top = TopSpeed * (Running ? RunBoost : 1f) * Mathf.Lerp(1f, DuckShare, ducked) * Mathf.Lerp(1f, AimShare, aimed) * (wish.y < 0f ? BackShare : 1f);
             velocity = Vector3.Lerp(velocity, flat * new Vector3(wish.x, 0f, wish.y) * top, 1f - Mathf.Exp(-(grounded ? Accel : Accel * 0.25f) * dt));
 

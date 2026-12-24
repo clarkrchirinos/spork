@@ -103,6 +103,7 @@ A save made in the creature stage with a full brain bar goes to step 1 when it's
 
 ### Growing
 - **Start:** 5 members (the chief and 4), a campfire, a thinking stone, and 14 fruit, 6 meat, 12 wood (a hut's worth), 5 stone and 5 shells. Fruit, meat and fish are all food.
+- **What they eat** follows the creature's mouth. Plant eaters have no meat, no fish and no fishing hut in their tribe stage; meat eaters no fruit, no berries and no garden. The goods at the start are swapped. Those who eat anything have all of it (the lists below are theirs).
 - **Eating:** each member eats 1 food every 2 minutes. At 0 food everyone works and walks at half speed and fights at half strength.
 - **New members:** the **Egg** button costs 10 food. The egg hatches by the fire after 40 seconds, or 20 with a free bed; the young one takes a job after a minute. This is also how the dead are replaced.
 - **Beds:** the campfire has 5 and each hut 4, for a tribe of up to 20. Nobody needs a bed to be born.
@@ -110,7 +111,7 @@ A save made in the creature stage with a full brain bar goes to step 1 when it's
 | Building | Cost | Does |
 |---|---|---|
 | Hut | 12 wood | 4 beds. The goods lie under the shed of the first one; the others have jars in theirs |
-| Store | 10 wood, 5 stone | Room for 100 of each instead of 50; what is too much for the shed lies in it |
+| Store | 10 wood, 5 stone | Keeps up to 100 of each thing, instead of 50 (its card says so); what is too much for the shed lies in it |
 | Gathering hut | 10 wood | Makes gatherers. Baskets and gardens work once it stands |
 | Hunting hut | 8 wood, 4 stone | Makes hunters. Spears, slings and cooking work once it stands |
 | Fishing hut | 12 wood | Makes fishers. Fishing rods work once it stands |
@@ -126,7 +127,8 @@ Press **Build** (or B), choose a card, then click the ground. Its shadow is gree
 - Click the thinking stone and drag **two things** onto it: fruit, meat, wood, stone, shell, hide or fire (hunters bring hides with the meat; fire is free; the others cost 2 each). The nearest free member tinkers for 20 seconds.
 - **A good pair:** a flash, a picture over its head, *"Idea: spears!"*, and the tribe has it from then on.
 - **A silly pair:** a funny failure, such as a puff of soot or a fish-faced shrug. The pair is crossed off so nobody tries it twice.
-- The ideas page shows all 15 as dark shapes until found. Hovering a dark one gives a small hint (*"Something to carry more with"*).
+- Plant eaters and meat eaters have 14 ideas, as the garden or the fishing rods are of no use to them. Where a pair needs food they don't have, another makes it: cooking is fruit + fire for plant eaters, baskets are meat + wood and face paint is stone + fire for meat eaters.
+- The ideas page shows all of them as dark shapes until found. Hovering a dark one gives a small hint (*"Something to carry more with"*).
 
 | Idea | Pair | Does |
 |---|---|---|
@@ -282,7 +284,7 @@ Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3
 
 - **Real CC0 recordings** (natural noises): campfire crackle, wood chopping, stone knocking, waves on the raft, thunder. Ask before each download, giving file name, source and size.
 - **Made in code:** horn call, war cry and tribe voices, idea found, silly failure, friends made, tribe fallen, buttons.
-- **Music** (loops made in code): village by day, village by night, a raid or fight, the feast (its stopping is the sign that it has gone wrong).
+- **Music:** tunes for the village and bird calls without a beat take turns, quietly (`TribeMusic`). Softer while raiders are about; none in the fire dance, which has its own song, and none in the stories.
 
 ## Saving
 - One save file, as now: Save, Continue and `AutoSave` (5 seconds in, every 2 minutes, after a tribe is settled, and on leaving).
@@ -311,7 +313,8 @@ Options go on the user's "Spork sound picker" page in a new "Tribe stage" tab, 3
 | `JobWear.cs` | What members wear, put on the body's surface |
 | `FirstFire.cs` | Lighting the campfire at the start |
 | `TribeEnding.cs` | The three endings and the card |
-| `TribeSounds.cs` | Effects and music |
+| `TribeSounds.cs`, `TribeMusic.cs` | Effects; music |
+| `TribeDiet.cs` | What the tribe eats, and so what there is on the island |
 
 ### New in `Scripts/UI/`
 `TribeHud.cs` (stores, jobs, signs, buildings, tricks, map, toasts), `IdeasPage.cs` (thinking stone and ideas), `TribeCard.cs` (a tribe's card, the begging chief and your choice).

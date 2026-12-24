@@ -15,3 +15,12 @@ Measuring again: `SporkPlaySpeed.Measure` (batch mode, without `-quit`; lines wi
 
 Measured again on 2026-12-24, after the better looks (a quiet computer, moving about): menu 5 ms, cell stage 8, fish stage 10,
 creature stage 10, tribe stage 7, war stage 6 at home and 11 going round the island. The device stall above is still there.
+
+## The cell stage (2026-12-24)
+
+The cell stage numbers above were wrong: the measuring tool sat in the cell maker, where nearly nothing moves. Really swimming
+through the four zones (`-speedCell`) it was 35, 65, 46 and 42 ms a frame, with 400 to 530 KB of garbage in each. Every creature,
+crumb, stone and puff of poison looked at every other one. Now each looks only at what is near: 9, 10, 10 and 10 ms, 1 to 3 KB.
+
+Loading (`-speedLoad`, or the `LOADING` lines of any run): cell to fish took about 2.3 s with the game standing still for 1.1, now
+1.3 s and 0.5. The shore is worked out on all cores while the cell stage is played. The others: cell 1 s, creature 1.5, tribe 1.5.

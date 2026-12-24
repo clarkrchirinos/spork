@@ -35,6 +35,8 @@ Shader "Spork/LandLeaves"
                 Varyings o = (Varyings)0;
                 float3 w = TransformObjectToWorld(v.pos.xyz), n = TransformObjectToWorldNormal(v.n);
                 float far = distance(w, _WorldSpaceCameraPos), gone = saturate((_SporkLeafReach - far) / 14);
+                // (A view from inside a tree isn't covered by leaves right in front of it.)
+                gone *= smoothstep(0.7, 2.1, far);
                 // Fewer and bigger ones further off.
                 float keep = lerp(1, 0.38, saturate((far - 14) / 34));
                 half burnt = LandBurnt(w.xz).x;

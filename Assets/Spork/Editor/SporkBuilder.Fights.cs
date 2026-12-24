@@ -325,6 +325,9 @@ namespace Spork.EditorTools
                 // When. (The clock runs for the strangers only; each raid is called off at once.)
                 void CallOff() { foreach (var t in all.tribes) { if (t.village != null) foreach (var m in t.village.members) { m.trip = Member.Trip.None; m.state = Member.State.Working; } t.raid = 0; } }
                 all.tribes[1].standing = (int)Standing.AtSea;
+                // (Only this one is on the island: the others would raid you, too, and their raids nobody calls off here.)
+                var others = all.tribes.Skip(1).ToList();
+                all.tribes.RemoveRange(1, others.Count);
                 // (They have settled in: only the strangers' clock runs here, so nobody would come off the order to go ashore.)
                 foreach (var m in a.village.members) { m.lost = false; m.state = Member.State.Working; }
                 all.peaceful = false;
@@ -351,6 +354,7 @@ namespace Spork.EditorTools
                 bool soon = a.Raiding;
                 for (float t = 0f; t < 45f; t += 0.5f) all.Step(0.5f);
                 Expect("never two raids within 4 minutes, but one soon after", !soon && a.Raiding);
+                all.tribes.AddRange(others);
                 CallOff();
                 all.peaceful = true;
 

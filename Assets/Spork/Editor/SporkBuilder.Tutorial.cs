@@ -234,6 +234,8 @@ namespace Spork.EditorTools
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             var game = OpenTribeStage();
             game.strangers.peaceful = true;
+            // (Nobody comes by sea before it is about their raft.)
+            game.strangers.off = true;
             var v = game.home;
             var s = game.sounds;
             const float dt = 0.05f;
@@ -378,6 +380,7 @@ namespace Spork.EditorTools
             void HoldOthers() { foreach (var m in v.members) if (m != one && m.site != null) m.Order(m.Position); }
 
             // A raft on the sea.
+            game.strangers.off = false;
             game.strangers.clock = Strangers.FirstRaft;
             HoldOthers();
             game.Step(dt);

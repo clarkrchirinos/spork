@@ -1,0 +1,194 @@
+using System.Collections.Generic;
+using System.Linq;
+using Spork.Gameplay;
+using Spork.TribeStage;
+using Spork.WarStage;
+using Unity.Profiling;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+namespace Spork.EditorTools
+{
+    /// Not a check: how long the frames of the real, running game take in every stage, and its hitches. Run in batch mode
+    /// without -quit: Spork.EditorTools.SporkPlaySpeed.Measure. Lines with [Spork] play.
+    [InitializeOnLoad]
+    public static class SporkPlaySpeed
+    {
+        const string Flag = "spork.playspeed";
+        static string[] scenes = { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage", "WarStage" };
+        /// Seconds in each stage.
+        static float Long = 7f;
+        /// Your own game (a copy of the save), in the war stage, all over the island: -speedSave <file>.
+        const string Own = "spork.playspeed.own";
+        static bool own;
+        static readonly List<(string name, ProfilerRecorder r)> markers = new List<(string, ProfilerRecorder)>();
+        static readonly Dictionary<string, int> events = new Dictionary<string, int>();
+        static int spot;
+        static double moved;
+
+        static int at = -1, frame, startFrame;
+        static double last, began;
+        static RenderTexture rt;
+        static Texture2D tiny;
+        static readonly List<(double all, double draw, double update, double late, double ui, double gc, double alloc)> frames = new List<(double, double, double, double, double, double, double)>();
+        static ProfilerRecorder update, late, ui, gc, alloc;
+
+        static SporkPlaySpeed()
+        {
+            if (!SessionState.GetBool(Flag, false)) return;
+            SaveGame.pathOverride = System.IO.Path.GetFullPath("Logs/test-save/speed-" + SaveGame.FileName);
+            EditorApplication.playModeStateChanged += s =>
+            {
+                if (s != PlayModeStateChange.EnteredPlayMode) return;
+                Application.runInBackground = true;
+                // (As fast as it can, to see what a frame costs; -speedLimited: as it is played.)
+                Debug.Log($"[Spork] play: the limit is {Application.targetFrameRate} frames a second");
+                if (!System.Environment.GetCommandLineArgs().Contains("-speedLimited")) Application.targetFrameRate = -1;
+                rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+                rt.Create();
+                tiny = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                ProfilerRecorder On(ProfilerCategory c, string name) => ProfilerRecorder.StartNew(c, name, 1);
+                update = On(ProfilerCategory.Scripts, "BehaviourUpdate");
+                late = On(ProfilerCategory.Scripts, "LateBehaviourUpdate");
+                ui = On(ProfilerCategory.Gui, "UGUI.Rendering.UpdateBatches");
+                gc = On(ProfilerCategory.Memory, "GC.Collect");
+                alloc = On(ProfilerCategory.Memory, "GC Allocated In Frame");
+                own = SessionState.GetBool(Own, false);
+                if (own)
+                {
+                    scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
+                    var some = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
+                    Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(some);
+                    foreach (var h in some)
+                    {
+                        var d = Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(h);
+                        if (d.UnitType == ProfilerMarkerDataUnit.TimeNanoseconds) markers.Add((d.Name, ProfilerRecorder.StartNew(d.Category, d.Name, 1)));
+                    }
+                }
+                Debug.Log("[Spork] play: devices: " + string.Join(", ", InputSystem.devices.Select(d => $"{d.name} [{d.description.interfaceName} {d.layout}]")));
+                InputSystem.onDeviceChange += (d, c) => Debug.Log($"[Spork] play: DEVICE {d.name} {c} at frame {frames.Count}");
+                InputSystem.onEvent += (e, d) => { string k = (d == null ? "?" : d.name) + " " + e.type; events.TryGetValue(k, out int n); events[k] = n + 1; };
+                Next();
+                EditorApplication.update += Tick;
+            };
+        }
+
+        public static void Measure()
+        {
+            SessionState.SetBool(Flag, true);
+            System.IO.Directory.CreateDirectory("Logs/test-save");
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-speedSave");
+            SessionState.SetBool(Own, i >= 0);
+            if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
+            EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
+            EditorSceneManager.playModeStartScene = null;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static double Now => EditorApplication.timeSinceStartup;
+
+        static void Next()
+        {
+            if (at >= 0) Report();
+            at++;
+            frames.Clear();
+            if (at >= scenes.Length)
+            {
+                Debug.Log("[Spork] play: DONE");
+                EditorApplication.update -= Tick;
+                SessionState.SetBool(Flag, false);
+                EditorApplication.Exit(0);
+                return;
+            }
+            Long = own ? new[] { 1f, 22f, 1f, 1f }[at] : 7f;
+            if (own && scenes[at] is "CreatureStage" or "FishStage")
+            {
+                // (As Continue does it.)
+                var d = SaveGame.Read();
+                if (scenes[at] == "FishStage") { d.stage = scenes[at]; d.fish = Spork.Fish.FishDesign.Starter(); d.position = new Vector3(0f, -3f, 0f); d.goal = 1; }
+                // (Walking about, not the ending.)
+                d.xp = Mathf.Min(d.xp, 1);
+                SaveGame.Open(d);
+            }
+            if (scenes[at] == "WarStage")
+            {
+                var d = WarStageGame.OnItsOwn(0);
+                d.war.discovered = true;
+                d.war.GunOf(GunType.Pistol);
+                d.war.guns[0] = GunDesign.Ready(GunType.Pistol, TribeColours.All[Mathf.Max(0, d.war.colour)]);
+                StageHandoff.StoreWar(d, true);
+            }
+            if (at > 0) SceneManager.LoadScene(scenes[at]);
+            began = Now;
+            startFrame = Time.frameCount;
+        }
+
+        static void Report()
+        {
+            var f = frames.Skip(10).ToList();
+            if (f.Count == 0) { Debug.Log($"[Spork] play: {scenes[at]}: no frames"); return; }
+            var by = f.OrderBy(x => x.all).ToList();
+            Debug.Log($"[Spork] play: {scenes[at]}: a frame {f.Average(x => x.all):0.0} ms (middle {by[by.Count / 2].all:0.0}, slowest one in 100 {by[by.Count * 99 / 100].all:0.0}, worst {by.Last().all:0.0}); drawing {f.Average(x => x.draw):0.0}, scripts {f.Average(x => x.update):0.0} + {f.Average(x => x.late):0.0}, screen {f.Average(x => x.ui):0.00}, memory {f.Average(x => x.alloc) / 1024:0} KB a frame; {f.Count} frames, {f.Count(x => x.all > 33)} over 33 ms, starting took {frames[0].all:0} ms");
+            foreach (var (x, i) in f.Select((x, i) => (x, i)).OrderByDescending(p => p.x.all).Take(5)) Debug.Log($"[Spork] play:    frame {i}: {x.all:0.0} ms (drawing {x.draw:0.0}, scripts {x.update:0.0} + {x.late:0.0}, memory clean-up {x.gc:0.0}, {x.alloc / 1024:0} KB)");
+        }
+
+        static void Tick()
+        {
+            if (!EditorApplication.isPlaying || Time.frameCount == frame) return;
+            frame = Time.frameCount;
+            AudioListener.volume = 0f;
+            double now = Now;
+            var cam = Camera.main;
+            double draw = 0;
+            double Ms(ProfilerRecorder r) => r.Valid ? r.LastValue * 1e-6 : 0;
+            if (cam != null)
+            {
+                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                RenderTexture.active = rt;
+                tiny.ReadPixels(new Rect(0, 0, 1, 1), 0, 0);
+                RenderTexture.active = null;
+                draw = (Now - now) * 1000;
+            }
+            var land = own && scenes[at] == "CreatureStage" ? Object.FindAnyObjectByType<Spork.CreatureStage.CreatureStageGame>() : null;
+            if (land != null && land.player != null && frame > startFrame + 5)
+            {
+                // Running round the island, past the nests.
+                float t = (float)(Now - began), a = t * 0.2f, r = 60f + 50f * Mathf.Sin(t * 0.37f);
+                var p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                p.y = Spork.CreatureStage.Island.Height(p.x, p.z);
+                land.player.transform.position = p;
+                land.player.health = 1f;
+                if (frame % 600 == 0) Debug.Log("[Spork] play: a usual frame: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 300000).OrderByDescending(m => m.r.LastValue).Take(26).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0.0}")));
+                if (frame == startFrame + 6) Debug.Log($"[Spork] play: creature stage is {land.mode}, {land.wild.all.Count} wild creatures");
+            }
+            if (own && scenes[at] == "FishStage" && frame == startFrame + 6) Debug.Log("[Spork] play: fish stage is " + Object.FindAnyObjectByType<Spork.FishStage.FishStageGame>()?.mode);
+            if (own && scenes[at] == "WarStage" && frame > startFrame + 5 && Now - moved > 3)
+            {
+                moved = Now;
+                var war = Object.FindAnyObjectByType<WarStageGame>();
+                if (war != null && war.Walking)
+                {
+                    var places = war.camps.all.Concat(war.camps.roam).Select(c => c.at).ToList();
+                    if (war.camps.town != null) places.Insert(1, war.camps.town.at);
+                    var to = places[spot++ % places.Count];
+                    var from = war.Ground(to + (war.startAt - to).normalized * 18f);
+                    war.player.health = 100f;
+                    war.player.Stand(from, Quaternion.LookRotation(to - from).eulerAngles.y);
+                    Debug.Log($"[Spork] play: frame {frames.Count}: to place {spot}");
+                }
+            }
+            if (own && frame > startFrame + 1 && (now - last) * 1000 > 25)
+                Debug.Log($"[Spork] play: HITCH frame {frames.Count}, {(now - last) * 1000:0} ms: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 1500000).OrderByDescending(m => m.r.LastValue).Take(40).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0}")) + " | events: " + string.Join(", ", events.Select(e => $"{e.Key} {e.Value}")));
+            events.Clear();
+            if (frame > startFrame + 1) frames.Add(((now - last) * 1000, draw, Ms(update), Ms(late), Ms(ui), Ms(gc), alloc.Valid ? alloc.LastValue : 0));
+            last = now;
+            if (Now - began > Long && frames.Count > 20) Next();
+        }
+    }
+}

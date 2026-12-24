@@ -22,6 +22,7 @@ namespace Spork.EditorTools
             SaveGame.pathOverride = TestSavePath(true);
             try
             {
+                Expect("as many pictures a second as the screen shows, but at least 60 and at most 240", FrameLimit.For(0) == 60 && FrameLimit.For(59.94) == 60 && FrameLimit.For(144) == 144 && FrameLimit.For(500) == 240);
                 foreach (var (name, notes) in TuneMaker.All)
                 {
                     var clip = MenuSounds.Tune(name);

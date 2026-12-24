@@ -9,8 +9,8 @@ What the player asked for on 2026-12-24, and how it was done.
    cores, while the cell stage is being played (`CheckBayAhead`): about 2.3 s became 1.3. The game stands still for half of that.
 3. **Arms like legs.** In the creature stage's nest: click an arm, then drag the dots at its elbow and hand (longer, shorter,
    bent), or scroll over it (thicker, thinner). Both arms of a pair change together. `CheckCreatureArms`.
-4. **Three more brain levels** in the creature stage: 8 instead of 5. The body stops growing at the fifth, or it would be too big
-   for its own nest.
+4. **Three more brain levels** in the creature stage: 8 instead of 5. After the fifth the body grows only a little, or it would be
+   too big for its own nest.
 5. **The store** says what it does: it keeps up to 100 of each thing, instead of 50.
 6. **What the tribe eats follows its creature** (`TribeDiet`, `CheckTribeDiet`). Plant eaters: no meat, no fish, no fishing hut.
    Meat eaters: no fruit, no berries, no garden. Those who eat anything keep all of it. Where an idea needed what is gone, another

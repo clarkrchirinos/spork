@@ -22,7 +22,7 @@ namespace Spork.EditorTools
         const string WarScenePath = Root + "/Scenes/WarStage.unity";
 
         /// Runs just the war stage's checks and pictures, in one go (CheckEverything runs these too).
-        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, CheckPunch, CheckStory, CheckKin, CheckLands, CheckWarSounds, CheckWarMusic, CheckFriends, CheckWarLessons, CheckHomecoming, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews, RenderPunchPreviews, RenderStoryPreviews, RenderFriendsPreviews, RenderLessonsPreviews, RenderHomecomingPreviews, RenderKinPreviews, RenderLandPreviews });
+        public static void CheckWar() => RunChecks(new System.Action[] { BuildWarStage, CheckDiscovery, CheckWarSaves, CheckFirstPerson, CheckGunMaker, CheckCamps, CheckTown, CheckSquad, CheckIsles, CheckSpears, CheckTowns, CheckPunch, CheckStory, CheckKin, CheckLands, CheckWarSounds, CheckWarMusic, CheckFriends, CheckWarLessons, CheckHomecoming, CheckWarLook, RenderWarLook, RenderDiscoveryPreviews, RenderWalkPreviews, RenderGunPreviews, RenderCampPreviews, RenderTownPreviews, RenderIslePreviews, RenderSpearPreviews, RenderTownsPreviews, RenderPunchPreviews, RenderStoryPreviews, RenderFriendsPreviews, RenderLessonsPreviews, RenderHomecomingPreviews, RenderKinPreviews, RenderLandPreviews });
 
         /// Makes the war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build War Stage")]
@@ -1166,6 +1166,11 @@ namespace Spork.EditorTools
                 war.Step(dt);
                 war.Step(dt);
                 Shoot("shot");
+                Run(1f, () => { p.aimHeld = true; LookAt(war, war.Ground(disc.Middle + Vector3.right * 1.4f) + Vector3.back * 2f); });
+                p.shootPressed = true;
+                war.Step(dt);
+                Run(0.1f);
+                Shoot("shot-in-the-ground");
                 Run(0.35f);
                 Shoot("disc-down");
                 p.LetGo();

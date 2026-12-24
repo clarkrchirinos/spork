@@ -106,12 +106,13 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 1f, 1f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
                 var d = SaveGame.Read();
                 if (scenes[at] == "FishStage") { d.stage = scenes[at]; d.fish = Spork.Fish.FishDesign.Starter(); d.position = new Vector3(0f, -3f, 0f); d.goal = 1; }
+                else { d.stage = scenes[at]; d.creature ??= Spork.Creature.CreatureDesign.Starter(); }
                 // (Walking about, not the ending.)
                 d.xp = Mathf.Min(d.xp, 1);
                 SaveGame.Open(d);

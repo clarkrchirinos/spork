@@ -54,7 +54,10 @@ namespace Spork.FishStage
         static readonly Color Bark = new Color(0.4f, 0.27f, 0.21f);
 
         /// About 5 m high. (Colour a is how much a spot moves in the wind.)
-        static Mesh Tree(int which) => Sculpt.Cached("beach tree" + which, s =>
+        static Mesh Tree(int which) => Tree("beach tree" + which, which, Leaves[which], Bark);
+
+        /// A leafy tree in any colours, with its light painted on (COLOR as Spork/SeaPlant and Spork/Meadow want it).
+        public static Mesh Tree(string name, int which, Color leaf, Color bark) => Sculpt.Cached(name, s =>
         {
             var rnd = new System.Random(which * 9 + 4);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
@@ -62,14 +65,14 @@ namespace Spork.FishStage
             float high = R(2.8f, 3.6f), bend = R(0.15f, 0.4f), turn = R(0f, 6f);
             Vector3 Stem(float k) => new Vector3(Mathf.Cos(turn) * bend * Mathf.Sin(k * 3f), high * k, Mathf.Sin(turn) * bend * Mathf.Sin(k * 3f));
             s.Tube(new[] { Stem(0f), Stem(0.05f), Stem(0.16f), Stem(0.45f), Stem(0.75f), Stem(1f) }, new[] { 0.55f, 0.36f, 0.25f, 0.2f, 0.17f, 0.12f },
-                (k, o) => Own(Color.Lerp(Bark * 0.6f, Bark, k) * (0.8f + 0.35f * Mathf.Cos(Mathf.Atan2(o.z, o.x) * 6f + k * 3f)), 0f), 14, 3);
-            var c = Leaves[which];
+                (k, o) => Own(Color.Lerp(bark * 0.6f, bark, k) * (0.8f + 0.35f * Mathf.Cos(Mathf.Atan2(o.z, o.x) * 6f + k * 3f)), 0f), 14, 3);
+            var c = leaf;
             int bunches = 5;
             for (int i = 0; i < bunches; i++)
             {
                 float a = i * 2.2f + turn, r = i == 0 ? R(1.35f, 1.6f) : R(0.9f, 1.25f), o = i == 0 ? 0f : R(0.9f, 1.25f);
                 var mid = Stem(1f) + new Vector3(Mathf.Cos(a) * o, i == 0 ? 0.75f : R(-0.35f, 0.5f), Mathf.Sin(a) * o);
-                if (i > 0) s.Tube(new[] { Stem(0.6f + 0.06f * i), Vector3.Lerp(Stem(0.8f), mid, 0.5f), mid }, new[] { 0.1f, 0.075f, 0.04f }, (k, w) => Own(Bark * 0.75f, 0f), 6, 2);
+                if (i > 0) s.Tube(new[] { Stem(0.6f + 0.06f * i), Vector3.Lerp(Stem(0.8f), mid, 0.5f), mid }, new[] { 0.1f, 0.075f, 0.04f }, (k, w) => Own(bark * 0.75f, 0f), 6, 2);
                 var far = Island.Bunches(i + which);
                 float Light(Vector3 d) => Mathf.Lerp(0.42f, 1.12f, Mathf.Clamp01(d.y * 0.5f + 0.55f));
                 // A round heart, and leaves standing out all over it.

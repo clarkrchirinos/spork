@@ -19,13 +19,11 @@ Shader "Spork/LandSky"
             half4 _SporkSunColor;
             struct V { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             V vert(float4 p : POSITION) { V o; o.pos = TransformObjectToHClip(p.xyz); o.dir = p.xyz; return o; }
-            // Round heaps on heaps, 0 to 1.
-            float Billow(float3 p) { return (1 - abs(SpaceNoise(p) * 2 - 1)) * 0.5 + (1 - abs(SpaceNoise(p * 2.1 + 7) * 2 - 1)) * 0.3 + (1 - abs(SpaceNoise(p * 4.3 + 3) * 2 - 1)) * 0.2; }
             // How thick the clouds are at a place overhead.
             float Thick(float3 q)
             {
                 float where = SpaceCloud(q * 0.62 + 4, 3);
-                return where * 1.2 - 0.555 + (Billow(q * 1.9) - 0.5) * 0.24 + (Billow(q * 6.5 + 9) - 0.5) * 0.09;
+                return where * 1.2 - 0.555 + (SpaceBillow(q * 1.9) - 0.5) * 0.24 + (SpaceBillow(q * 6.5 + 9) - 0.5) * 0.09;
             }
             // Heaped clouds with bright edges and greyer bellies; and towers of them far off over the sea.
             half3 FineClouds(half3 c, float3 d, float3 sd, float sun, float night, half3 warm)
@@ -38,12 +36,12 @@ Shader "Spork/LandSky"
                 float drift = _Time.y * 0.0012;
                 float tall = smoothstep(0.36, 0.62, SpaceCloud(float3(flat_ * 1.9 + float2(23.4, 61.8) + drift, 3), 3)) * 0.24;
                 float3 far = float3(flat_ * 13 + float2(51, 17), d.y * 21);
-                float bulge = Billow(far * 0.55) * 0.65 + Billow(far * 1.5 + 5) * 0.35;
+                float bulge = SpaceBillow(far * 0.55) * 0.65 + SpaceBillow(far * 1.5 + 5) * 0.35;
                 float edge = tall * (0.35 + 0.9 * bulge) - up;
                 float on = smoothstep(0, 0.012, edge) * smoothstep(0.0, 0.035, up) * smoothstep(0.02, 0.06, tall);
                 if (on > 0.001)
                 {
-                    float to = Billow(far * 0.55 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.65 + Billow(far * 1.5 + 5 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.35;
+                    float to = SpaceBillow(far * 0.55 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.65 + SpaceBillow(far * 1.5 + 5 + float3(sd.xz * 0.35, sd.y * 0.5)) * 0.35;
                     half lit = saturate(0.6 + (bulge - to) * 1.5 + 0.3 * smoothstep(0.05, 0, edge));
                     half3 cc = lerp(grey, white, lit) + warm * pow(sun, 6) * 0.25;
                     c = lerp(c, lerp(cc, _SporkSkyLow.rgb, 0.62 - 0.35 * saturate(up / 0.16)), on * lerp(0.95, 0.6, night));

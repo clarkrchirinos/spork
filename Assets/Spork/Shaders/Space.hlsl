@@ -21,4 +21,6 @@ float SpaceCracks(float3 p)
 {
     return abs(SpaceNoise(p) - 0.5) + abs(SpaceNoise(p * 2.1 + 5) - 0.5) * 0.4;
 }
+// Round heaps on heaps, 0 to 1.
+float SpaceBillow(float3 p) { return (1 - abs(SpaceNoise(p) * 2 - 1)) * 0.5 + (1 - abs(SpaceNoise(p * 2.1 + 7) * 2 - 1)) * 0.3 + (1 - abs(SpaceNoise(p * 4.3 + 3) * 2 - 1)) * 0.2; }
 #endif

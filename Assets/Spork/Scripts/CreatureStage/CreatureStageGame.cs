@@ -1070,6 +1070,7 @@ namespace Spork.CreatureStage
                 look.Walk(w, p, r, false);
             }
             look.Keep(new Vector3(Island.NestSpot.x, 0f, Island.NestSpot.y), 3.6f);
+            foreach (var n in wild.nests) if ((n.at - at).sqrMagnitude < 45f * 45f) look.Keep(n.at, 2.6f);
             if (player.landed > 2f)
             {
                 look.Land(at, size, player.landed);

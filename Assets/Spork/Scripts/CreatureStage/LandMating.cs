@@ -49,15 +49,15 @@ namespace Spork.CreatureStage
             nest.name = "home nest";
             nest.SetParent(transform, true);
             // A floor of brown sticks laid across each other inside the ring, and a golden marker bobbing over it.
-            floor = Piece(transform, "nest floor", MeshKit.Cached("nestFloor", b => MeshKit.Sphere(b, Matrix4x4.identity, 12, 4)), FloorColor, null);
+            floor = Made("nest floor", MeshKit.Cached("nestFloor", b => MeshKit.Sphere(b, Matrix4x4.identity, 28, 5)), FloorColor, TribeStage.Craft.Kind.Reeds);
             floor.position = NestAt + Vector3.up * 0.04f;
             floor.localScale = new Vector3(2.05f, 0.12f, 2.05f);
-            var stick = MeshKit.Cached("floorStick", b => MeshKit.Cone(b, MeshKit.TRS(new Vector3(0f, 0f, -0.5f), Vector3.zero, Vector3.one), 5, 0.045f, 1f, 0.04f));
+            var stick = MeshKit.Cached("floorStick", b => TribeStage.StrangerHuts.Tube(b, 6, 7, k => new Vector3(0.05f * Mathf.Sin(k * 5f), 0.02f * Mathf.Sin(k * 3f), k - 0.5f), k => Mathf.Lerp(0.05f, 0.032f, k)));
             var sr = new System.Random(11);
             for (int i = 0; i < 26; i++)
             {
                 float a = (float)sr.NextDouble() * Mathf.PI * 2f, d = Mathf.Sqrt((float)sr.NextDouble()) * 1.4f;
-                var s = Piece(transform, "stick", stick, Color.Lerp(StickDark, StickLight, (float)sr.NextDouble()), null);
+                var s = Made("stick", stick, Color.Lerp(StickDark, StickLight, (float)sr.NextDouble()), TribeStage.Craft.Kind.Wood);
                 s.position = NestAt + new Vector3(Mathf.Cos(a) * d, 0.1f + i * 0.004f, Mathf.Sin(a) * d);
                 s.rotation = Quaternion.Euler((float)sr.NextDouble() * 8f - 4f, (float)sr.NextDouble() * 180f, 0f);
                 float len = 1.2f + (float)sr.NextDouble() * 1.1f;
@@ -68,6 +68,12 @@ namespace Spork.CreatureStage
                 MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(90f, 0f, 0f), Vector3.one), 4, 0.35f, 0.6f);
                 MeshKit.Cone(b, MeshKit.TRS(Vector3.zero, new Vector3(-90f, 0f, 0f), Vector3.one), 4, 0.35f, 0.3f);
             }), Gold, null);
+        }
+
+        Transform Made(string name, Mesh mesh, Color c, TribeStage.Craft.Kind of)
+        {
+            TribeStage.Craft.Piece(transform, name, mesh, c, of);
+            return transform.GetChild(transform.childCount - 1);
         }
 
         static Transform Piece(Transform parent, string name, Mesh mesh, Color c, Material mat)

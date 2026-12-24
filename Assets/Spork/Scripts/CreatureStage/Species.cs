@@ -227,29 +227,50 @@ namespace Spork.CreatureStage
 
         public Transform NestModel(Vector3 at, Color tint, int seed) => NestModel(transform, at, tint, seed);
 
+        /// A ring of twigs woven into each other, in a bed of straw; it lies on the slope.
         public static Transform NestModel(Transform parent, Vector3 at, Color tint, int seed)
         {
             var root = new GameObject("nest " + seed).transform;
             root.SetParent(parent, false);
             root.position = at;
-            var sticks = MeshKit.Cached("nestSticks", b =>
+            var ring = new GameObject("ring").transform;
+            ring.SetParent(root, false);
+            var up = Island.Normal(at.x, at.z);
+            ring.rotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, seed * 47f, 0f);
+            var bark = Color.Lerp(Color.Lerp(Island.Bark, new Color(0.42f, 0.29f, 0.19f), 0.7f), tint, 0.1f);
+            void Part(string name, Mesh mesh, Color c, TribeStage.Craft.Kind kind) => TribeStage.Craft.Piece(ring, name, mesh, c, kind);
+            Part("sticks", MeshKit.Cached("nestSticks", b => Weave(b, 5, 46, 0.075f)), bark, TribeStage.Craft.Kind.Wood);
+            Part("light sticks", MeshKit.Cached("nestLightSticks", b => Weave(b, 8, 38, 0.05f)), Color.Lerp(bark, new Color(0.86f, 0.7f, 0.46f), 0.55f), TribeStage.Craft.Kind.Wood);
+            Part("straw", MeshKit.Cached("nestStraw", b =>
             {
-                var r = new System.Random(5);
-                for (int i = 0; i < 22; i++)
+                var r = new System.Random(3);
+                float R(float a, float c) => a + (float)r.NextDouble() * (c - a);
+                for (int i = 0; i < 150; i++)
                 {
-                    float a = i * Mathf.PI * 2f / 22f;
-                    var p = new Vector3(Mathf.Cos(a) * 2.2f, 0.18f + (i % 2) * 0.12f, Mathf.Sin(a) * 2.2f);
-                    var tangent = new Vector3(-Mathf.Sin(a), (float)r.NextDouble() * 0.3f - 0.15f, Mathf.Cos(a));
-                    MeshKit.Cone(b, Matrix4x4.TRS(p - tangent * 0.7f, Quaternion.LookRotation(tangent), Vector3.one), 4, 0.09f, 1.5f, 0.05f);
+                    float a = R(0f, 6.2832f), d = Mathf.Sqrt(R(0.05f, 1f)) * 2.1f, way = a + R(0.7f, 2.4f), l = R(0.35f, 0.75f);
+                    var mid = new Vector3(Mathf.Cos(a) * d, 0.03f + 0.12f * Mathf.InverseLerp(1.2f, 2.1f, d) + R(0f, 0.04f), Mathf.Sin(a) * d);
+                    var along = new Vector3(Mathf.Cos(way), R(-0.05f, 0.09f), Mathf.Sin(way)) * l;
+                    TribeStage.StrangerHuts.Tube(b, 2, 3, k => mid + along * (k - 0.5f) + Vector3.up * 0.05f * Mathf.Sin(k * Mathf.PI), k => 0.022f);
                 }
-            });
-            var go = new GameObject("sticks");
-            go.transform.SetParent(root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = sticks;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = CellAssets.part;
-            CellAssets.Tint(mr, Color.Lerp(Island.Bark, tint, 0.2f));
+            }), new Color(0.84f, 0.68f, 0.38f), TribeStage.Craft.Kind.Reeds);
             return root;
+        }
+
+        /// Bent twigs that go along a ring, over and under each other, some with an end sticking out.
+        static void Weave(MeshKit.Builder b, int seed, int many, float thick)
+        {
+            var r = new System.Random(seed);
+            float R(float a, float c) => a + (float)r.NextDouble() * (c - a);
+            for (int i = 0; i < many; i++)
+            {
+                float from = i * 6.2832f / many + R(-0.1f, 0.1f), turn = R(0.5f, 0.95f) * (i % 3 == 0 ? -1f : 1f), wave = R(0f, 6f);
+                float near = 2.2f + R(-0.24f, 0.24f), far = 2.2f + (i % 4 == 0 ? R(0.3f, 0.6f) : R(-0.24f, 0.24f)), low = R(0.05f, 0.4f), high = i % 4 == 0 ? R(0.4f, 0.75f) : R(0.05f, 0.42f), own = thick * R(0.7f, 1.2f);
+                TribeStage.StrangerHuts.Tube(b, 6, 6, k =>
+                {
+                    float a = from + turn * k, d = Mathf.Lerp(near, far, k) + 0.07f * Mathf.Sin(k * 7f + wave);
+                    return new Vector3(Mathf.Cos(a) * d, Mathf.Lerp(low, high, k) + 0.06f * Mathf.Sin(k * 6f + wave * 2f), Mathf.Sin(a) * d);
+                }, k => own * Mathf.Lerp(1f, 0.35f, k));
+            }
         }
 
         WildCreature Spawn(SpeciesEntry e, Vector3 at, Vector3 home)

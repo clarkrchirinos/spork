@@ -62,7 +62,14 @@ namespace Spork.EditorTools
                 Run(3f);
                 Expect("it waits for you", At(Tutorial.Lesson.Look));
                 for (int i = 0; i < 10; i++) game.view.Pan(Vector2.up, 0.05f);
-                Done(Tutorial.Lesson.Look, Tutorial.Lesson.Pick);
+                Done(Tutorial.Lesson.Look, Tutorial.Lesson.Turn);
+                Expect("then it says which keys turn the camera", t.Words.Contains("<b>Q</b>") && t.Words.Contains("<b>E</b>") && !t.Pointing);
+                TribeShot(game, "96a-tutorial-turn.png");
+                for (int i = 0; i < 10; i++) game.view.Pan(Vector2.up, 0.05f);
+                Run(0.2f);
+                Expect("walking the view on isn't turning it", At(Tutorial.Lesson.Turn));
+                for (int i = 0; i < 12; i++) game.view.Turn(TribeCamera.TurnRate * 0.05f);
+                Done(Tutorial.Lesson.Turn, Tutorial.Lesson.Pick);
                 Expect("an arrow shows somebody to click", ArrowSeen());
                 TribeShot(game, "96b-tutorial-pick.png");
                 game.view.LookAt(game.home.at, 32f);
@@ -99,20 +106,28 @@ namespace Spork.EditorTools
                 Done(Tutorial.Lesson.Hut, Tutorial.Lesson.Egg);
                 Expect("the arrow is at Egg", ArrowSeen());
                 game.hud.eggButton.onClick.Invoke();
-                Done(Tutorial.Lesson.Egg, Tutorial.Lesson.Fire);
+                Done(Tutorial.Lesson.Egg, Tutorial.Lesson.Stone);
                 Run(1f);
-                Expect("the arrow is over the fire", ArrowSeen());
-                TribeShot(game, "96f-tutorial-fire.png");
-                Expect("in the save it is at the same lesson", game.Save() && SaveGame.Read().tribe.lesson == (int)Tutorial.Lesson.Fire);
-                game.orders.Click(On(game.home.at + Vector3.up * 0.8f));
-                Expect("a click on the fire makes them dance", game.party.On);
-                Done(Tutorial.Lesson.Fire, Tutorial.Lesson.Map);
+                Expect("next the thinking stone: the arrow is at Build", ArrowSeen() && t.Title.Contains("thinking stone") && t.Words.Contains("Build"));
+                Expect("in the save it is at the same lesson", game.Save() && SaveGame.Read().tribe.lesson == (int)Tutorial.Lesson.Stone);
+                game.hud.menuButton.onClick.Invoke();
+                Run(0.3f);
+                Expect("then at the stone in the menu", ArrowSeen() && t.Words.Contains("Now click <b>Thinking stone</b>"));
+                TribeShot(game, "96f-tutorial-stone.png");
+                game.hud.menu.Of(BuildingKind.Thinking).onClick.Invoke();
+                Run(0.1f);
+                Expect("then at a free spot for it", game.buildings.placing == BuildingKind.Thinking && ArrowSeen() && t.Words.Contains("spot"));
+                game.buildings.Point(On(game.buildings.Room(BuildingKind.Thinking).Value));
+                TribeShot(game, "96f-tutorial-stone-spot.png");
+                game.buildings.Drop();
+                Expect("you placed it", game.home.buildings.Exists(b => b.kind == BuildingKind.Thinking));
+                Done(Tutorial.Lesson.Stone, Tutorial.Lesson.Map);
                 Expect("the arrow is at your house on the map", ArrowSeen());
                 TribeShot(game, "96g-tutorial-map.png");
                 game.hud.map.Go(game.hud.map.HomeSpot);
                 Done(Tutorial.Lesson.Map, Tutorial.Lesson.Ready);
                 TribeShot(game, "96h-tutorial-ready.png");
-                for (float s = 0f; s < Strangers.FirstRaft + 60f; s += 0.5f) game.Step(0.5f);
+                for (float s = 0f; s < Strangers.FirstRaft; s += 0.5f) game.Step(0.5f);
                 Expect("no strangers set sail while it is on", t.HoldsStrangers && game.strangers.tribes.All(o => o.Standing == Standing.AtSea));
                 t.Skip.onClick.Invoke();
                 Run(0.1f);
@@ -132,6 +147,16 @@ namespace Spork.EditorTools
                 Expect("Skip ends it at any time", !t.On);
                 var old = JsonUtility.FromJson<TribeSave>("{\"version\":2}");
                 Expect("a game saved before there was a tutorial has none", old.lesson == -1);
+                // (Then there was no lesson about turning, and one about the fire, where the stone is now.)
+                foreach (var (was, now) in new[] { (0, Tutorial.Lesson.Look), (1, Tutorial.Lesson.Pick), (7, Tutorial.Lesson.Map) })
+                {
+                    var data = SaveGame.Read();
+                    data.tribe.version = 2;
+                    data.tribe.lesson = was;
+                    game = OpenTribeStage();
+                    game.LoadSave(data);
+                    Expect($"a game saved at its old lesson {was} goes on at {now}", game.hud.tutorial.On && game.hud.tutorial.At == now);
+                }
             }
             finally { SaveGame.pathOverride = null; }
             Debug.Log("[Spork] tutorial check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));

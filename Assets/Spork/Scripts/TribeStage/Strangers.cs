@@ -95,7 +95,7 @@ namespace Spork.TribeStage
     {
         public const int Hearts = 4, FirstPeople = 5, GiftShells = 10, Helpers = 3, MostHuts = 5;
         /// The first raft; the next one this long after the last landed, or this long after its hearts were full.
-        public const float FirstRaft = 240f, NextRaft = 720f, AfterFull = 60f;
+        public const float FirstRaft = 75f, NextRaft = 240f, AfterFull = 30f;
         public const float SailTime = 18f, SailFrom = 95f, SettleTime = 30f;
         /// How often they ask for something, how long they wait for it, and how long one builder takes for their hut.
         public const float AskEvery = 90f, AskFor = 300f, HelpTime = 75f;

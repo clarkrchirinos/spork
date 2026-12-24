@@ -37,11 +37,15 @@ namespace Spork.EditorTools
                 var all = game.strangers;
                 all.peaceful = true;
                 var hud = game.hud;
-                void Run(float secs) { for (float t = 0f; t < secs; t += dt) game.Step(dt); }
-                float Until(float most, System.Func<bool> done) { float t = 0f; while (t < most && !done()) { game.Step(dt); t += dt; } return t; }
+                // (All that is tried out with the first tribe takes long: until then no other one is due.)
+                bool alone = true;
+                void Keep() { if (alone && all.tribes[0].landed > 60f) all.tribes[0].landed = 60f; }
+                void One() { Keep(); game.Step(dt); }
+                void Run(float secs) { for (float t = 0f; t < secs; t += dt) One(); }
+                float Until(float most, System.Func<bool> done) { float t = 0f; while (t < most && !done()) { One(); t += dt; } return t; }
                 void Set(Good g, int n) { v.Pay((g, v.Count(g))); v.Put(g, n); }
                 // Time goes by for the strangers only.
-                void Wait(float secs) { for (float t = 0f; t < secs; t += 0.1f) all.Step(0.1f); }
+                void Wait(float secs) { for (float t = 0f; t < secs; t += 0.1f) { Keep(); all.Step(0.1f); } }
                 Vector2 On(Vector3 p) => game.view.Cam.WorldToScreenPoint(p);
 
                 Expect("four tribes are chosen, all different, with 5, 6, 7 and 8 members", all.tribes.Count == 4 && all.tribes.Select(t => t.Name).Distinct().Count() == 4 && all.tribes.Select(t => t.people).SequenceEqual(new[] { 5, 6, 7, 8 }));
@@ -51,7 +55,7 @@ namespace Spork.EditorTools
 
                 // The first raft.
                 Wait(Strangers.FirstRaft - 2f);
-                Expect("nothing comes before 4 minutes", all.Newest == null);
+                Expect($"nothing comes in the first {Strangers.FirstRaft:0} seconds", all.Newest == null);
                 Wait(3f);
                 var a = all.tribes[0];
                 Expect("then there is a sail on the sea", a.Standing == Standing.Sailing && hud.events.Last.Contains("sail") && a.raft != null && Island.Out(a.raft.position.x, a.raft.position.z) > 1.1f);
@@ -188,6 +192,7 @@ namespace Spork.EditorTools
                 Expect("for one heart, once", a.hearts == 2 && a.gifted && !hud.strangers.giftButton.gameObject.activeSelf && !all.Send(a, true, out _));
 
                 // The next ones.
+                alone = false;
                 foreach (char c in TribeStageGame.LevelCode) game.TypeForCheck(c);
                 Expect("the test code fills the hearts", a.Full && a.hearts == 4);
                 a.landed = 100f;
@@ -195,7 +200,7 @@ namespace Spork.EditorTools
                 Wait(Strangers.AfterFull - 3f);
                 bool early = all.tribes[1].Standing != Standing.AtSea;
                 Wait(5f);
-                Expect("a minute after that the next raft comes", !early && all.tribes[1].Standing == Standing.Sailing && all.tribes[1].village.members.Count == 6);
+                Expect($"{Strangers.AfterFull:0} seconds after that the next raft comes", !early && all.tribes[1].Standing == Standing.Sailing && all.tribes[1].village.members.Count == 6);
                 Expect("a tribe with four hearts asks for nothing more", a.favour.Ask == Ask.None);
                 Wait(60f);
                 var b = all.tribes[1];
@@ -203,7 +208,7 @@ namespace Spork.EditorTools
                 b.landed = Strangers.NextRaft - 5f;
                 early = all.tribes[2].Standing != Standing.AtSea;
                 Wait(7f);
-                Expect("without full hearts it takes 12 minutes", !early && all.tribes[2].Standing == Standing.Sailing);
+                Expect($"without full hearts it takes {Strangers.NextRaft / 60f:0} minutes", !early && all.tribes[2].Standing == Standing.Sailing);
 
                 // Saving, with somebody lost, one on the way with goods, and one tribe still on the water.
                 all.AskFrom(b, Ask.Lost);

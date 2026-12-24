@@ -281,7 +281,7 @@ namespace Spork.TribeStage
             var creature = s.creature ?? CreatureDesign.Starter();
             dna = s.dna;
             var t = s.tribe;
-            if (t.lesson >= 0) hud.tutorial.Begin(t.lesson);
+            if (t.lesson >= 0) hud.tutorial.Begin(t.version < 3 && t.lesson > 0 ? t.lesson + 1 : t.lesson);
             NewHome(t.goods);
             home.Restore(t, creature);
             BringPack(t.pack);

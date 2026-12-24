@@ -289,7 +289,7 @@ namespace Spork.EditorTools
                 for (float t = 0f; t < Strangers.AfterFull - 3f; t += 0.1f) game.strangers.Step(0.1f);
                 bool early = game.strangers.tribes[1].Standing != Standing.AtSea;
                 for (float t = 0f; t < 5f; t += 0.1f) game.strangers.Step(0.1f);
-                Expect("a minute after one is settled the next raft comes", !early && game.strangers.tribes[1].Standing == Standing.Sailing);
+                Expect($"{Strangers.AfterFull:0} seconds after one is settled the next raft comes", !early && game.strangers.tribes[1].Standing == Standing.Sailing);
             }
             finally
             {

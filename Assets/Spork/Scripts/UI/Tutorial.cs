@@ -10,14 +10,14 @@ namespace Spork.UI
     /// click. It goes on by itself when that was done.
     public class Tutorial
     {
-        public enum Lesson { Look, Pick, Send, Jobs, Hut, Egg, Fire, Map, Ready }
-        public const int Count = 9;
+        public enum Lesson { Look, Turn, Pick, Send, Jobs, Hut, Egg, Stone, Map, Ready }
+        public const int Count = 10;
         /// How long "Well done!" stays, and how long no strangers set sail because of the tutorial.
-        public const float Cheer = 1.1f, HoldFor = 600f;
+        public const float Cheer = 1.1f, HoldFor = 150f;
         const float Wide = 392f, High = 176f;
 
         readonly TribeStageGame game;
-        readonly RectTransform root, card, arrow, keys;
+        readonly RectTransform root, card, arrow, keys, turnKeys;
         readonly Image picture;
         readonly Text title, words, next;
         readonly Image[] dots = new Image[Count];
@@ -58,15 +58,21 @@ namespace Spork.UI
             picture = UiKit.Box(well.transform, "picture", Color.white);
             picture.raycastTarget = false;
             picture.rectTransform.Fill(12f);
-            keys = UiKit.Rect("keys", well.transform).Fill();
-            foreach (var (c, x, y) in new[] { ("W", 33f, 18f), ("A", 6f, 46f), ("S", 33f, 46f), ("D", 60f, 46f) })
+            RectTransform Keys(string name, float size, params (string key, float x, float y)[] all)
             {
-                var k = UiKit.Box(keys, c, UiKit.Ink, UiKit.Raised);
-                k.raycastTarget = false;
-                k.pixelsPerUnitMultiplier = 2.6f;
-                Put(k.rectTransform, x, y, 26f, 26f);
-                UiKit.Label(k.transform, c, 16, UiKit.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
+                var box_ = UiKit.Rect(name, well.transform).Fill();
+                foreach (var (c, x, y) in all)
+                {
+                    var k = UiKit.Box(box_, c, UiKit.Ink, UiKit.Raised);
+                    k.raycastTarget = false;
+                    k.pixelsPerUnitMultiplier = 2.6f;
+                    Put(k.rectTransform, x, y, size, size);
+                    UiKit.Label(k.transform, c, Mathf.RoundToInt(size * 0.62f), UiKit.AccentInk, TextAnchor.MiddleCenter, FontStyle.Bold);
+                }
+                return box_;
             }
+            keys = Keys("keys", 26f, ("W", 33f, 18f), ("A", 6f, 46f), ("S", 33f, 46f), ("D", 60f, 46f));
+            turnKeys = Keys("turn keys", 34f, ("Q", 9f, 29f), ("E", 49f, 29f));
             title = UiKit.Label(card, "", 23, UiKit.Accent, TextAnchor.MiddleLeft, FontStyle.Bold);
             Put(title.rectTransform, 122f, 12f, Wide - 136f, 30f);
             words = UiKit.Label(card, "", 19, UiKit.Ink, TextAnchor.UpperLeft);
@@ -131,7 +137,7 @@ namespace Spork.UI
             spot = null;
             if (to == Lesson.Jobs) game.orders.Drop();
             if (to == Lesson.Map && !game.hud.map.Open) game.hud.map.Toggle();
-            if (to == Lesson.Fire) game.view.LookAt(game.home.at, TribeCamera.VillageDistance);
+            if (to == Lesson.Stone) game.view.LookAt(game.home.at, TribeCamera.VillageDistance);
             for (int i = 0; i < Count; i++) dots[i].color = i < (int)to ? UiKit.FillColor : i == (int)to ? UiKit.Accent : UiKit.Well;
             next.text = to == Lesson.Ready ? "Let's go!" : "Skip";
             Show();
@@ -140,23 +146,24 @@ namespace Spork.UI
         bool Needless(Lesson l) => l switch
         {
             Lesson.Jobs => game.home != null && game.home.CountOf(Job.None) == 0,
-            Lesson.Hut => Hutted || game.home != null && !game.home.Has(Buildings.Of(BuildingKind.Hut).Price),
+            Lesson.Hut => Has(BuildingKind.Hut) || game.home != null && !game.home.Has(Buildings.Of(BuildingKind.Hut).Price),
             Lesson.Egg => game.home != null && game.home.NoEgg != null,
-            Lesson.Fire => game.home != null && !game.home.HasFire,
+            Lesson.Stone => Has(BuildingKind.Thinking) || game.home != null && !game.home.Has(Buildings.Of(BuildingKind.Thinking).Price),
             _ => false,
         };
 
-        bool Hutted => game.home != null && game.home.buildings.Exists(b => b.kind == BuildingKind.Hut);
+        bool Has(BuildingKind kind) => game.home != null && game.home.buildings.Exists(b => b.kind == kind);
 
         bool Done => At switch
         {
-            Lesson.Look => (game.view.wantFocus - focus).magnitude > 5f || Mathf.Abs(game.view.wantYaw - yaw) > 20f || Mathf.Abs(game.view.wantDistance - distance) > 5f,
+            Lesson.Look => (game.view.wantFocus - focus).magnitude > 5f || Mathf.Abs(game.view.wantDistance - distance) > 5f,
+            Lesson.Turn => Mathf.Abs(game.view.wantYaw - yaw) > 25f,
             Lesson.Pick => game.orders.picked.Count > 0,
             Lesson.Send => game.orders.sent > sent,
             Lesson.Jobs => game.home.CountOf(Job.None) == 0,
-            Lesson.Hut => Hutted,
+            Lesson.Hut => Has(BuildingKind.Hut),
             Lesson.Egg => game.home.eggs.Count > eggs,
-            Lesson.Fire => game.party.On,
+            Lesson.Stone => Has(BuildingKind.Thinking),
             Lesson.Map => game.hud.map.wents > wents,
             _ => false,
         };
@@ -185,6 +192,10 @@ namespace Spork.UI
                     t = "Look around";
                     w = "Hold <b>W A S D</b> to move. Roll the mouse wheel to zoom.";
                     break;
+                case Lesson.Turn:
+                    t = "Turn the camera";
+                    w = "Hold <b>Q</b> or <b>E</b> to look at your village from another side.";
+                    break;
                 case Lesson.Pick:
                     t = "Pick somebody";
                     w = "Click one of your creatures.";
@@ -211,10 +222,10 @@ namespace Spork.UI
                     w = "Click <b>Egg</b>. It costs " + Village.EggFood + " food, and a baby hatches!";
                     p = Pictures.Egg;
                     break;
-                case Lesson.Fire:
-                    t = "Dance party!";
-                    w = "Click the fire. Everybody comes to dance.";
-                    p = Pictures.Of(Thing.Fire);
+                case Lesson.Stone:
+                    t = "Place a thinking stone";
+                    w = game.buildings.placing.HasValue ? "Click a free spot in your village." : hud.menu.IsOpen ? "Now click <b>Thinking stone</b>." : "Your tribe finds new ideas at it. Click the <b>Build</b> button.";
+                    p = Pictures.Of(Thing.Stone);
                     break;
                 case Lesson.Map:
                     t = "The map";
@@ -231,8 +242,10 @@ namespace Spork.UI
             if (title.text != t) title.text = t;
             if (words.text != w) words.text = w;
             bool wasd = At == Lesson.Look && !Cheering;
+            bool qe = At == Lesson.Turn && !Cheering;
             if (keys.gameObject.activeSelf != wasd) keys.gameObject.SetActive(wasd);
-            picture.enabled = !wasd;
+            if (turnKeys.gameObject.activeSelf != qe) turnKeys.gameObject.SetActive(qe);
+            picture.enabled = !wasd && !qe;
             picture.sprite = p;
             picture.color = Cheering ? UiKit.FillColor : At == Lesson.Ready ? new Color(1f, 0.45f, 0.55f) : Color.white;
         }
@@ -284,12 +297,13 @@ namespace Spork.UI
                     from = Vector2.right;
                     break;
                 case Lesson.Hut:
-                    if (game.buildings.placing.HasValue) world = spot ??= game.buildings.Room(BuildingKind.Hut) ?? game.home.at;
-                    else if (hud.menu.IsOpen) { at = Middle(hud.menu.Of(BuildingKind.Hut), out half); from = Vector2.left; half.x -= 20f; }
+                case Lesson.Stone:
+                    var kind = At == Lesson.Hut ? BuildingKind.Hut : BuildingKind.Thinking;
+                    if (game.buildings.placing.HasValue) world = spot ??= game.buildings.Room(kind) ?? game.home.at;
+                    else if (hud.menu.IsOpen) { at = Middle(hud.menu.Of(kind), out half); from = Vector2.left; half.x -= 20f; }
                     else at = Middle(hud.menuButton, out half);
                     break;
                 case Lesson.Egg: at = Middle(hud.eggButton, out half); break;
-                case Lesson.Fire: world = game.home.at + Vector3.up * 2.2f; break;
                 case Lesson.Map: at = Middle(hud.map.HomeSign, out half); from = Vector2.left; break;
                 default: on = false; break;
             }

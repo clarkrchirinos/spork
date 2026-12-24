@@ -45,8 +45,9 @@ namespace Spork.TribeStage
         }
 
         /// 0: before the thinking stone was a building and the strangers came. 1: before there was fish, and huts for work.
+        /// 2: before the lesson about turning the camera (all after the first one came one earlier).
         public int version;
-        public const int Now = 2;
+        public const int Now = 3;
         /// The strange tribes, and how long this game has been going.
         public List<StrangerTribe> strangers = new List<StrangerTribe>();
         public float sinceStart, sinceRaid = 999f;

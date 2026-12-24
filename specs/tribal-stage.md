@@ -63,7 +63,7 @@ A tribe seen from above with others to befriend or fight is a common kind of gam
 2. Instead of the fade to a card, night falls. **Lightning** hits a tree beside the creature and it catches fire. The creature steps up and takes a burning branch in its mouth. Fade.
 3. The **creature creator** opens one last time, with the leftover DNA and the parts found so far. A line says *"One last change. Your whole tribe will look like this."* Its big button says **Light the fire!**
 4. The new stage opens at night by the home nest. The creature lays the branch down and a **campfire** flares up. Four others like it come out of the dark and sit round it, and the pack friends lie down beside them.
-5. Dawn. The camera rises to the view from above, and the tutorial begins (see `plans/tribe-tutorial-and-dance.md`): one small thing to do at a time, with an arrow at what to click.
+5. Dawn. The camera rises to the view from above, and the tutorial begins (see `plans/tribe-tutorial-and-dance.md`): one small thing to do at a time, with an arrow at what to click: move (W A S D), turn (Q and E), pick, send, jobs, hut, egg, thinking stone, map.
 
 A save made in the creature stage with a full brain bar goes to step 1 when it's continued.
 
@@ -151,7 +151,8 @@ Press **Build** (or B), choose a card, then click the ground. Its shadow is gree
 The 13 silly pairs are all the others (see `Ideas.cs`). The page also says how each idea is made: "a strap of hide flings a stone a long way".
 
 ### The four strangers
-- The first raft lands about **4 minutes** in. Each next one lands a minute after the one before is settled, or **12 minutes** after it landed, whichever comes first.
+- The first raft sets sail after **75 seconds** (the lessons hold it back for 2½ minutes at most). Each next one comes **30 seconds** after the one before is settled, or **4 minutes** after it landed, whichever comes first.
+- The Rumblers wear orange, the colour of their island with the mountain of fire (yellow if you are orange).
 - A sail shows on the sea with a horn call and a toast. The raft lands on an open beach at least 90 m from any village. The strangers put up huts and light their own fire.
 - Each tribe has its own species, colours, name, hut shape and mood. They have 5, 6, 7 and 8 members in order of landing, one of them the chief (with a headdress).
 - **The user makes a dozen** (12) in the secret tribe maker (below). Every new game picks four of them at random, never the same one twice.

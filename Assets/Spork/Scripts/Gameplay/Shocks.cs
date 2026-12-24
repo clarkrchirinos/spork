@@ -52,9 +52,11 @@ namespace Spork.Gameplay
             var spawner = game.creatures;
             if (player != null && player.health > 0f && spawner != null)
             {
-                // (A copy of the list: a creature the shock kills leaves it.)
-                foreach (var c in spawner.creatures.ToArray())
+                // (Backwards: a creature the shock kills leaves the list.)
+                for (int i = spawner.creatures.Count - 1; i >= 0; i--)
                 {
+                    if (i >= spawner.creatures.Count) continue;
+                    var c = spawner.creatures[i];
                     if (c == null || !c.Alive || c.kin) continue;
                     if (!Touching(player.transform, player.body, c.transform, c.body)) continue;
                     // The player's organ shocks the creature...

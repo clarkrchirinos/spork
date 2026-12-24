@@ -184,6 +184,22 @@ namespace Spork.Gameplay
         public const float SnowDrag = 3.5f;
 
         public readonly List<Obstacle> obstacles = new List<Obstacle>();
+        readonly PoolGrid<Obstacle> grid = new PoolGrid<Obstacle>();
+        /// What was found last (only for a moment).
+        readonly List<Obstacle> close = new List<Obstacle>(), beside = new List<Obstacle>();
+        float biggest;
+
+        /// The obstacles that may touch something this far out from a spot (some of them are a bit farther).
+        List<Obstacle> Near(Vector3 at, float reach, List<Obstacle> into)
+        {
+            if (grid.Fill(obstacles))
+            {
+                biggest = 0f;
+                foreach (var o in obstacles) biggest = Mathf.Max(biggest, o.radius);
+            }
+            grid.Near(at, reach + biggest, into);
+            return into;
+        }
         readonly List<float> refillAt = new List<float>();
         Material bubbleMat, snowMat, stoneMat, shellMat;
         CellStageGame game;
@@ -233,6 +249,7 @@ namespace Spork.Gameplay
         /// Throws the obstacles somewhere new, away from the player and from each other.
         public void Scatter()
         {
+            grid.Forget();
             foreach (var o in obstacles) if (o != null) CellAssets.Kill(o.gameObject);
             obstacles.Clear();
             foreach (var b in bits) if (b != null) CellAssets.Kill(b.gameObject);
@@ -294,7 +311,7 @@ namespace Spork.Gameplay
         {
             if (dir.sqrMagnitude < 1e-6f) return dir;
             var steer = dir;
-            foreach (var o in obstacles)
+            foreach (var o in Near(from, bodyRadius + 3f, close))
             {
                 if (o.popped) continue;
                 var to = o.transform.position - from;
@@ -314,7 +331,7 @@ namespace Spork.Gameplay
         {
             normal = Vector3.zero;
             bool hit = false;
-            foreach (var o in obstacles)
+            foreach (var o in Near(t.position, bodyRadius, close))
             {
                 if (o.popped || !o.Solid) continue;
                 var d = t.position - o.transform.position;
@@ -341,7 +358,7 @@ namespace Spork.Gameplay
             fixedHit = false;
             bool hit = false;
             float cellMass = bodyRadius * bodyRadius;
-            foreach (var o in obstacles)
+            foreach (var o in Near(t.position, bodyRadius, close))
             {
                 if (o.popped || !o.Solid) continue;
                 var d = t.position - o.transform.position;
@@ -395,7 +412,7 @@ namespace Spork.Gameplay
                 o.drift.y = 0f;
                 var p = o.transform.position + o.drift * dt;
                 o.drift *= Mathf.Exp(-SlideDrag * dt);
-                foreach (var other in obstacles)
+                foreach (var other in Near(p, o.radius, beside))
                 {
                     if (other == o || other.popped || !other.Solid) continue;
                     var d = p - other.transform.position;
@@ -443,7 +460,7 @@ namespace Spork.Gameplay
         /// True if a round body overlaps a snowflake.
         public bool InSnow(Vector3 at, float bodyRadius)
         {
-            foreach (var o in obstacles)
+            foreach (var o in Near(at, bodyRadius * 0.5f, close))
             {
                 if (o.popped || o.kind != ObstacleKind.Snowflake) continue;
                 var d = at - o.transform.position;
@@ -456,7 +473,8 @@ namespace Spork.Gameplay
         /// Pops every bubble a spike on this cell touches, and every bubble a snapper jaw bites into (the jaw snaps as it does).
         void PopWithSpikes(CellBody body)
         {
-            foreach (var o in obstacles)
+            if (!body.Armed) return;
+            foreach (var o in Near(body.transform.position, body.ArmReach, close))
             {
                 if (o.popped || o.kind != ObstacleKind.Bubble) continue;
                 if (body.SpikeAt(o.transform.position, o.radius))

@@ -94,6 +94,20 @@ namespace Spork.Gameplay
     {
         public float radius = PlayerCell.ArenaRadius - 8f;
         public readonly List<FoodItem> items = new List<FoodItem>();
+        readonly PoolGrid<FoodItem> grid = new PoolGrid<FoodItem>();
+        float biggest;
+
+        /// The food that may touch something this far out from a spot (some of it is a bit farther).
+        public List<FoodItem> Near(Vector3 at, float reach, List<FoodItem> into)
+        {
+            if (grid.Fill(items))
+            {
+                biggest = 0f;
+                foreach (var f in items) biggest = Mathf.Max(biggest, f.Radius);
+            }
+            grid.Near(at, reach + biggest, into);
+            return into;
+        }
 
         /// Seaweed grows mostly in patches; the rest are stragglers anywhere in the pool.
         public int patchCount = 52;
@@ -211,6 +225,7 @@ namespace Spork.Gameplay
         /// Moves every piece of food to a new random spot (used after swimming up into a new zone).
         public void ScatterAll()
         {
+            grid.Forget();
             PlacePatches();
             foreach (var f in items)
             {

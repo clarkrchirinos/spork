@@ -1,4 +1,5 @@
 using Spork.Cell;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -222,6 +223,8 @@ namespace Spork.Gameplay
                 {
                     // The player's own kind are friends: no biting them, and their spikes don't hurt.
                     if (c == null || !c.Alive || c.kin) continue;
+                    float far = body.ArmReach + c.body.Outside + 1f;
+                    if ((c.transform.position - transform.position).sqrMagnitude > far * far) continue;
                     // Jaw against jaw: both bounce back and nobody is bitten.
                     if (!c.Jumping && Combat.JawsClash(body, c.body, out _))
                     {
@@ -257,7 +260,7 @@ namespace Spork.Gameplay
             if (game.food == null) return;
             var bt = body.transform;
             float unit = Mathf.Max(0.01f, bt.lossyScale.x);
-            foreach (var f in game.food.items)
+            foreach (var f in game.food.Near(bt.position, body.Outside, close))
             {
                 if (f.eaten || !f.gameObject.activeSelf) continue;
                 var local = bt.InverseTransformPoint(f.transform.position);
@@ -288,10 +291,13 @@ namespace Spork.Gameplay
             }
         }
 
+        /// The food close by (only for a moment).
+        readonly List<FoodItem> close = new List<FoodItem>();
+
         void TryEat(CellStageGame game)
         {
             if (game.food == null) return;
-            foreach (var f in game.food.items)
+            foreach (var f in game.food.Near(transform.position, body.Outside, close))
             {
                 if (f.eaten || !f.gameObject.activeSelf) continue;
                 float foodR = f.size * 0.3f;

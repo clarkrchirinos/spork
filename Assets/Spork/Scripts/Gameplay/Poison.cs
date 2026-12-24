@@ -86,23 +86,41 @@ namespace Spork.Gameplay
             var cloud = new Cloud { at = at, radius = radius, life = LifeFor(owner), owner = owner, ownerIsFriend = friend };
             if (game != null && game.blobMaterial != null)
             {
-                var go = new GameObject("poison");
-                go.transform.SetParent(transform, false);
-                go.transform.position = at + Vector3.up * 0.2f;
-                go.AddComponent<MeshFilter>().sharedMesh = FoodSpawner.Quad;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = game.blobMaterial;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                var mpb = new MaterialPropertyBlock();
-                mpb.SetFloat("_Softness", 1f);
-                mpb.SetFloat("_Wobble", 0.6f);
-                r.SetPropertyBlock(mpb);
-                cloud.t = go.transform;
-                cloud.r = r;
+                cloud.r = spare.Count > 0 ? spare.Pop() : Picture();
+                cloud.t = cloud.r.transform;
+                cloud.t.position = at + Vector3.up * 0.2f;
+                cloud.r.enabled = false;
             }
             clouds.Add(cloud);
             Show(cloud);
+        }
+
+        /// The pictures of puffs that have gone, kept for the next ones: hundreds of puffs come and go every second.
+        readonly Stack<Renderer> spare = new Stack<Renderer>();
+
+        Renderer Picture()
+        {
+            var go = new GameObject("poison");
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = FoodSpawner.Quad;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = game.blobMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            var mpb = new MaterialPropertyBlock();
+            mpb.SetFloat("_Softness", 1f);
+            mpb.SetFloat("_Wobble", 0.6f);
+            r.SetPropertyBlock(mpb);
+            return r;
+        }
+
+        void PutAway(Cloud c)
+        {
+            if (c.r == null) return;
+            c.r.enabled = false;
+            spare.Push(c.r);
+            c.r = null;
+            c.t = null;
         }
 
         /// How much bigger than its radius a puff is drawn by now: it spreads a little as it ages.
@@ -117,6 +135,10 @@ namespace Spork.Gameplay
         void Show(Cloud c)
         {
             if (c.t == null) return;
+            // (Nothing to do for a puff the camera can't see.)
+            bool seen = game == null || game.renderDistance == null || !Application.isPlaying || game.renderDistance.Seen(c.at, c.radius * 2f);
+            if (c.r.enabled != seen) c.r.enabled = seen;
+            if (!seen) return;
             // Puffs up a little as it spreads, and fades out toward the end.
             c.t.localScale = Vector3.one * c.radius * 2f * Spread(c);
             var cam = game != null && game.cam != null ? game.cam.Cam : null;
@@ -140,8 +162,10 @@ namespace Spork.Gameplay
                 c.age += dt;
                 if (c.age >= c.life || c.owner == null)
                 {
-                    if (c.t != null) CellAssets.Kill(c.t.gameObject);
-                    clouds.RemoveAt(i);
+                    PutAway(c);
+                    // (The last one takes its place: moving all the others up would take longer.)
+                    clouds[i] = clouds[clouds.Count - 1];
+                    clouds.RemoveAt(clouds.Count - 1);
                     continue;
                 }
                 Show(c);
@@ -150,8 +174,11 @@ namespace Spork.Gameplay
             var player = game.player;
             if (player != null && InPoison(player, player.body, true, out var from) && Ready(player)) player.Poisoned(from);
             if (game.creatures != null)
-                foreach (var cr in game.creatures.creatures.ToArray())
+                // (Backwards: one that dies of it leaves the list.)
+                for (int i = game.creatures.creatures.Count - 1; i >= 0; i--)
                 {
+                    if (i >= game.creatures.creatures.Count) continue;
+                    var cr = game.creatures.creatures[i];
                     if (cr == null || !cr.Alive) continue;
                     if (InPoison(cr, cr.body, cr.kin, out var at) && Ready(cr)) cr.Hurt(CreatureDamage, at);
                 }
@@ -168,21 +195,66 @@ namespace Spork.Gameplay
         public bool InPoison(Component who, CellBody body, bool friend, out Vector3 from)
         {
             from = default;
+            Sort();
+            var at = body.transform.position;
+            float size = Mathf.Max(body.W, body.L) * body.transform.lossyScale.x, reach = size + widest;
+            int x0 = Square(at.x - reach), x1 = Square(at.x + reach), z0 = Square(at.z - reach), z1 = Square(at.z + reach);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var square = squares[z * Across + x];
+                    if (square == null) continue;
+                    foreach (var c in square)
+                    {
+                        float dx = c.at.x - at.x, dz = c.at.z - at.z, sting = Sting(c), far = size + sting;
+                        if (dx * dx + dz * dz > far * far) continue;
+                        if (c.owner == who || (friend && c.ownerIsFriend) || !body.Contains(c.at, sting)) continue;
+                        from = c.at;
+                        return true;
+                    }
+                }
+            return false;
+        }
+
+        /// How far from its middle a puff stings now.
+        static float Sting(Cloud c) => c.radius * Spread(c) * StingShare;
+
+        /// The puffs that sting, by the square of the pool they hang in: with a thousand puffs and a hundred cells, looking at
+        /// every puff for every cell took longer than everything else in the pool together.
+        readonly List<Cloud>[] squares = new List<Cloud>[Across * Across];
+        readonly List<int> used = new List<int>();
+        const float Side = 6f;
+        const int Across = 44;
+        float widest;
+        int sorted = -1;
+
+        static int Square(float x) => Mathf.Clamp(Mathf.FloorToInt(x / Side) + Across / 2, 0, Across - 1);
+
+        void Sort()
+        {
+            int now = PoolFrame.Now;
+            if (now >= 0 && now == sorted) return;
+            sorted = now;
+            foreach (int s in used) squares[s].Clear();
+            used.Clear();
+            widest = 0f;
             foreach (var c in clouds)
             {
-                if (c.owner == who || (friend && c.ownerIsFriend)) continue;
-                if (Strength(c) < StingStrength || !body.Contains(c.at, c.radius * Spread(c) * StingShare)) continue;
-                from = c.at;
-                return true;
+                if (Strength(c) < StingStrength) continue;
+                widest = Mathf.Max(widest, Sting(c));
+                int s = Square(c.at.z) * Across + Square(c.at.x);
+                var square = squares[s] ??= new List<Cloud>();
+                if (square.Count == 0) used.Add(s);
+                square.Add(c);
             }
-            return false;
         }
 
         /// Clears every cloud away (a new level).
         public void Clear()
         {
-            foreach (var c in clouds) if (c.t != null) CellAssets.Kill(c.t.gameObject);
+            foreach (var c in clouds) PutAway(c);
             clouds.Clear();
+            sorted = -1;
             lastDrop.Clear();
         }
     }

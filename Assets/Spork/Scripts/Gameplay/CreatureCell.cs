@@ -41,6 +41,9 @@ namespace Spork.Gameplay
         public static bool JawsClash(CellBody a, CellBody b, out Vector3 at)
         {
             at = default;
+            if (!a.HasJaw || !b.HasJaw) return false;
+            float apart = JawTouch * (a.transform.lossyScale.x + b.transform.lossyScale.x) + a.ArmReach + b.ArmReach;
+            if ((a.transform.position - b.transform.position).sqrMagnitude > apart * apart) return false;
             foreach (var (da, a0, a1, ta, ra) in a.Jaws())
             {
                 foreach (var (db, b0, b1, tb, rb) in b.Jaws())
@@ -414,13 +417,16 @@ namespace Spork.Gameplay
             return (wanderTo - transform.position).normalized;
         }
 
+        /// The food close by (only for a moment: the next cell uses the same list).
+        static readonly List<FoodItem> close = new List<FoodItem>();
+
         bool NearestFood(CellStageGame game, float range, out Vector3 at)
         {
             at = default;
             if (game.food == null || stats.diet == Diet.None) return false;
             float best = range * range;
             bool found = false;
-            foreach (var f in game.food.items)
+            foreach (var f in game.food.Near(transform.position, range, close))
             {
                 if (f.eaten || !f.gameObject.activeSelf) continue;
                 if (f.kind == FoodKind.Plant ? !stats.CanEatPlants : !stats.CanEatMeat) continue;
@@ -440,7 +446,7 @@ namespace Spork.Gameplay
             if (game.food == null) return;
             foreach (var (def, tip, reach) in body.MouthTips())
             {
-                foreach (var f in game.food.items)
+                foreach (var f in game.food.Near(tip, reach, close))
                 {
                     if (f.eaten || !f.gameObject.activeSelf) continue;
                     if (f.kind == FoodKind.Plant ? !Combat.EatsPlants(def) : !Combat.EatsMeat(def)) continue;
@@ -468,6 +474,9 @@ namespace Spork.Gameplay
 
         void BitePlayer(CellStageGame game, PlayerCell player, float ratio)
         {
+            // Too far away for any of it.
+            float reachOut = body.ArmReach + player.body.Outside + 1f;
+            if ((player.transform.position - transform.position).sqrMagnitude > reachOut * reachOut) return;
             if (!Jumping && Combat.JawsClash(body, player.body, out _))
             {
                 JawBounced(player);
@@ -695,34 +704,53 @@ namespace Spork.Gameplay
 
             // Bodies push apart; the heavier one moves less.
             var player = game.player;
+            float me = player.transform.localScale.x;
+            // (Where they all are and how big, written down first: asking for it again for every two of them takes far longer.)
+            bodies.Clear();
+            foreach (var c in creatures) bodies.Add(Spot(c));
             for (int i = 0; i < creatures.Count; i++)
             {
                 var a = creatures[i];
-                Separate(a.transform, a.body, a.Mass, player.transform, player.body, player.transform.localScale.x * player.transform.localScale.x);
+                if (Separate(a.transform, a.body, a.Mass, player.transform, player.body, me * me)) bodies[i] = Spot(a);
                 for (int j = i + 1; j < creatures.Count; j++)
                 {
+                    Vector3 p = bodies[i], q = bodies[j];
+                    float x = p.x - q.x, z = p.y - q.y, both = p.z + q.z;
+                    if (x * x + z * z > both * both) continue;
                     var b = creatures[j];
-                    Separate(a.transform, a.body, a.Mass, b.transform, b.body, b.Mass);
+                    if (!Separate(a.transform, a.body, a.Mass, b.transform, b.body, b.Mass)) continue;
+                    bodies[i] = Spot(a);
+                    bodies[j] = Spot(b);
                 }
             }
+        }
+
+        readonly List<Vector3> bodies = new List<Vector3>();
+        /// Where a cell is on the water (x and y) and how far out its body goes (z).
+        static Vector3 Spot(CreatureCell c)
+        {
+            var p = c.transform.position;
+            return new Vector3(p.x, p.z, (c.body.W + c.body.L) * c.Scale);
         }
 
         /// How deep two soft bodies press into each other before they are pushed apart: they touch at this share of their edges.
         public const float BodySoft = 0.92f;
 
-        static void Separate(Transform a, CellBody ab, float am, Transform b, CellBody bb, float bm)
+        /// True if it pushed them apart.
+        static bool Separate(Transform a, CellBody ab, float am, Transform b, CellBody bb, float bm)
         {
             var d = b.position - a.position;
             d.y = 0f;
             float gap = d.magnitude;
-            if (gap > (ab.W + ab.L) * a.localScale.x + (bb.W + bb.L) * b.localScale.x) return;
+            if (gap > (ab.W + ab.L) * a.localScale.x + (bb.W + bb.L) * b.localScale.x) return false;
             // Their real outlines on the side facing each other, so a long thin cell isn't pushed by water beside it.
             float need = (ab.EdgeToward(d) + bb.EdgeToward(-d)) * BodySoft;
-            if (gap >= need || gap < 1e-4f) return;
+            if (gap >= need || gap < 1e-4f) return false;
             var push = d / gap * (need - gap);
             float share = bm / (am + bm);
             a.position -= push * share;
             b.position += push * (1f - share);
+            return true;
         }
     }
 }

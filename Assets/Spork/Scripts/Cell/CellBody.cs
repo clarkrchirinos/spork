@@ -136,11 +136,67 @@ namespace Spork.Cell
             if (best != null) best.Act(Time.time);
         }
 
-        public IEnumerable<(PartDef def, Vector3 tip, float reach)> MouthTips()
+        public Tips MouthTips() => new Tips(this);
+
+        /// The mouths one after the other. (Every cell goes through them many times in a frame, so this makes no garbage.)
+        public struct Tips : IEnumerable<(PartDef def, Vector3 tip, float reach)>, IEnumerator<(PartDef def, Vector3 tip, float reach)>
         {
-            foreach (var (def, part, tip) in mouths)
-                if (part != null) yield return (def, part.TransformPoint(tip), 0.22f * part.lossyScale.x);
+            readonly CellBody body;
+            int next;
+            public (PartDef def, Vector3 tip, float reach) Current { get; private set; }
+
+            public Tips(CellBody b) { body = b; next = 0; Current = default; }
+
+            public bool MoveNext()
+            {
+                while (next < body.mouths.Count)
+                {
+                    var (def, part, tip) = body.mouths[next++];
+                    if (part == null) continue;
+                    Current = (def, part.TransformPoint(tip), 0.22f * part.lossyScale.x);
+                    return true;
+                }
+                return false;
+            }
+
+            public Tips GetEnumerator() => new Tips(body);
+            IEnumerator<(PartDef def, Vector3 tip, float reach)> IEnumerable<(PartDef def, Vector3 tip, float reach)>.GetEnumerator() => new Tips(body);
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => new Tips(body);
+            object System.Collections.IEnumerator.Current => Current;
+            public void Reset() => next = 0;
+            public void Dispose() { }
         }
+
+        float arms = -1f;
+        bool jaw;
+        /// Has it anything that bites or pricks, and a snapper jaw?
+        public bool Armed => mouths.Count > 0 || spikes.Count > 0;
+        public bool HasJaw { get { FindArms(); return jaw; } }
+
+        /// No mouth or spike of this cell ever gets farther from its middle than this (in the world, however it wiggles).
+        public float ArmReach { get { FindArms(); return arms * transform.lossyScale.x; } }
+
+        /// How far out the whole cell goes, more or less: its body, its mouths and its spikes.
+        public float Outside => Mathf.Max(ArmReach, (W + L) * transform.lossyScale.x);
+
+        void FindArms()
+        {
+            if (arms >= 0f) return;
+            arms = 0f;
+            jaw = false;
+            void Arm(Transform part, Vector3 tip)
+            {
+                if (part == null) return;
+                // (Half a unit for how thick it is, and half as much again for the wiggle and the jump when it is hit.)
+                float far = (rest.TryGetValue(part, out var r) ? r.pos : part.localPosition).magnitude + (tip.magnitude + 0.5f) * part.localScale.x;
+                arms = Mathf.Max(arms, far * 1.5f);
+            }
+            foreach (var (def, part, tip) in mouths) { Arm(part, tip); jaw |= def.id == "jaw"; }
+            foreach (var (part, tip) in spikes) Arm(part, tip);
+        }
+
+        /// Counts how often it was built, to see that it is a new body.
+        public int builds;
 
         static readonly int Facet = Shader.PropertyToID("_Facet"), Shine = Shader.PropertyToID("_Shine");
         // The membrane's mesh comes from the design's body type and skin (see CellShape).
@@ -161,6 +217,8 @@ namespace Spork.Cell
         public void Build(CellDesign d)
         {
             design = d;
+            builds++;
+            arms = -1f;
             for (int i = transform.childCount - 1; i >= 0; i--) CellAssets.Kill(transform.GetChild(i).gameObject);
             parts.Clear();
             rest.Clear();
@@ -363,6 +421,7 @@ namespace Spork.Cell
             part.localRotation = rot;
             part.localScale = Vector3.one * scale;
             rest[part] = (p, rot);
+            arms = -1f;
         }
 
         public void SetHighlight(int uid) => highlightUid = uid;

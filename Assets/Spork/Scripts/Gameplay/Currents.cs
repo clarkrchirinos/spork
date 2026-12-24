@@ -18,6 +18,8 @@ namespace Spork.Gameplay
             public bool far;
             public readonly List<(Transform t, float along, float side, float speed, float size)> bubbles =
                 new List<(Transform, float, float, float, float)>();
+            /// Which of them are shown (one that can't be seen isn't).
+            public readonly List<bool> shown = new List<bool>();
             public Transform root;
 
             Vector3 Side => new Vector3(dir.z, 0f, -dir.x);
@@ -27,6 +29,7 @@ namespace Spork.Gameplay
             {
                 var d = p - centre;
                 d.y = 0f;
+                if (d.sqrMagnitude > (length * length + width * width) * 0.25f) return 0f;
                 float along = Vector3.Dot(d, dir) / (length * 0.5f), side = Vector3.Dot(d, Side) / (width * 0.5f);
                 if (Mathf.Abs(along) >= 1f || Mathf.Abs(side) >= 1f) return 0f;
                 float across = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, Mathf.Abs(side)));
@@ -120,6 +123,7 @@ namespace Spork.Gameplay
                 FoodSpawner.Card(go.transform, bubbleMat, 1f, Random.value * 20f);
                 // Bubbles bunch towards the middle of the stream, where the water is fastest.
                 float side = (Random.value + Random.value - 1f) * c.width * 0.45f;
+                c.shown.Add(true);
                 c.bubbles.Add((go.transform, Random.Range(-0.5f, 0.5f) * c.length, side, Random.Range(1.1f, 1.7f), size));
             }
             Step(c, 0f);
@@ -150,7 +154,7 @@ namespace Spork.Gameplay
                 if (far != c.far)
                 {
                     c.far = far;
-                    foreach (var b in c.bubbles) if (b.t != null) b.t.gameObject.SetActive(!far);
+                    for (int i = 0; i < c.bubbles.Count; i++) if (c.bubbles[i].t != null) { c.bubbles[i].t.gameObject.SetActive(!far); c.shown[i] = !far; }
                 }
                 if (!far) Step(c, dt);
             }
@@ -160,7 +164,9 @@ namespace Spork.Gameplay
         public void Step(Current c, float dt)
         {
             var cam = Camera.main;
-            float half = c.length * 0.5f;
+            var turned = cam != null ? cam.transform.rotation : Quaternion.identity;
+            var sight = game != null ? game.renderDistance : null;
+            float half = c.length * 0.5f, grown = Scale;
             for (int i = 0; i < c.bubbles.Count; i++)
             {
                 var (t, along, side, speed, size) = c.bubbles[i];
@@ -169,11 +175,15 @@ namespace Spork.Gameplay
                 if (along > half) along -= c.length;
                 c.bubbles[i] = (t, along, side, speed, size);
                 // A little sideways wobble, and they swell in at the start and shrink away at the end.
-                float wob = Mathf.Sin(along * 0.9f + i) * 0.25f * Scale;
+                float wob = Mathf.Sin(along * 0.9f + i) * 0.25f * grown;
+                var at = c.Point(along, side + wob) + Vector3.up * 0.15f;
+                bool seen = sight == null || sight.Seen(at, 1f);
+                if (seen != c.shown[i]) { c.shown[i] = seen; t.gameObject.SetActive(seen); }
+                if (!seen) continue;
                 float edge = Mathf.Clamp01((half - Mathf.Abs(along)) / (c.length * 0.12f));
-                t.position = c.Point(along, side + wob) + Vector3.up * 0.15f;
+                if (cam != null) t.SetPositionAndRotation(at, turned);
+                else t.position = at;
                 t.localScale = Vector3.one * size * edge;
-                if (cam != null) t.rotation = cam.transform.rotation;
             }
         }
     }

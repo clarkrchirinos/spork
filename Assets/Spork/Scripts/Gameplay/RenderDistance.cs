@@ -4,10 +4,10 @@ using UnityEngine;
 
 namespace Spork.Gameplay
 {
-    /// The cell stage's render distance: anything farther from the player than Distance is hidden and does less work,
-    /// so a big pool full of cells doesn't slow the game down. Far creatures stop animating their bodies and only think
-    /// every few frames; far food, obstacles and current bubbles stop drawing and moving. They come back as the player
-    /// gets near. (The fog hides the edge, and the camera never sees that far anyway.)
+    /// The cell stage's render distance, so a big pool full of cells doesn't slow the game down. What the camera can't see
+    /// isn't drawn, and bodies there don't wiggle. Anything farther from the player than Distance does less work too: far
+    /// creatures only think every few frames, and far food and obstacles stop moving. All of it comes back before the player
+    /// gets to see it.
     public class RenderDistance : MonoBehaviour
     {
         /// How far from the player things are still drawn, and how often (seconds) the check runs.
@@ -17,7 +17,30 @@ namespace Spork.Gameplay
 
         CellStageGame game;
         float nextCheck;
-        readonly HashSet<Component> hidden = new HashSet<Component>();
+        /// What isn't drawn now, and which of its bodies that was (a creature may get a new one while it is hidden).
+        readonly Dictionary<Component, int> hidden = new Dictionary<Component, int>();
+        readonly List<Component> gone = new List<Component>();
+        static readonly List<Renderer> pieces = new List<Renderer>();
+        float reachThen;
+
+        /// How far from the player things are drawn: a good bit farther than the camera sees.
+        public float Sight
+        {
+            get
+            {
+                float reach = game != null && game.cam != null ? game.cam.ViewReach : 25f;
+                return Mathf.Min(Distance, reach * 1.2f + 8f);
+            }
+        }
+
+        /// Whether something this big at a spot may be on the screen.
+        public bool Seen(Vector3 p, float size)
+        {
+            if (game == null || game.player == null) return true;
+            var d = p - game.player.transform.position;
+            float far = Sight + size;
+            return d.x * d.x + d.z * d.z < far * far;
+        }
 
         public void Init(CellStageGame g) => game = g;
 
@@ -35,7 +58,9 @@ namespace Spork.Gameplay
 
         void LateUpdate()
         {
-            if (Time.unscaledTime < nextCheck) return;
+            // (Zooming out shows more at once.)
+            bool wider = game != null && game.cam != null && game.cam.ViewReach > reachThen * 1.04f;
+            if (Time.unscaledTime < nextCheck && !wider) return;
             nextCheck = Time.unscaledTime + CheckGap;
             Check();
         }
@@ -46,41 +71,44 @@ namespace Spork.Gameplay
             if (game == null || game.player == null) return;
             // While the editor is open the pool isn't on screen at all; leave everything as it is.
             if (game.mode == CellStageGame.Mode.Editing) return;
+            if (game.cam != null) reachThen = game.cam.ViewReach;
             if (game.creatures != null)
                 foreach (var c in game.creatures.creatures)
                 {
                     if (c == null) continue;
-                    bool near = Near(c.transform.position);
-                    c.far = !near;
+                    c.far = !Near(c.transform.position);
                     // The body stops wobbling and beating when nobody can see it.
-                    if (c.body != null) c.body.enabled = near;
-                    Show(c, near, true);
+                    bool seen = !c.far && Seen(c.transform.position, c.body != null ? c.body.Outside * 1.5f : 0f);
+                    if (c.body != null) c.body.enabled = seen;
+                    Show(c, seen, c.body != null ? c.body.builds : 0);
                 }
             if (game.food != null)
                 foreach (var f in game.food.items)
-                    if (f != null) Show(f, Near(f.transform.position), false);
+                    if (f != null) { f.enabled = Near(f.transform.position); Show(f, f.enabled && Seen(f.transform.position, f.size)); }
             if (game.obstacles != null)
                 foreach (var o in game.obstacles.obstacles)
-                    if (o != null) Show(o, Near(o.transform.position), false);
-            hidden.RemoveWhere(c => c == null);
+                    if (o != null) { o.enabled = Near(o.transform.position); Show(o, o.enabled && Seen(o.transform.position, o.size)); }
+            foreach (var c in hidden.Keys) if (c == null) gone.Add(c);
+            foreach (var c in gone) hidden.Remove(c);
+            gone.Clear();
         }
 
-        /// Turns a thing's drawing (and its own per-frame work) off or on. A creature's body may have been rebuilt
-        /// while hidden, so hidden creatures are hidden again each time.
-        void Show(Component c, bool near, bool always)
+        /// Turns a thing's drawing off or on. (body: a creature that got a new body while hidden is hidden again.)
+        void Show(Component c, bool seen, int body = 0)
         {
-            bool was = !hidden.Contains(c);
-            if (near == was && !(always && !near)) return;
-            foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.enabled = near;
-            if (!(c is CreatureCell) && c is Behaviour b) b.enabled = near;
-            if (near) hidden.Remove(c);
-            else hidden.Add(c);
+            bool isHidden = hidden.TryGetValue(c, out int then);
+            if (seen ? !isHidden : isHidden && then == body) return;
+            c.GetComponentsInChildren(true, pieces);
+            foreach (var r in pieces) r.enabled = seen;
+            pieces.Clear();
+            if (seen) hidden.Remove(c);
+            else hidden[c] = body;
         }
 
         /// Shows everything again (leaving the stage, or for pictures).
         public void ShowAll()
         {
-            foreach (var c in hidden)
+            foreach (var c in hidden.Keys)
             {
                 if (c == null) continue;
                 foreach (var r in c.GetComponentsInChildren<Renderer>(true)) r.enabled = true;

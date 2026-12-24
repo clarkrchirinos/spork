@@ -48,6 +48,7 @@ namespace Spork.TribeStage
         public FireParty party;
         public TribeEnding ending;
         public TribeSounds sounds;
+        public TribeMusic music;
         /// The wild creatures that can be hunted: the shy and the calm ones.
         public readonly List<Member> prey = new List<Member>();
         const int CrowdNests = 12;
@@ -156,6 +157,8 @@ namespace Spork.TribeStage
             fights.Init(this);
             party = new GameObject("Fire party").AddComponent<FireParty>();
             party.Init(this);
+            music = new GameObject("Tribe music").AddComponent<TribeMusic>();
+            music.Init(this);
             hud = new GameObject("HUD").AddComponent<TribeHud>();
             hud.Build(this);
             orders = new GameObject("Orders").AddComponent<Orders>();
@@ -412,6 +415,7 @@ namespace Spork.TribeStage
 
         public void Step(float dt)
         {
+            music.Step(dt);
             if (Paused) return;
             clock += dt;
             bool night = mode == Mode.FirstFire;

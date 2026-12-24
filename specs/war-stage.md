@@ -64,8 +64,13 @@ The gun maker opens with a pistol body and a few parts. You can't leave without 
 
 Each island has **3 camps** and **1 main town**. Taking the camps first makes the town weaker: fewer guards, no help arriving. You may skip them.
 
+### Shells
+Shells are the money of these islands. They lie in little groups on every beach (walk over one to pick it up; new ones wash ashore out of sight after about two minutes), and every camp has a basket of them (E; one can sneak in for it). The most you bring from your village's store is 15. How many you have is at the top right. (`ShellHunt.cs`)
+
 ### Making peace
-Only at the two towns that hate violence. Walk in with the gun put away (hold H) and they talk to you. Each wants three things, for example: clear the camp of gun lovers that bothers them, bring back something stolen, protect them during one attack. When all are done, they join you: the weak town gives new squad members, the great-defense town gives shield parts. Shooting anybody there ends the talks; you can say sorry once by doing one thing more.
+**With shells:** the chief at home asks for 40, the one behind the thick walls for 60. G beside the chief, gun away, gives them what you have; a bar shows how far they trust you. Each thing you do for them (below) takes a third off. After shooting at them once it costs half as much again, and that says sorry, too. (`TownTrust.cs`)
+
+**Or by helping them.** Only at the two towns that hate violence. Walk in with the gun put away (hold H) and they talk to you. Each wants three things, for example: clear the camp of gun lovers that bothers them, bring back something stolen, protect them during one attack. When all are done, they join you: the weak town gives new squad members, the great-defense town gives shield parts. Shooting anybody there ends the talks; you can say sorry once by doing one thing more.
 
 ### Boats that attack your village
 The two tribes that love guns come for you. Once you have two of their camps, word comes from home; sail back, and two rafts arrive a little later (with one camp they also come, once you have been at home for a while). They run for the flag in your village and pull it down for 25 seconds; beside it you keep it up. Beat them all: their town has a guard fewer for good, somebody new joins the squad if there is room, and they never come again. Lose the flag, or be beaten: they win back one camp. Each tribe comes twice at most. Typing `sails` while walking about at home shows it at once, and saves nothing.
@@ -74,10 +79,16 @@ The two tribes that love guns come for you. Once you have two of their camps, wo
 Under the strip at the top: what, how far and which way, with a golden marker over the place. It follows from how things stand, is never saved, and forces nothing. Hidden during the lessons, talks and stories.
 
 ### Beating a town
-Beat the guards round the square, then the town's chief. It gives up when it is beaten; the flag of your tribe goes up and the parts in its workshop are yours.
+Beat the guards round the square and those who come out of the huts, then the town's chief. It gives up when it is beaten; the flag of your tribe goes up and the parts in its workshop are yours.
+
+### How hard the fights are
+All numbers are in `Tough.cs`, one for each island, harder from one to the next. Enemies have more health (155 to 190), aim better, hurt more, shoot while they walk (not those with shields or snipers), and 4 or 5 of them shoot at once. Once half of a camp or town is beaten, the others come out of the huts, one after the other (`Reserve.cs`: 2 to 6 in a camp, 4 to 6 in a town). A pretend player with a steady hand needs about half a minute to a minute for each and is beaten now and then in the towns.
+
+### No way back
+The war stage has no button to your village of the tribe stage any more, neither on its first card nor in the pause menu.
 
 ## You and the fight
-- **Keys:** WASD walk, Shift run, C duck, Space jump, mouse look, left click shoot, right click aim, R reload, H put the gun away, E talk, take or open, Tab orders for the squad, M map, Esc pause.
+- **Keys:** WASD walk, Shift run, C duck, Space jump, mouse look, left click shoot, right click aim, R reload, H put the gun away, E talk, take or open, G give shells, V punch, Tab orders for the squad, M map, Esc pause.
 - **Health** comes back slowly after 6 seconds without being hit. Powder never runs out, but every gun has to be reloaded.
 - **Sneaking:** ducking in tall grass and at night makes you hard to see. Shots are heard: the sniper furthest, the pistol least.
 - **Your creature counts:** speed, jump and health come from the parts it has had since the creature stage.
@@ -91,7 +102,7 @@ Beat the guards round the square, then the town's chief. It gives up when it is 
 | **Shotgun** | Close by, breaking gates | Useless far away | 9 × 9 | 4 |
 | **Submachine gun** | Many enemies, keeping heads down | Shaky, empties fast | 10 | 30 |
 
-An ordinary enemy has 100 health.
+An ordinary enemy has 100 health, times what `Tough.cs` says for the island.
 
 ## The gun maker
 - A workbench with your gun floating above it. Pick one of the four **bodies**, then drag parts onto it: **barrel, grip, stock, sight, magazine, muzzle, charm** (only for looks), and paint.
@@ -132,7 +143,7 @@ class WarSave { int[] maps; TownState[] towns; List<int> campsTaken; GunDesign[]
 - **Low to the ground, close up:** the island has only been seen from above and behind. Grass, huts and bodies must look right from a creature's own eyes. First thing to try.
 - **Limbs:** every player's creature is different. The gun must sit well with 0, 2 or 4 arms, long or short.
 - **Speed:** a town fight has up to 20 soldiers and 4 of the squad, all close by.
-- **Enemies must be fair:** they shout before shooting, the first shot always misses, and only 3 shoot at once.
+- **Enemies must be fair:** they shout before shooting, the first shot always misses, and only so many shoot at once (`Tough.cs`).
 
 ## Out of scope
 - The space stage. Its card only says it comes next.
@@ -152,6 +163,8 @@ New batch checks in `Editor/SporkBuilder.War.cs`:
 - **`CheckSquad`:** orders; carried home; over 4,000 times 1 in 4 is lost, and never all four.
 - **`CheckWarSave`**, **`CheckWarSpeed`** (under 5 ms a step in the biggest fight).
 - **`CheckLanding`**, **`CheckLandingIsles`**, **`CheckWarGoals`:** the boats; the right words and place for every situation.
+- **`CheckShells`**, **`CheckShellIsles`:** shells on every beach and in every camp, the price of trust, peace, saves. **`CheckRumblers`:** who lives by the mountain of fire, and in which colour.
+- **`CheckTough`:** who comes out of the huts and when. **`CheckToughFights`**, **`CheckToughFightsFar`:** a pretend player fights every camp and town; the fights must be long and dangerous enough, and possible to win.
 - **`CheckWarWhole`** (two peaces), **`CheckWarWholeFight`** (none): scripted play from the discovery to the last card, doing only what the golden line says. The long ways are left out; it closes the game and goes on by Continue on every island.
 
 **By hand (the user):** play it from the discovery to the end. About an hour, and is it fun?

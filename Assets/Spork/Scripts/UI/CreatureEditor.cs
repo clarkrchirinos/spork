@@ -15,7 +15,7 @@ namespace Spork.UI
     /// the body), Paint (two colours, a pattern and the kind of skin) and Try it (walk, sing, dance, pose).
     /// In Build, click and hold the body anywhere and drag that part of the spine wherever you like: the rest follows like a
     /// rope, and the feet stay on the floor (unless you lift one). Scroll there to make it thicker or thinner. Handles show only
-    /// near the cursor: hip, knee and foot on a leg, dots along the spine, arrows at the ends that make the body longer or
+    /// near the cursor: hip, knee and foot on a leg, shoulder, elbow and hand on an arm, dots along the spine, arrows at the ends that make the body longer or
     /// shorter, and one above the back that makes the whole creature stand higher or lower.
     /// Every change can be undone. The same screen is used by the secret species and tribe makers.
     public class CreatureEditor : MonoBehaviour
@@ -71,6 +71,8 @@ namespace Spork.UI
             public CreaturePartDef def;
             public float scale = 1f;
             public bool dragging;
+            /// Arms that were on the creature before keep their shape.
+            public CreaturePart like;
         }
 
         class Tile
@@ -82,10 +84,11 @@ namespace Spork.UI
             public RawImage pic;
         }
 
-        /// A leg handle: which pair of legs (its right-hand leg's uid) and which joint (0 hip, 1 knee, 2 foot).
+        /// A leg or arm handle: which pair (its right-hand one's uid) and which joint (0 hip or shoulder, 1 knee or elbow, 2 foot or hand).
         public struct LegHandle
         {
             public int uid, joint;
+            public bool arm;
             public bool Valid => uid != 0;
         }
 
@@ -138,7 +141,7 @@ namespace Spork.UI
         /// the spine catches up with it again after being stopped by the floor.
         Vector2 dragTo;
 
-        // The leg handles: three per pair of legs, on the leg facing the camera.
+        // The leg and arm handles: three per pair, on the one facing the camera.
         readonly List<(Transform t, LegHandle h)> legHandles = new List<(Transform, LegHandle)>();
         LegHandle dragLeg;
         /// Dragging in the world: a flat plane facing the camera, and where the cursor last met it.
@@ -918,12 +921,13 @@ namespace Spork.UI
                 return;
             }
             if (!onBody) return;
-            bool ok = h.def.group == CreaturePartGroup.Legs ? AddLegs(along, around) : PlacePart(h.def, along, around, h.scale);
+            bool ok = h.def.group == CreaturePartGroup.Legs ? AddLegs(along, around) : PlacePart(h.def, along, around, h.scale, h.like);
             if (!ok && infoText.text == Help) infoText.text = "Not enough DNA for that.";
         }
 
         /// Puts a part on (its mirror twin too, when Mirror is on and it's off the middle line). A new mouth replaces the old one.
-        public bool PlacePart(CreaturePartDef def, float along, float around, float scale = 1f)
+        /// like: arms take on the shape of this one.
+        public bool PlacePart(CreaturePartDef def, float along, float around, float scale = 1f, CreaturePart like = null)
         {
             if (!Unlocked(def)) return false;
             (along, around) = Settle(def, along, around);
@@ -941,8 +945,12 @@ namespace Spork.UI
             infoText.text = Help;
             foreach (var p in replaced) working.parts.Remove(p);
             budget += refund - cost;
-            if (twin) working.AddPair(def.id, along, around, scale);
-            else working.Add(def.id, along, around, scale);
+            var put = twin ? working.AddPair(def.id, along, around, scale) : working.Add(def.id, along, around, scale);
+            if (like != null)
+            {
+                put.ShapeLike(like);
+                working.Find(put.pairUid)?.ShapeLike(like);
+            }
             body.bounce = 1f;
             Rebuild();
             return true;
@@ -1015,6 +1023,60 @@ namespace Spork.UI
             var twin = working.FindLeg(l.pairUid);
             if (twin != null) twin.thickness = l.thickness;
             Rebuild();
+        }
+
+        static bool IsArm(CreaturePart p) => p != null && CreaturePartCatalog.Get(p.id) is { grab: true };
+
+        /// Makes a pair of arms thicker (by > 0) or thinner, hands and all.
+        public void ThickenArm(CreaturePart p, float by)
+        {
+            if (!IsArm(p)) return;
+            working.ShapeArm(p.uid, p.Elbow, p.Hand, p.Thickness + by);
+            Rebuild();
+        }
+
+        /// Moves an elbow or a hand by an amount in the body's space (named by either arm; the twin is the mirror image).
+        /// Pulling the hand makes the whole arm longer or shorter and keeps its bend.
+        public void MoveArmJoint(int uid, int joint, Vector3 by)
+        {
+            var p = working.Find(uid);
+            if (!IsArm(p)) return;
+            by = body.ArmSpace(p, by);
+            Vector3 elbow = p.Elbow, hand = p.Hand;
+            if (joint == 1) elbow += by;
+            else
+            {
+                // (The same arm, turned and made bigger or smaller.)
+                var to = hand + by;
+                elbow = Quaternion.FromToRotation(hand, to) * elbow * (Mathf.Max(0.08f, to.magnitude) / Mathf.Max(0.08f, hand.magnitude));
+                hand = to;
+            }
+            working.ShapeArm(uid, elbow, hand, p.Thickness);
+            // Never through the floor.
+            var up = body.OffTheGround(p);
+            working.ShapeArm(uid, up.Elbow, up.Hand, up.Thickness);
+            Rebuild();
+        }
+
+        /// Moves a pair of arms to a new spot on the body (named by either arm).
+        public void MoveShoulder(int uid, float along, float around)
+        {
+            var p = working.Find(uid);
+            if (!IsArm(p)) return;
+            (along, around) = Settle(CreaturePartCatalog.Get(p.id), along, around);
+            var twin = working.Find(p.pairUid);
+            // (A pair stays a pair: neither goes onto the middle line.)
+            if (twin != null) around = (p.Left ? -1f : 1f) * Mathf.Clamp(Mathf.Abs(Mathf.DeltaAngle(0f, around)), MiddleSnap, 180f - MiddleSnap);
+            p.along = along;
+            p.around = around;
+            if (twin != null) { twin.along = along; twin.around = -around; }
+            Rebuild();
+        }
+
+        /// The arms with handles: one of each pair (the right-hand one), and arms on their own.
+        IEnumerable<CreaturePart> HandledArms()
+        {
+            foreach (var p in working.parts) if (IsArm(p) && (p.pairUid == 0 || !p.Left)) yield return p;
         }
 
         /// Makes section i fatter (by > 0) or thinner, keeping its shape.
@@ -1262,6 +1324,7 @@ namespace Spork.UI
             for (int i = 0; i < dots.Count; i++) dots[i].gameObject.SetActive(false);
             int need = 0;
             foreach (var l in working.legs) if (!l.Left) need += 3;
+            foreach (var _ in HandledArms()) need += 3;
             while (legHandles.Count < need) legHandles.Add((Handle(stage, "leg handle", false), default));
             int k = 0;
             foreach (var l in working.legs)
@@ -1269,6 +1332,8 @@ namespace Spork.UI
                 if (l.Left) continue;
                 for (int j = 0; j < 3; j++) { legHandles[k] = (legHandles[k].t, new LegHandle { uid = l.uid, joint = j }); k++; }
             }
+            foreach (var p in HandledArms())
+                for (int j = 0; j < 3; j++) { legHandles[k] = (legHandles[k].t, new LegHandle { uid = p.uid, joint = j, arm = true }); k++; }
             for (int i = 0; i < legHandles.Count; i++) legHandles[i].t.gameObject.SetActive(i < need);
             for (int i = need; i < legHandles.Count; i++) legHandles[i] = (legHandles[i].t, default);
             PlaceHandles(-1, default, null);
@@ -1310,6 +1375,16 @@ namespace Spork.UI
             return camLocal.x < 0f && twin != null ? twin : r;
         }
 
+        /// The same for a pair of arms.
+        public CreaturePart VisibleArm(int rightUid)
+        {
+            var r = working.Find(rightUid);
+            if (r == null || r.pairUid == 0 || game == null || game.cam == null) return r;
+            var camLocal = body.Torso.InverseTransformPoint(game.cam.Cam.transform.position);
+            var twin = working.Find(r.pairUid);
+            return twin != null && camLocal.x < 0f != r.Left ? twin : r;
+        }
+
         /// Where a leg handle is drawn: on the joint of the leg facing the camera, nudged toward the camera so it isn't hidden in the bone or body.
         public Vector3 LegHandleWorld(LegHandle h)
         {
@@ -1321,6 +1396,12 @@ namespace Spork.UI
         /// The joint itself (not nudged).
         public Vector3 LegJointWorld(LegHandle h)
         {
+            if (h.arm)
+            {
+                var arm = VisibleArm(h.uid);
+                var (shoulder, elbow, hand) = body.ArmJoints(arm != null ? arm.uid : h.uid);
+                return h.joint == 0 ? shoulder : h.joint == 1 ? elbow : hand;
+            }
             var leg = VisibleLeg(h.uid);
             var (hip, knee, foot) = body.LegJoints(leg != null ? leg.uid : h.uid);
             return h.joint == 0 ? hip : h.joint == 1 ? knee : foot;
@@ -1378,7 +1459,7 @@ namespace Spork.UI
                 tr.localScale = Vector3.one * (isHot ? 0.095f : 0.065f);
                 Tint(tr, isHot ? CreatorLook.Sun : HandleColor);
                 bool show = hotLeg.uid == h.uid;
-                for (int j = 0; j < 3 && !show; j++) show = Near(LegJointWorld(new LegHandle { uid = h.uid, joint = j }), LegShowPixels);
+                for (int j = 0; j < 3 && !show; j++) show = Near(LegJointWorld(new LegHandle { uid = h.uid, joint = j, arm = h.arm }), LegShowPixels);
                 tr.gameObject.SetActive(show);
             }
         }
@@ -1437,7 +1518,7 @@ namespace Spork.UI
             return game.cam.Cam.WorldToScreenPoint(w);
         }
 
-        public Vector2 LegHandleScreen(int uid, int joint) => game.cam.Cam.WorldToScreenPoint(LegHandleWorld(new LegHandle { uid = uid, joint = joint }));
+        public Vector2 LegHandleScreen(int uid, int joint) => game.cam.Cam.WorldToScreenPoint(LegHandleWorld(new LegHandle { uid = uid, joint = joint, arm = working.Find(uid) != null }));
 
         // ---------- Info ----------
 
@@ -1664,7 +1745,20 @@ namespace Spork.UI
 
         void StepLegDrag(Mouse mouse, Ray ray, bool onBody, float along, float around)
         {
-            if (dragLeg.joint == 0)
+            if (dragLeg.arm)
+            {
+                if (dragLeg.joint == 0) { if (onBody) MoveShoulder(dragLeg.uid, along, VisibleArm(dragLeg.uid).Left == working.Find(dragLeg.uid).Left ? around : -around); }
+                else
+                {
+                    var by = body.Torso.InverseTransformVector(PlaneDelta(ray));
+                    if (by.sqrMagnitude > 1e-8f) MoveArmJoint(VisibleArm(dragLeg.uid).uid, dragLeg.joint, by);
+                }
+                float wheel = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wheel) > 0.01f) ThickenArm(working.Find(dragLeg.uid), wheel > 0 ? 0.1f : -0.1f);
+                infoText.text = dragLeg.joint == 0 ? "Slide the shoulder over the body to move the arms. Let go to keep them there."
+                    : dragLeg.joint == 1 ? "Elbow: bend the arm." : "Hand: pull it out to make the arm longer, push it in to make it shorter.";
+            }
+            else if (dragLeg.joint == 0)
             {
                 if (onBody) MoveHip(dragLeg.uid, along, around);
                 infoText.text = "Slide the hip over the body to move the legs. Let go to keep them there.";
@@ -1768,8 +1862,12 @@ namespace Spork.UI
             float scroll = mouse.scroll.ReadValue().y;
             if (legH.Valid)
             {
-                infoText.text = legH.joint == 0 ? "Hip: drag it over the body to move this pair of legs."
+                infoText.text = legH.arm
+                    ? legH.joint == 0 ? "Shoulder: drag it over the body to move this pair of arms. Scroll: thicker or thinner."
+                        : legH.joint == 1 ? "Elbow: drag it to bend the arm. Scroll: thicker or thinner." : "Hand: drag it to make the arm longer or shorter. Scroll: thicker or thinner."
+                    : legH.joint == 0 ? "Hip: drag it over the body to move this pair of legs."
                     : legH.joint == 1 ? "Knee: drag it to bend the leg." : "Foot: drag it up to lift it off the ground, or about to place it.";
+                if (legH.arm && Mathf.Abs(scroll) > 0.01f) ThickenArm(working.Find(legH.uid), scroll > 0 ? 0.1f : -0.1f);
                 if (mouse.leftButton.wasPressedThisFrame) BeginLegDrag(legH);
             }
             else if (handle >= 0)
@@ -1791,14 +1889,19 @@ namespace Spork.UI
             else if (hover != null)
             {
                 var def = CreaturePartCatalog.Get(hover.id);
-                infoText.text = def.name + ". Drag: move. Scroll: resize. Right-click: remove.";
-                if (Mathf.Abs(scroll) > 0.01f) Resize(hover, scroll > 0 ? 0.1f : -0.1f);
+                infoText.text = def.grab ? def.name + ". Pull a dot: longer, shorter or bent. Scroll: thicker or thinner. Drag: move. Right-click: remove."
+                    : def.name + ". Drag: move. Scroll: resize. Right-click: remove.";
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    if (def.grab) ThickenArm(hover, scroll > 0 ? 0.1f : -0.1f);
+                    else Resize(hover, scroll > 0 ? 0.1f : -0.1f);
+                }
                 if (mouse.leftButton.wasPressedThisFrame)
                 {
                     float scale = hover.scale;
                     RemovePart(hover);
                     Pick(def, true);
-                    if (held != null) held.scale = scale;
+                    if (held != null) { held.scale = scale; held.like = def.grab ? hover : null; }
                 }
                 else if (mouse.rightButton.wasPressedThisFrame) RemovePart(hover);
             }

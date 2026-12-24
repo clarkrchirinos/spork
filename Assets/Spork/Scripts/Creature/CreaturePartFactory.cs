@@ -51,6 +51,27 @@ namespace Spork.Creature
             s.Tube(new[] { P(0, 0, 0), P(0, 0, 0.22f), P(0, 0, 0.6f), P(0, 0, 1f) }, new[] { 0.8f, 0.9f, 0.7f, 0.55f }, (k, o) => Ink.Skin(-0.2f, 0f, 0.15f + 0.6f * Mathf.SmoothStep(0f, 1f, k * 1.3f - 0.3f)), 14, 4, 1f, false);
         });
 
+        /// The two halves of an arm that was given another shape: one unit long along +Z, stretched to fit.
+        public static Mesh UpperArm => Sculpt.Cached("upperArm", s =>
+        {
+            s.patternScale = new Vector3(0.8f, 0.8f, 0.25f);
+            s.Tube(new[] { P(0, 0, 0.03f), P(0, 0, 0.5f), P(0, 0, 1f) }, new[] { 0.07f, 0.068f, 0.05f }, (k, o) => Ink.Skin(-0.2f, 0.5f), 12, 4, 1f, false);
+        });
+
+        public static Mesh Forearm => Sculpt.Cached("forearm", s =>
+        {
+            s.patternScale = new Vector3(0.8f, 0.8f, 0.25f);
+            s.Tube(new[] { P(0, 0, 0), P(0, 0, 0.4f), P(0, 0, 1f) }, new[] { 0.05f, 0.056f, 0.036f }, (k, o) => Ink.Skin(-0.2f, 0f, k * 0.7f), 12, 4, 1f, false);
+        });
+
+        static Mesh ArmHand => Sculpt.Cached("hand", s =>
+        {
+            var col = Ink.Skin(0f, 0f, 0.7f);
+            s.Ball(P(0, 0.02f, 0), P(0.045f, 0.06f, 0.055f), col, 12, 8);
+            foreach (float z in new[] { -0.036f, 0f, 0.036f })
+                s.Tube(new[] { P(0, 0.05f, z), P(-0.012f, 0.1f, z * 1.35f), P(0.012f, 0.145f, z * 1.4f) }, new[] { 0.02f, 0.017f, 0.015f }, (k, o) => col, 8, 3);
+        });
+
         public static Mesh Joint => Sculpt.Cached("joint", s => s.Ball(Vector3.zero, 1f, Ink.Skin(-0.2f, 0f, 0.15f), 14, 9));
         public static Mesh Hip => Sculpt.Cached("hip", s => s.Ball(Vector3.zero, 1f, Ink.Skin(-0.2f, 0f, 0f), 14, 9));
 
@@ -181,7 +202,8 @@ namespace Spork.Creature
         // ---------- All the parts ----------
 
         /// Builds a part in a creature's skin (null: the starter creature's).
-        public static GameObject Build(CreaturePartDef def, Transform parent, bool mirrored = false, Material skin = null)
+        /// part: the arm to build (its length, bend and thickness), or nothing for one as it comes.
+        public static GameObject Build(CreaturePartDef def, Transform parent, bool mirrored = false, Material skin = null, CreaturePart part = null)
         {
             if (skin == null) skin = CreatureSkins.Of(new CreatureDesign());
             var root = new GameObject(def.id);
@@ -411,8 +433,36 @@ namespace Spork.Creature
                     // arm up and forward to pick fruit.
                     var swing = Pivot(t, "swing", Vector3.zero, Vector3.zero);
                     float m = mirrored ? 1f : -1f;
-                    var elbow = P(0.24f * m, -0.05f, 0.08f);
-                    var wrist = P(0.31f * m, 0.17f, 0.09f);
+                    Vector3 Mine(Vector3 v) => P(-v.x * m, v.y, v.z);
+                    var elbow = Mine(CreaturePart.PlainElbow);
+                    var wrist = Mine(CreaturePart.PlainHand);
+                    bool shaped = part != null && part.Shaped;
+                    if (shaped)
+                    {
+                        // An arm that was made longer, thicker or bent: its halves are stretched to fit, like a leg's.
+                        var plain = wrist - elbow;
+                        float w = part.Thickness;
+                        elbow = Mine(part.Elbow);
+                        wrist = Mine(part.Hand);
+                        void Half(string name, Mesh mesh, Vector3 a, Vector3 b)
+                        {
+                            var h = Piece(swing, name, mesh, skin);
+                            h.SetLocalPositionAndRotation(a, Quaternion.LookRotation(b - a, Vector3.forward));
+                            h.localScale = P(w, w, (b - a).magnitude);
+                        }
+                        Piece(swing, "shoulder", Sculpt.Cached("armShoulder", s => { s.patternScale = Vector3.one * 0.8f; s.Ball(P(0, 0, 0.005f), P(0.1f, 0.095f, 0.08f), Skin, 14, 9); }), skin).localScale = Vector3.one * Mathf.Lerp(1f, w, 0.8f);
+                        Half("upper arm", UpperArm, Vector3.zero, elbow);
+                        var joint = Piece(swing, "elbow", Joint, skin);
+                        joint.localPosition = elbow;
+                        joint.localScale = Vector3.one * 0.052f * w;
+                        Half("forearm", Forearm, elbow, wrist);
+                        // The hand goes on the way the forearm points, and grows a little with a thicker arm.
+                        var end = Pivot(swing, "hand", wrist, Vector3.zero);
+                        end.localRotation = Quaternion.FromToRotation(plain, wrist - elbow);
+                        end.localScale = Vector3.one * Mathf.Lerp(0.8f, 1.6f, Mathf.InverseLerp(CreaturePart.Thinnest, CreaturePart.Thickest, w)) / Mathf.Lerp(0.8f, 1.6f, Mathf.InverseLerp(CreaturePart.Thinnest, CreaturePart.Thickest, 1f));
+                        Piece(end, "m", ArmHand, skin);
+                        break;
+                    }
                     Piece(swing, "arm", Sculpt.Cached("arm" + mirrored, s =>
                     {
                         s.patternScale = Vector3.one * 0.8f;
@@ -422,13 +472,7 @@ namespace Spork.Creature
                         s.Tube(new[] { elbow, Vector3.Lerp(elbow, wrist, 0.4f), wrist }, new[] { 0.05f, 0.056f, 0.036f }, (k, o) => Ink.Skin(-0.2f, 0f, k * 0.7f), 12, 4);
                     }), skin);
                     var hand = Pivot(swing, "hand", wrist, Vector3.zero);
-                    Piece(hand, "m", Sculpt.Cached("hand", s =>
-                    {
-                        var col = Ink.Skin(0f, 0f, 0.7f);
-                        s.Ball(P(0, 0.02f, 0), P(0.045f, 0.06f, 0.055f), col, 12, 8);
-                        foreach (float z in new[] { -0.036f, 0f, 0.036f })
-                            s.Tube(new[] { P(0, 0.05f, z), P(-0.012f, 0.1f, z * 1.35f), P(0.012f, 0.145f, z * 1.4f) }, new[] { 0.02f, 0.017f, 0.015f }, (k, o) => col, 8, 3);
-                    }), skin);
+                    Piece(hand, "m", ArmHand, skin);
                     break;
                 }
                 default:

@@ -89,8 +89,9 @@ namespace Spork.Creature
             Skin.landSkin = SkinMaterial;
             Skin.Build(d.Spine());
             partSize = Mathf.Lerp(0.85f, 1.25f, Mathf.InverseLerp(0.25f, 0.8f, Skin.MaxHeight));
-            foreach (var p in d.parts) AddPart(p);
+            // (The feet first: how high it stands says how far down its arms can hang.)
             PlantFeet();
+            foreach (var p in d.parts) AddPart(p);
             foreach (var l in d.legs) AddLeg(l);
             float reach = 0f;
             foreach (var l in legs) reach += l.d.Reach;
@@ -236,12 +237,46 @@ namespace Spork.Creature
             if (def == null) return;
             var (pos, rot) = Mount(p);
             bool left = Mathf.DeltaAngle(0f, p.around) < -1f;
-            var go = CreaturePartFactory.Build(def, Torso, left, SkinMaterial);
+            var go = CreaturePartFactory.Build(def, Torso, left, SkinMaterial, def.grab && p.Shaped ? OffTheGround(p) : null);
             go.transform.SetLocalPositionAndRotation(pos, rot);
             go.transform.localScale = Vector3.one * p.scale * partSize;
             go.AddComponent<FishPartHit>().uid = p.uid;
             if (go.TryGetComponent<CreatureEye>(out var eye)) eyes.Add(eye);
             parts.Add((go.transform, go.GetComponent<FishPartVisual>(), p, pos, rot));
+        }
+
+        /// An arm as it can be here: its elbow and hand no lower than the ground the creature stands on.
+        public CreaturePart OffTheGround(CreaturePart p)
+        {
+            var (pos, rot) = Mount(p);
+            float size = p.scale * partSize;
+            Vector3 Up(Vector3 v, float least)
+            {
+                float y = (pos + rot * Mirror(v, p.Left) * size).y + Lift - least * size;
+                return y >= 0f ? v : v + ArmSpace(rot, p, Vector3.up * -y);
+            }
+            var a = new CreaturePart { id = p.id, along = p.along, around = p.around, scale = p.scale, uid = p.uid };
+            a.Shape(Up(p.Elbow, 0.06f), Up(p.Hand, 0.1f), p.Thickness);
+            return a;
+        }
+
+        /// A move in the torso's space, in an arm's own space (as if it were a right-hand arm).
+        public Vector3 ArmSpace(CreaturePart p, Vector3 by) => ArmSpace(Mount(p).rot, p, by);
+        Vector3 ArmSpace(Quaternion rot, CreaturePart p, Vector3 by) => Mirror(Quaternion.Inverse(rot) * by / (p.scale * partSize), p.Left);
+
+        /// Where an arm's shoulder, elbow and palm are now, in world space (for the editor's handles and the checks).
+        public (Vector3 shoulder, Vector3 elbow, Vector3 hand) ArmJoints(int uid)
+        {
+            foreach (var e in parts)
+            {
+                if (e.p.uid != uid || e.t == null) continue;
+                var swing = e.t.Find("swing");
+                if (swing == null) break;
+                var elbow = swing.Find("elbow");
+                var hand = swing.Find("hand");
+                return (swing.position, elbow != null ? elbow.position : swing.TransformPoint(Mirror(CreaturePart.PlainElbow, e.p.Left)), hand.TransformPoint(new Vector3(0f, 0.05f, 0f)));
+            }
+            return (Vector3.zero, Vector3.zero, Vector3.zero);
         }
 
         Transform Segment(string name, Transform parent, Mesh mesh, int uid)

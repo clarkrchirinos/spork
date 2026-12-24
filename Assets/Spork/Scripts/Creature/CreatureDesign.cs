@@ -47,6 +47,36 @@ namespace Spork.Creature
         public float along = 0.5f, around;
         public float scale = 1f;
         public int pairUid;
+
+        /// Arms only: where the elbow and the hand are, measured from the shoulder of a right-hand arm in the arm's own space
+        /// (a left arm is the mirror image), and how thick the arm is. An elbow of nothing is the arm as it comes.
+        public Vector3 elbow, hand;
+        public float thickness = 1f;
+
+        /// The arm as it comes: hanging down, with the hand reaching forward.
+        public static readonly Vector3 PlainElbow = new Vector3(-0.24f, -0.05f, 0.08f), PlainHand = new Vector3(-0.31f, 0.17f, 0.09f);
+        /// How long each half of an arm can be (in the arm's own space), and how thin and thick.
+        public const float MinArmBone = 0.1f, MaxArmBone = 0.75f, Thinnest = 0.6f, Thickest = 1.8f;
+
+        /// Its shape was changed.
+        public bool Shaped => elbow != Vector3.zero || Mathf.Abs(Thickness - 1f) > 0.001f;
+        public Vector3 Elbow => elbow != Vector3.zero ? elbow : PlainElbow;
+        public Vector3 Hand => elbow != Vector3.zero ? hand : PlainHand;
+        public float Thickness => thickness > 0f ? Mathf.Clamp(thickness, Thinnest, Thickest) : 1f;
+        public float ArmReach => Elbow.magnitude + (Hand - Elbow).magnitude;
+        public bool Left => Mathf.DeltaAngle(0f, around) < -1f;
+
+        /// Gives the arm a shape, within sensible limits.
+        public void Shape(Vector3 newElbow, Vector3 newHand, float newThickness)
+        {
+            static Vector3 Bone(Vector3 v) => (v.sqrMagnitude < 1e-6f ? Vector3.left : v.normalized) * Mathf.Clamp(v.magnitude, MinArmBone, MaxArmBone);
+            elbow = Bone(newElbow);
+            hand = elbow + Bone(newHand - elbow);
+            thickness = Mathf.Clamp(newThickness, Thinnest, Thickest);
+        }
+
+        /// Takes on the shape of another arm.
+        public void ShapeLike(CreaturePart other) { elbow = other.elbow; hand = other.hand; thickness = other.thickness; }
     }
 
     /// A bendy leg: it grows from the body at (along, around); knee and foot are where they sit, measured from the hip,
@@ -181,6 +211,15 @@ namespace Spork.Creature
             if (l == null) return;
             legs.Remove(l);
             if (l.pairUid != 0) legs.RemoveAll(q => q.uid == l.pairUid);
+        }
+
+        /// Changes one arm's shape and gives its twin the same (mirrored by the body).
+        public void ShapeArm(int uid, Vector3 elbow, Vector3 hand, float thickness)
+        {
+            var p = Find(uid);
+            if (p == null) return;
+            p.Shape(elbow, hand, thickness);
+            Find(p.pairUid)?.ShapeLike(p);
         }
 
         /// Changes one leg's shape and gives its twin the same (mirrored by the body).
@@ -511,7 +550,7 @@ namespace Spork.Creature
 
             // Arms.
             new CreaturePartDef { id = "arms", name = "Grabby arms", group = CreaturePartGroup.Arms, cost = 15, color = C("#8fc7a8"), grab = true, starter = true, mount = CreaturePartDef.Mount.Side,
-                description = "A pair of arms with little hands. Next to a fruit tree, left click picks a fruit and eats it." },
+                description = "A pair of arms with little hands. Next to a fruit tree, left click picks a fruit and eats it. Drag their dots to make them longer or bend them." },
 
             // Attack.
             new CreaturePartDef { id = "horn", name = "Horn", group = CreaturePartGroup.Attack, cost = 20, color = C("#efe6cf"), charge = 1.2f, mount = CreaturePartDef.Mount.Top,

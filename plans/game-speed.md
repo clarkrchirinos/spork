@@ -16,6 +16,8 @@ Measuring again: `SporkPlaySpeed.Measure` (batch mode, without `-quit`; lines wi
 Measured again on 2026-12-24, after the better looks (a quiet computer, moving about): menu 5 ms, cell stage 8, fish stage 10,
 creature stage 10, tribe stage 7, war stage 6 at home and 11 going round the island. The device stall above is still there.
 
+Again that day, with the new gun parts, the arm and the shells: war stage 11 ms going round the island, creature stage 12, fish stage 10.
+
 ## The cell stage (2026-12-24)
 
 The cell stage numbers above were wrong: the measuring tool sat in the cell maker, where nearly nothing moves. Really swimming

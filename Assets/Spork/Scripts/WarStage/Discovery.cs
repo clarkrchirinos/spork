@@ -40,7 +40,7 @@ namespace Spork.WarStage
         public HoldToSkip skip;
         public RectTransform card;
         public Text title, words;
-        public Button makeButton, menuButton, villageButton;
+        public Button makeButton, menuButton;
         public bool CardShowing => phase == Phase.Card;
 
         public PowderHut.Room room;
@@ -92,25 +92,22 @@ namespace Spork.WarStage
             fade.rectTransform.Fill(-800f);
             fade.raycastTarget = false;
             skip = new HoldToSkip(canvas.transform);
-            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -250f), new Vector2(496f, 250f));
+            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -211f), new Vector2(496f, 211f));
             title = UiKit.Label(card, Title, 36, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -96f), new Vector2(-14f, -24f));
             words = UiKit.Label(card, Words, 24, UiKit.Ink, TextAnchor.MiddleCenter);
             words.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -222f), new Vector2(-14f, -100f));
             makeButton = UiKit.Btn(card, "make", "Make your gun", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.OpenMaker(); });
-            ((RectTransform)makeButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
+            ((RectTransform)makeButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
             menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToMenu(); });
-            ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
-            villageButton = UiKit.Btn(card, "village", "Back to my village", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToVillage(); });
-            ((RectTransform)villageButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
-            foreach (var b in new[] { makeButton, menuButton, villageButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
+            foreach (var b in new[] { makeButton, menuButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
         }
 
         /// seen: it was all seen before, so only the card shows.
         public void Begin(bool seen)
         {
-            villageButton.gameObject.SetActive(game.HasVillage);
             hut = PowderHut.MakeOutside(game.transform, game.Colour);
             hut.root.SetPositionAndRotation(game.hutAt, game.hutTurn);
             room = PowderHut.MakeRoom(transform, game.Colour);

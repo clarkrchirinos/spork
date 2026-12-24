@@ -100,7 +100,7 @@ namespace Spork.WarStage
         /// Where the hut of the discovery stands: in the place of the village's first hut.
         public Vector3 hutAt;
         public Quaternion hutTurn;
-        /// There is a village to go back to.
+        /// There was a village in the tribe stage, and it stands here as it was left.
         public bool HasVillage => data.tribe != null && data.tribe.members.Count > 0;
         /// How many live in the village besides the chief.
         public int Others => HasVillage ? data.tribe.members.Count(m => !m.chief) : 6;
@@ -475,7 +475,6 @@ namespace Spork.WarStage
             pause.Build();
             pause.onSave = Save;
             pause.AddMore("Show me how to play", () => !Overseas && !hud.lessons.On, () => { pause.Close(); hud.lessons.Begin(); });
-            pause.AddMore("Back to my village", () => HasVillage, () => { pause.Close(); ToVillage(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
             gulls = new Gulls(this);
@@ -874,15 +873,6 @@ namespace Spork.WarStage
         }
 
         public void ToMenu() => MainMenu.Load(MainMenu.SceneName);
-
-        /// Back to the tribe stage, with the village as it was left.
-        public void ToVillage()
-        {
-            if (!HasVillage) return;
-            data.stage = StageHandoff.TribeScene;
-            if (!trial && AutoSave.On) SaveGame.Write(data);
-            MainMenu.Load(SaveGame.Open(data));
-        }
 
         string typed = "";
 

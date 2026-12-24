@@ -209,7 +209,7 @@ namespace Spork.EditorTools
                     Expect($"{name}: the card leads to the gun maker", show.CardShowing && show.card.gameObject.activeInHierarchy && show.title.text == Discovery.Title && show.words.text.Contains("It wants to build a gun!") && show.makeButton.gameObject.activeInHierarchy && show.makeButton.GetComponentInChildren<UnityEngine.UI.Text>().text == "Make your gun" && show.fade.color.a < 0.01f);
                     var chiefOn = cam.WorldToViewportPoint(show.chief.transform.position + Vector3.up);
                     Expect($"{name}: with the chief and its bulb beside it", chiefOn.x > 0.5f && chiefOn.x < 0.85f && room.bulb.gameObject.activeSelf);
-                    Expect($"{name}: on its own there is no village to go back to", !show.villageButton.gameObject.activeSelf && show.menuButton.gameObject.activeInHierarchy);
+                    Expect($"{name}: two buttons, and none that goes back to the tribe stage", show.menuButton.gameObject.activeInHierarchy && show.card.GetComponentsInChildren<UnityEngine.UI.Button>(true).Length == 2);
                 }
 
                 // ---------- Skipping ----------
@@ -366,13 +366,17 @@ namespace Spork.EditorTools
                 show.menuButton.onClick.Invoke();
                 Expect("Main menu goes there", MainMenu.LastLoad == MainMenu.SceneName);
 
-                // ---------- Back to the village ----------
+                // ---------- No way back to the tribe stage; but what you made there is still in the save ----------
                 PressContinue();
                 war = StartStage<WarStageGame>(WarScenePath);
                 war.pause.Open();
-                Expect("there is a village to go back to, in the pause panel", war.Walking && war.pause.more.gameObject.activeInHierarchy);
-                war.pause.more.onClick.Invoke();
-                Expect("Back to my village opens the tribe stage, and Continue would, too", MainMenu.LastLoad == StageHandoff.TribeScene && SaveGame.Read().stage == StageHandoff.TribeScene);
+                var words = war.pause.GetComponentsInChildren<UnityEngine.UI.Text>(true).Select(t => t.text).ToList();
+                Expect("in the pause panel nothing goes back to the village", war.Walking && war.HasVillage && words.Count > 0 && !words.Any(t => t.ToLowerInvariant().Contains("village")));
+                war.pause.Close();
+                var back = SaveGame.Read();
+                back.stage = StageHandoff.TribeScene;
+                SaveGame.Write(back);
+                SaveGame.Open(back);
                 AutoSave.On = false;
                 tribe = StartStage<TribeStageGame>(TribeScenePath);
                 Expect("everybody and everything is still there", tribe.home.members.Count == people && tribe.home.buildings.Count == huts && JsonUtility.ToJson(tribe.home.Chief.body.design) == looks && tribe.ending.seen && tribe.strangers.tribes.Count == 4 && tribe.strangers.tribes.All(t => t.Settled));

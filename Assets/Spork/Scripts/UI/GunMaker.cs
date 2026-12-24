@@ -193,9 +193,11 @@ namespace Spork.UI
         }
 
         /// A picture of a part, taken the first time it is needed.
-        static Texture Picture(GunPartDef def)
+        static Texture Picture(GunPartDef def) => pictures.TryGetValue(def.id, out var made) && made != null ? made : pictures[def.id] = Photo(def, 192);
+
+        /// The same as big as you like.
+        public static RenderTexture Photo(GunPartDef def, int size)
         {
-            if (pictures.TryGetValue(def.id, out var made) && made != null) return made;
             var root = new GameObject("part picture").transform;
             root.position = StagePos + new Vector3(0f, 400f, 0f);
             GunBody.Model(root, def, new GunDesign { type = GunType.Pistol, b = new Color(0.25f, 0.72f, 0.7f) });
@@ -213,14 +215,14 @@ namespace Spork.UI
             // (Muzzles, sights and barrels are seen half from the front.)
             cam.transform.rotation = Quaternion.Euler(16f, def.slot == GunSlot.Muzzle || def.slot == GunSlot.Sight ? 148f : 112f, 0f);
             cam.transform.position = box.center - cam.transform.forward * 2f;
-            var tex = new RenderTexture(192, 192, 24) { name = "gun part " + def.id, antiAliasing = 4, hideFlags = HideFlags.DontSave };
+            var tex = new RenderTexture(size, size, 24) { name = "gun part " + def.id, antiAliasing = 4, hideFlags = HideFlags.DontSave };
             cam.targetTexture = tex;
             cam.Render();
             cam.targetTexture = null;
             CellAssets.Kill(cam.gameObject);
             root.gameObject.SetActive(false);
             CellAssets.Kill(root.gameObject);
-            return pictures[def.id] = tex;
+            return tex;
         }
 
         // ---------- Opening and leaving ----------
@@ -522,10 +524,13 @@ namespace Spork.UI
                 if (part == hover && grabbed == null) PartGlow(model, 0.16f + 0.05f * Mathf.Sin(clock * 6f));
                 else PartGlow(model, 0f);
             }
-            float far = Mathf.Max(1.25f, (to - from) * GunSize) * 1.6f * zoom;
+            // The whole gun fits between the shelf and the card, whatever the shape of the window: how much of the picture that is, and where its middle is.
+            float half = Mathf.Tan(22.5f * Mathf.Deg2Rad), shape = Mathf.Max(0.5f, game.cam.aspect), size = ((RectTransform)canvas.transform).rect.width;
+            float left = 448f / Mathf.Max(900f, size), right = 1f - 288f / Mathf.Max(900f, size);
+            float seen = Mathf.Max(0.62f, (to - from) * GunSize) * Mathf.Lerp(0.55f, 1f, Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad)));
+            float far = Mathf.Max(1.45f, seen * 1.08f / (2f * half * shape * (right - left)) + 0.12f) * zoom;
             var turn = Quaternion.Euler(pitch, yaw, 0f);
-            // (Between the shelf and the card, which is a little to the right.)
-            var middle = StagePos + Vector3.up * (GunHigh + 0.06f) - turn * Vector3.right * far * 0.06f - turn * Vector3.up * far * 0.02f;
+            var middle = StagePos + Vector3.up * (GunHigh + 0.05f) - turn * Vector3.right * (left + right - 1f) * half * shape * far - turn * Vector3.up * far * 0.02f;
             game.cam.transform.SetPositionAndRotation(middle - turn * Vector3.forward * far, turn);
             game.cam.fieldOfView = 45f;
 

@@ -99,6 +99,7 @@ An ordinary enemy has 100 health.
 - Parts can be moved along the body, turned and resized, like the creature's.
 - About 30 parts; 8 at the start, the others from camps, towns and gifts.
 - A target range behind the bench to try the gun at once.
+- How the parts look is in `GunLooks.cs`: turned iron, bent wood, bone, shells, clay, amber and cloth, with bands and wrappings. Close-ups of all 28: pictures `102z-parts-*`.
 
 ## How it is built
 

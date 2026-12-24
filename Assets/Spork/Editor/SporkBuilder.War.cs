@@ -1069,6 +1069,24 @@ namespace Spork.EditorTools
                 var m = war.maker;
                 Run(0.1f);
                 Shoot("bare", m.canvas);
+                // Every part from close by, two sheets.
+                const int cell = 400;
+                for (int sheet = 0; sheet < 2; sheet++)
+                {
+                    var all = GunParts.All.Skip(sheet * 16).Take(16).ToList();
+                    var big = new Texture2D(cell * 4, cell * ((all.Count + 3) / 4), TextureFormat.RGB24, false);
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        var photo = GunMaker.Photo(all[i], cell);
+                        RenderTexture.active = photo;
+                        big.ReadPixels(new Rect(0f, 0f, cell, cell), i % 4 * cell, big.height - (i / 4 + 1) * cell);
+                        RenderTexture.active = null;
+                        Object.DestroyImmediate(photo);
+                    }
+                    big.Apply();
+                    File.WriteAllBytes(Path.Combine(outDir, $"102z-parts-{sheet + 1}.png"), big.EncodeToPNG());
+                    Object.DestroyImmediate(big);
+                }
                 foreach (var id in new[] { "long", "wrapped", "jar", "plank", "ring", "crown", "feather" }) m.Put(GunParts.Get(id));
                 Run(0.1f);
                 Shoot("pistol", m.canvas);

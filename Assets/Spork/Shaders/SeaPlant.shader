@@ -18,8 +18,11 @@ Shader "Spork/SeaPlant"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -50,9 +53,15 @@ Shader "Spork/SeaPlant"
                 // Thin leaves glow when the light is behind them.
                 half through = saturate(abs(nl) * 0.75 + 0.3);
                 half3 c = i.color.rgb * _BaseColor.rgb * (0.62 + 0.5 * saturate(i.color.a));
-                half3 lit = c * (SampleSH(float3(n.x * 0.4, 0.75, n.z * 0.4)) + sun.color * through * lerp(0.55, 1, sun.shadowAttenuation) * 0.85);
+                float3 v = GetWorldSpaceNormalizeViewDir(i.world);
+                Real s = RealSurface(c, dot(n, v) < 0 ? -n : n, i.world, i.pos.xy, 0.38);
+                s.thin = 0.9;
+                s.wrap = 0.5;
+                s.lamps = sun.color * through * 0.22;
+                half3 lit = RealLight(s, sun, lerp(0.45, 1, sun.shadowAttenuation));
+
                 lit += SeaSun(i.world, float3(0, 1, 0), sun.color) * c * 0.9;
-                return half4(MixFog(lit, i.fog), 1);
+                return half4(RealAir(lit, i.world, i.fog), 1);
             }
             ENDHLSL
         }

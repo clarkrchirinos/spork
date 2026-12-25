@@ -125,6 +125,7 @@ namespace Spork.Menu
             var camPos = cam != null ? cam.transform.position : new Vector3(0f, 0f, -14f);
             system.Build(planetMaterial, flatMaterial, camPos);
             planet = system.Home.home;
+            Gameplay.Finish.On(cam, Gameplay.Finish.Kind.Space);
 
             sounds = new GameObject("Menu sounds").AddComponent<MenuSounds>();
             sounds.Build(false);

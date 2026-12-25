@@ -21,6 +21,7 @@ Shader "Spork/SeaJelly"
             #pragma editor_sync_compilation
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -64,7 +65,10 @@ Shader "Spork/SeaJelly"
                 half a = lerp(0.2 + 0.65 * edge + lines * 0.16 + rings * 0.5, 0.62 * (1 - i.color.a * 0.85), arm);
                 half3 lit = c * (SampleSH(float3(0, 0.6, 0)) * 0.8 + sun.color * (0.45 + 0.5 * edge)) + c * (0.22 + rings * 0.5 + lines * 0.15);
                 lit += SeaSun(i.world, float3(0, 1, 0), sun.color) * c * 0.5;
-                return half4(MixFog(lit, i.fog), saturate(a) * _BaseColor.a);
+                half3 mirror = _SporkSkyOn.x * RealSky(reflect(-v, n), 0.12) * RealShare(0.04, 0.12, abs(dot(n, v))) * (1 - arm);
+                lit += mirror + RealGleam(0.04, 0.2, n, v, sun.direction) * sun.color * (1 - arm);
+                a = saturate(a + dot(mirror, 0.4));
+                return half4(RealAir(lit, i.world, i.fog), saturate(a) * _BaseColor.a);
             }
             ENDHLSL
         }

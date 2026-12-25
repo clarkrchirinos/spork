@@ -34,8 +34,10 @@ Shader "Spork/SeaGround"
             #pragma editor_sync_compilation
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             struct Attributes { float4 pos : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; };
@@ -194,8 +196,24 @@ Shader "Spork/SeaGround"
                 half wrap = saturate((nl + 0.15) / 1.15);
                 half shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.5));
                 half deep = _SporkSea.x > 0 ? SeaDeepness(i.world.y) : 1;
-                half3 lit = c * (SampleSH(n) + sun.color * wrap * shade * 0.95 * deep);
-                lit += SeaSun(i.world, n, sun.color) * c * (0.3 + 0.7 * shade) * 1.35;
+                half rough = 0.8;
+                float3 facing = normalize(i.n);
+                if (far < 60)
+                {
+                    // Sand, or the pits and crusts of stone.
+                    bool sandy = _Sand > 0 && facing.y > 0.74;
+                    half on = saturate(1.3 - far / 46);
+                    half2 k = RealMapWorld(sandy ? REAL_SAND : REAL_STONE, i.world, facing, sandy ? 2.2 : 2.6, on * (sandy ? 0.4 : 0.8), n);
+                    c *= lerp(1, sandy ? 0.78 + 0.44 * k.y : 0.62 + 0.76 * k.y, on);
+                    rough = sandy ? 0.75 : saturate(k.x * 0.8 + 0.2);
+                }
+                Real s = RealSurface(c, n, i.world, i.pos.xy, rough);
+                s.wrap = 0.1;
+                sun.color *= deep;
+                half3 lit = RealLight(s, sun, shade);
+                sun.color /= max(deep, 0.01);
+
+                lit += SeaSun(i.world, n, sun.color) * c * (0.3 + 0.7 * shade) * 1.9;
                 lit += shine * shade * sun.color;
                 if (_Ember.a > 0)
                 {
@@ -204,7 +222,7 @@ Shader "Spork/SeaGround"
                     lit = lerp(lit, _Ember.rgb * beat * 1.6, smoothstep(0.35, 0.9, glow));
                     lit += _Ember.rgb * 0.16 * beat * (1 - smoothstep(0.0, 0.22, abs(SeaNoise3(i.own * 0.75 + 3) - SeaNoise3(i.own * 0.75 + 41))));
                 }
-                return half4(MixFog(lit, i.fog), 1);
+                return half4(RealAir(lit, i.world, i.fog), 1);
             }
             ENDHLSL
         }

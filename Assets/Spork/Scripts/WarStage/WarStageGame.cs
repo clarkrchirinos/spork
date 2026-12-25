@@ -200,6 +200,7 @@ namespace Spork.WarStage
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(cam, glowMaterial);
             day.time = Evening;
+            Gameplay.Finish.On(cam, Gameplay.Finish.Kind.Land);
             look = LandLook.Make(cam, island);
             look.PlantFlowers();
             sparks = Sparks.Make(cam);

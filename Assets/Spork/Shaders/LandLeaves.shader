@@ -18,8 +18,11 @@ Shader "Spork/LandLeaves"
             #pragma editor_sync_compilation
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             UNITY_INSTANCING_BUFFER_START(Props)
@@ -70,12 +73,14 @@ Shader "Spork/LandLeaves"
             {
                 float3 n = normalize(i.n), v = GetWorldSpaceNormalizeViewDir(i.world);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
-                half shade = sun.shadowAttenuation * LandClouds(i.world.xz);
-                half nl = dot(n, sun.direction);
-                half through = pow(saturate(dot(-v, sun.direction)), 3) * 0.9;
-                half3 light = sun.color * shade * (saturate(nl * 0.68 + 0.32) + through) + lerp(SampleSH(n), SampleSH(float3(0, 1, 0)), 0.45) * 1.08 + i.lamps;
-                half3 o = i.color * light + sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 18) * 0.06 * shade;
-                return half4(MixFog(o, i.fog), 1);
+                Real s = RealSurface(i.color, dot(n, v) < -0.2 ? -n : n, i.world, i.pos.xy, 0.5);
+                s.thin = 0.75;
+                s.wrap = 0.3;
+                s.coat = 0.55;
+                s.lamps = i.lamps;
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * LandClouds(i.world.xz));
+                return half4(RealAir(o, i.world, i.fog), 1);
+
             }
             ENDHLSL
         }

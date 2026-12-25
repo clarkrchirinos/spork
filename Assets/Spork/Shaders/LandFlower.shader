@@ -16,8 +16,11 @@ Shader "Spork/LandFlower"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -62,8 +65,14 @@ Shader "Spork/LandFlower"
             half4 frag(Varyings i) : SV_Target
             {
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
-                half3 light = sun.color * sun.shadowAttenuation * LandClouds(i.world.xz) * (saturate(sun.direction.y) * 0.75 + 0.2) + SampleSH(float3(0, 1, 0)) + i.lamps;
-                return half4(MixFog(i.color * light, i.fog), 1);
+                Real s = RealSurface(i.color, float3(0, 1, 0), i.world, i.pos.xy, 0.6);
+                s.thin = 0.5;
+                s.wrap = 0.3;
+                s.coat = 0.4;
+                s.lamps = i.lamps;
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * LandClouds(i.world.xz));
+                return half4(RealAir(o, i.world, i.fog), 1);
+
             }
             ENDHLSL
         }

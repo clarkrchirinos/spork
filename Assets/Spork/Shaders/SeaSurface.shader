@@ -24,6 +24,8 @@ Shader "Spork/SeaSurface"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
+            #include "RealWater.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Water, _Bright, _Deep, _Shallow;
@@ -64,8 +66,10 @@ Shader "Spork/SeaSurface"
                 }
                 float edge = pow(1 - saturate(dot(v, n)), 4);
                 half3 c = lerp(_Shallow.rgb, _Deep.rgb, smoothstep(0.1, 4.5, i.depth));
-                c = lerp(c, half3(0.78, 0.9, 0.95), edge * 0.55);
-                c += sun.color * smoothstep(0.982, 0.996, dot(n, normalize(sun.direction + v))) * 0.8;
+                float3 r = reflect(-v, n);
+                r.y = abs(r.y);
+                c = lerp(c, WaterMirror(i.world, r, i.pos.xy, 0.08), (0.03 + 0.97 * edge) * saturate(i.depth * 4));
+                c += min(RealGleam(0.02, 0.16, n, v, sun.direction) * sun.color, 5);
                 c += SeaWeb(p * 0.6, t) * 0.08;
                 half a = lerp(smoothstep(-0.02, 0.5, i.depth) * 0.6, 0.93, smoothstep(0.3, 5, i.depth));
                 a = max(a, edge * 0.8 * saturate(i.depth * 4));

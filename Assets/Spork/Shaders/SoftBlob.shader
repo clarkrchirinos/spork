@@ -28,6 +28,7 @@ Shader "Spork/SoftBlob"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Pool.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -76,6 +77,9 @@ Shader "Spork/SoftBlob"
                     a = (1.0 - smoothstep(size * 0.35, size + 0.015, length(float2(bead, y)))) * smoothstep(1.0, 0.75, abs(p.x));
                 }
                 half3 c = MixFog(_BaseColor.rgb, i.fog);
+                #if defined(FOG_EXP2)
+                    c *= PoolLight(i.positionCS.xy);
+                #endif
                 return half4(c, a * _BaseColor.a);
             }
             ENDHLSL

@@ -18,8 +18,11 @@ Shader "Spork/LandBits"
             #pragma fragment frag
             #pragma editor_sync_compilation
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -88,12 +91,18 @@ Shader "Spork/LandBits"
             {
                 float3 n = normalize(i.n), v = GetWorldSpaceNormalizeViewDir(i.world);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
-                half shade = sun.shadowAttenuation * LandClouds(i.world.xz), leaf = i.color.a;
-                half lit = lerp(saturate(dot(n, sun.direction)), saturate(abs(dot(n, sun.direction)) * 0.75 + 0.2), leaf);
-                half through = pow(saturate(dot(-v, sun.direction)), 3) * leaf;
-                half3 o = i.color.rgb * (sun.color * shade * (lit + through) + SampleSH(n) + i.lamps);
-                o += sun.color * shade * pow(saturate(dot(n, normalize(sun.direction + v))), 30) * lerp(0.03, 0.12, leaf);
-                return half4(MixFog(o, i.fog), 1);
+                half leaf = i.color.a;
+                if (leaf > 0.5 && dot(n, v) < 0) n = -n;
+                half3 c = i.color.rgb;
+                half rough = 0.42;
+                if (leaf < 0.5) { half2 k = RealMapWorld(REAL_STONE, i.world, n, 0.5, 0.8, n); c *= 0.6 + 0.8 * k.y; rough = k.x * 0.5 + 0.4; }
+                Real s = RealSurface(c, n, i.world, i.pos.xy, rough);
+                s.thin = leaf * 0.8;
+                s.wrap = leaf * 0.2;
+                s.lamps = i.lamps;
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * LandClouds(i.world.xz));
+                return half4(RealAir(o, i.world, i.fog), 1);
+
             }
             ENDHLSL
         }

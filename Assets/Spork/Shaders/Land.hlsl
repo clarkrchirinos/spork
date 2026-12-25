@@ -58,7 +58,7 @@ half LandWorn(float2 p)
 half3 LandMood(float2 p)
 {
     float warm = SeaNoise(p * 0.031 + 3), light = SeaNoise(p * 0.085 + 21);
-    return lerp(half3(0.72, 0.9, 1.12), half3(1.2, 1.0, 0.9), smoothstep(0.15, 0.85, warm)) * (0.8 + 0.4 * light);
+    return lerp(half3(0.56, 0.8, 1.05), half3(1.32, 1.08, 0.82), smoothstep(0.15, 0.85, warm)) * (0.62 + 0.76 * light);
 }
 
 float4 _SporkBurnt[32];     // x, z, how wide, and how black it is (up to 1; what is more than 1 still glows)
@@ -84,7 +84,7 @@ half2 LandBurnt(float2 p)
 half LandClouds(float2 p)
 {
     float c = SeaCloud(p * 0.014 + _SporkWind.xy * _Time.y * 0.035);
-    return 1 - 0.34 * smoothstep(0.5, 0.68, c) * (1 - _SporkSunTo.w);
+    return 1 - 0.44 * smoothstep(0.48, 0.58, c) * (1 - _SporkSunTo.w);
 }
 
 // Which way the wind pushes at a place, now: a steady sway with gusts running over the land.

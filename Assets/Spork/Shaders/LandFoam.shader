@@ -22,6 +22,7 @@ Shader "Spork/LandFoam"
             #pragma multi_compile_fog
             #pragma editor_sync_compilation
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -49,7 +50,7 @@ Shader "Spork/LandFoam"
                 half far = smoothstep(1.15 + lap, 0.2, off) * smoothstep(0.25, 0.7, web) * 0.75;
                 half a = saturate(max(near, far)) * _BaseColor.a;
                 Light sun = GetMainLight();
-                half3 c = _BaseColor.rgb * (sun.color * saturate(sun.direction.y * 0.8 + 0.2) * 0.85 + SampleSH(float3(0, 1, 0)));
+                half3 c = _BaseColor.rgb * (sun.color * saturate(sun.direction.y * 0.8 + 0.2) * 0.85 + RealAround(float3(0, 1, 0)));
                 return half4(MixFog(c, i.fog), a);
             }
             ENDHLSL

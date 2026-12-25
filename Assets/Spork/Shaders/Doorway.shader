@@ -23,6 +23,7 @@ Shader "Spork/Doorway"
             #pragma editor_sync_compilation
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -91,7 +92,7 @@ Shader "Spork/Doorway"
                 float3 lamp = float3(0, low + 1.5, front - deep * 0.55) - at;
                 half near = 1 / (0.6 + dot(lamp, lamp) * 0.55) * (0.45 + 0.55 * saturate(dot(n, normalize(lamp))));
                 half3 o = c * sky * day + c * _BaseColor.rgb * half3(0.85, 1.15, 1.9) * (0.08 + 1.5 * near);
-                return half4(MixFog(o, i.fog), 1);
+                return half4(RealAir(o, TransformObjectToWorld(i.at), i.fog), 1);
             }
             ENDHLSL
         }

@@ -26,8 +26,10 @@ Shader "Spork/SeaCoral"
             #pragma editor_sync_compilation
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             struct Attributes { float4 pos : POSITION; float3 n : NORMAL; half4 color : COLOR; float4 skin : TEXCOORD0; float4 rest : TEXCOORD1; };
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; half4 color : COLOR; float4 rest : TEXCOORD2; float fog : TEXCOORD3; };
@@ -65,13 +67,19 @@ Shader "Spork/SeaCoral"
                 float nl = dot(n, sun.direction);
                 half wrap = saturate((nl + 0.35) / 1.35), shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.6));
                 half deep = _SporkSea.x > 0 ? SeaDeepness(i.world.y) : 1;
-                half3 lit = c * (SampleSH(n) + sun.color * wrap * shade * deep);
+                half2 grain = RealMapWorld(REAL_STONE, i.world, normalize(i.n), 0.7, 0.35 * step(shine, 0.4), n);
+                c *= lerp(1, 0.75 + 0.5 * grain.y, step(shine, 0.4));
+                Real s = RealSurface(c, n, i.world, i.pos.xy, lerp(0.66, 0.18, saturate(shine)));
+                s.wrap = 0.3;
+                s.thin = 0.08;
+                sun.color *= deep;
+                half3 lit = RealLight(s, sun, shade);
+
                 // Light shines through its thin edges.
                 half edge = pow(1 - saturate(dot(n, v)), 3);
                 lit += c * edge * (0.25 + 0.55 * shade * saturate(nl + 0.6)) * sun.color * 0.8;
-                lit += SeaSun(i.world, n, sun.color) * c * (0.3 + 0.7 * shade) * 1.1;
-                lit += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), lerp(14, 70, shine)) * shine * shade * 0.6;
-                return half4(MixFog(lit, i.fog), 1);
+                lit += SeaSun(i.world, n, sun.color) * c * (0.3 + 0.7 * shade) * 1.7;
+                return half4(RealAir(lit, i.world, i.fog), 1);
             }
             ENDHLSL
         }
@@ -120,6 +128,16 @@ Shader "Spork/SeaCoral"
             struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
             V vert(float4 pos : POSITION, float3 nrm : NORMAL) { V o; o.pos = TransformObjectToHClip(pos.xyz); o.n = TransformObjectToWorldNormal(nrm); return o; }
             half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
+        // How it moves, for the smoothing over time and the blur.
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

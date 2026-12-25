@@ -136,6 +136,7 @@ namespace Spork.TribeStage
             // (Before there is any other lamp than the sun.)
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(camera, glowMaterial);
+            Gameplay.Finish.On(camera, Gameplay.Finish.Kind.Land);
             look = LandLook.Make(camera, island);
             look.PlantFlowers();
             sites = new GameObject("Worksites").AddComponent<Worksites>();

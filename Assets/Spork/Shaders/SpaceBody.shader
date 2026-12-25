@@ -149,14 +149,14 @@ Shader "Spork/SpaceBody"
                         c = lerp(c, lerp(_C.rgb, _B.rgb, 0.5 + 0.5 * sin(sd * 40 - atan2(st.y, st.x) * 2 - _Time.y * 0.3)), smoothstep(0.3, 0.2, sd) * 0.8);
                     }
                     float nl = dot(n, L);
-                    float day = smoothstep(-0.16, 0.45, nl + bump * 0.35 * smoothstep(-0.1, 0.2, nl));
-                    half3 sun = lerp(half3(1, 0.55, 0.4), half3(1.12, 1.06, 0.98), smoothstep(0, 0.45, day));
-                    col = c * (sun * day * (1 + bump * 0.6) * 1.15 + half3(0.05, 0.05, 0.1)) + glow;
+                    float day = smoothstep(-0.1, 0.62, nl + bump * 0.6 * smoothstep(-0.1, 0.2, nl));
+                    half3 sun = lerp(half3(1, 0.42, 0.22), half3(1.12, 1.06, 0.98), smoothstep(0, 0.5, day));
+                    col = c * (sun * day * (1 + bump * 1.1) * 1.75 + half3(0.012, 0.012, 0.03)) + glow;
                     float3 hv = normalize(L + float3(0, 0, 1));
-                    col += gloss * half3(1, 0.9, 0.8) * (pow(saturate(dot(n, hv)), 90) * 0.75 + pow(saturate(dot(n, hv)), 14) * 0.1);
+                    col += gloss * half3(1, 0.9, 0.8) * (pow(saturate(dot(n, hv)), 140) * 3 + pow(saturate(dot(n, hv)), 18) * 0.35);
                     // The air over it, thicker toward the edge.
                     float rim = pow(1 - n.z, 2.6);
-                    col += _Air.rgb * _Air.a * rim * smoothstep(-0.35, 0.5, nl) * 0.8;
+                    col += _Air.rgb * _Air.a * rim * smoothstep(-0.25, 0.5, nl) * 1.7;
                 }
                 return half4(lerp(halo, col, ball), max(ball, saturate(dot(halo, half3(0.3, 0.4, 0.3))) * 0.6)) * _Fade;
             }

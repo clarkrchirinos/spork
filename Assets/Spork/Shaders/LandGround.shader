@@ -50,6 +50,7 @@ Shader "Spork/LandGround"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "FireLight.hlsl"
             #include "Space.hlsl"
 
@@ -78,8 +79,11 @@ Shader "Spork/LandGround"
 
             float3 LandLean(float3 n, float2 slope) { return normalize(n - float3(slope.x, 0, slope.y)); }
 
+            // How high the sea stands (the lake keeps its own height: there it is only dry sand).
+            float WaterLine(float2 p) { return 0; }
+
             // Clumps and blades of grass, ripples in the sand, layers in the rock; it leans the light a little too.
-            half3 Ground(half3 c, float3 w, float2 kind, inout float3 n)
+            half3 Ground(half3 c, float3 w, float2 kind, inout float3 n, out half rough)
             {
                 float far = distance(w, _WorldSpaceCameraPos);
                 float near = saturate(1.15 - far / 55), mid = saturate(1.2 - far / 150);
@@ -113,6 +117,9 @@ Shader "Spork/LandGround"
                 }
                 half3 all = g * grass + s * sand + r * rock;
                 half worn = LandWorn(p) * (1 - sand * 0.85);
+                rough = 0.92;
+                float3 flat_ = n;
+
                 if (worn > 0.01)
                 {
                     // Trodden earth: patches, small stones, and grass still coming through at its edge.
@@ -145,7 +152,22 @@ Shader "Spork/LandGround"
                     all *= 1 + (here - 0.5) * close * lerp(0.35, 0.85, bare);
                     all *= lerp(1, 0.7, close * grass * (1 - worn));
                 }
+                // The surface maps: sand, stone, or earth, whichever there is most of.
+                if (far < 90)
+                {
+                    int map = rock > 0.5 ? REAL_STONE : sand > 0.5 && worn < 0.5 ? REAL_SAND : REAL_EARTH;
+                    half on = saturate(1.3 - far / 70) * (map == REAL_EARTH ? max(worn, 0.35) : 1);
+                    half2 k = RealMapWorld(map, w, flat_, map == REAL_STONE ? 3.4 : map == REAL_SAND ? 2.6 : 2.2, on * (map == REAL_SAND ? 0.55 : 0.85), n);
+                    all *= lerp(1, 0.62 + 0.76 * k.y, on);
+                    rough = saturate(lerp(rough, map == REAL_SAND ? 0.86 : k.x + 0.2, on));
+                }
+                // Wet along the water: darker, and it shines.
+                half wet = saturate(1 - (w.y - WaterLine(p)) / 0.28) * max(sand, worn) * step(0.5, _SporkLand.w);
+                all *= lerp(1, 0.55, wet);
+                rough = lerp(rough, 0.16, wet);
+                n = normalize(lerp(n, flat_, wet * 0.75));
                 return all;
+
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -155,7 +177,9 @@ Shader "Spork/LandGround"
                 bool scenery = _Smoothness > 0;
                 half leaves = scenery ? saturate(i.kind.y) : 0;
                 float3 v = GetWorldSpaceNormalizeViewDir(w);
-                if (!scenery) c = Ground(c, w, i.kind, n);
+                half rough = leaves > 0.5 ? 0.6 : 0.85;
+                float3 facing = n;
+                if (!scenery) c = Ground(c, w, i.kind, n, rough);
                 else if (leaves > 0.5)
                 {
                     // Bunches of leaves: lumps of light and dark, lighter on top.
@@ -196,28 +220,28 @@ Shader "Spork/LandGround"
                         c = lerp(c, LandColor(w.xz).rgb * 0.9, 0.45 * smoothstep(0.62, 0.9, n.y + (lumps - 0.5) * 0.5));
                     }
                 }
+                if (scenery && leaves < 0.5 && i.kind.x < 0.75 && distance(w, _WorldSpaceCameraPos) < 70)
+                {
+                    // Bark and boulders.
+                    half2 k = RealMapWorld(i.kind.x > 0.01 ? REAL_WOOD : REAL_STONE, w, facing, i.kind.x > 0.01 ? 1.3 : 2.1, 0.85, n);
+                    c *= 0.66 + 0.68 * k.y;
+                    rough = saturate(k.x * 0.7 + 0.36);
+                }
                 half2 fire = LandBurnt(w.xz);
+
                 // (A fire at its foot blackens a tree.)
                 if (scenery) c = lerp(c, half3(0.04, 0.03, 0.028), fire.x * 0.88 * saturate(1.6 - (w.y - LandHeight(w.xz)) / 7));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
-                half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
-                float nl = dot(n, sun.direction);
-                // (Light comes back from the ground and through the crown, too.)
-                half3 around = lerp(SampleSH(n), SampleSH(float3(0, 1, 0)), leaves * 0.45);
-                #if defined(_SCREEN_SPACE_OCCLUSION)
-                    AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
-                    around *= ao.indirectAmbientOcclusion;
-                    shade *= ao.directAmbientOcclusion;
-                #endif
-                // Leaves let light through, so their shaded side glows a little.
-                half lit = lerp(saturate(nl), saturate(nl * 0.62 + 0.38), leaves);
-                half3 light = sun.color * lit * shade + around + FireLight(w, n);
-                if (leaves > 0.5) light += sun.color * c * pow(saturate(dot(-v, sun.direction)), 3) * 0.8 * shade;
-                half3 o = c * light;
-                if (scenery && leaves < 0.5) o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 24) * 0.07 * shade;
+                Real s = RealSurface(c, n, w, i.positionCS.xy, rough);
+                s.thin = leaves * 0.55;
+                s.wrap = leaves * 0.35;
+                s.coat = lerp(1, 0.35, leaves);
+                s.lamps = FireLight(w, n);
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz));
+
                 // Embers in the ash.
                 if (!scenery && fire.y > 0.01) o += half3(2.3, 0.42, 0.05) * fire.y * smoothstep(0.6, 0.95, SeaNoise(w.xz * 7) * 0.62 + SeaNoise(w.xz * 19) * 0.5) * (0.7 + 0.3 * sin(_Time.y * 3 + SeaNoise(w.xz * 2) * 20));
-                return half4(MixFog(o, i.fog), 1);
+                return half4(RealAir(o, w, i.fog), 1);
             }
             ENDHLSL
         }

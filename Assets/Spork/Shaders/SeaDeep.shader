@@ -22,6 +22,7 @@ Shader "Spork/SeaDeep"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Sea.hlsl"
+            #include "Pool.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Water, _Dark, _Light;
                 half _Glow;
@@ -47,7 +48,7 @@ Shader "Spork/SeaDeep"
                 // Sunlight shimmering a long way down, only in the lighter parts.
                 float web = SeaWeb(i.world.xz * 0.16, t * 0.5) * 0.7 + SeaWeb(i.world.xz * 0.09 + 13, t * 0.35) * 0.6;
                 c += _Light.rgb * web * smoothstep(0.35, 0.8, a) * 0.075 * _Glow;
-                return half4(c, 1);
+                return half4(c * PoolLight(i.pos.xy), 1);
             }
             ENDHLSL
         }

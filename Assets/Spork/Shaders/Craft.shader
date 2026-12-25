@@ -33,6 +33,7 @@ Shader "Spork/Craft"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             #include "Space.hlsl"
@@ -83,7 +84,9 @@ Shader "Spork/Craft"
                 float3 m = normalize(i.ownNormal), slope = up - m * dot(up, m);
                 slope = length(slope) > 0.05 ? normalize(slope) : float3(1, 0, 0);
                 float3 grain = dot(i.grain, i.grain) > 0.1 ? normalize(i.grain) : slope;
-                half wrap = 0, gleam = 0.05, soft = 1;
+                half wrap = 0, rough_ = 0.62, metal = 0, deep = 0.7;
+                int map = -1;
+                float turn = 1;
                 float h = 0;
                 int kind = (int)(_Kind + 0.5);
                 if (kind == 1)
@@ -93,6 +96,7 @@ Shader "Spork/Craft"
                     c *= 1 - 0.45 * smoothstep(0.32, 0.16, rough) * near;
                     c *= lerp(half3(0.94, 0.98, 1.08), half3(1.08, 1.02, 0.92), broad);
                     h = rough * 0.022 * near;
+                    map = REAL_WOOD; turn = 0.8; rough_ = 0.6;
                 }
                 else if (kind == 2)
                 {
@@ -100,7 +104,7 @@ Shader "Spork/Craft"
                     c *= lerp(1, 0.68 + straw * 0.62 + bunch * 0.44, 0.3 + 0.7 * near) * (1 + (thin - 0.5) * 0.35 * fine);
                     c *= lerp(half3(0.92, 0.96, 1.02), half3(1.1, 1.03, 0.9), bunch);
                     h = straw * 0.035 * near;
-                    wrap = 0.18; gleam = 0.03;
+                    wrap = 0.12; map = REAL_STRAW; turn = 0.9; rough_ = 0.78; deep = 0.5;
                 }
                 else if (kind == 3)
                 {
@@ -113,7 +117,7 @@ Shader "Spork/Craft"
                     c *= 1 + (threads - 1) * 0.3 * fine;
                     c *= lerp(half3(1.05, 0.97, 0.88), 1, saturate(stain * 1.6));
                     h = (crease * 0.05 + threads * 0.003 * fine) * near;
-                    wrap = 0.4; gleam = 0.02; soft = 1.2;
+                    wrap = 0.25; map = REAL_CLOTH; turn = 0.55; rough_ = 0.9; deep = 0.6;
                 }
                 else if (kind == 4)
                 {
@@ -123,18 +127,18 @@ Shader "Spork/Craft"
                     // Lighter where the sky reaches.
                     c *= lerp(0.86, 1.14, saturate(n.y * 0.6 + 0.4));
                     h = (lumps * 0.07 + speck * 0.006 * fine) * near;
-                    gleam = 0.05;
+                    map = REAL_STONE; turn = 1.5; rough_ = 0.72; deep = 0.9;
                 }
                 else if (kind == 5)
                 {
                     c *= 0.75 + 0.5 * SpaceNoise(p * 14);
-                    gleam = 0.9;
+                    rough_ = 0.12;
                 }
                 else if (kind == 6)
                 {
                     // Clear crystal, with veins inside.
                     c *= 0.7 + 0.6 * SpaceNoise(p * 6 + v * 0.6);
-                    gleam = 1.2;
+                    rough_ = 0.06;
                 }
                 else if (kind == 7)
                 {
@@ -144,21 +148,29 @@ Shader "Spork/Craft"
                     c *= 0.7 + 0.35 * dents + 0.3 * smoothstep(0.45, 0.75, rub);
                     c *= 1 + (scratch - 0.5) * 0.34 * fine;
                     h = dents * 0.035 * near;
-                    gleam = 0.55;
+                    map = REAL_METAL; turn = 0.7; rough_ = 0.34; metal = 0.92; deep = 0.45;
                 }
                 else
                 {
                     // Small bright things, that catch the light from all around.
                     c *= 0.9 + 0.2 * SpaceNoise(p * 9) + (SpaceNoise(p * 34) - 0.5) * 0.12 * fine;
-                    wrap = 0.45; gleam = 0.16; soft = 1.5;
+                    wrap = 0.2; rough_ = 0.42;
                 }
                 if (h > 0) n = Relief(n, i.seen, h / max(_Fine, 1), 0.8);
+                if (map >= 0)
+                {
+                    float3x3 turned = (float3x3)GetObjectToWorldMatrix();
+                    half2 k = RealMap(map, p, m, turn, deep, turned / max(length(turned._m00_m10_m20), 1e-4), n);
+                    rough_ = saturate(rough_ + (k.x - 0.5) * 0.4);
+                    c *= 0.72 + 0.56 * k.y;
+                }
+
 
                 if (_Soot > 0)
                 {
                     half thick = _Soot * lerp(0.975, 1, smoothstep(0.25, 0.6, SpaceNoise(p * 3.7 + 11)));
                     c = lerp(c, half3(0.022, 0.02, 0.024) * (0.6 + 0.9 * SpaceNoise(p * 23)), thick);
-                    gleam *= 1 - _Soot;
+                    rough_ = lerp(rough_, 0.95, _Soot); metal *= 1 - _Soot;
                 }
 
                 // Dust and damp near the ground.
@@ -167,35 +179,15 @@ Shader "Spork/Craft"
                     c *= lerp(half3(0.58, 0.47, 0.42), 1, smoothstep(-0.05, 0.6, above + (SpaceNoise(w * 3.1) - 0.5) * 0.35));
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
-                half shade = sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz);
-                half3 around = SampleSH(n) * soft;
-                #if defined(_SCREEN_SPACE_OCCLUSION)
-                    AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
-                    around *= ao.indirectAmbientOcclusion;
-                    shade *= ao.directAmbientOcclusion;
-                #endif
-                half lit = saturate((dot(n, sun.direction) + wrap) / (1 + wrap));
-                half edge = pow(1 - saturate(dot(n, v)), 4);
-                half3 o = c * (sun.color * lit * shade + around + FireLight(w, n));
-                o += around * edge * 0.16 * (0.4 + c);
-                o += sun.color * pow(saturate(dot(n, normalize(sun.direction + v))), 28) * gleam * shade;
-                if (kind == 7)
-                {
-                    // The sky and the land in it, soft, stronger at the edges.
-                    float3 r = reflect(-v, n);
-                    half3 sky = lerp(_SporkSkyLow.rgb, _SporkSkyMid.rgb, smoothstep(0, 0.35, r.y));
-                    sky = lerp(sky, _SporkSkyTop.rgb, smoothstep(0.35, 0.95, r.y));
-                    half3 seen = lerp(SampleSH(float3(0, -1, 0)) * 0.55, sky, smoothstep(-0.16, 0.1, r.y));
-                    half3 tint = c / max(max(c.r, max(c.g, c.b)), 0.05);
-                    // (Not as blue as the sky is.)
-                    seen = lerp(dot(seen, half3(0.3, 0.55, 0.15)), seen, 0.4);
-                    o = lerp(o * 0.8, seen * lerp(tint, 1, edge), (0.26 + 0.5 * edge) * (1 - _Soot) * lerp(0.75, 1, shade));
-                    o += sun.color * tint * pow(saturate(dot(n, normalize(sun.direction + v))), 110) * 1.5 * shade * (1 - _Soot);
-                }
+                Real s = RealSurface(kind == 7 ? saturate(c * 1.25 + 0.06) : c, n, w, i.positionCS.xy, rough_);
+                s.metal = metal;
+                s.wrap = wrap;
+                s.lamps = FireLight(w, n);
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz));
                 // Amber glows from inside: more where you look straight into it.
                 if (kind == 5 && _Soot < 0.5) o += c * half3(1, 0.72, 0.4) * (0.35 + 0.6 * pow(saturate(dot(n, v)), 2));
                 if (kind == 6 && _Soot < 0.5) o += c * (0.22 + 0.5 * pow(saturate(dot(n, v)), 2));
-                return half4(MixFog(o, i.own.w), 1);
+                return half4(RealAir(o, w, i.own.w), 1);
             }
             ENDHLSL
         }
@@ -247,6 +239,16 @@ Shader "Spork/Craft"
             struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
             V vert(float4 pos : POSITION, float3 nrm : NORMAL) { V o; o.pos = TransformObjectToHClip(pos.xyz); o.n = TransformObjectToWorldNormal(nrm); return o; }
             half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
+        // How it moves, for the smoothing over time and the blur.
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

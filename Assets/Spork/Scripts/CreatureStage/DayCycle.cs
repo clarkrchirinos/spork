@@ -39,18 +39,18 @@ namespace Spork.CreatureStage
             // A strong warm sun that isn't too high, and blue light from the sky in the shade.
             var noon = new Look
             {
-                pitch = 37f, strength = 1.75f, sun = C(1f, 0.92f, 0.76f),
-                sky = Island.Sky, haze = Island.Haze, top = C(0.3f, 0.55f, 0.88f),
-                up = C(0.56f, 0.68f, 0.92f), side = C(0.52f, 0.52f, 0.62f), down = C(0.34f, 0.28f, 0.3f)
+                pitch = 28f, strength = 1.9f, sun = C(1f, 0.89f, 0.68f),
+                sky = Island.Sky, haze = Island.Haze, top = C(0.1f, 0.33f, 0.76f),
+                up = C(0.5f, 0.66f, 0.96f), side = C(0.48f, 0.52f, 0.66f), down = C(0.34f, 0.28f, 0.3f)
             };
             var gold = new Look
             {
-                pitch = 17f, strength = 1.25f, sun = C(1f, 0.68f, 0.38f), sky = C(0.98f, 0.68f, 0.52f), haze = C(0.98f, 0.76f, 0.62f),
-                top = C(0.42f, 0.38f, 0.66f), up = C(0.72f, 0.6f, 0.68f), side = C(0.66f, 0.5f, 0.5f), down = C(0.32f, 0.24f, 0.28f)
+                pitch = 17f, strength = 1.7f, sun = C(1f, 0.62f, 0.3f), sky = C(0.9f, 0.58f, 0.5f), haze = C(0.98f, 0.76f, 0.62f),
+                top = C(0.26f, 0.3f, 0.62f), up = C(0.72f, 0.6f, 0.72f), side = C(0.66f, 0.5f, 0.5f), down = C(0.32f, 0.24f, 0.28f)
             };
             var night = new Look
             {
-                pitch = 52f, strength = 0.6f, sun = C(0.62f, 0.72f, 1f), sky = C(0.13f, 0.16f, 0.34f), haze = C(0.2f, 0.24f, 0.44f),
+                pitch = 24f, strength = 1.5f, sun = C(0.62f, 0.82f, 1f), sky = C(0.13f, 0.16f, 0.34f), haze = C(0.2f, 0.24f, 0.44f),
                 top = C(0.05f, 0.06f, 0.18f), up = C(0.4f, 0.46f, 0.72f), side = C(0.32f, 0.34f, 0.54f), down = C(0.18f, 0.18f, 0.3f)
             };
             var dawn = new Look

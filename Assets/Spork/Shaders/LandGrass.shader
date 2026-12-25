@@ -23,8 +23,10 @@ Shader "Spork/LandGrass"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -35,7 +37,7 @@ Shader "Spork/LandGrass"
             float4 _SporkView;  // the middle of the square (x, z), and how high the grass is now (0..1)
 
             struct Attributes { float4 pos : POSITION; float4 at : TEXCOORD0; };
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; half3 lamps : TEXCOORD4; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; half3 lamps : TEXCOORD4; half3 n : TEXCOORD5; };
 
             Varyings vert(Attributes v)
             {
@@ -75,13 +77,16 @@ Shader "Spork/LandGrass"
                 world.xz += side * v.pos.x * (1 - t * 0.8) + bend * tall * t * t;
                 world.y += tall * t * (1 - 0.65 * crush) * (1 - 0.18 * saturate(dot(bend, bend)));
                 o.world = world;
+                // (A blade is a little hollow, and mostly looks up, or a meadow would sparkle.)
+                float2 out_ = normalize(float2(-side.y, side.x));
+                o.n = normalize(float3(out_.x * 0.2 + cos(turn) * v.pos.x * 0.16, 1, out_.y * 0.2 + sin(turn) * v.pos.x * 0.16));
                 o.pos = TransformWorldToHClip(world);
                 o.up = t;
                 o.lamps = FireLight(world, float3(0, 1, 0));
                 o.color = g.rgb * LandMood(p) * lerp(0.6, 1.42, t) * (0.86 + 0.3 * v.at.w);
-                o.color = lerp(o.color, o.color * half3(1.12, 1.05, 0.98) + 0.025, t);
+                o.color = lerp(o.color, o.color * half3(1.4, 1.16, 0.86) + 0.03, t * t);
                 // Darker between the blades, and here and there a dry or a young one.
-                o.color *= lerp(0.55, 1.12, t) * lerp(half3(0.88, 0.96, 1.08), half3(1.22, 1.08, 0.82), frac(v.at.w * 17.3) * frac(v.at.w * 5.1));
+                o.color *= lerp(0.68, 1.18, t) * lerp(half3(0.88, 0.96, 1.08), half3(1.22, 1.08, 0.82), frac(v.at.w * 17.3) * frac(v.at.w * 5.1));
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;
             }
@@ -89,12 +94,16 @@ Shader "Spork/LandGrass"
             half4 frag(Varyings i) : SV_Target
             {
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
-                float3 up = float3(0, 1, 0);
-                half shade = sun.shadowAttenuation * LandClouds(i.world.xz);
-                float3 v = GetWorldSpaceNormalizeViewDir(i.world);
-                half through = pow(saturate(dot(-v, sun.direction)), 4) * i.up;
-                half3 light = sun.color * shade * (saturate(sun.direction.y) * 0.8 + 0.2 + through * 0.9) + SampleSH(up) + i.lamps;
-                return half4(MixFog(i.color * light, i.fog), 1);
+                Real s = RealSurface(i.color, normalize(i.n), i.world, i.pos.xy, 0.55);
+                s.thin = i.up * 1.1;
+                s.wrap = 0.35;
+                s.coat = 0.75 * i.up;
+                // Deep between the blades it is dark.
+                s.dark = lerp(0.55, 1, i.up);
+                s.lamps = i.lamps;
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * LandClouds(i.world.xz) * lerp(0.75, 1, i.up));
+                return half4(RealAir(o, i.world, i.fog), 1);
+
             }
             ENDHLSL
         }

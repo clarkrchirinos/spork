@@ -37,7 +37,9 @@ Shader "Spork/Meadow"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
+            #include "Real.hlsl"
             struct Attributes { float4 pos : POSITION; float3 n : NORMAL; half4 color : COLOR; };
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; half4 color : COLOR; float fog : TEXCOORD2; };
             Varyings vert(Attributes v)
@@ -65,10 +67,14 @@ Shader "Spork/Meadow"
                     c = lerp(c, c * half3(0.86, 0.95, 1.12), smoothstep(0.4, 0.75, SeaNoise(p * 0.13 + 7)));
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
-                float nl = dot(n, sun.direction);
-                half face = lerp(saturate(nl), saturate(abs(nl) * 0.55 + 0.45), thin);
-                half3 lit = c * (SampleSH(lerp(n, float3(n.x * 0.3, 0.9, n.z * 0.3), thin)) + sun.color * face * sun.shadowAttenuation);
-                return half4(MixFog(lit, i.fog), 1);
+                half rough = lerp(0.8, 0.55, thin);
+                if (_Ground > 0.5) { half2 k = RealMapWorld(REAL_EARTH, i.world, n, 2.4, 0.6, n); c *= 0.72 + 0.56 * k.y; rough = 0.9; }
+                Real s = RealSurface(c, normalize(lerp(n, float3(n.x * 0.5, 0.9, n.z * 0.5), thin)), i.world, i.pos.xy, rough);
+                s.thin = thin * 0.7;
+                s.wrap = thin * 0.4;
+                s.coat = lerp(1, 0.5, thin);
+                return half4(RealAir(RealLight(s, sun, sun.shadowAttenuation), i.world, i.fog), 1);
+
             }
             ENDHLSL
         }

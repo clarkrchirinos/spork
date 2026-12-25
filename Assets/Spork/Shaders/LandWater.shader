@@ -22,6 +22,8 @@ Shader "Spork/LandWater"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
+            #include "RealWater.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -65,27 +67,39 @@ Shader "Spork/LandWater"
                 }
                 float3 n = normalize(float3(slope.x, 1, slope.y));
                 Light sun = GetMainLight();
-                half3 day = saturate((SampleSH(float3(0, 1, 0)) + sun.color * 0.5) * 0.76);
-                float edge = pow(1 - saturate(dot(v, n)), 4);
-                half3 c = lerp(_Shallow.rgb, _BaseColor.rgb, smoothstep(0.05, 3.2, depth + (w - 0.5) * 0.7));
-                c *= 0.9 + 0.35 * w;
-                c += SeaWeb(p * 0.4, t) * 0.045 * soft;
-                c *= day * LandClouds(p);
-                c = lerp(c, _SporkSkyMid.rgb, saturate(edge * 0.75 + 0.06));
-                c += sun.color * smoothstep(0.975, 0.997, dot(n, normalize(sun.direction + v))) * 0.75 * soft;
+                half3 day = (RealAround(float3(0, 1, 0)) + sun.color * saturate(sun.direction.y) * 0.8) * 0.62;
+                half cloud = LandClouds(p);
+                // Small ripples, so the mirror is never flat; none far out, where they would only flicker.
+                float3 small = normalize(n + float3(SeaNoise(p * 6.1 + t * 0.9) - SeaNoise(p * 6.1 - t * 0.7 + 9), 0, SeaNoise(p * 5.3 - t * 0.8 + 21) - SeaNoise(p * 5.3 + t * 0.6 + 33)) * 0.09 * saturate(1.2 - far / 40));
+                float eye = i.pos.w;
+                float2 seen;
+                half3 below = WaterBelow(i.pos.xy, slope, eye, seen);
+                // Water takes the red out of what lies below it first, and adds its own colour.
+                float way = max(depth, 0) * (1 + 1.2 * (1 - saturate(v.y)));
+                half3 own = lerp(_Shallow.rgb, _BaseColor.rgb, smoothstep(0.05, 3.2, depth + (w - 0.5) * 0.7)) * (0.86 + 0.3 * w) * day * lerp(0.75, 1, cloud);
+                below *= 1 + SeaWeb(p * 0.4, t) * 0.5 * soft * saturate(depth * 2) * saturate(sun.color.g);
+                half3 c = below * exp(-way * half3(1.5, 0.42, 0.34)) + own * (1 - exp(-way * half3(1.0, 0.75, 0.7)));
+                // The mirror: weak looking down, whole at a slant.
+                half share = 0.02 + 0.98 * pow(1 - saturate(dot(v, small)), 5);
+                share *= 1 - 0.35 * saturate(far / 120);
+                float3 r = reflect(-v, small);
+                r.y = abs(r.y);
+                c = lerp(c, WaterMirror(i.world, r, i.pos.xy, 0.08), share * saturate(depth * 5));
+                // The sun's path on it.
+                c += min(RealGleam(0.02, 0.13 + 0.12 * saturate(far / 150), small, v, sun.direction) * sun.color * cloud, 5) * saturate(depth * 6);
                 c += _SporkFireColor.rgb * FireLight(i.world, n) * 0.05;
-                half a = lerp(smoothstep(-0.03, 0.45, depth) * 0.62, 0.95, smoothstep(0.25, 2.6, depth));
-                a = max(a, edge * 0.8 * saturate(depth * 4));
+                half a = smoothstep(-0.03, 0.02, depth);
+
                 // Foam: lines of it wash in and out along the edge.
                 float lace = SeaNoise(p * 1.9 + t * 0.2) * 0.6 + SeaNoise(p * 5 - t * 0.15) * 0.4;
                 float wash = depth + (lace - 0.5) * 0.16, reach = 0.085 + 0.045 * sin(t * 0.8 + SeaNoise(p * 0.06) * 6);
                 float foam = smoothstep(reach, reach * 0.4, wash) * smoothstep(-0.2, -0.04, depth) * (0.35 + 0.65 * smoothstep(0.36, 0.56, SeaNoise(p * 3.1 - t * 0.1) * 0.6 + lace * 0.4));
                 foam = max(foam, smoothstep(0.07, 0, abs(wash - reach - 0.24)) * 0.55 * smoothstep(0.35, 0.6, lace));
                 foam = max(foam, saturate(rings) * 0.45 * smoothstep(0.02, 0.15, depth));
-                c = lerp(c, half3(1, 1, 1) * lerp(day, 1, 0.15), saturate(foam) * 0.92);
+                c = lerp(c, half3(0.9, 0.93, 0.93) * day * lerp(0.75, 1, cloud) * 1.45, saturate(foam) * 0.92);
                 a = max(a, saturate(foam) * 0.9);
                 float fog = _TrueFog > 0.5 ? ComputeFogFactor(TransformWorldToHClip(i.world).z) : i.fog;
-                return half4(MixFog(c, fog), a);
+                return half4(RealAir(c, i.world, fog), a);
             }
             ENDHLSL
         }

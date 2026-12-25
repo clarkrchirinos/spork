@@ -45,8 +45,10 @@ Shader "Spork/SeaShoal"
             #pragma vertex vert
             #pragma fragment frag
             #pragma editor_sync_compilation
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Sea.hlsl"
             struct Attributes { float4 pos : POSITION; float3 n : NORMAL; float4 own : TEXCOORD1; };
             struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; float3 body : TEXCOORD2; float fog : TEXCOORD3; };
@@ -73,11 +75,15 @@ Shader "Spork/SeaShoal"
                 // A dark eye.
                 c = lerp(c, half3(0.02, 0.03, 0.05), step(length(i.body.zy - float2(0.36, 0.035)), 0.032));
                 Light sun = GetMainLight();
-                half3 lit = c * (SampleSH(n) + sun.color * saturate(dot(n, sun.direction) * 0.7 + 0.3) * 0.9);
+                Real s = RealSurface(c, n, i.world, i.pos.xy, 0.24);
+                s.metal = 0.55 * step(up, 0.35);
+                s.wrap = 0.3;
+                half3 lit = RealLight(s, sun, 1);
+
                 // Their sides flash as they turn.
                 lit += pow(saturate(dot(n, normalize(sun.direction + v))), 22) * sun.color * 0.8 * (up < 0.3);
                 lit += SeaSun(i.world, float3(0, 1, 0), sun.color) * c * 0.8;
-                return half4(MixFog(lit, i.fog), 1);
+                return half4(RealAir(lit, i.world, i.fog), 1);
             }
             ENDHLSL
         }

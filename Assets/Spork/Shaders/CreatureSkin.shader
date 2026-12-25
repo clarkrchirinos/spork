@@ -40,8 +40,10 @@ Shader "Spork/CreatureSkin"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "FireLight.hlsl"
             #include "Sea.hlsl"
 
@@ -178,26 +180,35 @@ Shader "Spork/CreatureSkin"
                     shine *= 1 - 0.7 * _Soot;
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                // Skin: fine cushions and pores, wet or dry. Eyes, teeth and claws stay smooth.
+                half rough = lerp(0.62, 0.2, saturate(shine));
+                float3 fine = n;
+                if (i.color.a > 0.05)
+                {
+                    float3x3 turned = (float3x3)GetObjectToWorldMatrix();
+                    float3 rm = normalize(mul(n, turned));
+                    half2 k = RealMap(REAL_SKIN, i.rest.xyz, rm, 0.62, 0.42 * i.color.a, turned / max(length(turned._m00_m10_m20), 1e-4), fine);
+                    rough = saturate(rough + (k.x - 0.5) * 0.35);
+                    c *= lerp(1, 0.8 + 0.36 * k.y, i.color.a);
+                }
+                Real s = RealSurface(c * lerp(1, 0.8, i.color.a), fine, i.positionWS, i.positionCS.xy, rough);
+                s.wrap = 0.28 * i.color.a;
+                s.lamps = FireLight(i.positionWS, n) + sun.color * half3(0.13, 0.11, 0.07) * saturate(0.35 - n.y * 0.65);
                 float nl = dot(n, sun.direction);
-                // Light wraps softly round, as it does on skin.
                 half wrap = saturate((nl + 0.3) / 1.3);
                 half shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.6));
-                half3 light = sun.color * wrap * wrap * shade;
-                // Light bounced up off the ground keeps the belly from going grey.
-                half3 around = SampleSH(n) + sun.color * half3(0.2, 0.17, 0.11) * saturate(0.35 - n.y * 0.65);
-                half3 lit = c * (light + around);
+                half3 around = RealAround(n);
                 float3 h = normalize(sun.direction + v);
-                half gleam = pow(saturate(dot(n, h)), lerp(14, 160, shine)) * shine * 0.9;
-                lit += sun.color * gleam * sun.shadowAttenuation * saturate(nl * 5);
-                lit += c * FireLight(i.positionWS, n);
+                half3 lit = RealLight(s, sun, shade);
+
                 lit += SeaSun(i.positionWS, n, sun.color) * c * (0.4 + 0.6 * sun.shadowAttenuation);
                 // Scales flash silver as the fish turns.
                 lit += scaleShine * sun.color * (0.25 * wrap + 0.6 * pow(saturate(dot(n, h)), 10));
                 // A soft bright edge against the sky.
                 half edge = pow(1 - saturate(dot(n, v)), 3.5);
-                lit += (c * 0.6 + 0.12) * around * edge * saturate(n.y * 0.6 + 0.6);
+                lit += c * 0.12 * around * edge * saturate(n.y * 0.6 + 0.6);
                 lit = lerp(lit, half3(1, 0.95, 0.7), _Glow * (0.16 + 0.5 * edge));
-                return half4(MixFog(lit, i.fog), 1);
+                return half4(RealAir(lit, i.positionWS, i.fog), 1);
             }
             ENDHLSL
         }
@@ -249,6 +260,16 @@ Shader "Spork/CreatureSkin"
             struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
             V vert(float4 pos : POSITION, float3 nrm : NORMAL) { V o; o.pos = TransformObjectToHClip(pos.xyz); o.n = TransformObjectToWorldNormal(nrm); return o; }
             half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
+            ENDHLSL
+        }
+        // How it moves, for the smoothing over time and the blur.
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            HLSLPROGRAM
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ObjectMotionVectors.hlsl"
             ENDHLSL
         }
     }

@@ -133,6 +133,7 @@ namespace Spork.CreatureStage
             design = CreatureDesign.Starter();
             player.Apply(design);
             cam.Init(camera, player.transform, island);
+            Gameplay.Finish.On(camera, Gameplay.Finish.Kind.Land);
             sounds = new GameObject("Creature sounds").AddComponent<CreatureSounds>();
             sounds.Build();
             music = new GameObject("Land music").AddComponent<Spork.Menu.CreatorMusic>();

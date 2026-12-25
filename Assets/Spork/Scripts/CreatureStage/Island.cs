@@ -157,8 +157,8 @@ namespace Spork.CreatureStage
         public const float Step = 2.5f;
         public const int ChunkCells = 24;
 
-        public static readonly Color Sky = new Color(0.66f, 0.82f, 0.95f);
-        public static readonly Color Haze = new Color(0.78f, 0.86f, 0.93f);
+        public static readonly Color Sky = new Color(0.462f, 0.699f, 0.934f);
+        public static readonly Color Haze = new Color(0.732f, 0.836f, 0.938f);
 
         /// The ground's colours: a few shades of each, blended smoothly over the ground (see GroundColor). The grass is
         /// purple in the plains, a slight blue in the forest and a slight orange in the hills.

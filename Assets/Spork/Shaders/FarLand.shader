@@ -19,6 +19,7 @@ Shader "Spork/FarLand"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
             #include "Land.hlsl"
             #include "Space.hlsl"
             CBUFFER_START(UnityPerMaterial)
@@ -43,7 +44,7 @@ Shader "Spork/FarLand"
                 half3 c = i.color.rgb * _Tint.rgb * (_Haze > 0 ? 1 : 0.7) * (0.86 + 0.28 * SpaceNoise(i.own * 0.16));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
                 half shade = _Haze > 0 ? 1 : sun.shadowAttenuation;
-                half3 o = c * (sun.color * saturate((dot(n, sun.direction) + 0.25) / 1.25) * shade + SampleSH(n));
+                half3 o = c * (sun.color * saturate((dot(n, sun.direction) + 0.25) / 1.25) * shade + RealAround(n));
                 o = lerp(o, half3(2.2, 1.15, 0.42), (1 - i.color.a) * _SporkSunTo.w);
                 // Paler near the water, where the haze lies.
                 float high = saturate(i.world.y / 26);

@@ -37,7 +37,11 @@ Shader "Spork/SpaceSky"
                 c += _One.rgb * smoothstep(0.32, 0.8, a) * (0.25 + in_) * 0.6 * _Strength;
                 c += _Two.rgb * smoothstep(0.4, 0.8, b) * (0.35 + in_) * 0.55 * _Strength;
                 c += _Three.rgb * smoothstep(0.52, 0.85, a) * smoothstep(0.35, 0.7, b) * in_ * 0.8 * _Strength;
-                c *= 1 - 0.78 * smoothstep(0.44, 0.66, dark) * in_;
+                // Threads of brighter gas, lit from within where the clouds are thickest.
+                float thread = 1 - abs(SpaceCloud(d * 6.5 + w * 4 + 11, 5) * 2 - 0.92) * 5;
+                c *= 1 + 1.5 * saturate(thread) * in_;
+                c = c * (0.55 + 2.6 * smoothstep(0.02, 0.4, dot(c, 0.33)));
+                c *= 1 - 0.86 * smoothstep(0.44, 0.6, dark) * in_;
                 // Faint stars, thicker in the band.
                 for (int k = 0; k < 2; k++)
                 {
@@ -46,7 +50,7 @@ Shader "Spork/SpaceSky"
                     float on = step(0.982 - in_ * 0.03, h);
                     float3 off = float3(SpaceHash(id + 3), SpaceHash(id + 5), SpaceHash(id + 9)) * 0.5 - 0.25;
                     float s = smoothstep(0.26, 0, length(f - off)) * on;
-                    c += lerp(half3(0.6, 0.75, 1), half3(1, 0.8, 0.7), SpaceHash(id + 21)) * s * (k == 0 ? 0.55 : 0.32);
+                    c += lerp(half3(0.6, 0.75, 1), half3(1, 0.8, 0.7), SpaceHash(id + 21)) * s * (k == 0 ? 1.5 : 0.6);
                 }
                 return half4(c, 1);
             }

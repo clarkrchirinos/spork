@@ -284,6 +284,7 @@ namespace Spork.FishStage
             design = FishDesign.Starter();
             player.Apply(design);
             cam.Init(camera, player.transform, bay);
+            Gameplay.Finish.On(camera, Gameplay.Finish.Kind.Sea);
 
             ink = new GameObject("Ink").AddComponent<InkClouds>();
             ink.Init(blobMaterial);

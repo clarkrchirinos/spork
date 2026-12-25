@@ -26,6 +26,8 @@ Shader "Spork/CellJelly"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Real.hlsl"
+            #include "Pool.hlsl"
             #include "Sea.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -73,16 +75,19 @@ Shader "Spork/CellJelly"
                 half3 col = lerp(deep, wall, band);
                 col *= 1 - line_ * 0.2;
                 col = lerp(col, lerp(c, half3(1, 1, 1), 0.6), grain * 0.7);
+                // Rounder: the side away from the light is deep in colour.
+                float side = dot(rn, normalize(float3(-0.55, 0.35, 0.6)));
+                col = lerp(col, col * col * 1.25 + col * 0.12, smoothstep(0.35, -0.75, side) * 0.85);
                 // A nucleus is darker and grainy toward its middle, with a small bright spot in it.
                 float mid = saturate(dot(n, v));
                 col = lerp(col, col * lerp(0.55, 0.95, cloud), _Core * mid);
                 col += c * _Core * smoothstep(0.965, 0.99, dot(rn, normalize(v + float3(0.22, 0, 0.18)))) * 0.9;
 
                 float nl = dot(n, sun.direction);
-                half3 light = SampleSH(n) * 0.75 + sun.color * (saturate(nl * 0.6 + 0.4) * 0.62);
+                half3 light = lerp(SampleSH(n), RealAround(n), 0.5) * 0.5 + sun.color * (pow(saturate(nl * 0.6 + 0.4), 2) * 0.9);
                 half3 lit = col * light;
                 // Light that has come through the jelly gathers on the side away from the sun.
-                lit += c * sun.color * pow(saturate(dot(rn, normalize(float3(-sun.direction.x, 0.35, -sun.direction.z)))), 3) * 0.38;
+                lit += c * sun.color * pow(saturate(dot(rn, normalize(float3(-sun.direction.x, 0.35, -sun.direction.z)))), 3) * 0.75;
                 // A faint rainbow in the wall, like a soap bubble.
                 lit += (0.5 + 0.5 * cos(6.28 * (edge * 1.4 + cloud * 0.5 + float3(0, 0.33, 0.67)))) * band * 0.13;
                 // Wet highlights: a big soft one and a small sharp one.
@@ -91,11 +96,19 @@ Shader "Spork/CellJelly"
                 float gleam = pow(s, 60) * 0.16 + smoothstep(0.9945, 0.998, s) * 0.5 + smoothstep(0.992, 0.997, s2) * 0.4;
                 gleam *= 1 - _Core * 0.85;
                 lit += gleam;
+                // What is all round it, in its wet skin: thin as a film in the middle, bright at the edge.
+                float3 bent = normalize(lerp(rn, n, 0.6));
+                half3 mirror = _SporkSkyOn.x * RealSky(reflect(-v, bent), 0.1) * RealShare(0.04, 0.1, saturate(dot(bent, v))) * 1.7 * (1 - _Core * 0.8);
+                lit += mirror;
+                gleam += dot(mirror, 0.33) * edge;
                 lit += SeaSun(i.world, n, sun.color) * c * 0.8;
+
 
                 half a = lerp(_Middle, 0.97, smoothstep(0.12, 0.74, edge));
                 a = saturate(max(a, grain * 0.75) + gleam + line_ * 0.1 + facetEdge * 0.05) * saturate(_BaseColor.a / 0.6);
-                return half4(MixFog(lit, i.fog), a);
+                // Lit from where the light falls into the pool.
+                lit *= lerp(1, PoolLight(i.positionCS.xy), 0.3);
+                return half4(MixFog(max(lit, 0), i.fog), a);
             }
             ENDHLSL
         }

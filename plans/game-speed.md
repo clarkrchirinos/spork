@@ -26,3 +26,5 @@ crumb, stone and puff of poison looked at every other one. Now each looks only a
 
 Loading (`-speedLoad`, or the `LOADING` lines of any run): cell to fish took about 2.3 s with the game standing still for 1.1, now
 1.3 s and 0.5. The shore is worked out on all cores while the cell stage is played. The others: cell 1 s, creature 1.5, tribe 1.5.
+
+With the new light (2026-12-25, `plans/real-light.md`): cell stage 9 to 11 ms, fish 10, creature 11, tribe 8, war 13 going round the island.

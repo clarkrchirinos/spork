@@ -142,6 +142,40 @@ namespace Spork.ModernWarStage
                 }
         }
 
+        /// A rod from here to there, as thick as given at both ends.
+        public void Rod(Vector3 a, Vector3 b, float thick, float end = -1f, int sides = 7)
+        {
+            var was = at;
+            at = was * Matrix4x4.TRS(a, Quaternion.FromToRotation(Vector3.up, b - a), Vector3.one);
+            Round(Vector3.zero, sides, (0f, 0f), (0f, thick), ((b - a).magnitude, end < 0f ? thick : end));
+            at = was;
+        }
+
+        /// A bent piece: where it is for u and v from 0 to 1, smooth, seen from the side that is away from inside.
+        public void Skin(int across, int along, System.Func<float, float, Vector3> on, System.Func<float, Vector3> inside)
+        {
+            int k = verts.Count;
+            const float e = 0.004f;
+            for (int j = 0; j <= along; j++)
+                for (int i = 0; i <= across; i++)
+                {
+                    float u = i / (float)across, v = j / (float)along;
+                    var p = on(u, v);
+                    var n = Vector3.Cross(on(Mathf.Min(1f, u + e), v) - on(Mathf.Max(0f, u - e), v), on(u, Mathf.Min(1f, v + e)) - on(u, Mathf.Max(0f, v - e)));
+                    var away = p - inside(v);
+                    if (n.sqrMagnitude < 1e-14f) n = away;
+                    Point(p, Vector3.Dot(n, away) < 0f ? -n : n, 0f, new Vector2(p.z, p.y));
+                }
+            for (int j = 0; j < along; j++)
+                for (int i = 0; i < across; i++)
+                {
+                    int a = k + j * (across + 1) + i, b = a + across + 1;
+                    Vector3 p = verts[a], q = verts[a + 1], r = verts[b], s = verts[b + 1];
+                    bool turn = Vector3.Dot(Vector3.Cross(s - p, r - q), normals[a] + normals[b + 1]) < 0f;
+                    if (turn) tris.AddRange(new[] { a, b, a + 1, b, b + 1, a + 1 }); else tris.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+                }
+        }
+
         /// Cloth between two edges, that can be seen from both sides: more of it waves the further along it is.
         public void Cloth(int parts, System.Func<float, (Vector3 low, Vector3 high)> edge, float wave)
         {

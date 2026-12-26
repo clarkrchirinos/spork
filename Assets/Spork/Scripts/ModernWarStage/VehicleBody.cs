@@ -1,0 +1,693 @@
+using System;
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.TribeStage;
+using UnityEngine;
+
+namespace Spork.ModernWarStage
+{
+    /// What a design looks like, standing on the ground and looking along z: the hull with everything that sits still on it, the weapon
+    /// (which turns), and the wheels, tracks or legs. Every part finds its place on every body, for all bodies are bent out of one formula.
+    public class VehicleBody : MonoBehaviour
+    {
+        // ---------- The hull ----------
+
+        /// The body cut across: how wide it is to each side, how far up and down it goes from its middle, and how round it is there (1 round, near 0 square).
+        struct Cut { public float wide, up, down, edge; }
+
+        static float Long(int body) => body switch { 0 => 3.9f, 1 => 4.3f, 2 => 4.5f, _ => 3.7f };
+        static bool Flat(int body) => body != 0;
+
+        static Cut At(int body, float t)
+        {
+            float u = Mathf.Abs(t * 2f - 1f);
+            switch (body)
+            {
+                case 0: { float k = Mathf.Sqrt(Mathf.Max(0.0004f, 1f - Mathf.Pow(u, 2.5f))); return new Cut { wide = 1.02f * k, up = 0.8f * k, down = 0.52f * k, edge = 0.9f }; }
+                case 1: { float k = 1f - 0.07f * Mathf.Pow(u, 5f); return new Cut { wide = 0.98f * k, up = 0.66f * k, down = 0.52f * k, edge = 0.4f }; }
+                case 2: return new Cut { wide = Mathf.Lerp(1.06f, 0.66f, t * t), up = Mathf.Lerp(0.7f, 0.05f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, t))), down = Mathf.Lerp(0.4f, 0.2f, t * t), edge = 0.48f };
+                default: { float k = 1f - 0.24f * u * u; return new Cut { wide = 0.9f * k, up = 0.9f * k, down = 0.74f * k, edge = 1f }; }
+            }
+        }
+
+        public readonly struct Shape
+        {
+            public readonly int body;
+            /// How far over the ground the middle of the hull is, how long it is, and how big its wheels are.
+            public readonly float ride, len, roll;
+            public Shape(Design d)
+            {
+                body = Array.IndexOf(DesignParts.Bodies, d.Body);
+                len = Long(body);
+                var m = d.In(PartSlot.Moves);
+                float s = m?.size ?? 1f;
+                roll = m == null ? 0f : m.id switch { "wheels" => 0.42f * s, "bigwheels" => 0.76f * Mathf.Lerp(1f, s, 0.7f), "tracks" => 0.4f * s, _ => 1.1f * Mathf.Lerp(1f, s, 0.6f) };
+                float under = m == null ? 0.12f : m.id switch { "wheels" => roll * 0.9f, "bigwheels" => roll * 0.72f, "tracks" => roll * 0.95f, _ => roll * 0.82f };
+                ride = under + At(body, 0.5f).down;
+            }
+
+            /// A place on the hull: how far forward, how far round (0 on top, 90 at the right side), and how far off it.
+            public Vector3 On(float t, float round, float off = 0f)
+            {
+                var c = At(body, t);
+                float a = round * Mathf.Deg2Rad, s = Mathf.Sin(a), k = Mathf.Cos(a);
+                float x = Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), c.edge), y = Mathf.Sign(k) * Mathf.Pow(Mathf.Abs(k), c.edge);
+                return new Vector3(x * (c.wide + off), ride + y * ((k > 0f ? c.up : c.down) + off), (t - 0.5f) * len);
+            }
+            public Vector3 Core(float t) => new Vector3(0f, ride, (t - 0.5f) * len);
+            public Vector3 Away(float t, float round)
+            {
+                float t0 = Mathf.Max(0.02f, t - 0.02f), t1 = Mathf.Min(0.98f, t + 0.02f);
+                var n = Vector3.Cross(On(t1, round) - On(t0, round), On(t, round + 2f) - On(t, round - 2f));
+                return (Vector3.Dot(n, On(t, round) - Core(t)) < 0f ? -n : n).normalized;
+            }
+            public float Wide(float t) => At(body, t).wide;
+        }
+
+        static readonly Color Brass = new Color(0.92f, 0.68f, 0.28f), Iron = new Color(0.36f, 0.35f, 0.38f), Dark = new Color(0.2f, 0.15f, 0.13f), Tyre = new Color(0.27f, 0.19f, 0.15f), Lit = new Color(1f, 0.8f, 0.42f),
+            Cream = new Color(0.97f, 0.91f, 0.78f), Pale = new Color(0.74f, 0.55f, 0.35f), Copper = new Color(0.88f, 0.5f, 0.3f), Stone = new Color(0.52f, 0.48f, 0.46f), Rose = new Color(1f, 0.72f, 0.66f);
+        static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+
+        /// A bent plate on the hull, as thick as given, with its edges.
+        static void Plate(Works w, Shape s, float t0, float t1, float a0, float a1, float thick, float from = 0f)
+        {
+            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(a1 - a0) / 11f)), m = Mathf.Max(1, Mathf.CeilToInt((t1 - t0) * 14f));
+            Vector3 P(float u, float v, float off) => s.On(Mathf.Lerp(t0, t1, v), Mathf.Lerp(a0, a1, u), off);
+            w.Skin(n, m, (u, v) => P(u, v, from + thick), v => s.Core(Mathf.Lerp(t0, t1, v)));
+            var mid = P(0.5f, 0.5f, from);
+            foreach (float v in new[] { 0f, 1f }) for (int i = 0; i < n; i++) w.Flat(mid, P(i / (float)n, v, from - 0.02f), P((i + 1f) / n, v, from - 0.02f), P((i + 1f) / n, v, from + thick), P(i / (float)n, v, from + thick));
+            if (Mathf.Abs(a1 - a0) > 359f) return;
+            foreach (float u in new[] { 0f, 1f }) for (int j = 0; j < m; j++) w.Flat(mid, P(u, j / (float)m, from - 0.02f), P(u, (j + 1f) / m, from - 0.02f), P(u, (j + 1f) / m, from + thick), P(u, j / (float)m, from + thick));
+        }
+
+        /// Turned so that up is away from the hull there.
+        static Matrix4x4 Stand(Shape s, float t, float round, float off = 0f)
+        {
+            var n = s.Away(t, round);
+            var ahead = Vector3.ProjectOnPlane(Vector3.forward, n);
+            return Matrix4x4.TRS(s.On(t, round, off), Quaternion.LookRotation(ahead.sqrMagnitude > 1e-4f ? ahead : Vector3.up, n), Vector3.one);
+        }
+
+        static void Knob(Works w, Shape s, float t, float round, float r, float off = 0f) => w.Ball(s.On(t, round, off), Vector3.one * r, 6, 4);
+
+        static void Hull(Works w, Design d, Shape s)
+        {
+            int body = s.body;
+            Color main = d.main, side = d.second;
+            // Painted above, planks below, and a brass rail between them.
+            w.Of(Craft.Kind.Painted, main).Skin(22, 30, (u, v) => s.On(v, Mathf.Lerp(-70f, 70f, u)), s.Core);
+            w.Of(Craft.Kind.Wood, side).Skin(26, 30, (u, v) => s.On(v, Mathf.Lerp(70f, 290f, u)), s.Core);
+            float e0 = body == 0 ? 0.03f : 0f, e1 = 1f - e0;
+            w.Of(Craft.Kind.Iron, Brass);
+            foreach (float a in new[] { 1f, -1f }) Plate(w, s, e0, e1, 67f * a, 75f * a, 0.045f);
+            if (Flat(body))
+                foreach (float t in new[] { 0f, 1f })
+                {
+                    // The ends: planks with a painted board across, and a rim round them.
+                    const int n = 28;
+                    var rim = new Vector3[n];
+                    for (int i = 0; i < n; i++) rim[i] = s.On(t, i * 360f / n);
+                    w.Of(Craft.Kind.Wood, Color.Lerp(side, Pale, 0.35f)).Flat(s.Core(0.5f), rim);
+                    if (body != 2) { w.Of(Craft.Kind.Iron, body == 3 ? Iron : Brass); Plate(w, s, t == 0f ? 0f : 0.95f, t == 0f ? 0.05f : 1f, 0f, 360f, 0.04f); }
+                }
+            // Hoops hold it together, with a stripe of paint between them.
+            w.Of(Craft.Kind.Iron, body == 3 ? Iron : Brass);
+            foreach (float t in body == 3 ? new[] { 0.24f, 0.74f } : body == 0 ? new[] { 0.2f, 0.8f } : new[] { 0.33f, 0.7f }) Plate(w, s, t - 0.014f, t + 0.014f, body == 3 ? 0f : -112f, body == 3 ? 360f : 112f, 0.035f);
+            foreach (float a in new[] { 71f, -71f }) for (float t = 0.1f; t < 0.95f; t += 0.105f) Knob(w, s, t, a, 0.036f, 0.045f);
+            w.Of(Craft.Kind.Painted, Color.Lerp(main, Cream, 0.72f));
+            Plate(w, s, body == 0 ? 0.8f : 0.86f, body == 0 ? 0.835f : 0.9f, -66f, 66f, 0.03f);
+            // Round windows, that are lit at night.
+            foreach (float a in new[] { 84f, -84f })
+                foreach (float t in body == 2 ? new[] { 0.2f, 0.34f } : new[] { 0.32f, 0.46f, 0.6f })
+                {
+                    w.at = Stand(s, t, a);
+                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.03f, 0f), 12, (0f, 0.17f), (0.07f, 0.165f), (0.09f, 0.12f));
+                    w.Of(Craft.Kind.Painted, Lit, true).Round(V(0f, 0.045f, 0f), 12, (0f, 0.125f), (0.025f, 0.11f));
+                    w.at = Matrix4x4.identity;
+                }
+            // The hatch the crew climbs in by.
+            w.at = Matrix4x4.Translate(s.On(0.39f, 0f, -0.05f));
+            w.Of(Craft.Kind.Iron, Brass).Round(Vector3.zero, 16, (0f, 0.34f), (0.13f, 0.33f), (0.15f, 0.27f));
+            w.Of(Craft.Kind.Painted, Color.Lerp(main, Color.black, 0.22f)).Round(V(0f, 0.13f, 0f), 16, (0f, 0.28f), (0.07f, 0.25f), (0.13f, 0.14f), (0.15f, 0f));
+            w.Of(Craft.Kind.Iron, Brass).Rod(V(-0.1f, 0.25f, 0f), V(0.1f, 0.25f, 0f), 0.025f, -1f, 5);
+            w.at = Matrix4x4.identity;
+            // Two lamps in front.
+            float front = body == 0 ? 0.9f : 0.985f, low = body == 2 ? 78f : 66f;
+            foreach (float a in new[] { low, -low })
+            {
+                w.at = Matrix4x4.TRS(s.On(front, a, 0.02f) + V(0f, 0.02f, 0.02f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+                w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.12f, 0f), 12, (0f, 0f), (0.04f, 0.09f), (0.2f, 0.135f), (0.22f, 0.11f));
+                w.Of(Craft.Kind.Painted, Lit, true).Round(V(0f, 0.08f, 0f), 12, (0f, 0.11f), (0.035f, 0.08f), (0.05f, 0f));
+                w.at = Matrix4x4.identity;
+            }
+        }
+
+        static void Armour(Works w, string id, float size, Shape s, Design d)
+        {
+            float k = 0.075f * size;
+            foreach (float side in new[] { 1f, -1f })
+                switch (id)
+                {
+                    case "planks":
+                        for (int i = 0; i < 3; i++)
+                        {
+                            w.Of(Craft.Kind.Wood, Color.Lerp(Pale, d.second, 0.2f + 0.22f * (i % 2)));
+                            Plate(w, s, 0.13f + i * 0.012f, 0.86f - i * 0.02f, side * (94f + i * 15f), side * (107f + i * 15f), k);
+                        }
+                        w.Of(Craft.Kind.Iron, Iron);
+                        foreach (float t in new[] { 0.2f, 0.5f, 0.78f }) { Plate(w, s, t - 0.02f, t + 0.02f, side * 91f, side * 139f, 0.03f, k); Knob(w, s, t, side * 100f, 0.04f, k + 0.03f); Knob(w, s, t, side * 129f, 0.04f, k + 0.03f); }
+                        break;
+                    case "scales":
+                        for (int j = 2; j >= 0; j--)
+                            for (int i = 0; i < 8; i++)
+                            {
+                                float t = 0.13f + (i + (j % 2) * 0.5f) * 0.1f, a = side * (92f + j * 19f);
+                                if (t > 0.9f) continue;
+                                w.at = Stand(s, t, a, 0.02f) * Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, side * 14f));
+                                w.Of(Craft.Kind.Painted, Color.Lerp(Color.Lerp(Cream, Rose, 0.25f + 0.25f * ((i * 3 + j) % 4)), d.main, 0.1f)).Ball(Vector3.zero, V(0.23f, 0.075f, 0.24f) * size, 9, 6);
+                                w.at = Matrix4x4.identity;
+                            }
+                        break;
+                    case "iron":
+                        for (int i = 0; i < 3; i++)
+                        {
+                            float t0 = 0.12f + i * 0.255f, t1 = t0 + 0.235f;
+                            w.Of(Craft.Kind.Iron, Color.Lerp(Iron, Color.white, 0.12f + 0.06f * (i % 2)));
+                            Plate(w, s, t0, t1, side * 88f, side * 138f, k * 1.25f);
+                            w.Of(Craft.Kind.Iron, Brass);
+                            foreach (float t in new[] { t0 + 0.025f, t1 - 0.025f }) foreach (float a in new[] { 93f, 132f }) Knob(w, s, t, side * a, 0.045f, k * 1.25f);
+                        }
+                        break;
+                    default:
+                        for (int i = 0; i < 9; i++)
+                        {
+                            float t = 0.1f + i * 0.1f;
+                            w.at = Stand(s, t, side * (90f + 9f * (i % 2)));
+                            w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.03f, 0f), 7, (0f, 0.09f), (0.07f, 0.075f));
+                            w.Of(Craft.Kind.Painted, Cream).Rod(Vector3.zero, V(0f, 0.4f, 0.03f) * size, 0.045f, 0.03f, 6);
+                            w.Of(Craft.Kind.Painted, Dark).Rod(V(0f, 0.4f, 0.03f) * size, V(0f, 0.66f, 0.05f) * size, 0.03f, 0.002f, 6);
+                            w.at = Matrix4x4.identity;
+                        }
+                        break;
+                }
+        }
+
+        // ---------- What stands on it ----------
+
+        /// Weapons, engines and charms, each round its own foot.
+        static void Thing(Works w, string id, Design d)
+        {
+            Color main = d.main, trim = Color.Lerp(d.second, Dark, 0.25f);
+            void Ring() { w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.1f, 0f), 18, (0f, 0.47f), (0.13f, 0.46f), (0.17f, 0.38f)); }
+            // A tube along z.
+            void Tube(Craft.Kind k, Color c, Vector3 from, params (float, float)[] rings) { var was = w.at; w.at = was * Matrix4x4.TRS(from, Quaternion.Euler(90f, 0f, 0f), Vector3.one); w.Of(k, c).Round(Vector3.zero, 14, rings); w.at = was; }
+            void Mouth(Vector3 at, float r) { var was = w.at; w.at = was * Matrix4x4.TRS(at, Quaternion.Euler(90f, 0f, 0f), Vector3.one); w.Of(Craft.Kind.Painted, new Color(0.06f, 0.05f, 0.05f)).Round(Vector3.zero, 12, (0f, r), (0.004f, r)); w.at = was; }
+            switch (id)
+            {
+                case "thrower":
+                {
+                    Ring();
+                    w.Of(Craft.Kind.Painted, main).Round(Vector3.up * 0.05f, 16, (0f, 0.4f), (0.16f, 0.38f), (0.24f, 0.28f));
+                    w.Of(Craft.Kind.Wood, trim);
+                    foreach (float x in new[] { -0.29f, 0.29f }) { w.Box(V(x, 0.12f, -0.02f), 0.1f, 0.46f, 0.42f); }
+                    var was = w.at;
+                    w.at = was * Matrix4x4.TRS(V(0f, 0.46f, 0f), Quaternion.Euler(-17f, 0f, 0f), Vector3.one);
+                    Tube(Craft.Kind.Iron, Color.Lerp(Iron, Copper, 0.25f), V(0f, 0f, -0.42f), (0f, 0f), (0.02f, 0.14f), (0.12f, 0.235f), (0.55f, 0.23f), (1.25f, 0.175f), (1.32f, 0.23f), (1.48f, 0.24f), (1.5f, 0.17f));
+                    foreach (float z in new[] { -0.18f, 0.18f, 0.55f }) Tube(Craft.Kind.Iron, Brass, V(0f, 0f, z), (0f, 0.2f), (0.01f, 0.255f), (0.08f, 0.255f), (0.09f, 0.2f));
+                    Mouth(V(0f, 0f, 1.083f), 0.15f);
+                    w.Of(Craft.Kind.Iron, Brass).Ball(V(0f, 0f, -0.46f), Vector3.one * 0.075f, 8, 6);
+                    w.at = was;
+                    w.Of(Craft.Kind.Stone, Stone);
+                    foreach (var p in new[] { V(-0.12f, 0.3f, -0.42f), V(0.12f, 0.3f, -0.42f), V(0f, 0.46f, -0.44f) }) w.Ball(p, Vector3.one * 0.115f, 8, 6);
+                    w.Of(Craft.Kind.Wood, Pale).Box(V(0f, 0.1f, -0.44f), 0.56f, 0.13f, 0.32f);
+                    break;
+                }
+                case "rattler":
+                {
+                    Ring();
+                    w.Of(Craft.Kind.Painted, main).Round(Vector3.up * 0.05f, 16, (0f, 0.36f), (0.2f, 0.34f), (0.28f, 0.2f));
+                    w.Of(Craft.Kind.Wood, trim).Box(V(0f, 0.22f, -0.05f), 0.2f, 0.2f, 0.4f);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3f;
+                        Tube(Craft.Kind.Iron, Iron * 1.1f, V(Mathf.Cos(a) * 0.12f, 0.5f + Mathf.Sin(a) * 0.12f, 0.1f), (0f, 0.05f), (1.02f, 0.046f), (1.03f, 0.02f));
+                    }
+                    foreach (float z in new[] { 0.28f, 0.98f }) Tube(Craft.Kind.Iron, Brass, V(0f, 0.5f, z), (0f, 0.1f), (0.005f, 0.19f), (0.06f, 0.19f), (0.065f, 0.1f));
+                    Tube(Craft.Kind.Iron, Brass, V(0f, 0.5f, -0.3f), (0f, 0f), (0.02f, 0.15f), (0.1f, 0.22f), (0.4f, 0.22f), (0.45f, 0.15f));
+                    // The drum on top, and the crank.
+                    w.Of(Craft.Kind.Painted, Color.Lerp(main, Cream, 0.55f)).Round(V(0f, 0.7f, -0.05f), 14, (0f, 0.2f), (0.02f, 0.24f), (0.26f, 0.24f), (0.3f, 0.16f), (0.36f, 0.05f));
+                    w.Of(Craft.Kind.Iron, Brass).Rod(V(0.2f, 0.5f, -0.12f), V(0.42f, 0.5f, -0.12f), 0.03f, -1f, 6);
+                    w.Rod(V(0.4f, 0.5f, -0.12f), V(0.4f, 0.32f, -0.2f), 0.028f, -1f, 6);
+                    w.Of(Craft.Kind.Wood, Pale).Rod(V(0.36f, 0.32f, -0.2f), V(0.54f, 0.32f, -0.2f), 0.045f, -1f, 6);
+                    break;
+                }
+                case "ram":
+                    // (Its foot is the front of the hull.)
+                    Tube(Craft.Kind.Wood, Pale, V(0f, 0f, -0.5f), (0f, 0f), (0.01f, 0.25f), (1.05f, 0.25f));
+                    foreach (float z in new[] { 0.12f, 0.36f }) Tube(Craft.Kind.Iron, Brass, V(0f, 0f, z), (0f, 0.24f), (0.005f, 0.285f), (0.07f, 0.285f), (0.075f, 0.24f));
+                    Tube(Craft.Kind.Iron, Iron, V(0f, 0f, 0.5f), (0f, 0.3f), (0.03f, 0.36f), (0.2f, 0.36f), (0.34f, 0.28f), (0.46f, 0.13f), (0.5f, 0f));
+                    w.Of(Craft.Kind.Iron, Brass);
+                    for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; w.Ball(V(Mathf.Cos(a) * 0.36f, Mathf.Sin(a) * 0.36f, 0.62f), Vector3.one * 0.06f, 6, 4); }
+                    w.Of(Craft.Kind.Reeds, Pale * 0.9f);
+                    foreach (float x in new[] { -0.3f, 0.3f }) w.Rod(V(x, 0.34f, -0.1f), V(x * 0.75f, 0f, 0.24f), 0.04f, -1f, 5);
+                    break;
+                case "net":
+                    Ring();
+                    w.Of(Craft.Kind.Painted, main).Round(Vector3.up * 0.05f, 16, (0f, 0.38f), (0.18f, 0.36f), (0.26f, 0.22f));
+                    Tube(Craft.Kind.Wood, trim, V(0f, 0.5f, -0.4f), (0f, 0f), (0.02f, 0.2f), (0.5f, 0.24f), (0.95f, 0.42f), (1f, 0.42f), (1.01f, 0.36f));
+                    foreach (var (z, r) in new[] { (-0.25f, 0.24f), (0.12f, 0.275f), (0.5f, 0.42f) }) Tube(Craft.Kind.Iron, Brass, V(0f, 0.5f, z), (0f, r - 0.03f), (0.005f, r + 0.015f), (0.05f, r + 0.02f), (0.055f, r - 0.03f));
+                    // The net looks out, with its stones.
+                    w.Of(Craft.Kind.Reeds, Cream * 0.9f);
+                    for (int i = 0; i < 5; i++) { float x = -0.24f + i * 0.12f, h = Mathf.Sqrt(0.1f - x * x); w.Rod(V(x, 0.5f - h, 0.62f), V(x, 0.5f + h, 0.62f), 0.018f, -1f, 4); w.Rod(V(-h, 0.5f + x, 0.63f), V(h, 0.5f + x, 0.63f), 0.018f, -1f, 4); }
+                    w.Of(Craft.Kind.Stone, Stone);
+                    for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f; w.Ball(V(Mathf.Cos(a) * 0.36f, 0.5f + Mathf.Sin(a) * 0.36f, 0.66f), Vector3.one * 0.075f, 7, 5); }
+                    break;
+                case "smoke":
+                    Ring();
+                    w.Of(Craft.Kind.Iron, Color.Lerp(Iron, Dark, 0.3f)).Round(Vector3.up * 0.06f, 18, (0f, 0.24f), (0.1f, 0.42f), (0.32f, 0.5f), (0.5f, 0.42f), (0.58f, 0.3f), (0.64f, 0.34f), (0.68f, 0.3f));
+                    w.Of(Craft.Kind.Painted, new Color(0.55f, 0.5f, 0.62f)).Round(Vector3.up * 0.7f, 14, (0f, 0.28f), (0.02f, 0.26f));
+                    w.Of(Craft.Kind.Iron, Brass);
+                    for (int i = 0; i < 3; i++) { float a = i * 2f * Mathf.PI / 3f; w.Rod(V(Mathf.Cos(a) * 0.47f, 0.42f, Mathf.Sin(a) * 0.47f), V(Mathf.Cos(a) * 0.7f, 0.74f, Mathf.Sin(a) * 0.7f), 0.07f, 0.11f, 9); }
+                    w.Of(Craft.Kind.Painted, main).Round(Vector3.up * 0.3f, 18, (0f, 0.49f), (0.01f, 0.515f), (0.09f, 0.515f), (0.1f, 0.49f));
+                    break;
+                case "horn":
+                {
+                    Ring();
+                    w.Of(Craft.Kind.Wood, trim).Round(Vector3.zero, 10, (0f, 0.2f), (0.3f, 0.11f), (0.5f, 0.1f));
+                    // A big flower of brass.
+                    Tube(Craft.Kind.Iron, Brass, V(0f, 0.62f, -0.55f), (0f, 0f), (0.01f, 0.07f), (0.1f, 0.06f), (0.5f, 0.1f), (0.85f, 0.18f), (1.08f, 0.33f), (1.2f, 0.52f), (1.24f, 0.62f));
+                    var was = w.at;
+                    w.at = was * Matrix4x4.TRS(V(0f, 0.62f, 0f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
+                    w.Of(Craft.Kind.Painted, main).Skin(20, 7, (u, v) => { float a = u * 2f * Mathf.PI, r = Mathf.Lerp(0.6f, 0.09f, Mathf.Pow(v, 0.6f)), y = Mathf.Lerp(0.69f, 0.1f, v); return V(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }, v => V(0f, -9f, 0f));
+                    w.at = was;
+                    w.Of(Craft.Kind.Painted, Color.Lerp(main, Cream, 0.7f));
+                    for (int i = 0; i < 10; i++) { float a = i * Mathf.PI / 5f; w.Ball(V(Mathf.Cos(a) * 0.61f, 0.62f + Mathf.Sin(a) * 0.61f, 0.68f), Vector3.one * 0.075f, 7, 5); }
+                    w.Of(Craft.Kind.Cloth, Rose).Ball(V(0f, 0.58f, -0.62f), V(0.16f, 0.15f, 0.12f), 9, 6);
+                    break;
+                }
+                case "gifts":
+                {
+                    w.Of(Craft.Kind.Reeds, Pale).Round(Vector3.zero, 16, (0f, 0.36f), (0.16f, 0.43f), (0.36f, 0.5f), (0.4f, 0.54f), (0.45f, 0.5f), (0.4f, 0.44f));
+                    w.Of(Craft.Kind.Reeds, Pale * 0.8f);
+                    for (int i = 0; i < 8; i++) { float a = i * Mathf.PI / 8f, b = (i + 1) * Mathf.PI / 8f; w.Rod(V(Mathf.Cos(a) * 0.5f, 0.4f + Mathf.Sin(a) * 0.62f, 0f), V(Mathf.Cos(b) * 0.5f, 0.4f + Mathf.Sin(b) * 0.62f, 0f), 0.035f, -1f, 6); }
+                    foreach (var (p, r, c) in new[] { (V(-0.2f, 0.48f, 0.15f), 0.17f, new Color(0.95f, 0.36f, 0.3f)), (V(0.2f, 0.5f, 0.12f), 0.16f, new Color(1f, 0.72f, 0.25f)), (V(0f, 0.52f, -0.2f), 0.18f, new Color(0.6f, 0.8f, 0.35f)), (V(0.26f, 0.48f, -0.18f), 0.13f, Rose), (V(-0.27f, 0.48f, -0.14f), 0.14f, main) })
+                        w.Of(Craft.Kind.Painted, c).Ball(p, Vector3.one * r, 10, 7);
+                    w.Of(Craft.Kind.Cloth, Rose);
+                    foreach (float x in new[] { -0.13f, 0.13f }) w.Ball(V(x, 1.05f, 0f), V(0.14f, 0.09f, 0.07f), 9, 6);
+                    w.Ball(V(0f, 1.05f, 0f), Vector3.one * 0.06f, 7, 5);
+                    break;
+                }
+                case "kettle":
+                    w.Of(Craft.Kind.Iron, Copper).Round(V(0f, -0.12f, 0f), 18, (0f, 0.4f), (0.2f, 0.47f), (0.46f, 0.44f), (0.62f, 0.3f), (0.68f, 0.12f), (0.7f, 0f));
+                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, 0.14f, 0f), 18, (0f, 0.45f), (0.005f, 0.485f), (0.06f, 0.485f), (0.065f, 0.45f));
+                    w.Round(V(0f, 0.55f, 0f), 10, (0f, 0.1f), (0.08f, 0.09f), (0.13f, 0f));
+                    w.Of(Craft.Kind.Iron, Iron).Round(V(-0.3f, 0.2f, -0.22f), 10, (0f, 0.11f), (0.85f, 0.1f), (0.86f, 0.15f), (1f, 0.17f), (1.01f, 0.1f));
+                    w.Of(Craft.Kind.Iron, Copper).Rod(V(0.3f, 0.3f, 0.2f), V(0.5f, 0.02f, 0.3f), 0.055f);
+                    w.Of(Craft.Kind.Painted, Lit, true).Box(V(0f, 0f, -0.47f), 0.26f, 0.18f, 0.06f);
+                    w.Of(Craft.Kind.Painted, Cream).Round(V(0.18f, 0.44f, 0.1f), 9, (0f, 0.09f), (0.07f, 0.08f));
+                    break;
+                case "tread":
+                    foreach (float x in new[] { -0.33f, 0.33f })
+                    {
+                        w.Of(Craft.Kind.Wood, trim);
+                        const int n = 14;
+                        for (int i = 0; i < n; i++)
+                        {
+                            float a = i * 2f * Mathf.PI / n, b = (i + 1) * 2f * Mathf.PI / n;
+                            Vector3 p = V(x, 0.5f + Mathf.Sin(a) * 0.56f, Mathf.Cos(a) * 0.56f), q = V(x, 0.5f + Mathf.Sin(b) * 0.56f, Mathf.Cos(b) * 0.56f);
+                            w.Rod(p, q, 0.045f, -1f, 5);
+                            if (i % 2 == 0) w.Rod(V(x, 0.5f, 0f), p, 0.03f, -1f, 5);
+                        }
+                        w.Of(Craft.Kind.Iron, Brass).Ball(V(x, 0.5f, 0f), Vector3.one * 0.09f, 8, 6);
+                    }
+                    w.Of(Craft.Kind.Wood, Pale);
+                    for (int i = 0; i < 14; i++) { float a = i * 2f * Mathf.PI / 14f; w.Rod(V(-0.33f, 0.5f + Mathf.Sin(a) * 0.53f, Mathf.Cos(a) * 0.53f), V(0.33f, 0.5f + Mathf.Sin(a) * 0.53f, Mathf.Cos(a) * 0.53f), 0.035f, -1f, 5); }
+                    w.Of(Craft.Kind.Wood, trim);
+                    foreach (float x in new[] { -0.42f, 0.42f }) { w.Rod(V(x, -0.15f, -0.3f), V(x, 0.5f, 0f), 0.05f); w.Rod(V(x, -0.15f, 0.3f), V(x, 0.5f, 0f), 0.05f); }
+                    break;
+                case "sail":
+                    w.Of(Craft.Kind.Wood, trim).Rod(V(0f, -0.2f, 0f), V(0f, 2.5f, -0.1f), 0.075f, 0.045f);
+                    w.Of(Craft.Kind.Wood, Pale).Rod(V(-0.95f, 2.2f, -0.03f), V(0.95f, 2.2f, -0.03f), 0.04f);
+                    w.Rod(V(-1.05f, 0.62f, 0.05f), V(1.05f, 0.62f, 0.05f), 0.04f);
+                    w.Of(Craft.Kind.Cloth, main).Cloth(8, t => (V(-1f + 2f * t, 0.65f, 0.08f + 0.42f * Mathf.Sin(t * Mathf.PI)), V(-0.9f + 1.8f * t, 2.17f, 0.02f + 0.3f * Mathf.Sin(t * Mathf.PI))), 0f);
+                    w.Of(Craft.Kind.Cloth, Cream).Cloth(8, t => (V(-1f + 2f * t, 1.2f, 0.1f + 0.41f * Mathf.Sin(t * Mathf.PI)), V(-0.96f + 1.92f * t, 1.5f, 0.09f + 0.385f * Mathf.Sin(t * Mathf.PI))), 0f);
+                    w.Of(Craft.Kind.Iron, Brass).Ball(V(0f, 2.53f, -0.1f), Vector3.one * 0.09f, 8, 6);
+                    break;
+                case "spring":
+                {
+                    w.Of(Craft.Kind.Wood, trim).Box(V(0f, -0.12f, 0f), 0.95f, 0.18f, 0.72f);
+                    w.Of(Craft.Kind.Iron, Color.Lerp(Iron, Color.white, 0.25f));
+                    const int n = 46;
+                    Vector3 P(int i) { float a = i * 2f * Mathf.PI / 11f; return V(-0.4f + 0.8f * i / n, 0.4f + Mathf.Cos(a) * 0.27f, Mathf.Sin(a) * 0.27f); }
+                    for (int i = 0; i < n; i++) w.Rod(P(i), P(i + 1), 0.045f, -1f, 5);
+                    w.Of(Craft.Kind.Iron, Brass);
+                    foreach (float x in new[] { -0.46f, 0.46f }) { var was = w.at; w.at = was * Matrix4x4.TRS(V(x, 0.4f, 0f), Quaternion.Euler(0f, 0f, 90f), Vector3.one); w.Round(V(0f, -0.04f, 0f), 16, (0f, 0f), (0f, 0.36f), (0.08f, 0.36f), (0.08f, 0f)); w.at = was; }
+                    // The key to wind it up with.
+                    w.Rod(V(0.46f, 0.4f, 0f), V(0.72f, 0.4f, 0f), 0.05f);
+                    foreach (float y in new[] { -0.14f, 0.14f }) w.Ball(V(0.78f, 0.4f + y, 0f), V(0.045f, 0.13f, 0.09f), 9, 6);
+                    break;
+                }
+                case "pennant":
+                    w.Of(Craft.Kind.Wood, Pale).Rod(V(0f, -0.1f, 0f), V(0f, 1.5f, 0f), 0.03f, 0.02f, 6);
+                    w.Of(Craft.Kind.Iron, Brass).Ball(V(0f, 1.53f, 0f), Vector3.one * 0.055f, 7, 5);
+                    {
+                        var was = w.at;
+                        w.at = was * Matrix4x4.Rotate(Quaternion.Euler(0f, 90f, 0f));
+                        w.Of(Craft.Kind.Cloth, main).Cloth(6, t => (V(0.02f + t * 0.95f, 0.98f + t * 0.2f, 0f), V(0.02f + t * 0.95f, 1.46f - t * 0.2f, 0f)), 0.09f);
+                        w.at = was;
+                    }
+                    break;
+                case "horns":
+                {
+                    Vector3 a = V(0f, -0.05f, 0f);
+                    float thick = 0.13f;
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float k = (i + 1) / 7f;
+                        Vector3 b = V(0f, Mathf.Sin(k * 1.5f) * 0.62f, 0.5f * k * k);
+                        w.Of(Craft.Kind.Painted, Color.Lerp(Cream, new Color(0.5f, 0.34f, 0.24f), k * k)).Rod(a, b, thick, 0.13f * (1f - k) + 0.004f, 9);
+                        (a, thick) = (b, 0.13f * (1f - k) + 0.004f);
+                    }
+                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.04f, 0f), 10, (0f, 0.17f), (0.09f, 0.15f));
+                    break;
+                }
+                case "eyes":
+                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.05f, 0f), 14, (0f, 0.25f), (0.07f, 0.24f), (0.09f, 0.18f));
+                    w.Of(Craft.Kind.Painted, new Color(1f, 0.99f, 0.94f)).Ball(V(0f, 0.05f, 0f), V(0.21f, 0.17f, 0.21f), 14, 9);
+                    // (It looks ahead a little.)
+                    w.Of(Craft.Kind.Painted, new Color(0.08f, 0.07f, 0.1f)).Ball(V(0f, 0.16f, 0.07f), V(0.1f, 0.075f, 0.1f), 10, 7);
+                    w.Of(Craft.Kind.Painted, Color.white).Ball(V(0.03f, 0.225f, 0.1f), Vector3.one * 0.028f, 6, 4);
+                    break;
+                case "lantern":
+                    w.Of(Craft.Kind.Wood, trim).Rod(V(0f, -0.1f, 0f), V(0f, 0.55f, 0f), 0.04f, 0.03f, 6);
+                    w.Of(Craft.Kind.Painted, Lit, true).Round(V(0f, 0.55f, 0f), 10, (0f, 0.09f), (0.1f, 0.15f), (0.28f, 0.15f), (0.34f, 0.09f));
+                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, 0.87f, 0f), 10, (0f, 0.19f), (0.14f, 0f));
+                    break;
+                case "shell":
+                    for (int i = 0; i < 11; i++)
+                    {
+                        float a = i * 0.72f, k = 1f - i / 12f;
+                        w.Of(Craft.Kind.Painted, Color.Lerp(Rose, Cream, 0.5f + 0.5f * Mathf.Sin(i * 1.9f))).Ball(V(Mathf.Cos(a) * 0.17f * k, 0.05f + i * 0.035f, Mathf.Sin(a) * 0.17f * k), Vector3.one * (0.155f * k + 0.02f), 9, 6);
+                    }
+                    break;
+            }
+        }
+
+        /// Where its shots come out, seen from its foot, and where the smoke of an engine does.
+        static Vector3 Muzzle(string id) => id switch { "thrower" => V(0f, 0.78f, 1.05f), "rattler" => V(0f, 0.5f, 1.15f), "ram" => V(0f, 0f, 1f), "net" => V(0f, 0.5f, 0.7f), "smoke" => V(0f, 0.75f, 0f), "horn" => V(0f, 0.62f, 0.75f), _ => V(0f, 0.7f, 0f) };
+
+        // ---------- What it moves on ----------
+
+        static void Wheel(Works w, float r, bool big, Design d)
+        {
+            // (Its axle lies along x.)
+            float half = big ? 0.17f : 0.13f;
+            w.at = Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, 90f));
+            w.Of(Craft.Kind.Wood, Tyre).Round(Vector3.down * half, 20, (0f, r * 0.74f), (0f, r * 0.95f), (half * 0.4f, r), (half * 1.6f, r), (half * 2f, r * 0.95f), (half * 2f, r * 0.74f), (half * 2f, 0f));
+            w.Of(Craft.Kind.Painted, d.main).Round(Vector3.down * (half + 0.012f), 20, (0f, 0f), (0f, r * 0.74f), (half * 2f + 0.024f, r * 0.74f), (half * 2f + 0.024f, 0f));
+            w.Of(Craft.Kind.Iron, Brass).Round(Vector3.down * (half + 0.07f), 10, (0f, 0f), (0.01f, r * 0.17f), (half * 2f + 0.13f, r * 0.17f), (half * 2f + 0.14f, 0f));
+            w.at = Matrix4x4.identity;
+            int n = big ? 8 : 6;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * 2f * Mathf.PI / n;
+                var o = V(0f, Mathf.Sin(a), Mathf.Cos(a));
+                w.Of(Craft.Kind.Wood, Color.Lerp(d.second, Pale, 0.5f));
+                foreach (float x in new[] { -half - 0.02f, half + 0.02f }) w.Rod(o * r * 0.12f + V(x, 0f, 0f), o * r * 0.76f + V(x, 0f, 0f), r * 0.065f, -1f, 5);
+            }
+            if (!big) return;
+            // Studs that grip.
+            w.Of(Craft.Kind.Iron, Iron);
+            for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8f; w.at = Matrix4x4.Rotate(Quaternion.Euler(a * Mathf.Rad2Deg, 0f, 0f)); w.Box(V(0f, r * 0.965f, 0f), half * 1.5f, r * 0.06f, r * 0.13f); }
+            w.at = Matrix4x4.identity;
+        }
+
+        public const int Phases = 4;
+        /// One side's chain of wooden links; phase: how far it has run on, in parts of a link.
+        static void Chain(Works w, float r, float len, int phase)
+        {
+            float straight = len - 2f * r, whole = 2f * straight + 2f * Mathf.PI * r;
+            int n = Mathf.RoundToInt(whole / 0.27f);
+            float each = whole / n;
+            for (int i = 0; i < n; i++)
+            {
+                float s = (i + phase / (float)Phases) * each, a;
+                Vector3 p;
+                if (s < straight) (p, a) = (V(0f, 0f, straight * 0.5f - s), 180f);
+                else if (s < straight + Mathf.PI * r) { float k = (s - straight) / r; (p, a) = (V(0f, r - Mathf.Cos(k) * r, -straight * 0.5f - Mathf.Sin(k) * r), 180f + k * Mathf.Rad2Deg); }
+                else if (s < 2f * straight + Mathf.PI * r) (p, a) = (V(0f, 2f * r, -straight * 0.5f + s - straight - Mathf.PI * r), 0f);
+                else { float k = (s - 2f * straight - Mathf.PI * r) / r; (p, a) = (V(0f, r + Mathf.Cos(k) * r, straight * 0.5f + Mathf.Sin(k) * r), k * Mathf.Rad2Deg); }
+                w.at = Matrix4x4.TRS(p, Quaternion.Euler(a, 0f, 0f), Vector3.one);
+                w.Of(Craft.Kind.Wood, i % 2 == 0 ? Tyre : Tyre * 1.25f).Box(V(0f, -0.05f, 0f), 0.5f, 0.09f, each * 0.86f);
+                w.Of(Craft.Kind.Iron, Iron).Box(V(0f, 0.03f, 0f), 0.54f, 0.035f, each * 0.3f);
+            }
+            w.at = Matrix4x4.identity;
+        }
+
+        static void Leg(Works w, float high, Design d)
+        {
+            // (Its hip is at the middle, the ground this far below; it goes out to the right.)
+            Vector3 knee = V(0.52f, 0.16f, 0f), foot = V(0.72f, -high, 0f);
+            w.Of(Craft.Kind.Iron, Brass).Ball(Vector3.zero, Vector3.one * 0.17f, 10, 7);
+            w.Of(Craft.Kind.Painted, d.main).Rod(Vector3.zero, knee, 0.12f, 0.1f, 9);
+            w.Of(Craft.Kind.Iron, Brass).Ball(knee, Vector3.one * 0.135f, 10, 7);
+            w.Of(Craft.Kind.Wood, Color.Lerp(d.second, Pale, 0.4f)).Rod(knee, foot + V(0f, 0.12f, 0f), 0.095f, 0.06f, 8);
+            w.Of(Craft.Kind.Iron, Iron).Round(foot, 10, (0f, 0.17f), (0.06f, 0.16f), (0.16f, 0.06f));
+        }
+
+        // ---------- Putting it together ----------
+
+        /// The weapon turns by itself; a wheel's or a leg's place, its side (-1 left) and its turn in the order of steps.
+        public Transform hull, weapon;
+        class Mover { public Transform t; public float side, turn; public Vector3 rest; }
+        readonly List<Mover> movers = new List<Mover>();
+        Mesh[] chain;
+        /// (For the maker: which things belong to which part; the hull itself has none.)
+        public readonly List<(DesignPart part, Transform model)> models = new List<(DesignPart, Transform)>();
+        public Shape shape { get; private set; }
+        public Design design { get; private set; }
+        string way;
+        Vector3 weaponAt, engineAt;
+        float weaponSize = 1f, gone, kick;
+        bool own;
+        readonly List<Mesh> made = new List<Mesh>();
+        /// The whole thing's size: half as wide, how high, half as long.
+        public Vector3 Size { get; private set; }
+
+        static readonly Dictionary<string, Mesh> kept = new Dictionary<string, Mesh>();
+        /// Forgets all meshes that were made for the game.
+        public static void Forget() { foreach (var m in kept.Values) if (m != null) CellAssets.Kill(m); kept.Clear(); }
+
+        Mesh Mesh(string key, Action<Works> draw)
+        {
+            if (!own && kept.TryGetValue(key, out var m) && m != null) return m;
+            var w = new Works();
+            draw(w);
+            m = w.Build("vehicle");
+            if (own) made.Add(m); else kept[key] = m;
+            return m;
+        }
+
+        Transform Put(string what, Mesh mesh, Vector3 at, Transform under = null)
+        {
+            var go = new GameObject(what);
+            go.transform.SetParent(under != null ? under : transform, false);
+            go.transform.localPosition = at;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
+            return go.transform;
+        }
+
+        void Clean()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--) { var c = transform.GetChild(i).gameObject; c.SetActive(false); CellAssets.Kill(c); }
+            foreach (var m in made) CellAssets.Kill(m);
+            made.Clear();
+            movers.Clear();
+            models.Clear();
+            chain = null;
+            hull = weapon = null;
+        }
+
+        void OnDestroy() { foreach (var m in made) if (m != null) CellAssets.Kill(m); }
+
+        static bool Pair(DesignPart p) => p.Def.slot == PartSlot.Charm && Mathf.Abs(p.turn) > 9f && Mathf.Abs(p.turn) < 171f;
+        static bool Upright(string id) => id == "pennant" || id == "lantern";
+
+        /// apart: every part for itself, for the maker (nothing is shared then, and it can be built again and again).
+        public void Build(Design d, bool apart = false)
+        {
+            Clean();
+            own = apart;
+            design = d;
+            var s = shape = new Shape(d);
+            string key = apart ? "" : JsonUtility.ToJson(d);
+            var moves = d.In(PartSlot.Moves);
+            way = moves?.id;
+            var arms = d.In(PartSlot.Weapon);
+            var engine = d.In(PartSlot.Engine);
+            var still = new List<(DesignPart part, Action<Works> draw)>();
+            foreach (var p in d.parts)
+            {
+                var def = p.Def;
+                if (def == null) continue;
+                if (def.slot == PartSlot.Armour) still.Add((p, w => Armour(w, p.id, p.size, s, d)));
+                else if (def.slot == PartSlot.Engine || def.slot == PartSlot.Charm)
+                    still.Add((p, w =>
+                    {
+                        foreach (float side in Pair(p) ? new[] { 1f, -1f } : new[] { 1f })
+                        {
+                            float t = Mathf.Lerp(0.07f, 0.93f, p.along);
+                            var stand = def.slot == PartSlot.Engine || Upright(p.id) ? Matrix4x4.Translate(s.On(t, p.turn * side)) : Stand(s, t, p.turn * side);
+                            w.at = stand * Matrix4x4.Scale(new Vector3(side, 1f, 1f) * p.size);
+                            if (side < 0f) w.at = stand * Matrix4x4.Scale(Vector3.one * p.size);
+                            Thing(w, p.id, d);
+                            w.at = Matrix4x4.identity;
+                        }
+                    }));
+            }
+            // What the hull needs for its wheels.
+            if (moves != null) still.Add((moves, w => Axles(w, s, moves, d)));
+            hull = Put("hull", Mesh(key + "hull", w => { Hull(w, d, s); if (!apart) foreach (var (_, draw) in still) draw(w); }), Vector3.zero);
+            if (apart) foreach (var (p, draw) in still) models.Add((p, Put(p.id, Mesh("", draw), Vector3.zero, hull)));
+
+            if (arms != null)
+            {
+                weaponSize = arms.size;
+                weaponAt = arms.id == "ram" ? new Vector3(0f, s.ride + (s.body == 2 ? 0f : 0.06f), s.len * 0.5f - 0.1f) : s.On(Mathf.Lerp(0.1f, 0.9f, arms.along), 0f, -0.04f);
+                weapon = Put("weapon", Mesh(key + "arms", w => Thing(w, arms.id, d)), weaponAt, hull);
+                weapon.localScale = Vector3.one * arms.size;
+                if (apart) models.Add((arms, weapon));
+            }
+            engineAt = engine == null ? Vector3.zero : s.On(Mathf.Lerp(0.07f, 0.93f, engine.along), 0f) + V(-0.3f, 1.2f, -0.22f) * engine.size;
+            if (moves != null) Movers(key, s, moves, d, apart);
+
+            var box = new Bounds();
+            bool any = false;
+            foreach (var f in GetComponentsInChildren<MeshFilter>())
+            {
+                var b = f.sharedMesh.bounds;
+                var to = transform.worldToLocalMatrix * f.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++) { var q = to.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, V(i % 2 * 2 - 1, i / 2 % 2 * 2 - 1, i / 4 * 2 - 1))); if (any) box.Encapsulate(q); else box = new Bounds(q, Vector3.zero); any = true; }
+            }
+            Size = new Vector3(Mathf.Max(box.max.x, -box.min.x), box.max.y, Mathf.Max(box.max.z, -box.min.z));
+            gone = 0f;
+            Roll(0f);
+        }
+
+        static float[] Along(string id) => id switch { "bigwheels" => new[] { 0.2f, 0.8f }, "wheels" => new[] { 0.17f, 0.5f, 0.83f }, _ => new[] { 0.2f, 0.5f, 0.8f } };
+
+        static float Beside(Shape s, float t, float half) => Mathf.Max(s.Wide(t) * 0.96f, 0.62f) + half + 0.05f;
+
+        static void Axles(Works w, Shape s, DesignPart p, Design d)
+        {
+            foreach (float side in new[] { 1f, -1f })
+                switch (p.id)
+                {
+                    case "tracks":
+                    {
+                        float x = side * (s.Wide(0.5f) + 0.3f), len = s.len * 0.94f;
+                        w.Of(Craft.Kind.Wood, d.second).Box(V(x, s.roll * 0.55f, 0f), 0.3f, s.roll * 0.95f, len - 2f * s.roll);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            w.at = Matrix4x4.TRS(V(x, s.roll, (i - 1.5f) / 3f * (len - 2f * s.roll)), Quaternion.Euler(0f, 0f, 90f), Vector3.one);
+                            float r = s.roll * 0.82f;
+                            w.Of(Craft.Kind.Painted, d.main).Round(Vector3.down * 0.22f, 14, (0f, 0f), (0f, r), (0.44f, r), (0.44f, 0f));
+                            w.Of(Craft.Kind.Iron, Brass).Round(Vector3.down * 0.26f, 9, (0f, 0f), (0f, r * 0.35f), (0.52f, r * 0.35f), (0.52f, 0f));
+                            w.at = Matrix4x4.identity;
+                        }
+                        // A guard over the chain.
+                        w.Of(Craft.Kind.Painted, Color.Lerp(d.main, Color.black, 0.15f)).Box(V(x, s.roll * 2f + 0.13f, 0f), 0.62f, 0.06f, len - s.roll * 0.7f);
+                        break;
+                    }
+                    case "legs":
+                        foreach (float t in Along(p.id)) w.Of(Craft.Kind.Iron, Iron).Rod(V(0f, s.ride - 0.1f, (t - 0.5f) * s.len), V(side * (s.Wide(t) + 0.06f), s.ride - 0.1f, (t - 0.5f) * s.len), 0.1f);
+                        break;
+                    default:
+                        foreach (float t in Along(p.id))
+                        {
+                            float z = (t - 0.5f) * s.len, x = Beside(s, t, p.id == "bigwheels" ? 0.17f : 0.13f);
+                            w.Of(Craft.Kind.Iron, Iron).Rod(V(0f, s.roll, z), V(side * x, s.roll, z), 0.07f);
+                            w.Of(Craft.Kind.Wood, d.second).Rod(V(side * s.Wide(t) * 0.55f, s.ride - 0.2f, z), V(side * (x - 0.22f), s.roll, z), 0.075f);
+                            if (p.id != "bigwheels") continue;
+                            // Mudguards.
+                            var mid = V(side * x, s.roll, z);
+                            w.Of(Craft.Kind.Painted, Color.Lerp(d.main, Color.black, 0.15f));
+                            Vector3 Arc(float a, float r, float dx) => mid + V(dx, Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+                            float out_ = s.roll + 0.1f;
+                            w.Skin(3, 10, (u, v) => Arc(Mathf.Lerp(-1.15f, 1.15f, v), out_ + 0.04f, Mathf.Lerp(-0.23f, 0.23f, u)), v => mid);
+                            w.Skin(3, 10, (u, v) => Arc(Mathf.Lerp(-1.15f, 1.15f, v), out_, Mathf.Lerp(-0.23f, 0.23f, u)), v => mid + (Arc(Mathf.Lerp(-1.15f, 1.15f, v), out_, 0f) - mid) * 9f);
+                        }
+                        break;
+                }
+        }
+
+        void Movers(string key, Shape s, DesignPart p, Design d, bool apart)
+        {
+            if (p.id == "tracks")
+            {
+                chain = new Mesh[Phases];
+                for (int i = 0; i < Phases; i++) { int n = i; chain[i] = Mesh(key + "chain" + i, w => Chain(w, s.roll, s.len * 0.94f, n)); }
+            }
+            var shared = p.id == "tracks" ? chain[0] : Mesh(key + "roll", w => { if (p.id == "legs") Leg(w, s.ride - 0.1f, d); else Wheel(w, s.roll, p.id == "bigwheels", d); });
+            foreach (float side in new[] { 1f, -1f })
+            {
+                if (p.id == "tracks") { Add(Put("track", shared, V(side * (s.Wide(0.5f) + 0.3f), 0.05f, 0f)), side, 0f); continue; }
+                int i = 0;
+                foreach (float t in Along(p.id))
+                {
+                    float z = (t - 0.5f) * s.len;
+                    if (p.id == "legs") { var leg = Put("leg", shared, V(side * (s.Wide(t) + 0.06f), s.ride - 0.1f, z)); Add(leg, side, (i + (side > 0f ? 0 : 1)) % 2 * 0.5f); }
+                    else Add(Put("wheel", shared, V(side * Beside(s, t, p.id == "bigwheels" ? 0.17f : 0.13f), s.roll, z)), side, i * 0.13f);
+                    i++;
+                }
+            }
+            void Add(Transform t, float side, float turn) { movers.Add(new Mover { t = t, side = side, turn = turn, rest = t.localPosition }); if (apart) models.Add((p, t)); }
+        }
+
+        // ---------- Moving ----------
+
+        /// It has come this much further.
+        public void Roll(float metres)
+        {
+            gone += metres;
+            if (way == "tracks")
+            {
+                float len = shape.len * 0.94f, whole = 2f * (len - 2f * shape.roll) + 2f * Mathf.PI * shape.roll, each = whole / Mathf.RoundToInt(whole / 0.27f);
+                int k = (int)Mathf.Repeat(gone / each * Phases, Phases) % Phases;
+                foreach (var m in movers) m.t.GetComponent<MeshFilter>().sharedMesh = chain[k];
+            }
+            else if (way == "legs")
+                foreach (var m in movers)
+                {
+                    // Half the time on the ground going back, half in the air going forward.
+                    float k = Mathf.Repeat(gone / 1.5f + m.turn, 1f), reach = metres == 0f && gone == 0f ? 0f : 1f;
+                    float swing = (k < 0.5f ? 1f - 4f * k : 4f * k - 3f) * reach, lift = k < 0.5f ? 0f : Mathf.Sin((k - 0.5f) * 2f * Mathf.PI) * reach;
+                    m.t.localRotation = (m.side > 0f ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f)) * Quaternion.Euler(0f, -swing * 20f * m.side, lift * 17f);
+                }
+            else if (shape.roll > 0f) foreach (var m in movers) m.t.localRotation = Quaternion.Euler(gone / shape.roll * Mathf.Rad2Deg + m.turn * 360f, 0f, 0f);
+        }
+
+        /// A shot was fired: the weapon jumps back (a ram forward).
+        public void Kick(float much) => kick = much;
+        public float Aim { get; private set; }
+
+        /// Turns the weapon to this side (seen from the hull), and lets it come to rest. shake: how much the engine makes it tremble.
+        public void Step(float dt, float aim, float clock, float shake)
+        {
+            kick = Mathf.MoveTowards(kick, 0f, Mathf.Max(Mathf.Abs(kick), 0.08f) * 6f * dt);
+            if (hull != null) hull.localPosition = Vector3.up * (Mathf.Sin(clock * 31f) * 0.006f * shake + (way == "legs" ? 0f : Mathf.Abs(Mathf.Sin(gone * 1.9f)) * 0.012f));
+            if (weapon == null) return;
+            bool turns = design.In(PartSlot.Weapon).id != "ram";
+            Aim = Mathf.MoveTowardsAngle(Aim, turns ? aim : 0f, 170f * dt);
+            var turn = Quaternion.Euler(0f, Aim, 0f);
+            weapon.localRotation = turn;
+            weapon.localPosition = weaponAt + turn * Vector3.back * kick;
+        }
+
+        public Vector3 MuzzleAt => weapon != null ? weapon.TransformPoint(Muzzle(design.In(PartSlot.Weapon).id)) : transform.position + Vector3.up * 1.5f;
+        /// The chimney's mouth; null: it doesn't smoke.
+        public Vector3? Chimney => design.In(PartSlot.Engine)?.id == "kettle" ? hull.TransformPoint(engineAt) : (Vector3?)null;
+        public IEnumerable<Transform> Loose() { foreach (var m in movers) yield return m.t; if (weapon != null) yield return weapon; }
+    }
+}

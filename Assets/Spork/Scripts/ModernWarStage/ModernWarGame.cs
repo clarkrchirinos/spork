@@ -94,6 +94,8 @@ namespace Spork.ModernWarStage
             day = new GameObject("Day").AddComponent<DayCycle>();
             day.Init(cam, glowMaterial);
             day.top = world.Top;
+            // (So that the windows and lanterns of the city tell.)
+            day.deep = 0.2f;
             if (!first) { day.time = data.modern.time; day.Apply(); }
             finish = Gameplay.Finish.On(cam, Gameplay.Finish.Kind.Land);
             look = LandLook.Make(cam, world.Yours.root.GetComponent<Island>());
@@ -171,6 +173,7 @@ namespace Spork.ModernWarStage
         void Tell()
         {
             city.changed = false;
+            city.Plant();
             look.WearNone();
             city.Wear(look);
             look.WearDone();

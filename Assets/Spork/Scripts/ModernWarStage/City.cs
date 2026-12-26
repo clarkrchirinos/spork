@@ -55,9 +55,9 @@ namespace Spork.ModernWarStage
         /// Something was built up or a part of a building was finished (for dust and sounds).
         public Action<Building, bool> onPart;
 
-        Transform paving, flames, hearth;
+        Transform paving, planted, flames, hearth;
         Firelight fire;
-        Mesh pavingMesh;
+        Mesh pavingMesh, plantedMesh;
         readonly List<Mesh> made = new List<Mesh>();
         readonly List<Vector3> lamps = new List<Vector3>();
         float clock, nextLamps;
@@ -307,12 +307,20 @@ namespace Spork.ModernWarStage
             changed = true;
         }
 
+        /// Gardens, stalls and little trees, round what stands there now.
+        public void Plant()
+        {
+            if (planted != null) { made.Remove(plantedMesh); CellAssets.Kill(plantedMesh); CellAssets.Kill(planted.gameObject); }
+            plantedMesh = Keep(CityGardens.Plant(this).Build("gardens"));
+            planted = Show("gardens", plantedMesh);
+        }
+
         /// No grass and no flowers in the streets and under the houses.
         public void Wear(LandLook look)
         {
             look.Wear(at, Streets.Square + 0.3f);
-            foreach (var s in streets.all) for (int i = 0; i + 1 < s.way.Length; i += 2) look.WearPath(s.way[i], s.way[Mathf.Min(i + 2, s.way.Length - 1)], Streets.Half + 0.5f);
-            foreach (var b in buildings) look.Wear(b.at, b.Info.radius + 0.3f, 0.9f);
+            foreach (var s in streets.all) for (int i = 0; i + 1 < s.way.Length; i += 2) look.WearPath(s.way[i], s.way[Mathf.Min(i + 2, s.way.Length - 1)], Streets.Half + 0.25f);
+            foreach (var b in buildings) look.Wear(b.at, b.Info.radius * 0.92f, 0.9f);
         }
 
         /// Builds a whole city at once, all that there is room for (for trying things out, and for measuring).
@@ -353,6 +361,8 @@ namespace Spork.ModernWarStage
                 b.grown = Mathf.Min(1f, b.grown + dt / b.Info.time);
                 bool next = b.growth.Show(b.grown);
                 if (next || b.Done) onPart?.Invoke(b, b.Done);
+                // (Now it gets its garden.)
+                changed |= b.Done;
             }
             content = Mathf.MoveTowards(content, CityMoney.Wanted(this), CityMoney.Changes * dt);
             return ShellsADay() * dt / day;
@@ -363,9 +373,10 @@ namespace Spork.ModernWarStage
         {
             clock += dt;
             Firelight.Flicker(flames, clock, 0.95f);
-            fire.Set(hearth.position + Vector3.up * 1.6f, night, 0.9f, clock);
+            fire.Set(hearth.position + Vector3.up * 1.6f, night, Mathf.Lerp(0.9f, 0.5f, night), clock);
             look?.Fire(hearth.position, 0.7f, night, dt);
             foreach (var b in buildings) if (b.life != null) b.life.Set(night, clock);
+            Smoke(dt, night, look, focus);
             if (clock < nextLamps) return;
             nextLamps = clock + 0.4f;
             // (The lanterns nearest to where you look light up what is round them.)
@@ -373,9 +384,23 @@ namespace Spork.ModernWarStage
             if (night > 0.02f)
             {
                 lamps.Sort((p, q) => Flat(p - focus).sqrMagnitude.CompareTo(Flat(q - focus).sqrMagnitude));
-                foreach (var p in lamps) { if (shine.Count == Firelight.MostLamps) break; shine.Add(new Vector4(p.x, p.y, p.z, 8f)); }
+                foreach (var p in lamps) { if (shine.Count == Firelight.Room) break; shine.Add(new Vector4(p.x, p.y, p.z, 8.5f)); }
             }
-            Firelight.Lamps(shine, night);
+            Firelight.Lamps(shine, night, Firelight.Room, 0.95f);
+        }
+        /// Smoke from the chimneys: a lot where people work, a little where they live.
+        void Smoke(float dt, float night, LandLook look, Vector3 focus)
+        {
+            if (look == null || dt <= 0f) return;
+            foreach (var b in buildings)
+            {
+                if (!b.Done || b.kind != CityKind.Workshop && b.kind != CityKind.Home || (b.at - focus).sqrMagnitude > 70f * 70f) continue;
+                bool shop = b.kind == CityKind.Workshop;
+                if (look.puffs.R(0f, 1f) > dt * (shop ? 2.4f : 0.7f)) continue;
+                var from = b.body.TransformPoint(CityBuildings.Chimney(b.kind, b.look));
+                look.puffs.Add(from, Vector3.up * look.puffs.R(1.1f, 1.7f) + LandLook.Wind * look.puffs.R(0.9f, 1.5f), look.puffs.R(3f, 4.6f), shop ? 0.32f : 0.18f, look.puffs.R(0.9f, 1.3f) * (shop ? 1.3f : 0.8f),
+                    Color.Lerp(new Color(0.94f, 0.9f, 0.92f, shop ? 0.3f : 0.2f), new Color(0.62f, 0.56f, 0.72f, 0.1f), night));
+            }
         }
         readonly List<Vector4> shine = new List<Vector4>();
 

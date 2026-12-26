@@ -11,8 +11,15 @@ namespace Spork.ModernWarStage
     {
         readonly List<Vector3> verts = new List<Vector3>(), normals = new List<Vector3>();
         readonly List<Color> colours = new List<Color>();
-        /// What it is made of (see Craft.Kind), and how much it waves in the wind (flags).
-        readonly List<Vector2> kinds = new List<Vector2>();
+        /// Roof tiles, laid stones, and leaves: what only works are made of (as Craft.Kind goes on).
+        public const Craft.Kind Tiles = (Craft.Kind)8, Cobbles = (Craft.Kind)9, Leaves = (Craft.Kind)10;
+        /// How wide a tile and a laid stone is.
+        public const float TileWide = 0.44f, StoneWide = 0.62f;
+        /// What it is made of (see Craft.Kind), how much it waves in the wind (flags), and where on the surface it is, in metres
+        /// (across, and up the roof or along the street).
+        readonly List<Vector4> kinds = new List<Vector4>();
+        /// Where on the surface the corners of the next flat pieces are, if it isn't to be worked out.
+        public Vector2[] laid;
         readonly List<int> tris = new List<int>();
 
         /// Where the next pieces go.
@@ -32,14 +39,14 @@ namespace Spork.ModernWarStage
         }
         readonly List<(int vert, int tri)> parts = new List<(int, int)>();
 
-        int Point(Vector3 p, Vector3 n, float wave = 0f)
+        int Point(Vector3 p, Vector3 n, float wave = 0f, Vector2 on = default)
         {
             verts.Add(place.MultiplyPoint3x4(p));
             normals.Add(turned.MultiplyVector(n).normalized);
             var c = QualitySettings.activeColorSpace == ColorSpace.Linear ? colour.linear : colour;
             c.a = lamp ? 0f : 1f;
             colours.Add(c);
-            kinds.Add(new Vector2((float)kind, wave));
+            kinds.Add(new Vector4((float)kind, wave, on.x, on.y));
             return verts.Count - 1;
         }
 
@@ -49,7 +56,10 @@ namespace Spork.ModernWarStage
             var n = Vector3.Cross(c[1] - c[0], c[2] - c[0]).normalized;
             bool turn = Vector3.Dot(n, c[0] - inside) < 0f;
             int k = verts.Count;
-            foreach (var p in c) Point(p, turn ? -n : n);
+            if (turn) n = -n;
+            Vector3 across = Mathf.Abs(n.y) > 0.98f ? Vector3.right : Vector3.Cross(n, Vector3.up).normalized, up = Vector3.Cross(across, n);
+            if (up.y < 0f) up = -up;
+            for (int i = 0; i < c.Length; i++) Point(c[i], n, 0f, laid != null ? laid[i] : new Vector2(Vector3.Dot(c[i], across), Vector3.Dot(c[i], up)));
             for (int i = 1; i < c.Length - 1; i++) { tris.Add(k); tris.Add(turn ? k + i + 1 : k + i); tris.Add(turn ? k + i : k + i + 1); }
         }
 
@@ -84,25 +94,32 @@ namespace Spork.ModernWarStage
         /// Something round that stands up, wide as given at each height, smooth along it.
         public void Round(Vector3 foot, int sides, params (float high, float wide)[] rings)
         {
+            // (A whole number of tiles goes round.)
+            float broad = 0f, up = 0f, each = kind == Cobbles ? StoneWide : TileWide;
+            foreach (var ring in rings) broad = Mathf.Max(broad, ring.wide);
+            float girth = Mathf.Max(3f, Mathf.Round(2f * Mathf.PI * broad / each)) * each;
             for (int j = 0; j < rings.Length - 1; j++)
             {
                 var (h0, r0) = rings[j];
                 var (h1, r1) = rings[j + 1];
                 int k = verts.Count;
+                float slope = new Vector2(h1 - h0, r1 - r0).magnitude;
                 for (int i = 0; i <= sides; i++)
                 {
+                    float on = girth * i / sides;
                     float a = i * 2f * Mathf.PI / sides;
                     var way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     var n = way * (h1 - h0) + Vector3.up * (r0 - r1);
-                    Point(foot + way * r0 + Vector3.up * h0, n);
-                    Point(foot + way * r1 + Vector3.up * h1, n);
+                    Point(foot + way * r0 + Vector3.up * h0, n, 0f, new Vector2(on, up));
+                    Point(foot + way * r1 + Vector3.up * h1, n, 0f, new Vector2(on, up + slope));
                 }
+                up += slope;
                 for (int i = 0; i < sides; i++) { int a = k + i * 2; tris.AddRange(new[] { a, a + 1, a + 2, a + 2, a + 1, a + 3 }); }
             }
             var (top, wide) = rings[rings.Length - 1];
             if (wide < 0.01f) return;
             int mid = Point(foot + Vector3.up * top, Vector3.up);
-            for (int i = 0; i <= sides; i++) { float a = i * 2f * Mathf.PI / sides; Point(foot + new Vector3(Mathf.Cos(a) * wide, top, Mathf.Sin(a) * wide), Vector3.up); }
+            for (int i = 0; i <= sides; i++) { float a = i * 2f * Mathf.PI / sides; Point(foot + new Vector3(Mathf.Cos(a) * wide, top, Mathf.Sin(a) * wide), Vector3.up, 0f, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * wide); }
             for (int i = 1; i <= sides; i++) tris.AddRange(new[] { mid, mid + i + 1, mid + i });
         }
 
@@ -160,6 +177,9 @@ namespace Spork.ModernWarStage
                 }
             }
         }
+
+        /// How many corners it has so far.
+        public int Corners => verts.Count;
 
         public Mesh Build(string name)
         {

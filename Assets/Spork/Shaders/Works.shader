@@ -1,5 +1,6 @@
 // Whole streets, vehicles and flags of the modern war stage: many pieces in one mesh (see Works.cs). In each corner: its colour
-// (alpha 0: a window or a lamp, lit at night), what it is made of (TEXCOORD0 x, as in Craft.shader), and how much it waves (y).
+// (alpha 0: a window or a lamp, lit at night), what it is made of (TEXCOORD0 x, as in Craft.shader; 8 roof tiles, 9 laid stones,
+// 10 leaves), how much it waves (y), and where on the surface it is, in metres (zw).
 Shader "Spork/Works"
 {
     Properties
@@ -38,8 +39,8 @@ Shader "Spork/Works"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
             #include "Space.hlsl"
-            struct A { float4 pos : POSITION; float3 normal : NORMAL; half4 color : COLOR; float2 kind : TEXCOORD0; };
-            struct V { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; half4 color : COLOR; float3 own : TEXCOORD2; float3 ownNormal : TEXCOORD3; float3 more : TEXCOORD4; };
+            struct A { float4 pos : POSITION; float3 normal : NORMAL; half4 color : COLOR; float4 kind : TEXCOORD0; };
+            struct V { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; half4 color : COLOR; float3 own : TEXCOORD2; float3 ownNormal : TEXCOORD3; float3 more : TEXCOORD4; float2 on : TEXCOORD5; };
             V vert(A a)
             {
                 V o;
@@ -50,8 +51,30 @@ Shader "Spork/Works"
                 o.color = a.color;
                 o.own = a.pos.xyz;
                 o.ownNormal = a.normal;
-                o.more = float3(a.kind, ComputeFogFactor(o.pos.z));
+                o.on = a.kind.zw;
+                o.more = float3(a.kind.xy, ComputeFogFactor(o.pos.z));
                 return o;
+            }
+            float Hash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            // Tiles with round ends, each row lying over the one below it. x = how high it stands there, y = its own shade.
+            half2 RoofTiles(float2 on)
+            {
+                float2 q = on / float2(0.44, 0.36);
+                float row = floor(q.y), y = q.y - row, x = frac(q.x + 0.5 * fmod(abs(row), 2));
+                // (Below its round end the next one down is seen.)
+                if (y < 0.34 * pow(abs(x * 2 - 1), 2.4)) { row -= 1; y += 1; }
+                float2 id = float2(floor(q.x + 0.5 * fmod(abs(row), 2)), row);
+                x = frac(q.x + 0.5 * fmod(abs(row), 2)) * 2 - 1;
+                return half2(saturate(1.15 - y) * (1 - 0.35 * x * x), Hash(id));
+            }
+            // Stones laid in rows, with earth in the gaps.
+            half2 LaidStones(float2 on)
+            {
+                float2 q = on / float2(0.62, 0.5);
+                float row = floor(q.y);
+                q.x += 0.5 * fmod(abs(row), 2) + (Hash(float2(row, 3)) - 0.5) * 0.3;
+                float2 id = floor(q), e = abs(frac(q) - 0.5) * 2, r = max(e - 0.72, 0) / 0.28;
+                return half2(1 - smoothstep(0.45, 1, length(r)), Hash(id));
             }
             half4 frag(V i) : SV_Target
             {
@@ -76,13 +99,35 @@ Shader "Spork/Works"
                     float above = w.y - LandHeight(w.xz);
                     if (above > -1.2) c *= lerp(half3(0.62, 0.52, 0.47), 1, smoothstep(-0.05, 0.9, above));
                 }
+                // What is laid piece by piece: its pieces are seen as long as they are bigger than a dot of the picture.
+                if (kind == 8 || kind == 9)
+                {
+                    float2 d = fwidth(i.on);
+                    float fine = saturate(1.35 - max(d.x, d.y) * 5);
+                    half2 k = kind == 8 ? RoofTiles(i.on) : LaidStones(i.on);
+                    c *= kind == 8 ? lerp(0.86, lerp(0.42, 1, smoothstep(0.08, 0.5, k.x)) * (0.8 + 0.38 * k.y), fine)
+                        : lerp(0.86, lerp(0.42, 1, k.x) * (0.76 + 0.44 * k.y), fine);
+                    c = lerp(c, c * half3(1.1, 0.98, 0.86), (frac(k.y * 7.3) - 0.3) * fine);
+                    // (The height leans the light, as it changes from dot to dot.)
+                    float3 dx = ddx(w), dy = ddy(w), r1 = cross(dy, n), r2 = cross(n, dx);
+                    float det = dot(dx, r1);
+                    float3 g = sign(det) * (ddx(k.x) * r1 + ddy(k.x) * r2) * (kind == 8 ? 0.07 : 0.05) * fine * saturate(1.4 - far / 45);
+                    n = normalize(max(abs(det), 1e-7) * n - g);
+                    rough = kind == 8 ? 0.56 : 0.74;
+                }
+                if (kind == 10)
+                {
+                    float leafy = saturate(1.5 - far / 50);
+                    if (leafy > 0) c *= lerp(0.9, LeafShapes(i.own * 5.5, m) * 1.15, leafy);
+                    rough = 0.7;
+                }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 Real s = RealSurface(kind == 7 ? saturate(c * 1.25 + 0.06) : c, n, w, i.pos.xy, rough);
                 s.metal = metal;
-                s.wrap = kind == 3 ? 0.25 : 0;
+                s.wrap = kind == 3 ? 0.25 : kind == 10 ? 0.35 : 0;
                 s.lamps = FireLight(w, n);
                 half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz));
-                o += (1 - i.color.a) * c * _SporkSunTo.w * 3.2;
+                o += (1 - i.color.a) * i.color.rgb * half3(1.35, 0.52, 0.1) * _SporkSunTo.w * 2.6;
                 return half4(RealAir(o, w, i.more.z), 1);
             }
             ENDHLSL

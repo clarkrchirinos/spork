@@ -313,6 +313,16 @@ namespace Spork.EditorTools
                 Say(c.Count(CityKind.Joy) == 0, "nothing can be built on another island");
                 g.tools.Cancel();
 
+                // Night: the real sun goes (not some fire), the lanterns come.
+                float noon = g.day.sun.intensity, clock = g.day.time;
+                bool dark = Shader.GetGlobalInteger("_SporkLampCount") == 0;
+                g.day.time = 0.75f;
+                Pass(g, 1f);
+                Say(g.day.sun.type == LightType.Directional && g.day.sun.intensity < noon * 0.8f && dark && Shader.GetGlobalInteger("_SporkLampCount") > 0, $"at night the sun is gone ({noon:0.0}, {g.day.sun.intensity:0.0}) and {Shader.GetGlobalInteger("_SporkLampCount")} lanterns burn");
+                g.day.time = clock;
+                // Gardens: only where there is room, and they make way.
+                Say(CityGardens.Plant(g.city).Corners > 500, "there are gardens and stalls");
+
                 // People.
                 Pass(g, 60f, 0.1f);
                 bool feet = g.folk.all.All(o => Mathf.Abs(o.at.y - g.world.Height(o.at.x, o.at.z)) < 0.3f && g.world.Depth(o.at.x, o.at.z) < 0f);
@@ -382,6 +392,27 @@ namespace Spork.EditorTools
             Debug.Log(DayCheck + "saves check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
+        /// Only the pictures by night.
+        public static void RenderCityNight()
+        {
+            string outDir = Path.GetFullPath("Logs/previews");
+            try
+            {
+                var g = OpenModernStage(1, true);
+                g.day.time = 0.75f;
+                Pass(g, 6f);
+                UiKit.CaptureWith(g.hud.canvas, g.cam);
+                foreach (var (name, far, yaw) in new[] { ("night", 60f, 0f), ("night-low", 32f, 60f), ("night-far", 260f, 0f) })
+                {
+                    g.LookAt(g.Home, far, yaw);
+                    Pass(g, 0.6f);
+                    Object.FindAnyObjectByType<SkyLight>().Whole();
+                    for (int i = 0; i < 6; i++) Render(g.cam, Path.Combine(outDir, "city-" + name + ".png"));
+                }
+            }
+            finally { SaveGame.pathOverride = null; AutoSave.On = false; Time.timeScale = 1f; Island.Use(0); }
+        }
+
         /// Pictures of your city: at the start, while building, the cards, everything built, by night, and each building from near.
         [MenuItem("Spork/Render City Previews")]
         public static void RenderCityPreviews()
@@ -398,6 +429,8 @@ namespace Spork.EditorTools
                     Canvas.ForceUpdateCanvases();
                     g.Step(0.02f);
                     Canvas.ForceUpdateCanvases();
+                    // (The light from the sky, which in the running game comes by itself.)
+                    Object.FindAnyObjectByType<SkyLight>().Whole();
                     for (int i = 0; i < 6; i++) Render(g.cam, Path.Combine(outDir, "city-" + name + ".png"));
                 }
                 Pass(g, 14f);
@@ -427,7 +460,9 @@ namespace Spork.EditorTools
                 }
                 foreach (var (b, i) in g.city.buildings.Where(k => k.kind == CityKind.Joy).Select((b, i) => (b, i))) Take("joy-" + i, b.at, 20f, b.yaw + 180f + 25f);
                 g.day.time = 0.75f;
+                Pass(g, 1f);
                 Take("night", g.Home, 60f);
+                Take("night-low", g.Home, 32f, 60f);
                 Debug.Log("[Spork] city pictures done");
             }
             finally { SaveGame.pathOverride = null; AutoSave.On = false; Time.timeScale = 1f; Island.Use(0); }

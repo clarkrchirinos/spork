@@ -1,10 +1,10 @@
-// The light of the tribe's campfire, and up to twelve small lights at night (torches, doorways, fires far off), set by the
+// The light of the tribe's campfire, and up to 32 small lights at night (torches, doorways, fires far off), set by the
 // game for every shader at once (all zero where there are none).
 #ifndef SPORK_FIRE_LIGHT
 #define SPORK_FIRE_LIGHT
 float4 _SporkFireAt;    // where it is, and how far it reaches
 half4 _SporkFireColor;
-float4 _SporkLamps[12]; // where, and how far it reaches
+float4 _SporkLamps[32]; // where, and how far it reaches
 half4 _SporkLampColor;
 int _SporkLampCount;
 

@@ -177,12 +177,13 @@ namespace Spork.ModernWarStage
 
         // ---------- What they look like ----------
 
-        static readonly Color Paved = new Color(0.62f, 0.55f, 0.47f), Edge = new Color(0.44f, 0.39f, 0.36f);
+        static readonly Color Paved = new Color(0.8f, 0.7f, 0.58f), Dark = new Color(0.52f, 0.45f, 0.42f), Edge = new Color(0.72f, 0.66f, 0.6f);
         const float Above = 0.16f;
 
-        Vector3 Lay(Vector3 p, float up = Above) => new Vector3(p.x - mid.x, isle.Height(p.x, p.z) + up - mid.y, p.z - mid.z);
+        /// A place on the land, seen from the middle of the city.
+        public Vector3 Lay(Vector3 p, float up = Above) => new Vector3(p.x - mid.x, isle.Height(p.x, p.z) + up - mid.y, p.z - mid.z);
 
-        Vector3 Side(Vector3[] w, int i) => Vector3.Cross(Vector3.up, Flat(w[Mathf.Min(i + 1, w.Length - 1)] - w[Mathf.Max(i - 1, 0)]).normalized);
+        public static Vector3 Side(Vector3[] w, int i) => Vector3.Cross(Vector3.up, Flat(w[Mathf.Min(i + 1, w.Length - 1)] - w[Mathf.Max(i - 1, 0)]).normalized);
 
         /// One street, seen from the middle of the city. bare: only its stones (while it is being pulled).
         public void Draw(Works w, Street s, int number, bool bare)
@@ -191,18 +192,32 @@ namespace Spork.ModernWarStage
             var way = s.way;
             // (A hair higher than the one it comes from, or the two would flicker.)
             float up = Above + (number % 5 + 1) * 0.004f;
-            w.Of(Craft.Kind.Stone, Paved);
+            w.Of(Works.Cobbles, Paved);
             void Four(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { w.Flat(under, a, b, c); w.Flat(under, a, c, d); }
+            var on = new Vector2[3];
+            // (Rows of stones lie across the street, wherever it goes.)
+            void Laid(Vector3 a, Vector3 b, Vector3 c, Vector2 p, Vector2 q, Vector2 r) { (on[0], on[1], on[2]) = (p, q, r); w.laid = on; w.Flat(under, a, b, c); w.laid = null; }
+            float gone = 0f;
             for (int i = 0; i + 1 < way.Length; i++)
             {
                 Vector3 p = way[i], q = way[i + 1], r = Side(way, i) * Half, t = Side(way, i + 1) * Half;
-                Four(Lay(p - r, up), Lay(q - t, up), Lay(q, up), Lay(p, up));
-                Four(Lay(p, up), Lay(q, up), Lay(q + t, up), Lay(p + r, up));
+                float next = gone + Far(p, q);
+                foreach (float e in new[] { -1f, 1f })
+                {
+                    Vector3 a = Lay(p, up), b = Lay(q, up), c = Lay(q + t * e, up), d = Lay(p + r * e, up);
+                    Laid(a, b, c, new Vector2(0f, gone), new Vector2(0f, next), new Vector2(Half * e, next));
+                    Laid(a, c, d, new Vector2(0f, gone), new Vector2(Half * e, next), new Vector2(Half * e, gone));
+                }
+                gone = next;
             }
             // A round end.
             var end = way[way.Length - 1];
             var side = Side(way, way.Length - 1) * Half;
-            for (int k = 0; k < 6; k++) w.Flat(under, Lay(end, up), Lay(end + Quaternion.Euler(0f, -k * 30f, 0f) * side, up), Lay(end + Quaternion.Euler(0f, -k * 30f - 30f, 0f) * side, up));
+            for (int k = 0; k < 6; k++)
+            {
+                Vector2 Round(int i) => new Vector2(Mathf.Cos(i * Mathf.PI / 6f) * Half, gone + Mathf.Sin(i * Mathf.PI / 6f) * Half);
+                Laid(Lay(end, up), Lay(end + Quaternion.Euler(0f, -k * 30f, 0f) * side, up), Lay(end + Quaternion.Euler(0f, -k * 30f - 30f, 0f) * side, up), new Vector2(0f, gone), Round(k), Round(k + 1));
+            }
             if (bare) return;
             // Kerbs, where no other street comes in.
             w.Of(Craft.Kind.Stone, Edge);
@@ -218,7 +233,7 @@ namespace Spork.ModernWarStage
         }
 
         /// No other street (nor the square) is there.
-        bool Free(Vector3 p, int but)
+        public bool Free(Vector3 p, int but = -2)
         {
             if (Far(p, mid) < Square) return false;
             for (int s = 0; s < all.Count; s++)
@@ -235,15 +250,25 @@ namespace Spork.ModernWarStage
             lamps.Clear();
             var w = new Works();
             var under = Vector3.down * 500f;
-            w.Of(Craft.Kind.Stone, Paved);
-            const int round = 44, rings = 7;
+            const int round = 48, rings = 11;
             Vector3 P(float r, int i) { float a = i * 2f * Mathf.PI / round; return Lay(mid + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r)); }
+            var on = new Vector2[3];
             for (int j = 0; j < rings; j++)
             {
                 float r0 = Square * j / rings, r1 = Square * (j + 1) / rings;
-                // (Every other ring is laid with darker stones.)
-                w.Of(Craft.Kind.Stone, j % 3 == 1 ? Color.Lerp(Paved, Edge, 0.45f) : j == 5 ? Color.Lerp(Paved, c.main, 0.22f) : Paved);
-                for (int i = 0; i < round; i++) { if (j > 0) w.Flat(under, P(r0, i), P(r1, i), P(r0, i + 1)); w.Flat(under, P(r1, i), P(r1, i + 1), P(r0, i + 1)); }
+                // (A whole number of stones goes round each ring.)
+                float each = Mathf.Max(6f, Mathf.Round(Mathf.PI * (r0 + r1) / Works.StoneWide)) * Works.StoneWide / round;
+                for (int i = 0; i < round; i++)
+                {
+                    // Dark round the fire; then a wheel of light and dark stones, between two rings in the colour of the city.
+                    bool ray = i / 3 % 2 == 0;
+                    w.Of(Works.Cobbles, j < 2 ? Dark : j == 3 || j == 8 ? Color.Lerp(Paved, c.main, 0.55f) : j > 3 && j < 8 ? ray ? Paved : Color.Lerp(Paved, Dark, 0.55f) : j == rings - 1 ? Dark : Paved);
+                    void Laid(Vector3 a, Vector3 b, Vector3 d, Vector2 p, Vector2 q, Vector2 r) { (on[0], on[1], on[2]) = (p, q, r); w.laid = on; w.Flat(under, a, b, d); w.laid = null; }
+                    Vector2 In(int k) => new Vector2(each * k, r0);
+                    Vector2 Out(int k) => new Vector2(each * k, r1);
+                    if (j > 0) Laid(P(r0, i), P(r1, i), P(r0, i + 1), In(i), Out(i), In(i + 1));
+                    Laid(P(r1, i), P(r1, i + 1), P(r0, i + 1), Out(i), Out(i + 1), In(i + 1));
+                }
             }
             for (int s = 0; s < all.Count; s++) Draw(w, all[s], s, false);
             // A lantern every few steps, now on one side and now on the other.

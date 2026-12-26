@@ -46,20 +46,20 @@ namespace Spork.TribeStage
             Shader.SetGlobalInteger(LampCountId, 0);
         }
 
-        /// The most small lights there can be at once.
-        public const int MostLamps = 12;
-        static readonly Vector4[] lamps = new Vector4[MostLamps];
+        /// The most small lights a village has at once, and the most there is room for (a city seen from above).
+        public const int MostLamps = 12, Room = 32;
+        static readonly Vector4[] lamps = new Vector4[Room];
         static readonly int LampsId = Shader.PropertyToID("_SporkLamps"), LampCountId = Shader.PropertyToID("_SporkLampCount"), LampColorId = Shader.PropertyToID("_SporkLampColor");
 
         /// The small lights of the night (where, and how far each reaches): the first few of them light everything near them.
-        public static void Lamps(List<Vector4> all, float night)
+        public static void Lamps(List<Vector4> all, float night, int most = MostLamps, float strong = 1f)
         {
-            int n = night > 0.02f ? Mathf.Min(all.Count, MostLamps) : 0;
+            int n = night > 0.02f ? Mathf.Min(all.Count, Mathf.Min(most, Room)) : 0;
             for (int i = 0; i < n; i++) lamps[i] = all[i];
             Shader.SetGlobalInteger(LampCountId, n);
             if (n == 0) return;
             Shader.SetGlobalVectorArray(LampsId, lamps);
-            Shader.SetGlobalColor(LampColorId, Colour.linear * (1.5f * night));
+            Shader.SetGlobalColor(LampColorId, Colour.linear * (1.5f * night * strong));
         }
 
         /// Flames as big as a campfire's (scale them for others).

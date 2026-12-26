@@ -164,7 +164,7 @@ namespace Spork.ModernWarStage
             }
             if (low < 0.5f || high - low > 3.2f) return;
             w.at = Matrix4x4.TRS(new Vector3(at.x, high + 0.15f - c.at.y, at.z), Quaternion.Euler(0f, turn, 0f), Vector3.one);
-            CityBuildings.House(w, shape, big, high - low + 0.9f, new CityBuildings.Colours { main = main, second = second, walls = walls });
+            CityBuildings.House(w, shape, big, high - low + 0.9f, new CityBuildings.Colours { main = main, second = second, walls = walls, accent = CityBuildings.Colours.Against(main) });
             w.at = Matrix4x4.identity;
         }
 

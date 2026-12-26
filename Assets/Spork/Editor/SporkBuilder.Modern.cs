@@ -19,7 +19,7 @@ namespace Spork.EditorTools
         const string ModernScenePath = Root + "/Scenes/ModernWarStage.unity";
 
         /// Runs the checks of the modern war stage's sea and its pictures, in one go.
-        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernSpeed, RenderModernPreviews });
+        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernStart, CheckCityWork, CheckModernSaves, CheckModernSpeed, RenderModernPreviews, RenderCityPreviews });
 
         /// Makes the modern war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build Modern War Stage")]

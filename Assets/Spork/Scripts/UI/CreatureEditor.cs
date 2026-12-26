@@ -156,6 +156,8 @@ namespace Spork.UI
         // The secret species and tribe makers.
         SpeciesEntry entry;
         System.Action<SpeciesEntry> makerDone;
+        /// Why it can't be handed back yet, in words for the designer (null: it can).
+        System.Func<CreatureDesign, string> notYet;
         public bool MakerMode => makerDone != null;
 
         public bool NewCreature { get; private set; }
@@ -713,25 +715,29 @@ namespace Spork.UI
         {
             entry = e.Clone();
             makerDone = done;
+            notYet = null;
             var all = new List<string>();
             foreach (var p in CreaturePartCatalog.All) all.Add(p.id);
             Open(entry.design, 99999, all);
         }
 
-        /// The same for a tribe's creature: there is no kind to pick.
-        public void OpenForTribe(CreatureDesign d, System.Action<CreatureDesign> done)
+        /// The same for a tribe's or a civilization's creature: there is no kind to pick. With notYet, Done only works once it
+        /// has no complaint.
+        public void OpenForTribe(CreatureDesign d, System.Action<CreatureDesign> done, System.Func<CreatureDesign, string> notYet = null)
         {
             OpenForMaker(new SpeciesEntry { design = d }, e => done(e.design));
+            this.notYet = notYet;
             kindBox.gameObject.SetActive(false);
         }
 
         public void Close()
         {
-            if (!MakerMode && CreatureStats.From(working).diet == Diet.None)
+            string trouble = MakerMode ? notYet?.Invoke(working) : CreatureStats.From(working).diet == Diet.None ? NoMouth : null;
+            if (trouble != null)
             {
                 DropHeld();
                 warnUntil = Time.unscaledTime + 4f;
-                infoText.text = NoMouth;
+                infoText.text = trouble;
                 infoText.color = CreatorLook.Warn;
                 return;
             }

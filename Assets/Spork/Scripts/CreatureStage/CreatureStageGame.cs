@@ -50,6 +50,7 @@ namespace Spork.CreatureStage
         public CreatureEditor editor;
         public SpeciesMaker maker;
         public TribeMaker tribeMaker;
+        public CivMaker civMaker;
         /// Pictures of the parts for the editor's list (made by the builder; named by part id).
         public Texture2D[] partIcons;
         /// The parts found so far: the starter extras, the parts the fish brought, and whatever has been found since.
@@ -80,6 +81,8 @@ namespace Spork.CreatureStage
         public const string MakerCode = "sporklnd";
         /// Typing this while walking opens the designer's tribe maker (the strangers who land in the tribe stage).
         public const string TribeCode = "sporktrb";
+        /// Typed while walking, this opens the maker for the modern war stage's civilizations.
+        public const string CivCode = "sporkciv";
         /// Typing these while walking starts a meteor shower, or a fire (for testing).
         public const string StarsCode = "skyfall", BurnCode = "wildfire";
         /// Typing this while walking fills the brain bar and goes straight to the hilltop scene and the tribe stage (for testing).
@@ -153,6 +156,8 @@ namespace Spork.CreatureStage
             maker.Init(this);
             tribeMaker = new GameObject("Tribe maker").AddComponent<TribeMaker>();
             tribeMaker.Init(this);
+            civMaker = new GameObject("Civilization maker").AddComponent<CivMaker>();
+            civMaker.Init(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.onSave = Save;
@@ -355,7 +360,7 @@ namespace Spork.CreatureStage
             editor.Open(design, dna, unlocked, newCreature, lastTime);
         }
 
-        // ---------- The secret species and tribe makers ----------
+        // ---------- The secret species, tribe and civilization makers ----------
 
         public void OpenMaker()
         {
@@ -367,6 +372,12 @@ namespace Spork.CreatureStage
         {
             LeaveIsland();
             tribeMaker.Show(true);
+        }
+
+        public void OpenCivMaker()
+        {
+            LeaveIsland();
+            civMaker.Show(true);
         }
 
         /// Out of the walking view, into a maker's list.
@@ -386,6 +397,7 @@ namespace Spork.CreatureStage
         {
             maker.Show(false);
             tribeMaker.Show(false);
+            civMaker.Show(false);
             hud.Show(true);
             cam.follow = true;
             cam.Snap();
@@ -412,6 +424,17 @@ namespace Spork.CreatureStage
                 done(saved);
                 tribeMaker.Show(true);
             });
+        }
+
+        /// The same for a civilization's creature. The creator only closes once it has a name of its own.
+        public void EditCiv(Spork.ModernWarStage.CivEntry e, System.Action<CreatureDesign> done)
+        {
+            civMaker.Show(false);
+            editor.OpenForTribe(e.design, saved =>
+            {
+                done(saved);
+                civMaker.Show(true);
+            }, d => Spork.ModernWarStage.CivLibrary.NameTrouble(d.name, e));
         }
 
         /// The editor's Walk!: the creature takes its new shape and stands at its nest.
@@ -1106,6 +1129,11 @@ namespace Spork.CreatureStage
             {
                 typed = "";
                 OpenTribeMaker();
+            }
+            else if (typed.EndsWith(CivCode))
+            {
+                typed = "";
+                OpenCivMaker();
             }
             else if (typed.EndsWith(StarsCode) || typed.EndsWith(BurnCode))
             {

@@ -9,12 +9,13 @@ using UnityEngine;
 namespace Spork.ModernWarStage
 {
     /// Somebody to fight, until the other peoples really live (piece 6): a lookout of one of them on the free place of your island,
-    /// and now and then a boat that brings vehicles ashore. At first nobody comes, then one at a time, and slowly more.
+    /// and now and then boats that sail over from another city and bring vehicles ashore. At first nobody comes, then one at a time,
+    /// and slowly more.
     public class Raids
     {
         /// Seconds from your first yard or tower to the first one, and from the end of one to the next (and as much again at random).
         public const float First = 480f, Between = 330f, Spread = 150f;
-        public const int MostAtOnce = 6, LookoutShells = 150;
+        public const int MostAtOnce = 8, LookoutShells = 150;
         /// How far from the city they land, at least and at most.
         const float NearLanding = 65f, FarLanding = 230f;
 
@@ -63,25 +64,8 @@ namespace Spork.ModernWarStage
             var look = CityBuildings.Colours.Of(colour);
             var home = Vector3.ProjectOnPlane(City.at - lookout, Vector3.up).normalized;
             float yaw = Quaternion.LookRotation(home).eulerAngles.y;
-            // Free, level ground near a wanted spot.
             var taken = new List<(Vector3 at, float room)>();
-            Vector3? Free(Vector3 want, float room)
-            {
-                for (int i = 0; i < 70; i++)
-                {
-                    float a = i * 2.39996f, r = 1.15f * Mathf.Sqrt(i);
-                    var p = want + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
-                    p.y = isle.Height(p.x, p.z);
-                    if (isle.Depth(p.x, p.z) > -0.5f || isle.Blocked(p, room) || taken.Exists(t => (t.at - p).magnitude < t.room + room + 0.4f)) continue;
-                    float low = p.y, high = p.y;
-                    for (int k = 0; k < 8; k++) { float b = k * Mathf.PI / 4f, h = isle.Height(p.x + Mathf.Cos(b) * room, p.z + Mathf.Sin(b) * room); low = Mathf.Min(low, h); high = Mathf.Max(high, h); }
-                    if (high - low > 3f) continue;
-                    taken.Add((p, room));
-                    p.y = high + 0.12f;
-                    return p;
-                }
-                return null;
-            }
+            Vector3? Free(Vector3 want, float room) => Towns.Level(isle, want, room, taken);
             var side = Vector3.Cross(Vector3.up, home);
             foreach (float s in new[] { 1f, -1f })
                 if (Free(lookout + home * 7f + side * s * 7.5f, 2.4f) is Vector3 p)
@@ -129,6 +113,7 @@ namespace Spork.ModernWarStage
             var puffs = game.look.puffs;
             for (int i = 0; i < 16; i++) puffs.Add(f.at + Vector3.up * R(0.3f, f.high * 0.8f) + Quaternion.Euler(0f, R(0f, 360f), 0f) * Vector3.forward * R(0.3f, 2f), Vector3.up * R(0.3f, 1.4f) + Quaternion.Euler(0f, R(0f, 360f), 0f) * Vector3.forward * R(0.5f, 2.4f), R(1.6f, 3f), 0.7f, R(1.6f, 2.8f), new Color(0.84f, 0.77f, 0.7f, 0.55f));
             game.sounds.War("Gate", f.at, 0.7f, 0.2f);
+            if (f.town != null) { game.towns.Fallen(f); return; }
             if (f.building == null)
             {
                 Fleet.forts.Remove(f);
@@ -145,15 +130,17 @@ namespace Spork.ModernWarStage
                 (f.building.grown, f.building.hurt) = (0.02f, 0f);
                 f.building.growth?.Show(0.02f);
                 game.city.changed = true;
-                game.hud.events.Add("One of your towers has fallen. It is built again when they are gone.", 10f, true);
+                game.hud.events.Add(City.owner == 0 ? "One of your towers has fallen. It is built again when they are gone." : "A tower of your city is down.", 10f, City.owner == 0);
                 return;
             }
-            // (A city can't be lost yet: that comes with the boats.)
+            City.hall = 0f;
+            if (City.owner != 0) { game.hud.events.Add("The gate of your city is broken. Stay there: when nobody defends it any more, your flag goes up.", 14f); return; }
+            if (M.raids >= OnlyShells) { game.hud.events.Add("They have broken the gate of <b>your city hall</b>! Drive them away before their flag is up.", 16f, true); return; }
             f.strength = f.most * (City.hall = 0.25f);
             int loot = Mathf.FloorToInt(Mathf.Min(120f, game.Shells * 0.25f));
             game.Shells -= loot;
             game.hud.events.Add($"They broke the gate of the city hall and took {loot} shells. Now they drive home. Towers would help.", 16f, true);
-            foreach (var v in raiders.ToList()) SendHome(v);
+            retreat = true;
         }
 
         void Taken()
@@ -176,7 +163,7 @@ namespace Spork.ModernWarStage
         }
 
         /// The next new parts for the maker. Gives back what they are called.
-        List<string> Find(int many)
+        public List<string> Find(int many)
         {
             var names = new List<string>();
             foreach (var id in DesignParts.Won) if (names.Count < many && !M.parts.Contains(id)) { M.parts.Add(id); names.Add(DesignParts.Of(id).name); }
@@ -185,13 +172,21 @@ namespace Spork.ModernWarStage
 
         // ---------- The raids ----------
 
-        public readonly List<Vehicle> raiders = new List<Vehicle>();
-        class Boat { public Transform body; public Vector3 sea, shore, land; public float k; public int stage; public List<(Design design, VehicleBody body)> cargo = new List<(Design, VehicleBody)>(); public int side; }
-        Boat boat;
-        Mesh boatMesh;
+        /// Those of them who come ashore (also while they are still on board), and their boats.
+        public readonly List<Vehicle> raiders = new List<Vehicle>(), boats = new List<Vehicle>();
+        /// The first of them only want shells. After those they want a whole city.
+        public const int OnlyShells = 2;
+        /// Seconds of warning there are at least, how long they fight before they give up, and how many each boat carries.
+        public const float Warning = 42f, Patience = 330f;
+        const int EachBoat = 3;
+        Vector3 origin;
+        Town prey;
         int fought;
-        public bool Going => boat != null || raiders.Count > 0;
-        public Vector3? BoatAt => boat?.body.position;
+        bool retreat, homeward;
+        float clock;
+        public bool Going => boats.Count > 0 || raiders.Count > 0;
+        public bool Leaving => Going && homeward;
+        public Vector3? BoatAt => boats.Count > 0 ? boats[0].at : (Vector3?)null;
         /// Seconds until the next one.
         public float Wait => M.raidIn;
 
@@ -199,134 +194,140 @@ namespace Spork.ModernWarStage
         {
             guards.RemoveAll(g => !g.Stands && g.order != Vehicle.Order.Leave || g.body == null);
             if (LookoutStands && guards.TrueForAll(g => !g.Stands)) Taken();
-            foreach (var v in raiders.Concat(guards).ToList())
-                if (v.order == Vehicle.Order.Leave && !v.Moving)
-                {
-                    if (raiders.Contains(v) && boat != null && boat.stage != 1) continue;
-                    game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
-                    raiders.Remove(v);
-                    guards.Remove(v);
-                    Fleet.Remove(v);
-                }
+            foreach (var v in guards.ToList()) if (v.order == Vehicle.Order.Leave && !v.Moving) { guards.Remove(v); Vanish(v); }
             raiders.RemoveAll(v => v.strength <= 0f);
-            if (boat != null) { Sail(dt); return; }
-            if (City.Count(CityKind.Yard, true) + City.Count(CityKind.Tower, true) == 0) return;
+            boats.RemoveAll(v => v.strength <= 0f);
+            if (Going) { Raid(dt); return; }
+            if (City.owner == 0 ? City.Count(CityKind.Yard, true) + City.Count(CityKind.Tower, true) == 0 && !game.towns.Yours.Any() : !game.towns.Yours.Any()) return;
             if (M.raidIn <= 0f && M.raids == 0) M.raidIn = First;
-            if ((M.raidIn -= dt) <= 0f) { Start(); if (boat == null) M.raidIn = 60f; }
+            if ((M.raidIn -= dt) <= 0f) { Start(); if (!Going) M.raidIn = 60f; }
+        }
+
+        void Vanish(Vehicle v)
+        {
+            game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
+            Fleet.Remove(v);
         }
 
         /// How many come next.
         public int Next => Mathf.Min(MostAtOnce, 1 + M.raids / 2);
 
-        /// Which shore they can land at.
-        bool Landing(out Vector3 shore, out Vector3 land, out Vector3 sea)
-        {
-            var isle = game.world.Yours;
-            var ways = Fleet.ways.On(isle);
-            var goal = ways.Snap(City.at + Vector3.back * 6f, 0);
-            (shore, land, sea) = (default, default, default);
-            int first = dice.Next(isle.coast.Length);
-            for (int i = 0; i < isle.coast.Length; i += 3)
-            {
-                var c = isle.coast[(first + i) % isle.coast.Length];
-                var out_ = Vector3.ProjectOnPlane(c - isle.at, Vector3.up).normalized;
-                float far = Vector3.ProjectOnPlane(c - City.at, Vector3.up).magnitude;
-                if (far < NearLanding || far > FarLanding || (c - lookout).magnitude < 40f && LookoutStands) continue;
-                var p = c - out_ * 8f;
-                if (!ways.Open(p, 0) || !ways.Joined(p, goal, 0)) continue;
-                var q = c + out_ * 70f;
-                bool deep = true;
-                for (float d = 10f; d <= 70f; d += 6f) deep &= game.world.Depth(c.x + out_.x * d, c.z + out_.z * d) > 1.2f;
-                if (!deep) continue;
-                (shore, land, sea) = (c + out_ * 3.5f, new Vector3(p.x, isle.Height(p.x, p.z), p.z), q);
-                shore.y = sea.y = Island.SeaY;
-                return true;
-            }
-            return false;
-        }
-
         static readonly string[] Winds = { "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
         public static string Wind(Vector3 way) => Winds[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, 360f) / 45f) % 8];
+        static float Far(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
 
-        /// They set out. (Also for the checks.)
+        /// Which shore of the city they land at: not right at its walls, and where one can drive to it.
+        SeaWays.Beach Landing(Town to, Vector3 whence)
+        {
+            var ways = Fleet.ways.On(to.isle);
+            var goal = ways.Snap(to.At + Vector3.back * 6f, 0);
+            SeaWays.Beach best = null;
+            float least = float.MaxValue;
+            foreach (var b in Fleet.ways.Beaches(to.isle))
+            {
+                float far = Far(b.land, to.At);
+                if (far < NearLanding || far > FarLanding || LookoutStands && Far(b.land, lookout) < 40f || !ways.Joined(b.land, goal, 0)) continue;
+                float bad = Far(b.water, whence) + far * 0.5f + R(0f, 160f);
+                if (bad < least) (least, best) = (bad, b);
+            }
+            return best;
+        }
+
+        /// They set out from one of the other cities, over the real sea. (Also for the checks.)
         public void Start()
         {
-            if (boat != null || !Landing(out var shore, out var land, out var sea)) return;
-            int side = 1 + dice.Next(game.pretend.peoples.Count - 1), many = Next;
+            if (Going) return;
+            // (The nearer they live the more often it is them; and mostly it is your first city they want.)
+            var from = game.towns.all.Where(t => t.Owner != 0 && t.city == null).OrderBy(t => Far(t.At, City.at) * R(0.6f, 1.6f)).FirstOrDefault();
+            var held = game.towns.Held.ToList();
+            if (from == null || held.Count == 0) return;
+            prey = City.owner == 0 && (M.raids < OnlyShells || held.Count == 1 || dice.Next(3) > 0) ? game.towns.Home : held[dice.Next(held.Count)];
+            var harbour = Fleet.ways.BeachFor(from.isle, from.At, 0, prey.At);
+            var beach = harbour == null ? null : Landing(prey, harbour.water);
+            if (beach == null) return;
+            int side = from.Owner, many = Next, ships = (many + EachBoat - 1) / EachBoat;
             var colour = game.pretend.ColourOf(side);
-            boat = new Boat { shore = shore, land = land, sea = sea, side = side };
-            if (boatMesh == null) made.Add(boatMesh = Ferry(colour)); else { CellAssets.Kill(boatMesh); made.Remove(boatMesh); made.Add(boatMesh = Ferry(colour)); }
-            boat.body = new GameObject("Their boat").transform;
-            boat.body.SetParent(Fleet.transform, false);
-            boat.body.gameObject.AddComponent<MeshFilter>().sharedMesh = boatMesh;
-            boat.body.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
-            for (int i = 0; i < many; i++)
+            System.Func<DesignPartDef, bool> have = p => p.start || M.raids > 3;
+            (origin, retreat, homeward, clock, fought) = (harbour.water, false, false, 0f, Fleet.beaten);
+            var way = new List<Vector3>();
+            for (int k = 0; k < ships; k++)
             {
-                var d = Design.Surprise(dice, p => p.start || M.raids > 3, colour, true);
-                var b = new GameObject("on deck").AddComponent<VehicleBody>();
-                b.transform.SetParent(boat.body, false);
-                b.Build(d);
-                b.transform.localPosition = new Vector3((i % 2 - 0.5f) * (many > 1 ? 3.4f : 0f), 0.75f, 2.6f - i / 2 * 4.8f);
-                boat.cargo.Add((d, b));
+                var boat = Fleet.Add(Design.SurpriseBoat(dice, have, colour, true, true), Fleet.ways.Afloat(origin + Quaternion.Euler(0f, k * 120f, 0f) * Vector3.forward * (k == 0 ? 0f : 15f)), 0f, side);
+                boat.strength = boat.most *= Mathf.Lerp(0.55f, 1f, M.raids / 8f);
+                var water = k == 0 ? beach.water : Fleet.ways.Afloat(beach.water + Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(beach.land - beach.water, Vector3.up).normalized) * (k % 2 == 0 ? 14f : -14f));
+                // (There is always time to get ready: from near by they sail more slowly.)
+                float len = 0f;
+                var last = boat.at;
+                if (Fleet.ways.Sea.Find(boat.at, water, 0, way)) foreach (var p in way) { len += Far(p, last); last = p; }
+                boat.n.speed = Mathf.Min(boat.n.speed, len / Warning);
+                boat.yaw = Quaternion.LookRotation(Vector3.ProjectOnPlane(water - boat.at, Vector3.up)).eulerAngles.y;
+                var to = k == 0 ? beach : new SeaWays.Beach { isle = beach.isle, land = beach.land, water = water };
+                var trip = new Fleet.Trip { boat = boat, from = harbour, to = to, stage = Fleet.Stage.Sailing };
+                for (int i = 0; i < EachBoat && raiders.Count < many; i++)
+                {
+                    var v = Fleet.Add(Design.Surprise(dice, have, colour, true), harbour.land, 0f, side);
+                    // (The first ones are only trying.)
+                    v.strength = v.most *= Mathf.Lerp(0.7f, 1f, M.raids / 6f);
+                    Fleet.Board(v, boat);
+                    v.hop = 1f;
+                    v.cross = new Crossing { from = harbour, to = to, goal = beach.land };
+                    trip.who.Add(v);
+                    raiders.Add(v);
+                }
+                boat.Send(Vehicle.Order.Go, water);
+                Fleet.trips.Add(trip);
+                boats.Add(boat);
             }
-            fought = Fleet.beaten;
-            Pose(0f);
-            string who = game.pretend.peoples[side];
-            game.hud.events.Add($"A boat of the {who} is coming, in the <b>{Wind(shore - City.at)}</b>, with " + (many == 1 ? "a vehicle" : many + " vehicles") + " on board. They want your shells.", 18f, true);
+            string who = game.pretend.peoples[side], load = many == 1 ? "a vehicle" : many + " vehicles";
+            game.hud.events.Add($"{(ships == 1 ? "A boat" : ships + " boats")} of the {who} {(ships == 1 ? "is" : "are")} coming to {prey.Name}, from the <b>{Wind(beach.water - prey.At)}</b>, with {load} on board. " + (M.raids < OnlyShells ? "They want your shells." : "They want the city!"), 20f, true);
             game.sounds.War("Alarm", game.cam.transform.position, 0.45f, 1f);
         }
 
-        void Pose(float dt)
+        void Raid(float dt)
         {
-            var way = Vector3.ProjectOnPlane(boat.shore - boat.sea, Vector3.up).normalized;
-            float k = boat.stage == 1 ? 1f : boat.k;
-            var p = Vector3.Lerp(boat.sea, boat.shore, 1f - (1f - k) * (1f - k));
-            p.y = Island.SeaY + 0.12f + 0.1f * Mathf.Sin(Time.time * 1.3f);
-            boat.body.SetPositionAndRotation(p, Quaternion.LookRotation(way) * Quaternion.Euler(1.5f * Mathf.Sin(Time.time * 0.9f), 0f, 2f * Mathf.Sin(Time.time * 0.7f)));
-        }
-
-        void Sail(float dt)
-        {
-            const float time = 13f;
-            Pose(dt);
-            if (boat.stage == 0)
+            clock += dt;
+            if (!homeward && clock > Warning + Patience) retreat = true;
+            bool Under(Vehicle boat) => Fleet.trips.Exists(t => t.boat == boat);
+            if (homeward)
             {
-                if ((boat.k += dt / time) < 1f) return;
-                boat.stage = 1;
-                var isle = game.world.Yours;
-                var ways = Fleet.ways.On(isle);
-                var ahead = Vector3.ProjectOnPlane(boat.land - boat.shore, Vector3.up).normalized;
-                var side = Vector3.Cross(Vector3.up, ahead);
-                for (int i = 0; i < boat.cargo.Count; i++)
+                foreach (var b in boats.ToList())
                 {
-                    var (d, b) = boat.cargo[i];
-                    CellAssets.Kill(b.gameObject);
-                    var v = Fleet.Add(d, boat.land, Quaternion.LookRotation(ahead).eulerAngles.y, boat.side);
-                    v.at = ways.Snap(boat.land + side * (i % 2 == 0 ? 1.9f : -1.9f) * (boat.cargo.Count > 1 ? 1f : 0f) + ahead * (i / 2) * 4.4f, 0);
-                    v.post = v.at;
-                    // (The first ones are only trying.)
-                    v.strength = v.most *= Mathf.Lerp(0.7f, 1f, M.raids / 6f);
-                    v.Lie(0f, isle);
-                    game.look.puffs.Burst(v.at, 0.8f, 8, 1.4f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
-                    raiders.Add(v);
+                    if (b.Moving && clock < 400f) continue;
+                    if (Far(b.at, origin) > 40f && clock < 400f) { b.Send(Vehicle.Order.Go, origin); continue; }
+                    raiders.RemoveAll(v => v.aboard == b);
+                    boats.Remove(b);
+                    Fleet.Remove(b);
                 }
-                boat.cargo.Clear();
+                foreach (var v in raiders.ToList()) if (v.aboard == null && !v.Moving) { raiders.Remove(v); Vanish(v); }
                 return;
             }
-            if (boat.stage == 1)
+            foreach (var v in raiders.ToList())
             {
-                foreach (var v in raiders)
-                    if (v.order == Vehicle.Order.None || v.order == Vehicle.Order.Attack && v.target == null) { var t = Prey(v); if (t != null) v.Send(Vehicle.Order.Attack, t.At, t); }
-                    // (Whoever stands in their way is dealt with first.)
-                    else if (v.order == Vehicle.Order.Attack && v.target is Fort && Fleet.yours.Find(o => o.Stands && o.Far(v.at) < 11f) is Vehicle near) v.Send(Vehicle.Order.Attack, near.at, near);
-                if (raiders.Count > 0) return;
-                boat.stage = 2;
-                Over();
-                return;
+                if (v.aboard != null) continue;
+                if (v.order == Vehicle.Order.Leave)
+                {
+                    if (v.Moving) continue;
+                    var boat = boats.Find(b => Far(b.at, v.at) < 32f && !Under(b) && b.cargo.Count < b.n.carries);
+                    if (boat != null) Fleet.Board(v, boat); else { raiders.Remove(v); Vanish(v); }
+                    continue;
+                }
+                if (retreat) { SendHome(v); continue; }
+                if (v.order == Vehicle.Order.None || v.order == Vehicle.Order.Attack && v.target == null)
+                {
+                    var t = Prey(v);
+                    if (t != null) v.Send(Vehicle.Order.Attack, t.At, t);
+                    // (Nothing is left to break: to the hall, and wait for the flag.)
+                    else if (!v.Moving && Far(v.at, prey.At) > 24f) v.Send(Vehicle.Order.Go, Fleet.ways.On(prey.isle).Snap(prey.At + Vector3.ProjectOnPlane(v.at - prey.At, Vector3.up).normalized * 14f, v.n.Grade, v.at));
+                }
+                // (Whoever stands in their way is dealt with first.)
+                else if (v.order == Vehicle.Order.Attack && v.target is Fort && Fleet.yours.Find(o => o.Stands && !o.Boat && o.Far(v.at) < 11f) is Vehicle near) v.Send(Vehicle.Order.Attack, near.at, near);
             }
-            if ((boat.k -= dt / time) > 0f) return;
-            CellAssets.Kill(boat.body.gameObject);
-            boat = null;
+            if (retreat) foreach (var b in boats) if (b.cargo.Count > 0 && Fleet.trips.Find(t => t.boat == b) is Fleet.Trip trip && trip.stage == Fleet.Stage.Sailing) Fleet.trips.Remove(trip);
+            if (boats.Exists(Under) || raiders.Exists(v => v.aboard == null || v.hop < 1f)) return;
+            Over();
+            homeward = true;
+            clock = 0f;
+            foreach (var b in boats) b.Send(Vehicle.Order.Go, origin);
         }
 
         /// What a raider goes for: what is near, towers before the hall. Never a home.
@@ -334,9 +335,10 @@ namespace Spork.ModernWarStage
         {
             Target best = null;
             float least = float.MaxValue;
+            var isle = game.world.Nearest(v.at);
             foreach (var t in Fleet.Targets())
             {
-                if (t.side != 0 || !t.Stands) continue;
+                if (t.side != 0 || !t.Stands || t is Vehicle { Boat: true } || game.world.Nearest(t.At) != isle) continue;
                 float far = t.Far(v.at) + (t is Vehicle ? 12f : ((Fort)t).tower ? 0f : 25f);
                 if (far < least) (least, best) = (far, t);
             }
@@ -349,8 +351,23 @@ namespace Spork.ModernWarStage
             M.raids++;
             M.raidIn = Between + R(0f, Spread);
             var part = won ? Find(1) : new List<string>();
-            game.hud.events.Add(part.Count > 0 ? $"The raid is over. In the wrecks your people find a new part: <b>{part[0]}</b>." : "The raid is over. The boat sails away.", 14f);
+            string boat = boats.Count == 0 ? "" : boats.Count == 1 ? " Their boat sails away." : " Their boats sail away.";
+            game.hud.events.Add("The raid is over." + (part.Count > 0 ? $" In the wrecks your people find a new part: <b>{part[0]}</b>." : "") + boat, 14f);
             game.autoSave.Soon();
+        }
+
+        /// They have taken a city: those who are there stay, and defend it.
+        public void Stay(Town t)
+        {
+            foreach (var v in raiders.ToList())
+            {
+                if (v.aboard != null || v.side != t.Owner || v.order == Vehicle.Order.Leave) continue;
+                raiders.Remove(v);
+                v.Stop();
+                v.guard = true;
+                v.post = v.at;
+                t.guards.Add(v);
+            }
         }
 
         /// Turns round and drives back to the shore.
@@ -358,38 +375,13 @@ namespace Spork.ModernWarStage
         {
             v.foe = null;
             v.guard = false;
-            var to = boat != null && raiders.Contains(v) ? boat.land : v.at;
-            if (to == v.at) foreach (var c in game.world.Nearest(v.at).coast) if (to == v.at || (c - v.at).sqrMagnitude < (to - v.at).sqrMagnitude) to = c;
-            v.Send(Vehicle.Order.Leave, to);
-        }
-
-        /// A flat boat with a ramp in front.
-        static Mesh Ferry(Color c)
-        {
-            var w = new Works();
-            Color wood = new Color(0.5f, 0.33f, 0.21f), pale = new Color(0.7f, 0.52f, 0.34f), brass = new Color(0.92f, 0.68f, 0.28f);
-            Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
-            w.Of(Craft.Kind.Wood, wood);
-            // A broad hull, narrower below.
-            w.Skin(12, 14, (u, v) => { float t = v * 2f - 1f, k = 1f - 0.22f * Mathf.Pow(Mathf.Abs(t), 4f), a = Mathf.Lerp(-90f, 90f, u) * Mathf.Deg2Rad; return V(Mathf.Sin(a) * 3.7f * k, 0.7f - Mathf.Pow(Mathf.Max(0f, Mathf.Cos(a)), 0.45f) * (1.25f - 0.35f * t * t), t * 6.6f); }, v => V(0f, 3f, (v * 2f - 1f) * 6.6f));
-            w.Skin(12, 14, (u, v) => { float t = v * 2f - 1f, k = 1f - 0.22f * Mathf.Pow(Mathf.Abs(t), 4f), a = Mathf.Lerp(-90f, 90f, u) * Mathf.Deg2Rad; return V(Mathf.Sin(a) * 3.7f * k, 0.7f - Mathf.Pow(Mathf.Max(0f, Mathf.Cos(a)), 0.45f) * (1.25f - 0.35f * t * t), t * 6.6f); }, v => V(0f, -9f, (v * 2f - 1f) * 6.6f));
-            foreach (float z in new[] { -6.6f, 6.6f }) w.Flat(V(0f, 0.2f, 0f), V(-2.9f, 0.72f, z), V(2.9f, 0.72f, z), V(2.3f, -0.1f, z), V(-2.3f, -0.1f, z));
-            for (int i = 0; i < 15; i++) w.Of(Craft.Kind.Wood, i % 2 == 0 ? pale : pale * 0.92f).Box(V(0f, 0.6f, -6.1f + i * 0.87f), 6.1f, 0.1f, 0.84f);
-            foreach (float s in new[] { -1f, 1f })
-            {
-                w.Of(Craft.Kind.Painted, c).Box(V(s * 3.35f, 0.7f, 0f), 0.22f, 0.75f, 10.6f);
-                w.Of(Craft.Kind.Iron, brass).Rod(V(s * 3.35f, 1.5f, -5.3f), V(s * 3.35f, 1.5f, 5.3f), 0.07f);
-                // Shields of shell along the sides, and paddles.
-                for (int i = 0; i < 5; i++) w.Of(Craft.Kind.Painted, i % 2 == 0 ? new Color(0.97f, 0.9f, 0.77f) : c).Ball(V(s * 3.52f, 1.05f, -4.2f + i * 2.1f), V(0.1f, 0.42f, 0.5f), 10, 7);
-                for (int i = 0; i < 4; i++) { var a = V(s * 3.4f, 1.1f, -3.2f + i * 2.1f); var b = V(s * 5.3f, -0.1f, -3.9f + i * 2.1f); w.Of(Craft.Kind.Wood, pale).Rod(a, b, 0.06f); w.Ball(b, V(0.34f, 0.12f, 0.2f), 8, 5); }
-            }
-            w.at = Matrix4x4.TRS(V(0f, 0.72f, 6.5f), Quaternion.Euler(-24f, 0f, 0f), Vector3.one);
-            w.Of(Craft.Kind.Wood, wood).Box(V(0f, 0f, 1.1f), 5.2f, 0.14f, 2.2f);
-            w.at = Matrix4x4.identity;
-            w.Of(Craft.Kind.Wood, wood).Round(V(0f, 0.6f, -5.4f), 8, (0f, 0.16f), (6.4f, 0.09f));
-            w.Of(Craft.Kind.Cloth, c).Cloth(8, t => (V(-2.5f + 5f * t, 2.9f, -5.2f + 0.8f * Mathf.Sin(t * Mathf.PI)), V(-1.9f + 3.8f * t, 6.4f, -5.25f + 0.55f * Mathf.Sin(t * Mathf.PI))), 0f);
-            w.Of(Craft.Kind.Painted, new Color(1f, 0.8f, 0.42f), true).Round(V(2.6f, 1.5f, 5.2f), 8, (0f, 0.13f), (0.12f, 0.2f), (0.36f, 0.2f), (0.44f, 0.12f));
-            return w.Build("ferry");
+            if (v.Boat) { v.Send(Vehicle.Order.Leave, Fleet.ways.Afloat(v.at + Vector3.ProjectOnPlane(v.at - game.world.Nearest(v.at).at, Vector3.up).normalized * 60f)); return; }
+            if (v.aboard != null) return;
+            var boat = raiders.Contains(v) ? boats.OrderBy(b => Far(b.at, v.at)).FirstOrDefault() : null;
+            var ways = Fleet.ways.At(v.at);
+            if (boat != null) { v.Send(Vehicle.Order.Leave, ways.Snap(boat.at, v.n.Grade, v.at)); return; }
+            var beach = Fleet.ways.BeachFor(game.world.Nearest(v.at), v.at, v.n.Grade, null);
+            v.Send(Vehicle.Order.Leave, beach != null ? ways.Snap(beach.land, v.n.Grade, v.at) : v.at);
         }
 
         public void Clear() { foreach (var m in made) if (m != null) CellAssets.Kill(m); made.Clear(); }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
 using Spork.ModernWarStage;
 using Spork.TribeStage;
@@ -14,7 +15,12 @@ namespace Spork.UI
     {
         class Card { public CityKind kind; public Button button; public Image picture; public Text price, count; public PointerOver over; }
         /// A page of the book of designs.
-        class Page { public Button button, change; public Image picture, shell; public Text name, price, plus; public PointerOver over, overChange; public string shown; }
+        class Page { public Button button, change; public Image picture, shell; public Text name, price, plus; public PointerOver over, overChange; }
+        /// Beside the designs: land vehicles or boats.
+        readonly Button[] tabs = new Button[2];
+        const float TabWide = 96f;
+        int kind;
+        readonly Dictionary<string, Sprite> photos = new Dictionary<string, Sprite>();
 
         const float Wide = 172f, High = 54f, Gap = 8f, CardWide = 138f, CardHigh = 176f;
         static readonly Color Sky = new Color(0.35f, 0.62f, 0.68f), Dark = new Color(0.3f, 0.19f, 0.12f), Short = new Color(1f, 0.5f, 0.43f);
@@ -37,6 +43,7 @@ namespace Spork.UI
         public bool BuildingsOpen => row.gameObject.activeSelf;
         public bool VehiclesOpen => shelf.gameObject.activeSelf;
         public Button PageOf(int i) => pages[i].button;
+        public Button TabOf(int of) => tabs[of];
         public Button ChangeOf(int i) => pages[i].change;
         public Button CardOf(CityKind k) => cards.Find(c => c.kind == k).button;
         public string Hint => hintBox.gameObject.activeSelf ? hint.text : "";
@@ -68,7 +75,14 @@ namespace Spork.UI
             row.gameObject.SetActive(false);
             wide = Design.Book * (CardWide + Gap) + Gap;
             shelf = UiKit.Box(canvas, "Vehicle cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
-            for (int i = 0; i < Design.Book; i++) MakePage(i, Gap + i * (CardWide + Gap));
+            for (int i = 0; i < Design.Book; i++) MakePage(i, TabWide + Gap * 2f + i * (CardWide + Gap));
+            for (int i = 0; i < 2; i++)
+            {
+                int of = i;
+                tabs[i] = UiKit.Btn(shelf, "tab " + i, i == 0 ? "On land" : "Boats", 18, UiKit.ButtonBg, UiKit.Ink, () => OpenVehicles(of));
+                tabs[i].navigation = new Navigation { mode = Navigation.Mode.None };
+                Put(tabs[i], Gap, Gap + i * (CardHigh + Gap) * 0.5f, TabWide, (CardHigh - Gap) * 0.5f);
+            }
             shelf.gameObject.SetActive(false);
             Button Order(string words, float x0, float x1, UnityEngine.Events.UnityAction click)
             {
@@ -160,7 +174,7 @@ namespace Spork.UI
         void MakePage(int n, float x)
         {
             var c = new Page();
-            c.button = UiKit.Btn(shelf, "page " + n, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (n >= Book.Count) game.OpenMaker(n); else game.fleet.Build(Book[n]); });
+            c.button = UiKit.Btn(shelf, "page " + n, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (n >= Book.Count) game.OpenMaker(n, kind); else game.fleet.Build(Book[n]); });
             c.button.navigation = new Navigation { mode = Navigation.Mode.None };
             c.over = c.button.gameObject.AddComponent<PointerOver>();
             Put(c.button, x, Gap, CardWide, CardHigh);
@@ -185,19 +199,25 @@ namespace Spork.UI
             c.shell = Picture(c.button.transform, Pictures.Of(Good.Shell));
             Put(c.shell, 10f, 141f, 24f, 24f);
             c.price = Say(17, TextAnchor.MiddleLeft, 36f, 140f, 34f);
-            c.change = UiKit.Btn(c.button.transform, "Change", "Change", 14, UiKit.Panel, UiKit.Ink, () => game.OpenMaker(n));
+            c.change = UiKit.Btn(c.button.transform, "Change", "Change", 14, UiKit.Panel, UiKit.Ink, () => game.OpenMaker(n, kind));
             c.change.navigation = new Navigation { mode = Navigation.Mode.None };
             c.overChange = c.change.gameObject.AddComponent<PointerOver>();
             Put(c.change, CardWide - 70f, 137f, 62f, 32f);
             pages.Add(c);
         }
 
-        List<Design> Book => game.data.modern.book;
+        List<Design> Book => game.data.modern.Book(kind);
 
-        /// The row with your designs.
-        public void OpenVehicles()
+        /// The row with your designs (of: 0 on land, 1 boats, -1 those that were open last).
+        public void OpenVehicles(int of = -1)
         {
             CloseCards();
+            if (of >= 0) kind = of;
+            for (int i = 0; i < 2; i++)
+            {
+                tabs[i].image.color = i == kind ? UiKit.Accent : UiKit.ButtonBg;
+                tabs[i].GetComponentInChildren<Text>().color = i == kind ? UiKit.AccentInk : UiKit.Ink;
+            }
             game.tools.Cancel();
             for (int i = 0; i < pages.Count; i++)
             {
@@ -211,9 +231,18 @@ namespace Spork.UI
                 Set(p.name, there ? Book[i].name : "Design a new one");
                 p.name.fontSize = there ? 17 : 14;
                 string key = there ? JsonUtility.ToJson(Book[i]) : null;
-                if (there && p.shown != key) { Forget(p.picture.sprite); p.picture.sprite = Photo(Book[i]); p.shown = key; }
+                if (!there) continue;
+                if (!photos.TryGetValue(key, out var photo)) photos[key] = photo = Photo(Book[i]);
+                p.picture.sprite = photo;
             }
-            float wide = Mathf.Min(pages.Count, Book.Count + 1) * (CardWide + Gap) + Gap;
+            // (Pictures of what a design once looked like are thrown away.)
+            if (photos.Count > 2 * Design.Book + 6)
+            {
+                var keep = new HashSet<string>();
+                for (int of_ = 0; of_ < 2; of_++) foreach (var d in game.data.modern.Book(of_)) keep.Add(JsonUtility.ToJson(d));
+                foreach (var old in new List<string>(photos.Keys)) if (!keep.Contains(old)) { Forget(photos[old]); photos.Remove(old); }
+            }
+            float wide = TabWide + Gap + Mathf.Min(pages.Count, Book.Count + 1) * (CardWide + Gap) + Gap;
             shelf.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
             shelf.gameObject.SetActive(true);
             Step();
@@ -253,9 +282,14 @@ namespace Spork.UI
             var city = game.city;
             int feels = CityMoney.Feeling(city.content), now = Mathf.FloorToInt(game.Shells);
             if (feels != shownFace) { shownFace = feels; face.sprite = Pictures.Face(feels); }
+            int won = game.towns.Yours.Count();
             Set(title, city.name);
-            Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{city.ShellsADay()} a day</color></size>");
+            Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{game.ShellsADay()} a day{(won > 0 ? $"  ·  {won + (city.owner == 0 ? 1 : 0)} {(won + (city.owner == 0 ? 1 : 0) == 1 ? "city" : "cities")}" : "")}</color></size>");
             string say = game.tools.tool == CityTools.Tool.None ? game.orders.Words() : game.tools.Words();
+            // (Nothing can be built in a city that somebody else has.)
+            bool mine = city.owner == 0;
+            foreach (var b in new[] { street, buildings, take }) b.interactable = mine;
+            if (!mine && say.Length == 0 && !CardsOpen) say = $"The {game.pretend.peoples[city.owner]} have your city. Break its gate, and stay until your flag is up.";
             Color ink = game.tools.wrong != null ? Short : UiKit.Ink;
             if (VehiclesOpen) say = Pages(now, ref ink);
             if (BuildingsOpen)
@@ -293,7 +327,7 @@ namespace Spork.UI
             bool ask = overPanel.over;
             if (whyBox.gameObject.activeSelf != ask) whyBox.gameObject.SetActive(ask);
             if (!ask) return;
-            Set(why, CityMoney.Why(city));
+            Set(why, city.owner != 0 ? $"The {game.pretend.peoples[city.owner]} have it now." : CityMoney.Why(city) + (won > 0 ? "\nThe cities you have won: " + string.Join(", ", game.towns.Yours.Select(t => $"{t.place.name} (+{t.ShellsADay} a day, {CityMoney.Feels[CityMoney.Feeling(t.content)].ToLower()})")) + "." : ""));
             why.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(12f, -200f), new Vector2(328f, -8f));
             whyBox.Place(Vector2.up, Vector2.up, new Vector2(16f, -96f - why.preferredHeight - 16f), new Vector2(356f, -96f));
         }
@@ -302,13 +336,13 @@ namespace Spork.UI
         string Pages(int now, ref Color ink)
         {
             var fleet = game.fleet;
-            string say = $"Which one shall the yard build?   {fleet.yours.Count + fleet.jobs.Count} of {fleet.Crews} crews have one.";
-            string trouble = game.city.Count(CityKind.Yard) == 0 || fleet.Yard == null ? fleet.Wrong(Book[0]) : null;
+            string say = kind == 1 ? $"Which one shall the harbour build?   You have {fleet.Have(1)} of {Fleet.MostBoats} boats." : $"Which one shall the yard build?   {fleet.Have(0)} of {fleet.Crews} crews have one.";
+            string trouble = fleet.Maker(kind) == null ? fleet.Wrong(Book[0]) : null;
             if (trouble != null) (say, ink) = (trouble, Short);
             for (int i = 0; i < pages.Count; i++)
             {
                 var p = pages[i];
-                if (i >= Book.Count) { Set(p.price, ""); if (p.over.over) (say, ink) = ("Design a vehicle of your own.", UiKit.Ink); continue; }
+                if (i >= Book.Count) { Set(p.price, ""); if (p.over.over) (say, ink) = (kind == 1 ? "Design a boat of your own." : "Design a vehicle of your own.", UiKit.Ink); continue; }
                 string wrong = fleet.Wrong(Book[i]);
                 int price = Book[i].Numbers().price;
                 Set(p.price, price.ToString());
@@ -324,6 +358,11 @@ namespace Spork.UI
         static string Tells(Design d)
         {
             var n = d.Numbers();
+            if (d.Boat)
+            {
+                string fast = n.speed > 11.5f ? "quick" : n.speed > 9f ? "neither quick nor slow" : "slow", sturdy = n.strength > 290f ? "very sturdy" : n.strength > 190f ? "sturdy" : "light";
+                return (d.In(PartSlot.Weapon)?.Def.name ?? "No weapon") + $". It is {fast} and {sturdy}, and carries " + (n.carries == 0 ? "nobody." : n.carries == 1 ? "one land vehicle." : $"{n.carries} land vehicles.");
+            }
             string pace = n.speed > 9f ? "quick" : n.speed > 6.2f ? "neither quick nor slow" : "slow", hard = n.strength > 165f ? "very sturdy" : n.strength > 105f ? "sturdy" : "light";
             return $"{d.In(PartSlot.Weapon).Def.name}. It is {pace} and {hard}" + (n.Grade == 0 ? ", for gentle slopes." : n.Grade == 1 ? ", and gets over hills." : ", and gets up almost anything.");
         }

@@ -13,7 +13,21 @@ namespace Spork.ModernWarStage
         public const int MostVehicles = 120, MostCities = 20;
 
         /// A city: where it is, whose (0 is you, 1 to 12 the others), and its flag. empty: only a place for one (lookout: somebody watches you from there).
-        public class City { public Vector3 at; public int owner, isle; public bool empty, lookout; public string name; public Transform flag; }
+        public class City
+        {
+            public Vector3 at;
+            /// (first: who built it.)
+            public int owner, first, isle;
+            /// (quiet: nobody drives round it for fun just now.)
+            public bool empty, lookout, quiet;
+            public string name;
+            public Transform flag;
+            /// Its houses (y: how wide each is), and places along its streets (y: how wide they are).
+            public readonly List<Vector3> houses = new List<Vector3>(), roads = new List<Vector3>();
+            /// Whose flag flies there now, and how far down it is.
+            public int flies;
+            public float down;
+        }
         public readonly List<City> cities = new List<City>();
         public readonly List<string> peoples = new List<string>();
         readonly List<Color> colours = new List<Color>();
@@ -23,7 +37,7 @@ namespace Spork.ModernWarStage
         public Creature.CreatureDesign CreatureOf(int owner) => creatures[owner];
 
         public enum Way { Land, Sea, Air }
-        public class Vehicle { public Way way; public Transform body; public Vector3[] round; public float[] along; public float speed, start; }
+        public class Vehicle { public City home; public Way way; public Transform body; public Vector3[] round; public float[] along; public float speed, start; }
         public readonly List<Vehicle> vehicles = new List<Vehicle>();
         readonly List<Mesh> made = new List<Mesh>();
         SeaWorld world;
@@ -63,7 +77,7 @@ namespace Spork.ModernWarStage
                     bool free = k == sites.Count - 1;
                     int owner = free ? (cities.Count * 5) % 13 : civ;
                     if (!free) civ++;
-                    cities.Add(new City { at = sites[k], isle = i, owner = owner, empty = free && !full, name = free && !full ? "Free place" : peoples[owner] });
+                    cities.Add(new City { at = sites[k], isle = i, owner = owner, first = owner, flies = owner, empty = free && !full, name = free && !full ? "Free place" : peoples[owner] });
                 }
             }
             foreach (var c in cities) if (!c.empty) { if (own == null || c.owner != 0 || c != cities[0]) Build(c, dice); Raise(c); }
@@ -95,7 +109,11 @@ namespace Spork.ModernWarStage
             Paving(w, c.at, isle, 8.5f);
             const int streets = 5;
             float turn = R(0f, 360f);
-            for (int s = 0; s < streets; s++) Street(w, c.at, isle, turn + s * 360f / streets, 7.5f, 29f);
+            for (int s = 0; s < streets; s++)
+            {
+                Street(w, c.at, isle, turn + s * 360f / streets, 7.5f, 29f);
+                for (float d = 8f; d < 30f; d += 2f) { var p = c.at + Quaternion.Euler(0f, turn + s * 360f / streets, 0f) * Vector3.forward * d; c.roads.Add(new Vector3(p.x, 2.2f, p.z)); }
+            }
             // The hall in the middle, and houses along the streets.
             House(w, c, isle, From(c.at), 0f, 3.4f, 4, main, second, walls, dice);
             foreach (var (far, side, big) in new[] { (12f, 5f, 1f), (12.5f, -5f, 0.95f), (20f, 5.2f, 1.1f), (19.5f, -5.2f, 1f), (27.5f, 5f, 0.9f), (27f, -5.2f, 0.95f) })
@@ -121,6 +139,25 @@ namespace Spork.ModernWarStage
             c.flag.position = Top(c);
             // (It is far bigger than a real one when you are far off, and so would its shadow be.)
             c.flag.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// Somebody has it from now on, and their flag flies there. (Its houses stay as they are.)
+        public void Own(City c, int owner)
+        {
+            var at = c.flag.position + Vector3.up * c.down * Pole;
+            c.owner = owner;
+            Fly(c, owner, 0f);
+            c.flag.position = at;
+        }
+
+        const float Pole = 8f;
+        /// Whose flag is shown there just now, and how far down it has come (1: all the way).
+        public void Fly(City c, int whose, float down)
+        {
+            var at = c.flag.position + Vector3.up * c.down * Pole;
+            if (whose != c.flies) { int own = c.owner; CellAssets.Kill(c.flag.gameObject); c.owner = whose; Raise(c); c.owner = own; c.flies = whose; }
+            c.down = down;
+            c.flag.position = at + Vector3.down * down * Pole;
         }
 
         /// Somebody has a lookout on a free place, with their flag there; and it is free again.
@@ -181,6 +218,7 @@ namespace Spork.ModernWarStage
                 high = Mathf.Max(high, h);
             }
             if (low < 0.5f || high - low > 3.2f) return;
+            c.houses.Add(new Vector3(c.at.x + at.x, big * 1.2f, c.at.z + at.z));
             w.at = Matrix4x4.TRS(new Vector3(at.x, high + 0.15f - c.at.y, at.z), Quaternion.Euler(0f, turn, 0f), Vector3.one);
             CityBuildings.House(w, shape, big, high - low + 0.9f, new CityBuildings.Colours { main = main, second = second, walls = walls, accent = CityBuildings.Colours.Against(main) });
             w.at = Matrix4x4.identity;
@@ -199,7 +237,7 @@ namespace Spork.ModernWarStage
                 int turn = i / settled.Count;
                 var round = way == Way.Land ? OnLand(c, 33f + turn * 1.6f) : way == Way.Sea ? AtSea(world.islands[c.isle], 14f + (turn / 3 * 11f + i % settled.Count * 2.5f) % 50f, i) : InAir(c, settled[(i * 7 + 3) % settled.Count], 68f + i % 5 * 5f);
                 if (!shapes.TryGetValue((way, c.owner), out var mesh)) shapes[(way, c.owner)] = mesh = Keep(Shape(way, colours[c.owner], c.owner));
-                var v = new Vehicle { way = way, round = round, along = new float[round.Length + 1], speed = way == Way.Land ? 5f : way == Way.Sea ? 9f : 24f };
+                var v = new Vehicle { home = c, way = way, round = round, along = new float[round.Length + 1], speed = way == Way.Land ? 5f : way == Way.Sea ? 9f : 24f };
                 for (int k = 0; k < round.Length; k++) v.along[k + 1] = v.along[k] + (round[(k + 1) % round.Length] - round[k]).magnitude;
                 v.start = v.along[round.Length] * (i * 0.618f % 1f);
                 v.body = Put(transform, way.ToString(), mesh);
@@ -333,6 +371,9 @@ namespace Spork.ModernWarStage
             clock += dt;
             foreach (var v in vehicles)
             {
+                bool out_ = v.way == Way.Air || !v.home.quiet;
+                if (v.body.gameObject.activeSelf != out_) v.body.gameObject.SetActive(out_);
+                if (!out_) continue;
                 float whole = v.along[v.round.Length], d = (v.start + clock * v.speed) % whole;
                 int i = System.Array.BinarySearch(v.along, d);
                 if (i < 0) i = ~i - 1;

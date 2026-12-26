@@ -17,6 +17,9 @@ namespace Spork.ModernWarStage
         static bool Against(Target a, Target b) => a.side != b.side && (a.side == 0 || b.side == 0);
         public IEnumerable<Target> Targets() { foreach (var v in yours) yield return v; foreach (var v in others) yield return v; foreach (var f in forts) yield return f; }
 
+        /// Can it do anything to that at all? (A ram has to get there: boats to boats, vehicles to what is on land.)
+        static bool Reaches(Target of, Target t) => !(of is Vehicle v) || v.n.arm != Arm.Ram || v.Boat == (t is Vehicle u && u.Boat);
+
         /// The nearest enemy within this far; vehicles before buildings.
         Target Nearest(Target of, Vector3 from, float within, bool onlyVehicles)
         {
@@ -24,7 +27,7 @@ namespace Spork.ModernWarStage
             float least = within;
             foreach (var t in Targets())
             {
-                if (!t.Stands || !Against(of, t) || onlyVehicles && !(t is Vehicle)) continue;
+                if (!t.Stands || !Against(of, t) || !Reaches(of, t) || onlyVehicles && !(t is Vehicle)) continue;
                 float far = t.Far(from) + (t is Vehicle ? 0f : 5f);
                 if (t.Far(from) <= within && far < least + (t is Vehicle ? 0f : 5f)) (least, best) = (far, t);
             }
@@ -35,7 +38,7 @@ namespace Spork.ModernWarStage
         {
             foreach (var v in All)
             {
-                if (v.order == Vehicle.Order.Leave) { v.foe = null; continue; }
+                if (v.order == Vehicle.Order.Leave || v.aboard != null) { v.foe = null; continue; }
                 if ((v.think -= dt) <= 0f) { v.think = 0.4f; Decide(v); }
                 if (v.foe != null && v.cool <= 0f) Shoot(v, v.foe);
             }
@@ -65,13 +68,16 @@ namespace Spork.ModernWarStage
                 return;
             }
             v.foe = Nearest(v, v.at, reach, kind);
-            if (v.Moving && v.order != Vehicle.Order.None) return;
+            if (v.Moving && v.order != Vehicle.Order.None || v.n.arm == Arm.None) return;
+            // (A ferry with somebody on board looks for no quarrel, and neither does one that is fetching somebody.)
+            if (v.cargo.Count > 0 || v.Boat && trips.Exists(t => t.boat == v)) return;
             // Nothing to do: it goes for whoever comes near, but not far from where it was left.
-            var near = v.foe == null ? Nearest(v, v.at, v.guard ? Sees + 7f : Sees, kind) : null;
+            float further = v.Boat ? 14f : 0f;
+            var near = v.foe == null ? Nearest(v, v.at, (v.guard ? Sees + 7f : Sees) + further, kind) : null;
             float astray = Vector3.ProjectOnPlane(v.at - v.post, Vector3.up).magnitude;
-            if (near != null && near.Far(v.post) < Leash + reach && astray < Leash) { v.goal = near.At; v.wants = !v.Moving || (v.way != null && (v.way[v.way.Count - 1] - near.At).magnitude > 4f); }
+            if (near != null && near.Far(v.post) < Leash + further + reach && astray < Leash + further) { v.goal = near.At; v.wants = !v.Moving || (v.way != null && (v.way[v.way.Count - 1] - near.At).magnitude > 4f); }
             else if (v.foe != null) { v.way = null; v.wants = false; }
-            else if (astray > 2.5f && !v.Moving) { v.goal = v.post; v.wants = true; }
+            else if (astray > (v.Boat ? 9f : 2.5f) && !v.Moving) { v.goal = v.post; v.wants = true; }
         }
 
         /// Is it in the smoke?
@@ -149,6 +155,7 @@ namespace Spork.ModernWarStage
             if (hit == null)
             {
                 var ground = game.world.On(at);
+                if (game.world.Depth(at.x, at.z) > 0.2f) { if (arm == Arm.Rattler) puffs.Add(ground, Vector3.up * 1.2f, 0.4f, 0.08f, 0.22f, White); else Splash(ground, 1.3f); return; }
                 if (arm == Arm.Rattler) { puffs.Add(ground, Vector3.up * 0.8f, 0.45f, 0.08f, 0.24f, LandLook.Dust(ground, 0.4f)); return; }
                 puffs.Burst(ground, 0.3f, 7, 1.6f, 0.8f, 0.42f, LandLook.Dust(ground, 0.5f));
                 game.sounds.War("Hitdirt", at, 0.4f, 0.1f);
@@ -244,6 +251,7 @@ namespace Spork.ModernWarStage
                 }
                 nets[k].gameObject.SetActive(true);
                 nets[k].SetPositionAndRotation(v.at, v.body.transform.rotation);
+                nets[k].localScale = Vector3.one * v.body.Scale;
                 k++;
             }
             for (; k < nets.Count; k++) if (nets[k].gameObject.activeSelf) nets[k].gameObject.SetActive(false);

@@ -22,15 +22,23 @@ namespace Spork.ModernWarStage
         public float yaw, distance;
         /// Yours is the first.
         public List<City.Save> cities = new List<City.Save>();
+        /// Who has which city, and what is left of their defences, in the order they are in the world (yours is the first here, too).
+        public List<Town.Save> towns = new List<Town.Save>();
+        /// How many mornings there have been, and a number of its own for each game (for the mornings to go back to, see Mornings.cs).
+        public int days, game;
         /// Your book of designs, the parts you have won, your vehicles (their places as seen from the middle of your island), and what the
         /// yard is still building (left: how much of it is done).
-        public List<Design> book = new List<Design>();
+        public List<Design> book = new List<Design>(), boats = new List<Design>();
+        /// The book of designs of a kind (see Design.kind).
+        public List<Design> Book(int kind) => kind == 1 ? boats : book;
         public List<string> parts = new List<string>();
         public List<Vehicle.Save> vehicles = new List<Vehicle.Save>(), jobs = new List<Vehicle.Save>();
         /// Seconds until somebody comes next, how many have come, and whether their lookout on your island is taken (1).
         public float raidIn;
         public int raids, lookout;
+        /// How many boats you have built.
+        public int boatsBuilt;
 
-        public static ModernSave Of(SaveData d) => new ModernSave { version = Now, shells = Start + Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
+        public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
     }
 }

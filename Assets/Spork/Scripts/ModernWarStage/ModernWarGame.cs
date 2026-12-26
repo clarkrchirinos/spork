@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 
 namespace Spork.ModernWarStage
 {
-    /// Sets up and runs the modern war stage: seven islands in one sea, seen from above. You build your city; the other cities and all
-    /// vehicles are only pretended yet, and the rest is added piece by piece (specs/modern-war-stage.md).
+    /// Sets up and runs the modern war stage: seven islands in one sea, seen from above. You build your city, vehicles and boats, and
+    /// can win the other cities; those don't live by themselves yet, and the rest is added piece by piece (specs/modern-war-stage.md).
     public class ModernWarGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -42,6 +42,8 @@ namespace Spork.ModernWarStage
         public CitySounds sounds;
         public Fleet fleet;
         public Raids raids;
+        public Towns towns;
+        public Mornings mornings;
         public VehicleOrders orders;
         /// Where vehicles are designed (made when it is first opened).
         public DesignMaker maker;
@@ -58,7 +60,7 @@ namespace Spork.ModernWarStage
         public bool Paused => pause != null && pause.IsOpen;
         public bool Making => maker != null && maker.IsOpen;
         /// Do you have this part?
-        public bool Has(DesignPartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(d.id);
+        public bool Has(DesignPartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(DesignParts.WonBy(d));
         public Color Colour => TribeColours.All[Mathf.Clamp(data.war != null && data.war.version > 0 ? data.war.colour : 0, 0, TribeColours.All.Length - 1)];
         public Vector3 Home => world.Yours.nest;
         /// The shells you have. (Parts of one count, too, but aren't shown.)
@@ -80,6 +82,7 @@ namespace Spork.ModernWarStage
             bool first = data.modern == null || data.modern.version == 0 || data.modern.cities.Count == 0;
             if (first) data.modern = ModernSave.Of(data);
             if (data.modern.book.Count == 0) data.modern.book.AddRange(Design.Starters(Colour));
+            if (data.modern.boats.Count == 0) data.modern.boats.AddRange(Design.BoatStarters(Colour));
             var plan = SeaPlan.For(data.map);
             SeaMap.Draw(plan);
             UiKit.tribe = this;
@@ -116,8 +119,11 @@ namespace Spork.ModernWarStage
             city.onPart = Part;
             orders = VehicleOrders.Make(this);
             fleet = Fleet.Make(this);
+            towns = new Towns(this);
+            towns.Settle();
             raids = new Raids(this);
             raids.Settle();
+            mornings = new Mornings(this, first);
             shadowsBefore = TribeStageGame.SetShadows(150f);
             hud = new GameObject("Modern HUD").AddComponent<ModernHud>();
             hud.Build(this);
@@ -190,10 +196,27 @@ namespace Spork.ModernWarStage
             look.WearNone();
             city.Wear(look);
             raids.Wear(look);
+            towns.Wear(look);
             look.WearDone();
             folk.Lost();
             fleet.Settle();
-            pretend.cities[0].flag.position = city.FlagAt;
+            if (towns.Home.progress <= 0f) pretend.cities[0].flag.position = city.FlagAt;
+        }
+
+        /// Shells a day of all your cities together.
+        public int ShellsADay() => (city.owner == 0 ? city.ShellsADay() : 0) + System.Linq.Enumerable.Sum(towns.Yours, t => t.ShellsADay);
+
+        /// Your own city belongs to somebody else for now: nothing can be built there.
+        public void Lost_() { tools.Cancel(); hud.bar.CloseCards(); }
+
+        /// The last one is lost.
+        public void AllLost()
+        {
+            tools.Cancel();
+            hud.bar.CloseCards();
+            map.Close();
+            orders.picked.Clear();
+            mornings.Fallen();
         }
 
         // ---------- Vehicles ----------
@@ -201,8 +224,10 @@ namespace Spork.ModernWarStage
         /// The yard has finished one.
         public void Built(Vehicle v)
         {
-            look.Land(v.at, 1.6f, 6f);
-            if (fleet.yours.Count == 1 && data.modern.raids == 0)
+            if (!v.Boat) look.Land(v.at, 1.6f, 6f);
+            if (v.Boat && data.modern.boatsBuilt++ == 0)
+                hud.events.Add($"Your first boat, the <b>{v.design.name}</b>! It is sent about like your vehicles. " + (v.n.carries > 0 ? "And it carries them: <b>right click</b> with your land vehicles on another island, and it fetches them by itself." : "One with a <b>deck</b> carries your land vehicles to other islands."), 40f);
+            else if (fleet.yours.Count == 1 && data.modern.raids == 0)
                 hud.events.Add($"Your first <b>{v.design.name}</b>! Click it, or pull a box round several with the left button. Then <b>right click</b> where they should go, or on what they should attack." + (raids.LookoutStands ? $" The {pretend.peoples[raids.owner]} have a <b>lookout</b> on your island. Look at the sea map." : ""), 40f);
             autoSave.Soon();
         }
@@ -210,17 +235,18 @@ namespace Spork.ModernWarStage
         /// One has fallen apart.
         public void Fell(Vehicle v)
         {
-            if (v.side == 0) { hud.events.Add($"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
+            string with = v.cargo.Count == 0 ? "" : v.cargo.Count == 1 ? " with the vehicle on it" : $" with {v.cargo.Count} vehicles on it";
+            if (v.side == 0) { hud.events.Add(v.Boat ? $"Your {v.design.name} has sunk{with}. Its crew swims home." : $"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
             int found = 10 + Mathf.RoundToInt(v.n.price * 0.3f);
             Shells += found;
-            hud.events.Add($"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
+            hud.events.Add(v.Boat ? $"A boat of the {pretend.peoples[v.side]} has sunk{with}. You find {found} shells." : $"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
         }
 
         /// One was talked into going home.
         public void Swayed(Vehicle v) => hud.events.Add(v.side == 0 ? $"Your {v.design.name} doesn't want to fight any more." : $"A vehicle of the {pretend.peoples[v.side]} turns round and goes home in peace.", 8f, v.side == 0);
 
         /// To the maker, with this page of the book. The world stands still meanwhile.
-        public void OpenMaker(int page)
+        public void OpenMaker(int page, int kind = 0)
         {
             if (Making) return;
             tools.Cancel();
@@ -244,23 +270,30 @@ namespace Spork.ModernWarStage
                 if (finish != null) finish.sky.air = air;
                 day.Apply();
                 hud.canvas.enabled = true;
-                hud.bar.OpenVehicles();
+                hud.bar.OpenVehicles(kind);
                 autoSave.Soon();
                 Step(0f);
-            });
+            }, kind);
         }
 
         // ---------- Saving ----------
 
         public bool Save()
         {
-            if (trial || !AutoSave.On) return false;
+            if (trial || !AutoSave.On || mornings.CardShowing) return false;
+            Gather();
+            return SaveGame.Write(data);
+        }
+
+        /// Everything as it is now goes into the data.
+        public void Gather()
+        {
             var m = data.modern;
             (m.time, m.focus, m.yaw, m.distance) = (day.time, view.wantFocus, Mathf.Repeat(view.wantYaw, 360f), view.wantDistance);
             m.cities[0] = city.ToSave();
+            m.towns = towns.ToSave();
             fleet.ToSave(m);
             data.stage = SceneName;
-            return SaveGame.Write(data);
         }
 
         // ---------- Every frame ----------
@@ -268,16 +301,20 @@ namespace Spork.ModernWarStage
         public void Step(float dt)
         {
             if (Making) { maker.Step(dt); sounds.Step(dt); return; }
+            if (mornings.CardShowing) { mornings.Step(dt); view.Step(dt); StepLook(dt); return; }
             hud.Step(dt);
             map.Step();
             if (Paused) return;
-            Shells += city.Live(dt, DayCycle.DayLength);
+            if (city.owner == 0) Shells += city.Live(dt, DayCycle.DayLength);
             if (city.changed) Tell();
             view.Step(dt);
             day.Step(dt, view.focus);
             pretend.Step(dt, cam, view.distance);
             fleet.Step(dt, day.Night);
             raids.Step(dt);
+            towns.Step(dt);
+            if (mornings.CardShowing) return;
+            mornings.Step(dt);
             orders.Step(dt);
             sounds.Step(dt);
             autoSave.Step(dt, Save);
@@ -311,7 +348,7 @@ namespace Spork.ModernWarStage
 
         // ---------- Keys and mouse ----------
 
-        public void HomeKey() => view.LookAt(Home, SeaCamera.CityDistance);
+        public void HomeKey() => view.LookAt(city.owner == 0 || !System.Linq.Enumerable.Any(towns.Yours) ? Home : System.Linq.Enumerable.First(towns.Yours).At, SeaCamera.CityDistance);
 
         float dragged;
 
@@ -360,6 +397,7 @@ namespace Spork.ModernWarStage
 
         public void Escape()
         {
+            if (mornings.CardShowing) return;
             if (Making) maker.Finish();
             else if (map.IsOpen) map.Close();
             else if (Paused) pause.Escape();
@@ -373,7 +411,7 @@ namespace Spork.ModernWarStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            if (Making) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
+            if (Making || mornings.CardShowing) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
         }
@@ -381,6 +419,8 @@ namespace Spork.ModernWarStage
         void OnDestroy()
         {
             raids?.Clear();
+            towns?.Clear();
+            mornings?.Clear();
             if (shadowsBefore > 0f) TribeStageGame.SetShadows(shadowsBefore);
             if (waterMaterial != null && (waterMaterial.hideFlags & HideFlags.DontSaveInEditor) != 0) CellAssets.Kill(waterMaterial);
             MainMenu.FreeMouse();

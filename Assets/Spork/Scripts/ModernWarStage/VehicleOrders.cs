@@ -120,19 +120,22 @@ namespace Spork.ModernWarStage
         public void Attack(Target t)
         {
             game.fleet.Attack(picked, t);
+            if (picked.Exists(v => v.cross != null && v.aboard == null)) Over();
             Mark(t.At, true);
         }
 
         public void SendTo(Vector3 to)
         {
             float off = game.fleet.Send(picked, to);
-            var isle = game.world.Nearest(to);
-            if (isle != game.world.Nearest(picked[0].at)) game.hud.events.Add("That is over the sea. They drive to the nearest beach and wait. (Boats come later.)", 8f);
+            if (picked.Exists(v => v.cross != null && v.aboard == null)) Over();
             else if (off > 12f) game.hud.events.Add("They can't get up there. They go as near as they can. Legs, tracks or a spring climb better.", 8f);
-            Mark(picked[0].goal, false);
+            // (For those who go over the sea the mark is where they are going in the end.)
+            Mark(picked[0].cross?.goal ?? picked[0].goal, false);
         }
 
-        public void Stop() { foreach (var v in picked) v.Stop(); }
+        void Over() => game.hud.events.Add(game.fleet.Stranded ? "That is over the sea. They drive to the beach and wait there. A boat with a <b>deck</b> would fetch them by itself: build one in the harbour." : "That is over the sea. They drive to the beach, and a boat with a deck fetches them.", 9f);
+
+        public void Stop() => game.fleet.Stop(picked);
         public void Mend() { if (picked.Count > 0) { game.fleet.Home(picked); Mark(picked[0].goal, false); } }
 
         void Mark(Vector3 at, bool fight)
@@ -164,8 +167,10 @@ namespace Spork.ModernWarStage
         public string Words()
         {
             if (picked.Count == 0) return hover is Vehicle v ? v.design.name : "";
-            if (hover != null && hover.side != 0) return hover is Fort ? "Right click to attack the tower." : "Right click to attack it.";
-            return $"{(picked.Count == 1 ? picked[0].design.name : picked.Count + " vehicles")}: right click where to go, or on what to attack.";
+            if (hover != null && hover.side != 0) return hover is Fort f ? f.tower ? "Right click to attack the tower." : "Right click to attack the city hall." : "Right click to attack it.";
+            int boats = picked.FindAll(v => v.Boat).Count;
+            string many = picked.Count == 1 ? picked[0].design.name : boats == 0 ? picked.Count + " vehicles" : boats == picked.Count ? boats + " boats" : $"{boats} boat{(boats > 1 ? "s" : "")} and {picked.Count - boats} vehicle{(picked.Count - boats > 1 ? "s" : "")}";
+            return $"{many}: right click where to go, or on what to attack.";
         }
 
         // ---------- Rings and bars ----------
@@ -207,13 +212,13 @@ namespace Spork.ModernWarStage
         public void Step(float dt)
         {
             clock += dt;
-            picked.RemoveAll(v => !v.Stands);
+            picked.RemoveAll(v => !v.Alive);
             while (rings.Count < picked.Count) rings.Add(Ring("ring"));
             for (int i = 0; i < rings.Count; i++)
             {
-                bool on = i < picked.Count;
+                bool on = i < picked.Count && picked[i].aboard == null;
                 if (rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
-                if (on) Lay(rings[i], picked[i].at, picked[i].body.transform.rotation, 2.75f + 0.04f * Mathf.Sin(clock * 4f));
+                if (on) Lay(rings[i], picked[i].at, picked[i].Boat ? Quaternion.identity : picked[i].body.transform.rotation, (picked[i].Boat ? 7f : 2.75f) + 0.04f * Mathf.Sin(clock * 4f));
             }
             if (mark != null)
             {
@@ -247,7 +252,7 @@ namespace Spork.ModernWarStage
                 var bar = bars[n++];
                 bar.gameObject.SetActive(true);
                 bar.SetPositionAndRotation(at, turn);
-                float s = Mathf.Max(1f, far * 0.019f), wide = t is Fort ? 3f : 2f;
+                float s = Mathf.Max(1f, far * 0.019f), wide = t is Fort || t is Vehicle { Boat: true } ? 3f : 2f;
                 bar.localScale = Vector3.one * s;
                 Transform well = bar.GetChild(0), left = bar.GetChild(1);
                 (well.localPosition, well.localScale) = (new Vector3(-wide * 0.5f - 0.04f, 0f, 0.02f), new Vector3(wide + 0.08f, 0.26f, 1f));

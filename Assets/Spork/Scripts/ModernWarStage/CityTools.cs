@@ -40,6 +40,7 @@ namespace Spork.ModernWarStage
         public void Pick(Tool t, CityKind k = CityKind.Home)
         {
             Cancel();
+            if (City.owner != 0) return;
             (tool, kind) = (t, k);
         }
 

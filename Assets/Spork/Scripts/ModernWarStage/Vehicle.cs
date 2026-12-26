@@ -25,19 +25,21 @@ namespace Spork.ModernWarStage
     /// A tower or a hall. The towers shoot.
     public class Fort : Target
     {
-        public const float TowerStrength = 170f, HallStrength = 420f, Reach = 25f, Hit = 13f, Every = 2.3f;
+        public const float TowerStrength = 170f, HallStrength = 760f, Reach = 25f, Hit = 13f, Every = 2.3f;
         public bool tower;
         public Vector3 at;
         public float cool, room, high;
         /// The building of your city it is; null: it stands somewhere else.
         public City.Building building;
+        /// The city of somebody else's it belongs to (see Towns.cs).
+        public Town town;
         public override Vector3 At => at;
         public override Vector3 Middle => at + Vector3.up * high * 0.45f;
         public override float Room => room;
         public override float High => high;
     }
 
-    /// One land vehicle: where it is, what it was told, and how it drives.
+    /// One land vehicle or boat: where it is, what it was told, and how it drives or sails.
     public class Vehicle : Target
     {
         [Serializable]
@@ -70,14 +72,28 @@ namespace Spork.ModernWarStage
         /// Stays near its post and goes back there (guards).
         public bool guard;
         public int group;
+        public bool Boat => design.Boat;
+        /// On its way over the sea: the beach where it waits, the one it goes to, and what it does there (see Ferry.cs).
+        public Crossing cross;
+        /// The boat it stands on now, and its place there; and of a boat: who is on board.
+        public Vehicle aboard;
+        public int seat;
+        public readonly List<Vehicle> cargo = new List<Vehicle>();
+        /// It jumps on board, or off it: from where, and how far it has got.
+        Vector3 hopFrom;
+        public float hop = 1f;
+        /// How it lies in the waves.
+        float lean, rocking;
         Vector3 lastAt, up = Vector3.up;
         float lastSeen;
 
         public override Vector3 At => at;
-        public override Vector3 Middle => at + Vector3.up * 1.1f;
-        public override float Room => 1.3f;
+        public override Vector3 Middle => at + Vector3.up * (Boat ? 1.6f : 1.1f);
+        public override float Room => Boat ? 3f : 1.3f;
         public override float High => body != null ? body.Size.y + 0.5f : 3f;
-        public override bool Stands => strength > 0f && order != Order.Leave;
+        /// (Whoever is on board is hit with the boat, not by itself.)
+        public override bool Stands => strength > 0f && order != Order.Leave && aboard == null;
+        public bool Alive => strength > 0f && order != Order.Leave;
         public bool Moving => way != null || wants;
         public Vector3 Ahead => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
 
@@ -86,13 +102,13 @@ namespace Spork.ModernWarStage
         public void Send(Order o, Vector3 to, Target t = null)
         {
             (order, goal, target) = (o, to, t);
-            (wants, way, stuck) = (true, null, 0f);
+            (wants, way, stuck, cross) = (true, null, 0f, null);
             if (!guard) post = to;
         }
 
         public void Stop()
         {
-            (order, target, way, wants) = (Order.None, null, null, false);
+            (order, target, way, wants, cross) = (Order.None, null, null, false, null);
             if (!guard) post = at;
         }
 
@@ -143,6 +159,87 @@ namespace Spork.ModernWarStage
             var gone = at - was;
             gone.y = 0f;
             body.Roll(gone.magnitude);
+        }
+
+        /// Sails on for a moment. (A boat goes round in a wide bend, and never quite stands still.)
+        public void Sail(float dt, LandWays sea, float clock)
+        {
+            var was = at;
+            float turned = 0f, want = 0f;
+            if (way != null && next < way.Count)
+            {
+                var to = way[next] - at;
+                to.y = 0f;
+                float far = to.magnitude;
+                bool last = next == way.Count - 1;
+                if (far < (last ? 1.6f : 9f) && (last || far < 2.5f || sea.Straight(at, way[next + 1], 0)))
+                {
+                    if (++next >= way.Count) { way = null; if (order == Order.Go || order == Order.Home) order = Order.None; }
+                }
+                else
+                {
+                    var dir = to / Mathf.Max(0.01f, far);
+                    float turn = Quaternion.LookRotation(dir).eulerAngles.y, off = Mathf.Abs(Mathf.DeltaAngle(yaw, turn)), before = yaw;
+                    yaw = Mathf.MoveTowardsAngle(yaw, turn, 62f * dt);
+                    turned = Mathf.DeltaAngle(before, yaw) / Mathf.Max(dt, 1e-4f);
+                    want = n.speed * (caught > 0f ? 0.35f : 1f) * Mathf.Lerp(1f, 0.25f, Mathf.InverseLerp(20f, 100f, off));
+                    if (last) want = Mathf.Min(want, 1.4f + far * 0.7f);
+                    pace = Mathf.MoveTowards(pace, want, (want > pace ? 2.6f : 5f) * dt);
+                    float step = Mathf.Min(pace * dt, far);
+                    var spot = at + Vector3.Slerp(dir, Ahead, far > 14f ? 0.72f : 0.15f).normalized * step;
+                    spot.y = 0f;
+                    at = sea.Open(spot, 0) ? spot : at + dir * step;
+                    lastSeen += dt;
+                    if (lastSeen > 2.5f)
+                    {
+                        if ((at - lastAt).magnitude < 0.8f) { stuck += 1f; if (stuck >= 3f) { way = null; stuck = 0f; if (order == Order.Go || order == Order.Home) order = Order.None; } else wants = true; }
+                        else stuck = 0f;
+                        (lastAt, lastSeen) = (at, 0f);
+                    }
+                }
+            }
+            if (way == null) pace = Mathf.MoveTowards(pace, 0f, 4.5f * dt);
+            lean = Mathf.Lerp(lean, Mathf.Clamp(turned, -45f, 45f) * 0.13f, 1f - Mathf.Exp(-3f * dt));
+            Float(clock);
+            body.Roll(Mathf.Max((at - was).magnitude, pace * dt * 0.3f));
+        }
+
+        /// Lies in the water: it goes up and down with the waves, and leans in a bend.
+        public void Float(float clock)
+        {
+            float mine = think0 * 6f;
+            at.y = 0.09f * Mathf.Sin(clock * 1.05f + mine);
+            float pitch = 1.3f * Mathf.Sin(clock * 0.83f + mine) - Mathf.Clamp(pace, 0f, 14f) * 0.16f, roll = 1.9f * Mathf.Sin(clock * 0.69f + mine * 2f) - lean;
+            body.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, roll));
+        }
+        /// (So that not all of them rock together.)
+        readonly float think0 = UnityEngine.Random.value;
+
+        /// Jumps from where it is now to where it goes next.
+        public void Hop() { hopFrom = body.transform.position; hop = 0f; }
+
+        /// Stands on a boat's deck, or is just jumping onto it.
+        public void Ride(float dt)
+        {
+            hop = Mathf.Min(1f, hop + dt / 0.9f);
+            var spot = aboard.body.SeatAt(seat);
+            at = new Vector3(spot.x, 0f, spot.z);
+            yaw = aboard.yaw;
+            pace = 0f;
+            body.transform.SetPositionAndRotation(Arc(spot), aboard.body.transform.rotation);
+            body.transform.localScale = Vector3.one * Mathf.Lerp(1f, VehicleBody.Packed, Mathf.SmoothStep(0f, 1f, hop));
+        }
+        Vector3 Arc(Vector3 to) => Vector3.Lerp(hopFrom, to, hop) + Vector3.up * 3.2f * 4f * hop * (1f - hop);
+
+        /// On land again, and still in the air.
+        public bool Landing(float dt, IslandCopy isle)
+        {
+            if (hop >= 1f) return false;
+            hop = Mathf.Min(1f, hop + dt / 0.9f);
+            Lie(0f, isle);
+            body.transform.position = Arc(body.transform.position);
+            body.transform.localScale = Vector3.one * Mathf.Lerp(VehicleBody.Packed, 1f, Mathf.SmoothStep(0f, 1f, hop));
+            return true;
         }
 
         /// Lies on the ground as it is there.

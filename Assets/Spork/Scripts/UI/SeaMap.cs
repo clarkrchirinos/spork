@@ -17,7 +17,7 @@ namespace Spork.UI
         const float Near = 24f;
         const float Dots = High * 0.5f / Shows;
 
-        class Sign { public Image face; public PretendWorld.City city; public RectTransform at; public PointerOver over; }
+        class Sign { public Image face, shape; public int owner; public PretendWorld.City city; public RectTransform at; public PointerOver over; }
 
         public Canvas canvas;
         public bool IsOpen => canvas != null && canvas.enabled;
@@ -93,8 +93,8 @@ namespace Spork.UI
                 float half = c.empty ? 7f : c.owner == 0 ? 17f : 14f;
                 var edge = Plain(sea, c.name, c.empty ? new Color(1f, 1f, 1f, 0.75f) : new Color(0.06f, 0.03f, 0.06f, 0.95f), UiKit.Circle, at, half, true);
                 var face = Plain(edge.transform, "in", FaceOf(c), UiKit.Circle, Vector2.zero, half - 2f);
-                if (!c.empty) Plain(face.transform, "sign", CivFlags.SignOn(g.pretend.ColourOf(c.owner)), Shape(c.owner), Vector2.zero, half * 0.68f);
-                signs.Add(new Sign { city = c, face = face, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
+                var shape = c.empty ? null : Plain(face.transform, "sign", CivFlags.SignOn(g.pretend.ColourOf(c.owner)), Shape(c.owner), Vector2.zero, half * 0.68f);
+                signs.Add(new Sign { city = c, face = face, shape = shape, owner = c.owner, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
             }
             var name = UiKit.Box(sea, "name", UiKit.Panel, UiKit.Round);
             name.raycastTarget = false;
@@ -114,7 +114,14 @@ namespace Spork.UI
 
         public void Open()
         {
-            foreach (var s in signs) s.face.color = FaceOf(s.city);
+            foreach (var s in signs)
+            {
+                s.face.color = FaceOf(s.city);
+                if (s.shape == null || s.owner == s.city.owner) continue;
+                // (Somebody else has it now.)
+                s.owner = s.city.owner;
+                (s.shape.sprite, s.shape.color) = (Shape(s.owner), CivFlags.SignOn(game.pretend.ColourOf(s.owner)));
+            }
             canvas.enabled = true;
             Step();
         }
@@ -129,9 +136,11 @@ namespace Spork.UI
             Sign on = signs.Find(s => s.over.over);
             nameBox.gameObject.SetActive(on != null);
             if (on == null) return;
-            nameText.text = on.city.owner == 0 || on.city.empty ? on.city.name : "City of the " + on.city.name;
+            var c = on.city;
+            nameText.text = (c.first == 0 || c.empty ? c.name : "City of the " + c.name) + (c.empty || c.owner == c.first ? "" : c.owner == 0 ? "  (yours)" : $"  (of the {game.pretend.peoples[c.owner]})");
+            float half = Mathf.Max(120f, nameText.preferredWidth * 0.5f + 16f);
             var at = Spot(on.city.at);
-            nameBox.Place(Mid, Mid, at + new Vector2(-120f, 20f), at + new Vector2(120f, 52f));
+            nameBox.Place(Mid, Mid, at + new Vector2(-half, 20f), at + new Vector2(half, 52f));
         }
 
         /// The view goes to this spot on the map, or to the city whose sign is there.

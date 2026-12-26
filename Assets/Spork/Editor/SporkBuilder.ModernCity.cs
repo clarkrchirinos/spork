@@ -364,6 +364,18 @@ namespace Spork.EditorTools
                 g.day.time = 0.7f;
                 g.LookAt(Round(g, 50f, 30f), 41f, 25f);
                 Say(g.city.buildings.Count(b => !b.Done) == 2, "two buildings are half built");
+                // Vehicles, the yard at work, the book, the parts and the next raid.
+                PutSomewhere(g, CityKind.Yard);
+                var yard = g.city.buildings.Last();
+                (yard.grown, yard.hurt) = (1f, 0f);
+                yard.growth.Show(1f);
+                g.data.modern.book.Add(Made("Wobbler", Color.magenta, 1, "tracks", "net", "sail"));
+                g.data.modern.parts.AddRange(new[] { "tracks", "net" });
+                (g.data.modern.raids, g.data.modern.raidIn, g.data.modern.lookout) = (4, 123f, 1);
+                var mine = g.fleet.Add(g.data.modern.book[3], g.fleet.ways.On(g.world.Yours).Snap(Round(g, 80f, 50f), 0), 70f, 0);
+                mine.strength = mine.most * 0.6f;
+                mine.group = 2;
+                g.fleet.jobs.Add(new Fleet.Job { design = g.data.modern.book[1], whole = 20f, left = 5f });
                 Say(g.Save(), "it is saved");
                 var was = g.city.ToSave();
                 float shells = g.Shells;
@@ -376,6 +388,10 @@ namespace Spork.EditorTools
                 Say(now.buildings.Count == was.buildings.Count && now.buildings.Zip(was.buildings, (a, b) => a.kind == b.kind && a.look == b.look && Near(a.at, b.at) && Mathf.Abs(a.yaw - b.yaw) < 0.01f && Mathf.Abs(a.grown - b.grown) < 0.01f).All(x => x), $"the {now.buildings.Count} buildings are the same");
                 Say(now.name == was.name && Mathf.Abs(now.content - was.content) < 0.01f && Mathf.Abs(g.Shells - shells) < 0.1f, $"so are {now.name}, its mood and its {g.Shells:0} shells");
                 Say(Mathf.Abs(g.day.time - 0.7f) < 0.01f && Near(g.view.focus, focus) && Mathf.Abs(g.view.distance - 41f) < 0.1f && Mathf.Abs(g.view.yaw - 25f) < 0.1f, "so are the time of day and the view");
+                var again = g.fleet.yours.FirstOrDefault();
+                Say(g.fleet.yours.Count == 1 && Near(again.at, mine.at) && Mathf.Abs(again.strength / again.most - 0.6f) < 0.01f && again.group == 2 && JsonUtility.ToJson(again.design) == JsonUtility.ToJson(mine.design), "so is your vehicle, with its place, its strength and its group");
+                Say(g.fleet.jobs.Count == 1 && Mathf.Abs(g.fleet.jobs[0].left / g.fleet.jobs[0].whole - 0.25f) < 0.02f, "the yard goes on where it was");
+                Say(g.data.modern.book.Count == 4 && g.data.modern.book[3].name == "Wobbler" && g.data.modern.parts.Count == 2 && g.data.modern.raids == 4 && Mathf.Abs(g.data.modern.raidIn - 123f) < 1f && !g.raids.LookoutStands && g.fleet.others.Count == 0, "so are the book, the parts, the next raid, and the lookout stays taken");
                 Pass(g, 30f);
                 Say(g.city.buildings.All(b => b.Done), "what was half built gets finished");
 

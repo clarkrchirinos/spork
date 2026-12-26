@@ -19,7 +19,7 @@ namespace Spork.EditorTools
         const string ModernScenePath = Root + "/Scenes/ModernWarStage.unity";
 
         /// Runs the checks of the modern war stage's sea and its pictures, in one go.
-        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernStart, CheckCityWork, CheckModernSaves, CheckModernSpeed, RenderModernPreviews, RenderCityPreviews });
+        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernStart, CheckCityWork, CheckModernSaves, CheckDesigns, CheckVehicles, CheckVehicleFights, CheckModernSpeed, RenderModernPreviews, RenderCityPreviews, RenderVehiclePreviews });
 
         /// Makes the modern war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build Modern War Stage")]
@@ -270,7 +270,7 @@ namespace Spork.EditorTools
         }
 
         /// Check: how long it takes to load, and how long a frame takes, near and far, with everything there can ever be: twenty
-        /// cities and 120 vehicles.
+        /// cities and 120 vehicles, and ten real ones of yours and six of theirs.
         [MenuItem("Spork/Check Modern Speed")]
         public static void CheckModernSpeed()
         {
@@ -284,6 +284,15 @@ namespace Spork.EditorTools
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 var g = OpenModernStage();
                 double load = watch.Elapsed.TotalMilliseconds;
+                var land = g.fleet.ways.On(g.world.Yours);
+                for (int i = 0; i < 16; i++)
+                {
+                    var spot = land.Snap(g.city.at + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (12f + i % 3 * 9f), 0);
+                    var v = g.fleet.Add(i < 10 ? g.data.modern.book[i % 3] : Design.Surprise(new System.Random(i), p => true, Color.red, true), spot, i * 40f, i < 10 ? 0 : 1);
+                    // (They drive and shoot all the while.)
+                    v.most = v.strength = 1e6f;
+                    v.Send(Vehicle.Order.Go, land.Snap(g.city.at - (spot - g.city.at) * 1.5f, 0));
+                }
                 Say(load < 6000, $"loads in {load:0} ms (at most 6000)");
                 foreach (var (name, at, far) in ModernSpots(g))
                 {

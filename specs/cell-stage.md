@@ -1,6 +1,6 @@
 # Cell stage
 
-The first of Spork's stages: cell → fish → creature → tribe → war → city → space.
+The first of Spork's stages: cell → fish → creature → tribe → war → modern war → space.
 
 ## Player experience
 

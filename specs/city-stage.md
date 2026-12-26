@@ -1,5 +1,7 @@
 # City stage
 
+**Not going to be built.** On 2026-12-26 the user replaced it with the modern war stage: see `modern-war-stage.md`.
+
 The sixth stage: cell → fish → creature → tribe → war → **city** → space. The war is over and everybody comes home. Four peoples who
 shot at each other build one city together on your island, out of buildings you design yourself. When they have learned to live side by
 side, they build one great ship to see what is out there.

@@ -1,0 +1,109 @@
+using System.Collections.Generic;
+using Spork.Cell;
+using Spork.Creature;
+using Spork.TribeStage;
+using UnityEngine;
+
+namespace Spork.ModernWarStage
+{
+    /// Some of a city's people, out and about: from one door along the streets to another, a little rest, and on again.
+    public class Townsfolk : MonoBehaviour
+    {
+        /// The most there are, how many come with each home, how tall they are at most, how fast they walk, and from how far off they are still drawn.
+        public const int Most = 14, EachHome = 2;
+        public const float Tall = 1.5f, Pace = 1.7f, Whole = 34f, Seen = 230f;
+
+        public class One
+        {
+            public CreatureBody body;
+            public FarBody far;
+            public Vector3 at;
+            public float yaw, rest;
+            public List<Vector3> way;
+            public int next;
+        }
+        public readonly List<One> all = new List<One>();
+        City city;
+        CreatureDesign design;
+        System.Func<float, float, float> ground;
+        System.Random dice;
+        float clock;
+
+        public static Townsfolk Make(City c, CreatureDesign who, System.Func<float, float, float> ground)
+        {
+            var t = new GameObject("Townsfolk").AddComponent<Townsfolk>();
+            (t.city, t.design, t.ground) = (c, who, ground);
+            t.dice = new System.Random(c.isle.map);
+            return t;
+        }
+
+        int Wanted => Mathf.Min(Most, EachHome * (city.Count(CityKind.Hut) + city.Count(CityKind.Home, true)));
+
+        float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+
+        /// Somewhere to go: the door of a building, or a place at the fire.
+        Vector3 Somewhere()
+        {
+            var b = city.buildings.Count > 0 && dice.Next(4) > 0 ? city.buildings[dice.Next(city.buildings.Count)] : null;
+            if (b != null && b.Done) return city.streets.On(b.Door);
+            float a = R(0f, 6.283f);
+            return city.streets.On(city.at + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * R(3.2f, 8.5f));
+        }
+
+        void Add()
+        {
+            var go = new GameObject("citizen");
+            go.transform.SetParent(transform, false);
+            var o = new One { body = go.AddComponent<CreatureBody>(), at = Somewhere(), yaw = R(0f, 360f), rest = R(0f, 5f) };
+            CellAssets.shareTints = true;
+            try { o.body.Build(design); }
+            finally { CellAssets.shareTints = false; }
+            go.transform.localScale = Vector3.one * Mathf.Min(1f, Tall / Mathf.Max(0.2f, o.body.Height));
+            o.far = go.AddComponent<FarBody>();
+            o.far.Init(o.body);
+            o.body.groundAt = p => ground(p.x, p.z);
+            all.Add(o);
+        }
+
+        /// The streets have changed: they look where they are going anew.
+        public void Lost() { foreach (var o in all) { o.way = null; o.rest = Mathf.Min(o.rest, 1f); } }
+
+        public void Step(float dt, Vector3 eye)
+        {
+            clock += dt;
+            // (One at a time, so that nothing stutters.)
+            if (all.Count < Wanted) Add();
+            while (all.Count > Wanted) { CellAssets.Kill(all[all.Count - 1].body.gameObject); all.RemoveAt(all.Count - 1); }
+            for (int i = 0; i < all.Count; i++)
+            {
+                var o = all[i];
+                float pace = 0f;
+                if (o.way == null)
+                {
+                    if ((o.rest -= dt) <= 0f) { o.way = city.streets.Route(o.at, Somewhere()); o.next = 1; }
+                }
+                else
+                {
+                    var to = Vector3.ProjectOnPlane(o.way[o.next] - o.at, Vector3.up);
+                    float step = Pace * dt;
+                    if (to.magnitude <= step + 0.05f) { if (++o.next >= o.way.Count) { o.way = null; o.rest = R(2f, 9f); } }
+                    else
+                    {
+                        o.at += to.normalized * step;
+                        o.yaw = Mathf.MoveTowardsAngle(o.yaw, Quaternion.LookRotation(to).eulerAngles.y, 260f * dt);
+                        pace = Pace;
+                    }
+                }
+                o.at.y = ground(o.at.x, o.at.z) + 0.14f;
+                float off = (o.at - eye).magnitude;
+                var go = o.body.gameObject;
+                if (go.activeSelf != off < Seen) go.SetActive(off < Seen);
+                if (off >= Seen) continue;
+                o.far.Show(off < (o.far.Near ? Whole * 1.1f : Whole));
+                o.body.transform.SetPositionAndRotation(o.at, Quaternion.Euler(0f, o.yaw, 0f));
+                o.body.Tick(dt, pace / o.body.transform.localScale.x);
+                if (o.far.Near) o.body.Animate(clock + i * 7f); else o.far.Pose();
+            }
+        }
+    }
+}

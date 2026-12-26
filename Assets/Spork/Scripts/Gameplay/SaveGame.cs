@@ -42,6 +42,8 @@ namespace Spork.Gameplay
         public TribeSave tribe;
         // The war stage. (The tribe stage above stays in the save, so the village is still there to go back to.)
         public WarSave war;
+        // The modern war stage, many years later. (The island, the creature and the war above are still needed there.)
+        public Spork.ModernWarStage.ModernSave modern;
     }
 
     /// One saved game, kept in a file on the player's computer. Save (in the pause menu) writes it; Continue on the main
@@ -106,8 +108,8 @@ namespace Spork.Gameplay
         public static string Describe(SaveData d)
         {
             if (d == null) return "";
-            string stage = d.stage == StageHandoff.WarScene ? "War stage" : d.stage == StageHandoff.TribeScene ? "Tribe stage" : d.stage == StageHandoff.CreatureScene ? "Creature stage" : d.stage == StageHandoff.FishScene ? "Fish stage" : "Cell stage";
-            string name = d.stage == StageHandoff.CreatureScene || d.stage == StageHandoff.TribeScene || d.stage == StageHandoff.WarScene ? d.creature?.name : d.stage == StageHandoff.FishScene ? d.fish?.name : d.cell?.name;
+            string stage = d.stage == StageHandoff.ModernScene ? "Modern war stage" : d.stage == StageHandoff.WarScene ? "War stage" : d.stage == StageHandoff.TribeScene ? "Tribe stage" : d.stage == StageHandoff.CreatureScene ? "Creature stage" : d.stage == StageHandoff.FishScene ? "Fish stage" : "Cell stage";
+            string name = d.stage == StageHandoff.CreatureScene || d.stage == StageHandoff.TribeScene || d.stage == StageHandoff.WarScene || d.stage == StageHandoff.ModernScene ? d.creature?.name : d.stage == StageHandoff.FishScene ? d.fish?.name : d.cell?.name;
             return (string.IsNullOrEmpty(name) ? "" : name + "  \u00b7  ") + stage + "\nSaved " + d.savedAt;
         }
 

@@ -24,13 +24,15 @@ namespace Spork.ModernWarStage
         public readonly List<Vehicle> vehicles = new List<Vehicle>();
         readonly List<Mesh> made = new List<Mesh>();
         SeaWorld world;
+        string own;
         float clock;
 
-        /// full: all the free places have a city, too.
-        public static PretendWorld Fill(SeaWorld world, Color yours, bool full = false)
+        /// full: all the free places have a city, too. own: the name of your city, if it is a real one (so there is only its flag here).
+        public static PretendWorld Fill(SeaWorld world, Color yours, bool full = false, string own = null)
         {
             var p = new GameObject("Pretend world").AddComponent<PretendWorld>();
             p.world = world;
+            p.own = own;
             p.Settle(yours, full);
             p.Drive();
             p.Step(0f, null, 100f);
@@ -44,7 +46,7 @@ namespace Spork.ModernWarStage
             var dice = new System.Random(world.Yours.map);
             int own = CivFlags.Nearest(yours);
             colours.Add(yours);
-            peoples.Add("Your city");
+            peoples.Add(this.own ?? "Your city");
             foreach (var e in CivLibrary.Pick(CivLibrary.PerGame, dice)) peoples.Add(e.Name);
             for (int i = 0; i < CivFlags.Colours.Length; i++) if (i != own) colours.Add(CivFlags.Colours[i]);
             var home = world.Yours.nest;
@@ -60,7 +62,7 @@ namespace Spork.ModernWarStage
                     cities.Add(new City { at = sites[k], isle = i, owner = owner, empty = free && !full, name = free && !full ? "Free place" : peoples[owner] });
                 }
             }
-            foreach (var c in cities) if (!c.empty) Build(c, dice);
+            foreach (var c in cities) if (!c.empty) { if (own == null || c.owner != 0 || c != cities[0]) Build(c, dice); Raise(c); }
         }
 
         static Transform Put(Transform parent, string name, Mesh mesh)
@@ -107,7 +109,11 @@ namespace Spork.ModernWarStage
                 }
             var t = Put(transform, "City of the " + c.name, Keep(w.Build("city")));
             t.position = c.at;
-            c.flag = Put(transform, "Flag of the " + c.name, Keep(CivFlags.Flag(c.owner, main)));
+        }
+
+        void Raise(City c)
+        {
+            c.flag = Put(transform, "Flag of the " + c.name, Keep(CivFlags.Flag(c.owner, colours[c.owner])));
             c.flag.position = Top(c);
             // (It is far bigger than a real one when you are far off, and so would its shadow be.)
             c.flag.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -158,64 +164,7 @@ namespace Spork.ModernWarStage
             }
             if (low < 0.5f || high - low > 3.2f) return;
             w.at = Matrix4x4.TRS(new Vector3(at.x, high + 0.15f - c.at.y, at.z), Quaternion.Euler(0f, turn, 0f), Vector3.one);
-            float foot = high - low + 0.9f, s = big;
-            var window = new Color(1f, 0.8f, 0.42f);
-            var stone = new Color(0.55f, 0.5f, 0.47f);
-            var door = new Color(0.4f, 0.24f, 0.14f);
-            void Window(Vector3 p, float yaw, float size = 0.55f) { w.Of(Craft.Kind.Wood, door).Box(p + Quaternion.Euler(0f, yaw, 0f) * Vector3.back * 0.03f + Vector3.down * 0.07f, size + 0.16f, size * 1.25f + 0.14f, 0.12f, yaw); w.Of(Craft.Kind.Painted, window, true).Box(p, size, size * 1.25f, 0.12f, yaw); }
-            void Door(float z, float size = 1f) { w.Of(Craft.Kind.Wood, door).Box(new Vector3(0f, 0f, z), 0.95f * size, 1.75f * size, 0.16f); w.Of(Craft.Kind.Stone, stone).Box(new Vector3(0f, -0.15f, z + 0.35f), 1.3f * size, 0.18f, 0.6f); }
-            switch (shape)
-            {
-                case 0: // Round, with a pointed roof.
-                    w.Of(Craft.Kind.Stone, stone).Round(Vector3.down * foot, 16, (0f, s * 1.18f), (foot, s * 1.1f), (foot + 0.12f, s * 1.06f));
-                    w.Of(Craft.Kind.Cloth, walls).Round(Vector3.up * 0.1f, 18, (0f, s), (s * 1.15f, s * 1.03f), (s * 1.2f, s * 0.98f));
-                    w.Of(Craft.Kind.Reeds, main).Round(Vector3.up * s * 1.05f, 18, (0f, s * 1.38f), (s * 0.55f, s * 0.82f), (s * 1.35f, s * 0.1f), (s * 1.45f, 0f));
-                    Door(s * 0.99f);
-                    foreach (float a in new[] { 75f, -75f, 180f }) Window(Quaternion.Euler(0f, a, 0f) * Vector3.forward * s * 0.99f + Vector3.up * s * 0.45f, a);
-                    break;
-                case 1: // Long, with a ridge.
-                    w.Of(Craft.Kind.Stone, stone).Box(Vector3.down * foot, s * 1.9f, foot + 0.1f, s * 2.5f);
-                    w.Of(Craft.Kind.Painted, walls).Box(Vector3.up * 0.1f, s * 1.7f, s * 1.1f, s * 2.3f);
-                    w.Of(Craft.Kind.Wood, second);
-                    foreach (float x in new[] { -0.86f, 0.86f }) foreach (float z in new[] { -1.15f, 1.15f }) w.Box(new Vector3(x * s, 0.1f, z * s), 0.24f, s * 1.1f, 0.24f);
-                    w.Of(Craft.Kind.Reeds, main).Gable(Vector3.up * s * 1.15f, s * 2.25f, s * 0.95f, s * 2.7f);
-                    w.Of(Craft.Kind.Stone, stone).Box(new Vector3(s * 0.45f, s * 1.3f, -s * 0.7f), 0.55f, s * 0.95f, 0.55f);
-                    Door(s * 1.17f);
-                    foreach (float z in new[] { -0.6f, 0.45f }) foreach (float x in new[] { -1f, 1f }) Window(new Vector3(x * s * 0.86f, s * 0.5f, z * s), x * 90f);
-                    break;
-                case 2: // Two floors, the upper one wider, with a flat roof and a wall round it.
-                    w.Of(Craft.Kind.Stone, stone).Box(Vector3.down * foot, s * 1.95f, foot + 0.1f, s * 1.95f);
-                    w.Of(Craft.Kind.Painted, walls).Box(Vector3.up * 0.1f, s * 1.7f, s, s * 1.7f);
-                    w.Of(Craft.Kind.Wood, second).Box(Vector3.up * (0.1f + s), s * 2.05f, 0.2f, s * 2.05f);
-                    w.Of(Craft.Kind.Painted, Color.Lerp(walls, main, 0.35f)).Box(Vector3.up * (0.3f + s), s * 1.9f, s * 0.95f, s * 1.9f);
-                    w.at *= Matrix4x4.Rotate(Quaternion.Euler(0f, 45f, 0f));
-                    w.Of(Craft.Kind.Reeds, main).Round(Vector3.up * (0.3f + s * 1.95f), 4, (0f, s * 1.62f), (s * 0.22f, s * 1.4f), (s * 0.6f, s * 0.35f), (s * 0.95f, 0f));
-                    w.at *= Matrix4x4.Rotate(Quaternion.Euler(0f, -45f, 0f));
-                    Door(s * 0.87f);
-                    for (int k = 0; k < 4; k++) foreach (float x in new[] { -0.45f, 0.45f }) Window(Quaternion.Euler(0f, k * 90f, 0f) * new Vector3(x * s, 0.5f + s * 1.2f, s * 0.96f), k * 90f, 0.5f);
-                    break;
-                case 3: // A tower with a dome.
-                    w.Of(Craft.Kind.Stone, stone).Round(Vector3.down * foot, 14, (0f, s * 1.05f), (foot + 0.2f, s * 0.95f), (foot + 0.25f, s * 0.86f));
-                    w.Of(Craft.Kind.Painted, walls).Round(Vector3.up * 0.15f, 16, (0f, s * 0.86f), (s * 2f, s * 0.7f), (s * 2.12f, s * 0.95f), (s * 2.25f, s * 0.95f));
-                    w.Of(Craft.Kind.Painted, main).Ball(Vector3.up * (0.15f + s * 2.2f), new Vector3(s * 0.86f, s * 0.95f, s * 0.86f), 18, 10);
-                    w.Of(Craft.Kind.Iron, new Color(0.9f, 0.68f, 0.26f)).Round(Vector3.up * s * 3.1f, 6, (0f, 0.09f), (s * 0.5f, 0.02f));
-                    Door(s * 0.85f, 0.95f);
-                    for (int k = 0; k < 5; k++) Window(Quaternion.Euler(0f, k * 72f + 36f, 0f) * Vector3.forward * s * 0.74f + Vector3.up * s * 1.35f, k * 72f + 36f, 0.45f);
-                    break;
-                default: // The city hall: broad steps, pillars all round, two floors and a dome.
-                    w.Of(Craft.Kind.Stone, stone).Round(Vector3.down * foot, 24, (0f, s * 1.6f), (foot + 0.3f, s * 1.55f));
-                    w.Round(Vector3.up * 0.3f, 24, (0f, s * 1.4f), (0.3f, s * 1.38f));
-                    w.Of(Craft.Kind.Painted, walls).Round(Vector3.up * 0.6f, 24, (0f, s * 0.95f), (3.4f, s * 0.95f));
-                    w.Of(Craft.Kind.Wood, second);
-                    for (int k = 0; k < 10; k++) w.Round(Quaternion.Euler(0f, k * 36f + 18f, 0f) * Vector3.forward * s * 1.25f + Vector3.up * 0.6f, 8, (0f, 0.26f), (0.3f, 0.2f), (3.2f, 0.17f), (3.4f, 0.28f));
-                    w.Of(Craft.Kind.Reeds, main).Round(Vector3.up * 4f, 24, (0f, s * 1.5f), (0.25f, s * 1.48f), (1.5f, s * 0.85f));
-                    w.Of(Craft.Kind.Painted, walls).Round(Vector3.up * 5.2f, 20, (0f, s * 0.72f), (2.2f, s * 0.7f));
-                    w.Of(Craft.Kind.Painted, main).Ball(Vector3.up * 7.4f, new Vector3(s * 0.8f, s * 0.85f, s * 0.8f), 24, 12);
-                    Door(s * 0.96f, 1.5f);
-                    for (int k = 1; k < 10; k++) Window(Quaternion.Euler(0f, k * 36f, 0f) * Vector3.forward * s * 0.94f + Vector3.up * 2.1f, k * 36f, 0.7f);
-                    for (int k = 0; k < 8; k++) Window(Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * s * 0.7f + Vector3.up * 6f, k * 45f, 0.6f);
-                    break;
-            }
+            CityBuildings.House(w, shape, big, high - low + 0.9f, new CityBuildings.Colours { main = main, second = second, walls = walls });
             w.at = Matrix4x4.identity;
         }
 
@@ -223,7 +172,7 @@ namespace Spork.ModernWarStage
 
         void Drive()
         {
-            var settled = cities.FindAll(c => !c.empty);
+            var settled = cities.FindAll(c => !c.empty && (own == null || c != cities[0]));
             var shapes = new Dictionary<(Way, int), Mesh>();
             for (int i = 0; i < MostVehicles; i++)
             {
@@ -409,7 +358,7 @@ namespace Spork.ModernWarStage
         /// Nothing tall grows in the streets.
         public void Tidy(LandLook look, Vector3 focus)
         {
-            foreach (var c in cities) if (!c.empty && (c.at - focus).sqrMagnitude < 130f * 130f) look.Keep(c.at, 30f);
+            foreach (var c in cities) if (!c.empty && (own == null || c != cities[0]) && (c.at - focus).sqrMagnitude < 130f * 130f) look.Keep(c.at, 30f);
         }
 
         public void Clear()

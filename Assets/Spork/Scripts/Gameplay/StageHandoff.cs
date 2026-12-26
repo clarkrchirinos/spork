@@ -96,7 +96,12 @@ namespace Spork.Gameplay
         public static bool ModernWaiting => modern.game != null;
 
         /// On to the modern war stage: the whole game (a copy). trial: only to look at, so it is never saved.
-        public static void StoreModern(SaveData game, bool trial) => modern = (UnityEngine.JsonUtility.FromJson<SaveData>(UnityEngine.JsonUtility.ToJson(game)), trial);
+        public static void StoreModern(SaveData game, bool trial)
+        {
+            var copy = UnityEngine.JsonUtility.FromJson<SaveData>(UnityEngine.JsonUtility.ToJson(game));
+            copy.stage = ModernScene;
+            modern = (copy, trial);
+        }
 
         /// Takes the game that goes on to the modern war stage (once), or null if there is none.
         public static (SaveData game, bool trial) TakeModern()

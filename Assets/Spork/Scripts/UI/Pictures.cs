@@ -87,6 +87,27 @@ namespace Spork.UI
             p.Line(Yellow, 22f, 86f, 3f, 14f, 94f, 3f).Line(Yellow, 34f, 88f, 3f, 34f, 97f, 3f).Line(Yellow, 20f, 74f, 3f, 9f, 74f, 3f);
         });
         public static Sprite Tick => Make("tick", p => p.Line(Color.white, 16f, 48f, 9f, 40f, 22f, 9f).Line(Color.white, 40f, 22f, 9f, 84f, 78f, 9f));
+        /// How somebody feels: 0 gloomy, 1 uneasy, 2 content, 3 delighted.
+        public static Sprite Face(int feels) => Make("face " + feels, p =>
+        {
+            var skin = feels == 0 ? C(0.5f, 0.58f, 0.74f) : feels == 1 ? C(0.93f, 0.72f, 0.4f) : feels == 2 ? C(1f, 0.83f, 0.36f) : C(0.62f, 0.86f, 0.4f);
+            p.Dot(Color.Lerp(skin, Dark, 0.55f), 50f, 50f, 47f).Dot(skin, 50f, 50f, 43f);
+            foreach (float x in new[] { 33f, 67f })
+            {
+                if (feels == 3) p.Line(Dark, x - 8f, 58f, 3.5f, x, 66f, 3.5f).Line(Dark, x, 66f, 3.5f, x + 8f, 58f, 3.5f);
+                else p.Dot(Dark, x, 60f, 6f);
+                float inner = x < 50f ? 8f : -8f;
+                if (feels == 0) p.Line(Dark, x - inner, 70f, 3f, x + inner, 78f, 3f);
+            }
+            // (The mouth: down at the corners, straight, up, or wide open.)
+            float bend = feels == 0 ? -10f : feels == 1 ? -2f : feels == 2 ? 11f : 15f;
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i / 4f - 1f, b = (i + 1) / 4f - 1f;
+                p.Line(Dark, 50f + a * 22f, 30f + bend * (a * a - 0.5f), 4f, 50f + b * 22f, 30f + bend * (b * b - 0.5f), 4f);
+                if (feels == 3) p.Line(Dark, 50f + a * 22f, 30f + bend * (a * a - 0.5f), 2f, 50f + a * 18f, 37f, 2f);
+            }
+        });
         public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
         public static Sprite Egg => Make("egg", p => p.Line(Bone, 50f, 40f, 32f, 50f, 64f, 22f).Dot(Color.white, 38f, 58f, 7f).Dot(Tan, 58f, 66f, 6f).Dot(Tan, 66f, 40f, 7f).Dot(Tan, 42f, 28f, 6f).Dot(Tan, 32f, 42f, 4f).Dot(Tan, 52f, 48f, 4f));
         /// A hut going up, and somebody nobody can find.

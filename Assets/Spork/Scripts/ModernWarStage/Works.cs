@@ -16,18 +16,26 @@ namespace Spork.ModernWarStage
         readonly List<int> tris = new List<int>();
 
         /// Where the next pieces go.
-        public Matrix4x4 at = Matrix4x4.identity;
+        public Matrix4x4 at { get => place; set { place = value; turned = value.inverse.transpose; } }
+        Matrix4x4 place = Matrix4x4.identity, turned = Matrix4x4.identity;
         /// What the next pieces are made of, their colour, and whether they shine at night (windows, lamps).
         public Craft.Kind kind;
         public Color colour = Color.white;
         public bool lamp;
 
-        public Works Of(Craft.Kind k, Color c, bool shines = false) { (kind, colour, lamp) = (k, c, shines); return this; }
+        /// (Each time a new part begins, for what grows part by part.)
+        public Works Of(Craft.Kind k, Color c, bool shines = false)
+        {
+            (kind, colour, lamp) = (k, c, shines);
+            if (parts.Count == 0 || parts[parts.Count - 1].tri < tris.Count) parts.Add((verts.Count, tris.Count));
+            return this;
+        }
+        readonly List<(int vert, int tri)> parts = new List<(int, int)>();
 
         int Point(Vector3 p, Vector3 n, float wave = 0f)
         {
-            verts.Add(at.MultiplyPoint3x4(p));
-            normals.Add(at.inverse.transpose.MultiplyVector(n).normalized);
+            verts.Add(place.MultiplyPoint3x4(p));
+            normals.Add(turned.MultiplyVector(n).normalized);
             var c = QualitySettings.activeColorSpace == ColorSpace.Linear ? colour.linear : colour;
             c.a = lamp ? 0f : 1f;
             colours.Add(c);
@@ -163,6 +171,57 @@ namespace Spork.ModernWarStage
             m.SetTriangles(tris, 0);
             m.RecalculateBounds();
             return m;
+        }
+
+        /// The same, but it can be shown while it is still being built.
+        public Growth Grow(string name)
+        {
+            var g = new Growth { mesh = Build(name), full = verts.ToArray(), now = verts.ToArray() };
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var (v, t) = parts[i];
+                int v1 = i + 1 < parts.Count ? parts[i + 1].vert : verts.Count, t1 = i + 1 < parts.Count ? parts[i + 1].tri : tris.Count;
+                float low = float.MaxValue;
+                for (int k = v; k < v1; k++) low = Mathf.Min(low, verts[k].y);
+                g.parts.Add((v, v1, t, t1, low));
+            }
+            // (What stands lowest comes first.)
+            g.parts.Sort((a, b) => a.low != b.low ? a.low.CompareTo(b.low) : a.v0.CompareTo(b.v0));
+            var order = new List<int>();
+            foreach (var p in g.parts) { order.AddRange(tris.GetRange(p.t0, p.t1 - p.t0)); g.upTo.Add(order.Count); }
+            g.mesh.SetTriangles(order, 0);
+            return g;
+        }
+    }
+
+    /// Something that is being built: its parts come one after the other, from the ground up, and each rises to its height.
+    public class Growth
+    {
+        public Mesh mesh;
+        public Vector3[] full, now;
+        public readonly List<(int v0, int v1, int t0, int t1, float low)> parts = new List<(int, int, int, int, float)>();
+        public readonly List<int> upTo = new List<int>();
+        /// How many parts there are already.
+        public int Shown { get; private set; }
+        int rising = -1;
+
+        /// grown: 0 nothing yet, 1 finished. Gives back whether a new part has just begun.
+        public bool Show(float grown)
+        {
+            int n = parts.Count, was = Shown;
+            float at = Mathf.Clamp01(grown) * n;
+            int k = Mathf.Min((int)at, n - 1);
+            if (rising >= 0 && rising != k) System.Array.Copy(full, parts[rising].v0, now, parts[rising].v0, parts[rising].v1 - parts[rising].v0);
+            var p = parts[k];
+            // (Below the ground nobody sees it rise.)
+            float low = Mathf.Max(p.low, -0.3f), up = grown >= 1f ? 1f : Mathf.SmoothStep(0f, 1f, at - k);
+            for (int i = p.v0; i < p.v1; i++) { now[i] = full[i]; if (now[i].y > low) now[i].y = low + (now[i].y - low) * up; }
+            rising = k;
+            Shown = k + 1;
+            mesh.SetVertices(now);
+            const MeshUpdateFlags quick = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, upTo[k]) { bounds = mesh.bounds, vertexCount = full.Length }, quick);
+            return Shown != was;
         }
     }
 }

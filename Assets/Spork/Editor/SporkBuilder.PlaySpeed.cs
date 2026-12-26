@@ -29,6 +29,9 @@ namespace Spork.EditorTools
         /// The cell stage as it is played, swimming about in every zone, and on to the next stages: -speedCell.
         const string Cell = "spork.playspeed.cell";
         static bool cell;
+        /// The modern war stage, with all its cities, from near to far and back: -speedModern.
+        const string Modern = "spork.playspeed.modern";
+        static bool modern;
         static readonly bool watch = System.Environment.GetCommandLineArgs().Contains("-speedScripts");
         static int zone;
         static double loadBegan, slowest;
@@ -66,9 +69,11 @@ namespace Spork.EditorTools
                 alloc = On(ProfilerCategory.Memory, "GC Allocated In Frame");
                 own = SessionState.GetBool(Own, false);
                 cell = SessionState.GetBool(Cell, false);
+                modern = SessionState.GetBool(Modern, false);
+                if (modern) scenes = new[] { "MainMenu", "ModernWarStage" };
                 if (cell) scenes = new[] { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage" };
                 if (own) scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
-                if (own || cell)
+                if (own || cell || modern)
                 {
                     var some = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
                     Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(some);
@@ -94,6 +99,7 @@ namespace Spork.EditorTools
             int i = System.Array.IndexOf(args, "-speedSave");
             SessionState.SetBool(Own, i >= 0);
             SessionState.SetBool(Cell, args.Contains("-speedCell") || args.Contains("-speedLoad"));
+            SessionState.SetBool(Modern, args.Contains("-speedModern"));
             if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
             EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
@@ -115,7 +121,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, 42f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -137,6 +143,7 @@ namespace Spork.EditorTools
                 d.war.guns[0] = GunDesign.Ready(GunType.Pistol, TribeColours.All[Mathf.Max(0, d.war.colour)]);
                 StageHandoff.StoreWar(d, true);
             }
+            if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = true; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
             slowest = 0;
             // (Out of the pool the way a player goes: that is prepared, and has a fade.)
             if (cell && scenes[at] == "FishStage") Object.FindAnyObjectByType<CellStageGame>().SkipToFish();
@@ -180,6 +187,25 @@ namespace Spork.EditorTools
                 Scripts();
             }
             if (frames.Count % 300 == 299) Debug.Log("[Spork] play: a usual frame: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 200000).OrderByDescending(m => m.r.LastValue).Take(30).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0.0}")));
+        }
+
+        /// Five seconds at each height, and then all the way out and back in again.
+        static void Sail(double now)
+        {
+            var g = Object.FindAnyObjectByType<Spork.ModernWarStage.ModernWarGame>();
+            if (g == null || g.view == null) return;
+            var heights = new[] { 32f, 75f, 140f, 330f, 700f, Spork.ModernWarStage.SeaCamera.MaxDistance, 40f, 41f };
+            int z = Mathf.Min((int)((now - began) / 5), heights.Length - 1);
+            if (z != zone)
+            {
+                if (zone >= 0) Report();
+                frames.Clear();
+                zone = z;
+                Debug.Log($"[Spork] play: from {heights[z]:0} m, {g.pretend.vehicles.Count} vehicles, {g.pretend.cities.Count(c => !c.empty)} cities");
+                g.view.LookAt(g.pretend.cities[z * 3 % g.pretend.cities.Count].at, heights[z]);
+                if (z < 6) g.view.Snap();
+            }
+            g.view.Pan(Vector2.right * 0.15f, Time.deltaTime);
         }
 
         /// Says which scripts took the longest in the last frame the profiler saw.
@@ -230,6 +256,7 @@ namespace Spork.EditorTools
                 loadBegan = 0;
             }
             if (cell && scenes[at] == "CellStage" && frame > startFrame + 5) Swim(now);
+            if (modern && scenes[at] == "ModernWarStage" && frame > startFrame + 5) Sail(now);
             var cam = Camera.main;
             double draw = 0;
             double Ms(ProfilerRecorder r) => r.Valid ? r.LastValue * 1e-6 : 0;
@@ -269,7 +296,7 @@ namespace Spork.EditorTools
                     Debug.Log($"[Spork] play: frame {frames.Count}: to place {spot}");
                 }
             }
-            if ((own || cell) && frame > startFrame + 1 && (now - last) * 1000 > 25)
+            if ((own || cell || modern) && frame > startFrame + 1 && (now - last) * 1000 > 25)
                 Debug.Log($"[Spork] play: HITCH frame {frames.Count}, {(now - last) * 1000:0} ms: " + string.Join(", ", markers.Where(m => m.r.Valid && m.r.LastValue > 1500000).OrderByDescending(m => m.r.LastValue).Take(40).Select(m => $"{m.name} {m.r.LastValue * 1e-6:0}")) + " | events: " + string.Join(", ", events.Select(e => $"{e.Key} {e.Value}")));
             events.Clear();
             if (frame > startFrame + 1) frames.Add(((now - last) * 1000, draw, Ms(update), Ms(late), Ms(ui), Ms(gc), alloc.Valid ? alloc.LastValue : 0));

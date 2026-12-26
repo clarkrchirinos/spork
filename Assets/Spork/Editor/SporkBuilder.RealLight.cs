@@ -16,10 +16,10 @@ namespace Spork.EditorTools
         static readonly string[] LitByTheSky =
         {
             "Craft", "CreatureSkin", "LandGround", "LandLeaves", "LandGrass", "LandBits", "LandFlower", "LandWater", "LandEmber", "LandFoam", "FarLand", "Meadow", "Doorway",
-            "SeaGround", "SeaCoral", "SeaPlant", "SeaShoal", "SeaJelly", "SeaSurface", "CellJelly",
+            "SeaGround", "SeaCoral", "SeaPlant", "SeaShoal", "SeaJelly", "SeaSurface", "CellJelly", "Works",
         };
         /// Things that move by themselves say so, for the smoothing over time.
-        static readonly string[] SayHowTheyMove = { "Craft", "CreatureSkin", "SeaCoral" };
+        static readonly string[] SayHowTheyMove = { "Craft", "CreatureSkin", "SeaCoral", "Works" };
 
         /// Check: the shared light, the picture of the sky, the surface maps, and the finish on the camera of every stage.
         public static void CheckRealLight()
@@ -100,6 +100,7 @@ namespace Spork.EditorTools
             Stage("island", () => OpenCreatureStage(), Finish.Kind.Land);
             Stage("tribe", () => OpenTribeStage(), Finish.Kind.Land);
             Stage("war", () => OpenWarStage(), Finish.Kind.Land);
+            Stage("modern war", () => OpenModernStage(), Finish.Kind.Land);
             Stage("menu", () => { ReleaseUiInput(); Spork.Gameplay.SaveGame.pathOverride = TestSavePath(true); EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single); Object.FindAnyObjectByType<Spork.Menu.MainMenu>().Build(); }, Finish.Kind.Space);
             Debug.Log("[Spork] real light: " + (fails == 0 ? "PASSED" : "FAILED (" + fails + ")"));
         }

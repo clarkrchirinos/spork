@@ -22,6 +22,8 @@ namespace Spork.CreatureStage
         /// The leaves of the trees near you, and stones and plants on the ground (only where Rich was called).
         public Leaves leaves;
         Transform bits, lawn;
+        /// How high the ground is (another stage may have more than one island).
+        public System.Func<float, float, float> ground = Island.Height;
         /// How wide the second, thicker layer of grass round your feet is.
         public const float LawnBox = 27f;
         /// Where the grass is trodden down (x, z, how wide, 0 for feet or 1 for a place kept clear).
@@ -33,9 +35,14 @@ namespace Spork.CreatureStage
 
         static Texture2D heights, colours;
         static float[] heightAt;
+        /// How many points a side the picture of one island has; and where the islands are, when there are many in one sea.
+        static int points;
+        static Vector4[] isles;
+        static Vector4 sheet;
+        public const int MostIsles = 16;
         static Color[] colourAt;
 
-        static readonly int HeightId = Shader.PropertyToID("_SporkLandHeight"), ColorId = Shader.PropertyToID("_SporkLandColor"), LandId = Shader.PropertyToID("_SporkLand"),
+        static readonly int HeightId = Shader.PropertyToID("_SporkLandHeight"), ColorId = Shader.PropertyToID("_SporkLandColor"), LandId = Shader.PropertyToID("_SporkLand"), IslesId = Shader.PropertyToID("_SporkIsles"), SheetId = Shader.PropertyToID("_SporkIsleSheet"),
             WindId = Shader.PropertyToID("_SporkWind"), SunToId = Shader.PropertyToID("_SporkSunTo"), SunColorId = Shader.PropertyToID("_SporkSunColor"),
             LowId = Shader.PropertyToID("_SporkSkyLow"), MidId = Shader.PropertyToID("_SporkSkyMid"), TopId = Shader.PropertyToID("_SporkSkyTop"),
             TreadsId = Shader.PropertyToID("_SporkTreads"), TreadCountId = Shader.PropertyToID("_SporkTreadCount"), ViewId = Shader.PropertyToID("_SporkView");
@@ -49,8 +56,37 @@ namespace Spork.CreatureStage
         /// In the colours, alpha is how much grass grows there.
         public static void Bake(float[] height, Color[] colour, int side)
         {
-            Texture2D New(TextureFormat f, bool linear) => new Texture2D(side, side, f, false, linear) { name = "island", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
-            if (heights == null || heights.width != side)
+            (isles, sheet) = (null, Vector4.zero);
+            points = side;
+            Fill(height, colour, side, side);
+        }
+
+        /// The same for many islands in one sea, each with its middle at its own place.
+        public static void Bake(IReadOnlyList<(float[] height, Color[] colour, Vector3 at)> all, int side)
+        {
+            int wide = Mathf.CeilToInt(Mathf.Sqrt(all.Count)), high = Mathf.CeilToInt(all.Count / (float)wide);
+            var h = new float[side * wide * side * high];
+            var c = new Color[h.Length];
+            isles = new Vector4[MostIsles];
+            for (int i = 0; i < all.Count; i++)
+            {
+                isles[i] = new Vector4(all[i].at.x, all[i].at.z, 0f, 0f);
+                for (int row = 0; row < side; row++)
+                {
+                    int to = ((i / wide) * side + row) * side * wide + i % wide * side;
+                    System.Array.Copy(all[i].height, row * side, h, to, side);
+                    System.Array.Copy(all[i].colour, row * side, c, to, side);
+                }
+            }
+            sheet = new Vector4(all.Count, wide, high, 0f);
+            points = side;
+            Fill(h, c, side * wide, side * high);
+        }
+
+        static void Fill(float[] height, Color[] colour, int wide, int high)
+        {
+            Texture2D New(TextureFormat f, bool linear) => new Texture2D(wide, high, f, false, linear) { name = "island", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            if (heights == null || heights.width != wide || heights.height != high)
             {
                 if (heights != null) { CellAssets.Kill(heights); CellAssets.Kill(colours); }
                 heights = New(TextureFormat.RFloat, true);
@@ -70,7 +106,9 @@ namespace Spork.CreatureStage
             if (heights == null) return;
             Shader.SetGlobalTexture(HeightId, heights);
             Shader.SetGlobalTexture(ColorId, colours);
-            Shader.SetGlobalVector(LandId, new Vector4(Island.Extent, Island.Step, heights.width, 1f));
+            Shader.SetGlobalVector(LandId, new Vector4(Island.Extent, Island.Step, points, 1f));
+            Shader.SetGlobalVector(SheetId, sheet);
+            if (isles != null) Shader.SetGlobalVectorArray(IslesId, isles);
             Shader.SetGlobalVector(WindId, new Vector4(Wind.x, Wind.z, 1f, 0f));
         }
 
@@ -455,7 +493,7 @@ namespace Spork.CreatureStage
             {
                 // (Round your feet, and mostly ahead of you. From high up nobody sees it.)
                 Vector3 eye = cam.transform.position, ahead = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-                bool low = tall > 0.01f && eye.y - Island.Height(eye.x, eye.z) < 14f;
+                bool low = tall > 0.01f && eye.y - ground(eye.x, eye.z) < 14f;
                 if (lawn.gameObject.activeSelf != low) lawn.gameObject.SetActive(low);
                 var feet = eye + ahead * (LawnBox * 0.32f);
                 Shader.SetGlobalVector(FeetId, new Vector4(feet.x, feet.z, 0f, 0f));

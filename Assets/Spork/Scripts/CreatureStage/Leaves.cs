@@ -14,7 +14,8 @@ namespace Spork.CreatureStage
         /// After you have gone so far, others are the nearest.
         const float Again = 3f;
 
-        Island island;
+        /// The bunches it goes by (those of the island, or of the one the view is over).
+        List<Island.Crown> crowns;
         readonly List<MeshRenderer> pool = new List<MeshRenderer>();
         readonly List<MeshFilter> shapes = new List<MeshFilter>();
         readonly List<(float far, int who)> near = new List<(float, int)>();
@@ -29,19 +30,22 @@ namespace Spork.CreatureStage
         {
             var l = new GameObject("Leaves").AddComponent<Leaves>();
             l.transform.SetParent(island.transform, false);
-            l.island = island;
+            l.crowns = island.crowns;
             l.block = new MaterialPropertyBlock();
             return l;
         }
+
+        /// From now on it goes by these bunches.
+        public void Of(List<Island.Crown> others) { crowns = others; from = Vector3.one * 1e6f; }
 
         public void Step(Vector3 eye)
         {
             if ((eye - from).sqrMagnitude < Again * Again) return;
             from = eye;
             near.Clear();
-            for (int i = 0; i < island.crowns.Count; i++)
+            for (int i = 0; i < crowns.Count; i++)
             {
-                float far = (island.crowns[i].at - eye).sqrMagnitude;
+                float far = (crowns[i].at - eye).sqrMagnitude;
                 if (far < (Reach + 6f) * (Reach + 6f)) near.Add((far, i));
             }
             near.Sort((a, b) => a.far.CompareTo(b.far));
@@ -62,7 +66,7 @@ namespace Spork.CreatureStage
             {
                 if (pool[i].enabled != i < Count) pool[i].enabled = i < Count;
                 if (i >= Count) continue;
-                var c = island.crowns[near[i].who];
+                var c = crowns[near[i].who];
                 pool[i].transform.SetPositionAndRotation(c.at, c.turn);
                 pool[i].transform.localScale = c.size;
                 shapes[i].sharedMesh = Island.LeafShell(c.which);

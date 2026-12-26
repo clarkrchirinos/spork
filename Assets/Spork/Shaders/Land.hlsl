@@ -38,7 +38,33 @@ float LeafShapes(float3 q, float3 n)
 float _SporkLeafReach;  // how far off trees have leaves one by one
 float _SporkWornOn;     // 1 if there is such a picture
 
-float2 LandUv(float2 p) { return ((p + _SporkLand.x) / _SporkLand.y + 0.5) / _SporkLand.z; }
+// Many islands in one sea (the modern war stage): the middle of each (x, z); their pictures lie side by side in one sheet, _SporkIsleSheet
+// = how many islands (0: only one, at the middle of the world), and how many pictures a row and a column.
+float4 _SporkIsles[16];
+float4 _SporkIsleSheet;
+// The island nearest to a place: its middle, and its number.
+float3 LandIsle(float2 p)
+{
+    float3 best = 0;
+    float least = 1e12;
+    for (int i = 0; i < (int)_SporkIsleSheet.x; i++)
+    {
+        float2 d = p - _SporkIsles[i].xy;
+        float far = dot(d, d);
+        if (far < least) { least = far; best = float3(_SporkIsles[i].xy, i); }
+    }
+    return best;
+}
+float2 LandUv(float2 p)
+{
+    if (_SporkIsleSheet.x < 0.5) return ((p + _SporkLand.x) / _SporkLand.y + 0.5) / _SporkLand.z;
+    float3 isle = LandIsle(p);
+    float2 dots = clamp((p - isle.xy + _SporkLand.x) / _SporkLand.y + 0.5, 0.5, _SporkLand.z - 0.5);
+    float row = floor(isle.z / _SporkIsleSheet.y);
+    return (dots + float2(isle.z - row * _SporkIsleSheet.y, row) * _SporkLand.z) / (_SporkLand.z * _SporkIsleSheet.yz);
+}
+// Out at sea, further than the picture of any island reaches.
+bool LandNone(float2 p) { float2 uv = ((p - LandIsle(p).xy + _SporkLand.x) / _SporkLand.y + 0.5) / _SporkLand.z; return any(uv < 0.004) || any(uv > 0.996); }
 float LandHeight(float2 p) { return SAMPLE_TEXTURE2D_LOD(_SporkLandHeight, sampler_SporkLandHeight, LandUv(p), 0).r; }
 // rgb = the ground's colour, a = how much grass grows there.
 half4 LandColor(float2 p) { return SAMPLE_TEXTURE2D_LOD(_SporkLandColor, sampler_SporkLandColor, LandUv(p), 0); }

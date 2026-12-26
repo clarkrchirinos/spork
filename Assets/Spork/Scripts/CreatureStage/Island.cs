@@ -282,9 +282,17 @@ namespace Spork.CreatureStage
         /// The ground uses a material whose shader colours it from the mesh corners (Spork/LandGround).
         Material groundMaterial;
         /// How many points there are along each side of the ground's grid, and the height and colour at each (for the shaders).
-        const int BakeSide = (int)(Extent * 2f / Step) + 1;
+        public const int BakeSide = (int)(Extent * 2f / Step) + 1;
         float[] bakedHeight;
         Color[] bakedColour;
+        public float[] BakedHeight => bakedHeight;
+        public Color[] BakedColour => bakedColour;
+
+        /// Something that was joined into the big meshes (only kept when asked for: kept is not null).
+        public struct Kept { public string name; public Mesh mesh; public Matrix4x4 at; public Color color; }
+        public List<Kept> kept;
+        /// Places where no trees and rocks are put (x, z, how wide): room for cities, for the other islands of the modern war stage.
+        public static readonly List<Vector3> Room = new List<Vector3>();
 
         public void Build(Material part, Material water, Material groundMat = null, int seed = 7)
         {
@@ -521,6 +529,7 @@ namespace Spork.CreatureStage
         void Join(string name, bool shadows)
         {
             if (!joining || pieces.Count == 0) return;
+            if (kept != null) foreach (var p in pieces) kept.Add(new Kept { name = p.at.name, mesh = p.mesh, at = p.at.localToWorldMatrix, color = p.color });
             var root = new GameObject(name).transform;
             root.SetParent(transform, false);
             var mat = new Material(groundMaterial) { name = name };
@@ -625,6 +634,7 @@ namespace Spork.CreatureStage
         {
             foreach (var o in obstacles) if ((o.at - p).magnitude < o.radius + gap) return false;
             if ((p - NestSpot).magnitude < 14f) return false;
+            foreach (var r in Room) if ((p - new Vector2(r.x, r.y)).magnitude < r.z + gap) return false;
             return true;
         }
 

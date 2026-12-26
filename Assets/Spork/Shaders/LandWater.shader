@@ -50,9 +50,8 @@ Shader "Spork/LandWater"
                 float3 toEye = _WorldSpaceCameraPos - i.world;
                 float far = length(toEye);
                 float3 v = toEye / far;
-                float2 uv = LandUv(p);
                 float depth = i.world.y - LandHeight(p);
-                if (any(uv < 0.004) || any(uv > 0.996)) depth = 30;
+                if (LandNone(p)) depth = 30;
                 float w = Wave(p, t), soft = saturate(1.3 - far / 130);
                 float2 slope = float2(w - Wave(p + float2(0.2, 0), t), w - Wave(p + float2(0, 0.2), t)) * 2.6 * soft;
                 float rings = 0;
@@ -77,6 +76,8 @@ Shader "Spork/LandWater"
                 // Water takes the red out of what lies below it first, and adds its own colour.
                 float way = max(depth, 0) * (1 + 1.2 * (1 - saturate(v.y)));
                 half3 own = lerp(_Shallow.rgb, _BaseColor.rgb, smoothstep(0.05, 3.2, depth + (w - 0.5) * 0.7)) * (0.86 + 0.3 * w) * day * lerp(0.75, 1, cloud);
+                // (Between many islands no sea bed is drawn where it is deep: there it gets dark before that.)
+                if (_SporkIsleSheet.x > 0.5) below *= 1 - smoothstep(1.6, 3.6, depth);
                 below *= 1 + SeaWeb(p * 0.4, t) * 0.5 * soft * saturate(depth * 2) * saturate(sun.color.g);
                 half3 c = below * exp(-way * half3(1.5, 0.42, 0.34)) + own * (1 - exp(-way * half3(1.0, 0.75, 0.7)));
                 // The mirror: weak looking down, whole at a slant.

@@ -21,6 +21,8 @@ namespace Spork.CreatureStage
         public readonly List<Transform> flies = new List<Transform>();
         Camera cam;
         float clock;
+        /// How high the ground or the water is (another stage may have more than one island).
+        public System.Func<float, float, float> top = (x, z) => Mathf.Max(Island.Height(x, z), Island.WaterY(x, z));
 
         struct Look
         {
@@ -100,7 +102,7 @@ namespace Spork.CreatureStage
                 const float field = 34f;
                 float bx = Mathf.Repeat(i * 7.13f - player.x, field) - field * 0.5f + player.x, bz = Mathf.Repeat(i * 12.71f - player.z, field) - field * 0.5f + player.z;
                 float x = bx + Mathf.Sin(clock * 0.5f + i * 1.7f) * 1.6f, z = bz + Mathf.Cos(clock * 0.43f + i * 2.3f) * 1.6f;
-                float y = Mathf.Max(Island.Height(x, z), Island.WaterY(x, z)) + 1.1f + Mathf.Sin(clock * 0.8f + i) * 0.6f;
+                float y = top(x, z) + 1.1f + Mathf.Sin(clock * 0.8f + i) * 0.6f;
                 f.position = new Vector3(x, y, z);
                 // They blink slowly, each in its own time.
                 f.localScale = Vector3.one * (0.09f * night * (0.35f + 0.65f * Mathf.Clamp01(0.5f + Mathf.Sin(clock * 1.6f + i * 2.1f))));

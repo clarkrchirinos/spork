@@ -15,6 +15,7 @@ namespace Spork.Gameplay
         public const string CreatureScene = "CreatureStage";
         public const string TribeScene = "TribeStage";
         public const string WarScene = "WarStage";
+        public const string ModernScene = "ModernWarStage";
 
         public static CellDesign cell;
         public static int dna;
@@ -88,6 +89,20 @@ namespace Spork.Gameplay
         {
             var r = war;
             war = default;
+            return r;
+        }
+
+        static (SaveData game, bool trial) modern;
+        public static bool ModernWaiting => modern.game != null;
+
+        /// On to the modern war stage: the whole game (a copy). trial: only to look at, so it is never saved.
+        public static void StoreModern(SaveData game, bool trial) => modern = (UnityEngine.JsonUtility.FromJson<SaveData>(UnityEngine.JsonUtility.ToJson(game)), trial);
+
+        /// Takes the game that goes on to the modern war stage (once), or null if there is none.
+        public static (SaveData game, bool trial) TakeModern()
+        {
+            var r = modern;
+            modern = default;
             return r;
         }
     }

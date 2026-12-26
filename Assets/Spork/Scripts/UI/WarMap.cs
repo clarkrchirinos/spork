@@ -59,6 +59,9 @@ namespace Spork.UI
             drawn[map] = s;
         }
 
+        /// The picture of an island (drawn before, or now).
+        public static Sprite Picture(int map) { Draw(map); return drawn[map]; }
+
         static readonly Vector2 Mid = Vector2.one * 0.5f;
 
         public void Build(WarStageGame g)

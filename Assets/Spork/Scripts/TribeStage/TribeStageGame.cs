@@ -276,6 +276,15 @@ namespace Spork.TribeStage
             MainMenu.Load(StageHandoff.WarScene);
         }
 
+        /// The modern war stage, only to look at.
+        void ToModern()
+        {
+            var s = Everything();
+            s.war = WarStage.WarSave.Of(home.Chief != null ? home.Chief.body.design : s.creature, home.colour);
+            StageHandoff.StoreModern(s, true);
+            MainMenu.Load(StageHandoff.ModernScene);
+        }
+
         /// Continue: carries on from a save.
         public void LoadSave(SaveData s)
         {
@@ -873,6 +882,7 @@ namespace Spork.TribeStage
                 return;
             }
             if (typed.EndsWith(WarCode)) { typed = ""; ToWar(true); return; }
+            if (typed.EndsWith(ModernWarStage.ModernWarGame.Code)) { typed = ""; ToModern(); return; }
             if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
             for (int i = 0; i < EndingCodes.Length; i++)
             {

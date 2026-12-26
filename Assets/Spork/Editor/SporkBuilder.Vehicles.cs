@@ -227,11 +227,19 @@ namespace Spork.EditorTools
                 g.Step(0.1f);
                 foreach (var v in g.fleet.yours)
                 {
-                    if (g.world.Depth(v.at.x, v.at.z) > 0.75f) trouble ??= $"{v.design.name} is in the water";
+                    if (!v.Boat && v.aboard == null && g.world.Depth(v.at.x, v.at.z) > 0.75f) trouble ??= $"{v.design.name} is in the water";
                     if (float.IsNaN(v.at.x)) trouble ??= "nowhere at all";
                     foreach (var b in g.city.buildings) if (b.kind != CityKind.Yard && b.kind != CityKind.Airfield && Vector3.ProjectOnPlane(b.at - v.at, Vector3.up).magnitude < b.Info.radius * 0.8f) trouble ??= $"{v.design.name} is in a {b.Info.name}";
                 }
             }
+            return t;
+        }
+
+        /// Lets time pass until everybody of a raid has come over the sea and stands on the beach.
+        static float Ashore(ModernWarGame g)
+        {
+            float t = 0f;
+            for (; t < 240f && g.raids.raiders.Count > 0 && g.raids.raiders.Any(v => v.aboard != null || v.hop < 1f); t += 0.1f) g.Step(0.1f);
             return t;
         }
 
@@ -399,7 +407,8 @@ namespace Spork.EditorTools
                 m.raidIn = 0.05f;
                 Pass(g, 0.3f);
                 Say(r.Going && r.BoatAt.HasValue, "a boat comes: " + g.hud.events.Last);
-                Pass(g, 14.5f);
+                float sails = Ashore(g);
+                Say(sails >= 40f && sails < 200f, $"there are {sails:0} s to get ready (at least 40)");
                 Say(r.raiders.Count == 1 && g.world.Depth(r.raiders[0].at.x, r.raiders[0].at.z) < 0.4f, "somebody lands on the beach");
                 shells = g.Shells;
                 for (float t = 0f; t < 260f && r.raiders.Count > 0 && r.raiders[0].order != Vehicle.Order.Leave; t += 0.1f) g.Step(0.1f);
@@ -412,17 +421,18 @@ namespace Spork.EditorTools
                 // Then with towers and a few vehicles.
                 for (int i = 0; i < 3; i++) PutSomewhere(g, CityKind.Tower);
                 Pass(g, 20f);
-                Say(g.city.Count(CityKind.Tower, true) == 3 && f.forts.Count(x => x.tower) == 3, "three towers stand");
-                var hit = f.forts.First(x => x.tower);
+                // (The other cities have towers, too.)
+                bool Ours(Fort x) => x.tower && x.building != null;
+                Say(g.city.Count(CityKind.Tower, true) == 3 && f.forts.Count(Ours) == 3, "three towers stand");
+                var hit = f.forts.First(Ours);
                 f.Hurt(hit, 9999f, null);
-                Say(!hit.building.Done && f.forts.Count(x => x.tower) == 2, "one falls: " + g.hud.events.Last);
+                Say(!hit.building.Done && f.forts.Count(Ours) == 2, "one falls: " + g.hud.events.Last);
                 Pass(g, 20f);
-                Say(hit.building.Done && f.forts.Count(x => x.tower) == 3, "and is built again");
+                Say(hit.building.Done && f.forts.Count(Ours) == 3, "and is built again");
                 Six(4, 0);
                 m.raids = 5;
                 int parts = m.parts.Count, before = f.beaten;
                 r.Start();
-                Pass(g, 14.5f);
                 Say(r.raiders.Count == 3, $"the sixth time {r.raiders.Count} come");
                 for (float t = 0f; t < 300f && r.Going; t += 0.1f) g.Step(0.1f);
                 Say(!r.Going && f.beaten > before && m.parts.Count == parts + 1, $"{f.beaten - before} are beaten, {f.yours.Count} of 4 are left, and there is a new part: " + g.hud.events.Last);
@@ -432,7 +442,7 @@ namespace Spork.EditorTools
                 Six(4, 2);
                 m.raids = 0;
                 r.Start();
-                Pass(g, 14.5f);
+                Ashore(g);
                 int swayed = f.swayed;
                 before = f.beaten;
                 foreach (var tower in f.forts.Where(x => x.tower)) tower.cool = 9999f;
@@ -522,7 +532,7 @@ namespace Spork.EditorTools
                 Shot("fight-later", null);
                 g.data.modern.raids = 6;
                 g.raids.Start();
-                Pass(g, 11f);
+                Pass(g, 26f);
                 g.LookAt(g.raids.BoatAt.Value, 40f, 40f);
                 Shot("boat", g.hud.canvas);
                 g.day.time = DayCycle.MidnightAt;

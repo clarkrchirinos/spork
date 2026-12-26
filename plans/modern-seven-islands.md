@@ -6,7 +6,7 @@ After this piece the user looks at it, before anything is built on it.
 ## What you get
 - Typing `modern` in the tribe or war stage shows the sea at once and saves nothing.
 - Your island in the middle, just as it was; six others close round it, with straits of about 60 to 100 m, each with another outline (`Coastline`):
-  long, horseshoe, three arms, hourglass, starfish, drop. (Changed on 2026-12-26 at the user's wish; they were round and 650 to 850 m off.)
+  long, horseshoe, crescent moon, hourglass, fish, drop. (Changed on 2026-12-26 at the user's wish; they were round and 650 to 850 m off.)
 - W A S D, Q and E and the wheel as in the tribe stage; the wheel goes on until all islands are in view, with a coloured flag over each city.
 - **M**: the sea map, a click goes there. **H**: your city. **Esc**: the pause panel.
 - A **pretend world**, only to measure and look at: 13 cities of plain buildings, a free place on each island, and 120 vehicles that go round.

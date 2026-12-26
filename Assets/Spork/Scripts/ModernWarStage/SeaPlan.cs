@@ -29,7 +29,7 @@ namespace Spork.ModernWarStage
             var others = new[] { LandKind.Walls, LandKind.Guns, LandKind.Best, LandKind.Usual, LandKind.Walls, LandKind.Best };
             Mix(others);
             // Every outline once. The mountain of fire needs a broad one.
-            var outlines = new[] { Coastline.Long, Coastline.Horseshoe, Coastline.Arms, Coastline.Hourglass, Coastline.Starfish, Coastline.Drop };
+            var outlines = new[] { Coastline.Long, Coastline.Horseshoe, Coastline.Moon, Coastline.Hourglass, Coastline.Fish, Coastline.Drop };
             Mix(outlines);
             int fire = Array.IndexOf(others, LandKind.Guns), broad = Array.IndexOf(outlines, dice.Next(2) == 0 ? Coastline.Long : Coastline.Horseshoe);
             (outlines[fire], outlines[broad]) = (outlines[broad], outlines[fire]);

@@ -55,7 +55,7 @@ It replaces the peaceful city stage (`specs/city-stage.md`, never built) and kee
    workshop, build a second vehicle.
 
 ## The world
-One sea about 1.7 km across. Your own island (with the same land and outline as ever) in the middle; six others close round it, with straits of about 60 to 100 m between them. Each of the six has an outline of its own: long, horseshoe, three arms, hourglass, starfish, drop.
+One sea about 1.7 km across. Your own island (with the same land and outline as ever) in the middle; six others close round it, with straits of about 60 to 100 m between them. Each of the six has an outline of its own: long, horseshoe, crescent moon, hourglass, fish, drop.
 - **Looking:** as in the tribe stage (W A S D, Q and E, the wheel), and the wheel goes much further out, until the islands are toys in the
   sea with a coloured flag over each city. **M** opens the sea map; a click on it takes you there. **H** goes to your city, **Space** to
   the last thing that happened.

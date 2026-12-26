@@ -32,8 +32,8 @@ namespace Spork.ModernWarStage
         /// Good places for cities: level, dry and not far from the sea. The last one is free at the start.
         public readonly List<Vector3> sites = new List<Vector3>();
         public const float SiteRoom = 32f;
-        /// How far its coast reaches.
-        public float reach;
+        /// Its coast, all the way round.
+        public readonly Vector3[] coast = new Vector3[360];
 
         public class Block { public Bounds bounds; public readonly List<Renderer> near = new List<Renderer>(); public Renderer far; public bool close = true; }
         public readonly List<Block> blocks = new List<Block>();
@@ -92,7 +92,7 @@ namespace Spork.ModernWarStage
             plan.Use(number);
             c.nest = new Vector3(Island.NestSpot.x, Island.Height(Island.NestSpot.x, Island.NestSpot.y), Island.NestSpot.y) + c.at;
             c.lake = new Vector3(Island.LakeSpot.x, Island.LakeY, Island.LakeSpot.y) + c.at;
-            for (int i = 0; i < 120; i++) { float a = i * Mathf.PI / 60f; c.reach = Mathf.Max(c.reach, Island.CoastAt(Mathf.Cos(a), Mathf.Sin(a))); }
+            for (int i = 0; i < c.coast.Length; i++) { float a = i * 2f * Mathf.PI / c.coast.Length, x = Mathf.Cos(a), z = Mathf.Sin(a); c.coast[i] = c.at + new Vector3(x, 0f, z) * Island.CoastAt(x, z); }
             c.FindSites(number == 0);
             var island = new GameObject(number == 0 ? "Your island" : "Island " + number).AddComponent<Island>();
             island.kept = new List<Island.Kept>();

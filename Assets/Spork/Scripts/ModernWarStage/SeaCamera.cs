@@ -14,7 +14,7 @@ namespace Spork.ModernWarStage
         public float yaw, wantYaw;
         public float distance = StartDistance, wantDistance = StartDistance;
 
-        public const float MinDistance = 7f, MaxDistance = 2150f, StartDistance = 60f, CityDistance = 75f;
+        public const float MinDistance = 7f, MaxDistance = 1700f, StartDistance = 60f, CityDistance = 75f;
         /// How steeply it looks down: from closest by, from as far as the tribe stage goes, and from furthest off.
         public const float LowPitch = 32f, HighPitch = 58f, TopPitch = 68f, HighFrom = 115f;
         /// Moving: this share of the distance each second. One notch of the wheel: this share nearer, and more once it is high up.

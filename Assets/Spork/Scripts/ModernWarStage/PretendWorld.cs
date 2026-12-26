@@ -261,20 +261,26 @@ namespace Spork.ModernWarStage
             return p;
         }
 
-        /// Round the island, where it is deep.
+        /// Round the island, where it is deep: past the bays, and through the straits.
         Vector3[] AtSea(IslandCopy isle, float off, int which)
         {
-            const int n = 48;
+            const int n = 90;
+            // (The coast has four places for each of these; the furthest one near by counts.)
+            int all = isle.coast.Length, each = all / n;
+            var far = new float[n];
+            for (int i = 0; i < n; i++) for (int k = -each * 4; k <= each * 4; k++) far[i] = Mathf.Max(far[i], (isle.coast[(i * each + k + all) % all] - isle.at).magnitude - Mathf.Abs(k) * 1.5f);
             var p = new Vector3[n];
             for (int i = 0; i < n; i++)
             {
-                var d = Quaternion.Euler(0f, (which % 2 == 0 ? i : n - i) * 360f / n, 0f) * Vector3.forward;
-                float r = 150f;
-                while (r < 268f && isle.Depth(isle.at.x + d.x * r, isle.at.z + d.z * r) < 3f || isle.Water(isle.at.x + d.x * r, isle.at.z + d.z * r) > 0f) r += 4f;
-                p[i] = isle.at + d * (r + off);
+                float a = i * 2f * Mathf.PI / n;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                // As far out as wanted, or as the next island leaves room for.
+                float r = far[i] + off;
+                bool Deep(float at) { for (float s = -8f; s <= 8f; s += 4f) { var q = isle.at + d * (at + s); if (world.Depth(q.x, q.z) < 4f) return false; } return true; }
+                while (r > far[i] + 14f && !Deep(r)) r -= 2f;
+                p[which % 2 == 0 ? i : n - 1 - i] = isle.at + d * r;
             }
-            // (Not in and out of every bay.)
-            for (int again = 0; again < 3; again++) { var q = (Vector3[])p.Clone(); for (int i = 0; i < n; i++) p[i] = q[i] * 0.5f + (q[(i + 1) % n] + q[(i + n - 1) % n]) * 0.25f; }
+            for (int again = 0; again < 2; again++) { var q = (Vector3[])p.Clone(); for (int i = 0; i < n; i++) p[i] = q[i] * 0.5f + (q[(i + 1) % n] + q[(i + n - 1) % n]) * 0.25f; }
             return p;
         }
 

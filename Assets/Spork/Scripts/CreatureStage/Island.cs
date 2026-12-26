@@ -209,7 +209,8 @@ namespace Spork.CreatureStage
         public static float CoastAt(float x, float z)
         {
             float a = Mathf.Atan2(z, x);
-            return CoastRadius + coastSize.x * Mathf.Sin(3f * a + coastTurn.x) + coastSize.y * Mathf.Sin(5f * a + coastTurn.y) + coastSize.z * Mathf.Sin(8f * a + coastTurn.z);
+            float round = CoastRadius + coastSize.x * Mathf.Sin(3f * a + coastTurn.x) + coastSize.y * Mathf.Sin(5f * a + coastTurn.y) + coastSize.z * Mathf.Sin(8f * a + coastTurn.z);
+            return Land.coast == null ? round : Coastline.At(Land.coast, a) + (round - CoastRadius) * Coastline.Waves;
         }
 
         /// 0 at the middle, 1 at the coast.
@@ -241,7 +242,7 @@ namespace Spork.CreatureStage
             if (t >= 1f)
             {
                 // Under the sea: a shallow shelf you can wade into, then a drop to deep water.
-                float k = (t - 1f) * CoastRadius;
+                float k = (t - 1f) * (Land.coast == null ? CoastRadius : CoastAt(x, z));
                 return k < 6f ? -k * 0.12f : -0.72f - (k - 6f) * 0.5f;
             }
             var w = Weights(x, z);

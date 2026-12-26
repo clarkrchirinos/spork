@@ -12,7 +12,7 @@ namespace Spork.UI
     public class SeaMap : MonoBehaviour, IPointerDownHandler
     {
         /// How big it is, and how much of the sea it shows from the middle.
-        const float High = 760f, Wide = 1080f, Shows = 1230f;
+        const float High = 760f, Wide = 1080f, Shows = 835f;
         /// A click this near to a sign means that city.
         const float Near = 24f;
         const float Dots = High * 0.5f / Shows;

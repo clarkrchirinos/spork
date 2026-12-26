@@ -5,7 +5,8 @@ After this piece the user looks at it, before anything is built on it.
 
 ## What you get
 - Typing `modern` in the tribe or war stage shows the sea at once and saves nothing.
-- Your island in the middle, just as it was; six others round it, 650 to 850 m from middle to middle.
+- Your island in the middle, just as it was; six others close round it, with straits of about 60 to 100 m, each with another outline (`Coastline`):
+  long, horseshoe, three arms, hourglass, starfish, drop. (Changed on 2026-12-26 at the user's wish; they were round and 650 to 850 m off.)
 - W A S D, Q and E and the wheel as in the tribe stage; the wheel goes on until all islands are in view, with a coloured flag over each city.
 - **M**: the sea map, a click goes there. **H**: your city. **Esc**: the pause panel.
 - A **pretend world**, only to measure and look at: 13 cities of plain buildings, a free place on each island, and 120 vehicles that go round.
@@ -29,6 +30,6 @@ After this piece the user looks at it, before anything is built on it.
 ## Not in this piece
 The way in, saving, real cities, vehicles one can send, sounds.
 
-## Measured (2026-12-26)
-With 20 cities and 120 vehicles at 1920 x 1080, in the running game: 4.6 to 5.9 ms a frame at every height (32, 75, 140, 330, 700 and 2150 m, and
-flying out and in), loading 3.9 s. In the check: 4 to 13 ms, loading 4.7 s. To measure again: `SporkPlaySpeed.Measure` with `-speedModern`.
+## Measured (2026-12-26, with the islands close together)
+With 20 cities and 120 vehicles at 1920 x 1080, in the running game: 5.0 to 6.2 ms a frame at every height (32, 75, 140, 330, 700 and 1700 m, and
+flying out and in), loading 3.9 s. In the check: 4 to 5 ms, loading 4.2 s. To measure again: `SporkPlaySpeed.Measure` with `-speedModern`.

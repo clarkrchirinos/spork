@@ -9,7 +9,7 @@ namespace Spork.ModernWarStage
     public class SeaWorld : MonoBehaviour
     {
         /// How far one can look and go from the middle, how wide the sheet of water is, and how deep it is far from any island.
-        public const float Reach = 1250f, SheetWide = 16000f, Deep = 30f;
+        public const float Reach = 900f, SheetWide = 16000f, Deep = 30f;
 
         public SeaPlan plan;
         readonly List<IslandCopy> all = new List<IslandCopy>();

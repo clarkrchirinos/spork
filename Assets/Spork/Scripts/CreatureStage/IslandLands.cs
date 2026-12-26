@@ -17,6 +17,8 @@ namespace Spork.CreatureStage
         /// How high the hills are, how high one step of them, how much they are steps, how much the low land rolls; flat-topped
         /// rocks in the middle land, how high; a volcano, how high; how much the coast goes in and out.
         public float high = 34f, riser = 6f, steps = 0.8f, roll = 5f, mesas, volcano, bays = 1f;
+        /// How far the coast is from the middle all the way round, for an island with an outline of its own (see Coastline); null: round, as usual.
+        public float[] coast;
 
         // The colours.
         public Color[] beach = { new Color(0.5f, 0.25f, 0.6f), new Color(0.56f, 0.29f, 0.66f), new Color(0.45f, 0.22f, 0.55f) };
@@ -99,7 +101,13 @@ namespace Spork.CreatureStage
         public static LandKind Land { get; private set; } = usual;
 
         /// From now on island number map is land of this kind, for a tribe of this colour.
-        public static void Give(int map, int kind, Color colour) { if (kind == LandKind.Usual) lands.Remove(map); else lands[map] = LandKind.For(kind, colour); }
+        public static void Give(int map, int kind, Color colour, float[] coast = null)
+        {
+            if (kind == LandKind.Usual && coast == null) { lands.Remove(map); return; }
+            var land = LandKind.For(kind, colour);
+            land.coast = coast;
+            lands[map] = land;
+        }
 
         /// The middle of the volcano, and how far it and its crater reach.
         public static Vector2 VolcanoSpot => hillsWay * 118f;

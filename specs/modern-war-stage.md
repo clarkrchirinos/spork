@@ -55,11 +55,11 @@ It replaces the peaceful city stage (`specs/city-stage.md`, never built) and kee
    workshop, build a second vehicle.
 
 ## The world
-One sea about 2.5 km across. Your own island (with the same land as ever) in the middle; six others round it, 650 to 850 m from middle to middle.
+One sea about 1.7 km across. Your own island (with the same land and outline as ever) in the middle; six others close round it, with straits of about 60 to 100 m between them. Each of the six has an outline of its own: long, horseshoe, three arms, hourglass, starfish, drop.
 - **Looking:** as in the tribe stage (W A S D, Q and E, the wheel), and the wheel goes much further out, until the islands are toys in the
   sea with a coloured flag over each city. **M** opens the sea map; a click on it takes you there. **H** goes to your city, **Space** to
   the last thing that happened.
-- Travel is real: a boat needs about 60 seconds to the next island, a plane about 25.
+- Travel is real: a boat needs about 25 seconds to the next island, a plane about 10.
 - Hidden places: a civilization's vehicles are seen only near something of yours. Cities and flags are always seen.
 - Day and night as before.
 

@@ -102,10 +102,22 @@ namespace Spork.EditorTools
                     string name = $"sea {sea}: ";
                     Say(plan.maps.SequenceEqual(same.maps) && plan.at.SequenceEqual(same.at) && plan.kinds.SequenceEqual(same.kinds), name + "the same sea every time");
                     Say(plan.maps.Distinct().Count() == 7 && plan.maps[0] == own && plan.at[0] == Vector3.zero, name + "seven different islands, yours in the middle");
-                    float near = plan.at.Skip(1).Min(p => p.magnitude), far = plan.at.Skip(1).Max(p => p.magnitude), gap = 9999f;
+                    float near = plan.at.Skip(1).Min(p => p.magnitude), far = plan.at.Skip(1).Max(p => p.magnitude), gap = 9999f, wide = 0f;
                     var isles = world.islands;
-                    for (int i = 0; i < 7; i++) for (int k = 0; k < i; k++) gap = Mathf.Min(gap, (isles[i].at - isles[k].at).magnitude - isles[i].reach - isles[k].reach);
-                    Say(near >= SeaPlan.Nearest && far <= SeaPlan.Farthest && gap > 100f, $"{name}{near:0} to {far:0} m from yours, at least {gap:0} m of water between coasts, built in {took:0} ms");
+                    // (Between the coasts, wherever they are nearest to each other; and from each of the others to the one it is nearest to.)
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float mine_ = 9999f;
+                        for (int k = 0; k < 7; k++) if (k != i) foreach (var p in isles[i].coast) foreach (var q in isles[k].coast) mine_ = Mathf.Min(mine_, (p - q).sqrMagnitude);
+                        gap = Mathf.Min(gap, Mathf.Sqrt(mine_)); wide = Mathf.Max(wide, Mathf.Sqrt(mine_));
+                    }
+                    Say(far <= SeaPlan.Farthest && gap > 45f && wide < 130f, $"{name}{near:0} to {far:0} m from yours; from each island {gap:0} to {wide:0} m of water to the next, built in {took:0} ms");
+                    Say(plan.outlines.Skip(1).Distinct().Count() == 6, name + "six different outlines");
+                    bool whole = true;
+                    for (int i = 1; i < 7; i++) { plan.Use(i); if (!SeaPlan.Whole()) { whole = false; Debug.Log($"[Spork] sea world: outline {plan.outlines[i]}, land {plan.kinds[i]} is not whole"); } Island.Give(plan.maps[i], LandKind.Usual, Color.white); }
+                    Say(whole, name + "every island has its lake, woods, beach and hills");
+                    Island.Use(own);
+                    Say(Island.Land.coast == null && isles.All(c => c.coast.All(p => Mathf.Abs(p.x - c.at.x) < Island.Extent - 5f && Mathf.Abs(p.z - c.at.z) < Island.Extent - 5f)), name + "yours has the usual outline, and all fit in their pictures");
 
                     // The heights: at the corners of the ground's grid as the single island's, and between them on its triangles.
                     float corner = 0f, between = 0f, sum = 0f;
@@ -121,6 +133,8 @@ namespace Spork.EditorTools
                             float x = -Island.Extent + a * Island.Step, z = -Island.Extent + b * Island.Step;
                             corner = Mathf.Max(corner, Mathf.Abs(c.Height(c.at.x + x, c.at.z + z) - Island.Height(x, z)));
                             x = (float)(dice.NextDouble() * 2 - 1) * Island.CoastRadius; z = (float)(dice.NextDouble() * 2 - 1) * Island.CoastRadius;
+                            // (Past half way to the next island it is the next one's sea.)
+                            if (world.At(c.at.x + x, c.at.z + z) != c) continue;
                             float off = Mathf.Abs(world.Height(c.at.x + x, c.at.z + z) - Island.Height(x, z));
                             between = Mathf.Max(between, off); sum += off; points++;
                         }
@@ -215,8 +229,9 @@ namespace Spork.EditorTools
                 for (int i = 0; i < 60; i++) g.Step(0.05f);
                 Say(g.view.distance > SeaCamera.MaxDistance * 0.98f && RenderSettings.fogStartDistance > haze, $"the wheel goes out to {g.view.distance:0} m");
                 int inView = 0;
-                for (int i = 0; i < 7; i++) { var p = g.cam.WorldToViewportPoint(g.world.islands[i].at); if (p.z > 0f && p.x > 0.02f && p.x < 0.98f && p.y > 0.02f && p.y < 0.98f) inView++; }
+                foreach (var isle in g.world.islands) if (isle.coast.All(q => { var p = g.cam.WorldToViewportPoint(q); return p.z > 0f && p.x > 0.02f && p.x < 0.98f && p.y > 0.02f && p.y < 0.98f; })) inView++;
                 Say(inView == 7, $"from there all islands are to be seen ({inView})");
+                Say(g.world.islands.All(i => i.coast.All(q => { var p = SeaMap.Spot(q); return Mathf.Abs(p.x) < 530f && Mathf.Abs(p.y) < 375f; })), "and all fit on the map");
                 Say(g.world.islands.All(i => i.blocks.All(b => !b.close || b.far == null)), "and all are drawn simply");
                 g.view.Pan(Vector2.one, 100f); g.view.Snap();
                 Say(new Vector2(g.view.focus.x, g.view.focus.z).magnitude <= SeaWorld.Reach + 1f, "the view stays in this sea");

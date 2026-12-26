@@ -17,7 +17,7 @@ namespace Spork.UI
         const float Near = 24f;
         const float Dots = High * 0.5f / Shows;
 
-        class Sign { public PretendWorld.City city; public RectTransform at; public PointerOver over; }
+        class Sign { public Image face; public PretendWorld.City city; public RectTransform at; public PointerOver over; }
 
         public Canvas canvas;
         public bool IsOpen => canvas != null && canvas.enabled;
@@ -92,9 +92,9 @@ namespace Spork.UI
                 var at = Spot(c.at);
                 float half = c.empty ? 7f : c.owner == 0 ? 17f : 14f;
                 var edge = Plain(sea, c.name, c.empty ? new Color(1f, 1f, 1f, 0.75f) : new Color(0.06f, 0.03f, 0.06f, 0.95f), UiKit.Circle, at, half, true);
-                var face = Plain(edge.transform, "in", c.empty ? new Color(0.2f, 0.42f, 0.36f) : g.pretend.ColourOf(c.owner), UiKit.Circle, Vector2.zero, half - 2f);
+                var face = Plain(edge.transform, "in", FaceOf(c), UiKit.Circle, Vector2.zero, half - 2f);
                 if (!c.empty) Plain(face.transform, "sign", CivFlags.SignOn(g.pretend.ColourOf(c.owner)), Shape(c.owner), Vector2.zero, half * 0.68f);
-                signs.Add(new Sign { city = c, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
+                signs.Add(new Sign { city = c, face = face, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
             }
             var name = UiKit.Box(sea, "name", UiKit.Panel, UiKit.Round);
             name.raycastTarget = false;
@@ -110,7 +110,14 @@ namespace Spork.UI
         public static Vector2 Spot(Vector3 p) => new Vector2(p.x, p.z) * Dots;
         public static Vector3 PlaceAt(Vector2 spot) => new Vector3(spot.x, 0f, spot.y) / Dots;
 
-        public void Open() { canvas.enabled = true; Step(); }
+        Color FaceOf(PretendWorld.City c) => c.empty && !c.lookout ? new Color(0.2f, 0.42f, 0.36f) : game.pretend.ColourOf(c.owner);
+
+        public void Open()
+        {
+            foreach (var s in signs) s.face.color = FaceOf(s.city);
+            canvas.enabled = true;
+            Step();
+        }
         public void Close() { canvas.enabled = false; nameBox.gameObject.SetActive(false); }
 
         public void Step()

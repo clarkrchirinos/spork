@@ -512,7 +512,7 @@ namespace Spork.UI
         }
 
 
-        static InputField MakeInput(RectTransform parent, int size)
+        public static InputField MakeInput(RectTransform parent, int size)
         {
             var bg = UiKit.Box(parent, "input", UiKit.Panel, UiKit.Round);
             bg.rectTransform.Fill();

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Spork.ModernWarStage
 {
     /// The few sounds of building in a city, all quiet: poles and planks, wooden pegs, and straw for the roof. (The ones the
-    /// tribe stage has; the others of this stage come later.)
+    /// tribe stage has.) And those of the war stage, for the vehicles.
     public class CitySounds : MonoBehaviour
     {
         const float Loud = 0.26f, Silent = 260f, Near = 45f;
@@ -21,7 +21,7 @@ namespace Spork.ModernWarStage
             cam = c;
             AudioClip[] Takes(string name) => new[] { Resources.Load<AudioClip>("Sounds/" + name + 1), Resources.Load<AudioClip>("Sounds/" + name + 2) };
             (poles, pegs, straw) = (Takes("PolesAndPlanks"), Takes("WoodenPeg"), Takes("StrawRoof"));
-            voices = new AudioSource[3];
+            voices = new AudioSource[8];
             for (int i = 0; i < voices.Length; i++)
             {
                 voices[i] = gameObject.AddComponent<AudioSource>();
@@ -44,6 +44,26 @@ namespace Spork.ModernWarStage
             v.pitch = Random.Range(0.95f, 1.05f);
             if (Application.isPlaying) v.Play();
             played++;
+        }
+
+        readonly System.Collections.Generic.Dictionary<string, (AudioClip clip, float next)> war = new System.Collections.Generic.Dictionary<string, (AudioClip, float)>();
+
+        /// One of the war stage. pause: the same one is not heard again before that.
+        public void War(string name, Vector3 at, float loud, float pause)
+        {
+            if (!war.TryGetValue(name, out var w)) w.clip = Resources.Load<AudioClip>(name == "Horn" ? "Sounds/GiantHorn" : "Sounds/War/" + name);
+            float hear = Mathf.InverseLerp(Silent, Near, (cam.transform.position - at).magnitude);
+            if (w.clip != null && hear > 0f && clock >= w.next)
+            {
+                w.next = clock + pause;
+                var v = voices[turn++ % voices.Length];
+                v.clip = w.clip;
+                v.volume = loud * 0.6f * hear * GameSettings.Effects;
+                v.pitch = Random.Range(0.93f, 1.07f);
+                if (Application.isPlaying) v.Play();
+                played++;
+            }
+            war[name] = w;
         }
 
         public void Begin(Vector3 at) => Play(poles, at, 1f, 0.2f);

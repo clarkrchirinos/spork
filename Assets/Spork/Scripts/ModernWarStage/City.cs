@@ -14,8 +14,8 @@ namespace Spork.ModernWarStage
         {
             public CityKind kind;
             public Vector3 at;
-            /// Which way its front looks, which of its looks it has, and how far it has grown (1: finished).
-            public float yaw, grown = 1f;
+            /// Which way its front looks, which of its looks it has, and how far it has grown (1: finished), and how much of it is broken.
+            public float yaw, grown = 1f, hurt;
             public int look;
             public bool Done => grown >= 1f;
             public Transform body;
@@ -27,7 +27,7 @@ namespace Spork.ModernWarStage
         }
 
         [Serializable] public class SavedStreet { public int from = -1, at; public Vector3[] way; }
-        [Serializable] public class SavedBuilding { public int kind, look; public Vector3 at; public float yaw, grown; }
+        [Serializable] public class SavedBuilding { public int kind, look; public Vector3 at; public float yaw, grown, hurt; }
         [Serializable]
         public class Save
         {
@@ -52,6 +52,8 @@ namespace Spork.ModernWarStage
         public float reach;
         /// Something of it was changed, and the land has to know.
         public bool changed;
+        /// Nobody attacks. (A tower that was broken is only built again then.)
+        public bool calm = true;
         /// Something was built up or a part of a building was finished (for dust and sounds).
         public Action<Building, bool> onPart;
 
@@ -83,7 +85,7 @@ namespace Spork.ModernWarStage
             else
             {
                 foreach (var k in s.streets) c.streets.all.Add(new Streets.Street { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => c.streets.On(p + c.isle.at)) });
-                foreach (var b in s.buildings) c.Put((CityKind)b.kind, b.at + c.isle.at, b.yaw, b.look, b.grown);
+                foreach (var b in s.buildings) c.Put((CityKind)b.kind, b.at + c.isle.at, b.yaw, b.look, b.grown).hurt = b.hurt;
             }
             c.Pave();
             c.Step(0f, 0f, null, c.at);
@@ -95,7 +97,7 @@ namespace Spork.ModernWarStage
         {
             var s = new Save { name = name, owner = owner, isle = isleNumber, at = at - isle.at, hall = hall, content = content };
             foreach (var k in streets.all) s.streets.Add(new SavedStreet { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => p - isle.at) });
-            foreach (var b in buildings) s.buildings.Add(new SavedBuilding { kind = (int)b.kind, look = b.look, at = b.at - isle.at, yaw = b.yaw, grown = b.grown });
+            foreach (var b in buildings) s.buildings.Add(new SavedBuilding { kind = (int)b.kind, look = b.look, at = b.at - isle.at, yaw = b.yaw, grown = b.grown, hurt = b.hurt });
             return s;
         }
 
@@ -357,7 +359,7 @@ namespace Spork.ModernWarStage
         {
             foreach (var b in buildings)
             {
-                if (b.Done || b.growth == null) continue;
+                if (b.Done || b.growth == null || !calm && b.kind == CityKind.Tower) continue;
                 b.grown = Mathf.Min(1f, b.grown + dt / b.Info.time);
                 bool next = b.growth.Show(b.grown);
                 if (next || b.Done) onPart?.Invoke(b, b.Done);

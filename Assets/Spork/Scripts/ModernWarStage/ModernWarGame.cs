@@ -40,6 +40,11 @@ namespace Spork.ModernWarStage
         public Townsfolk folk;
         public CityTools tools;
         public CitySounds sounds;
+        public Fleet fleet;
+        public Raids raids;
+        public VehicleOrders orders;
+        /// Where vehicles are designed (made when it is first opened).
+        public DesignMaker maker;
         public readonly AutoSave autoSave = new AutoSave();
         /// Only to look at: nothing is saved.
         public bool trial;
@@ -51,6 +56,9 @@ namespace Spork.ModernWarStage
         public static bool full;
 
         public bool Paused => pause != null && pause.IsOpen;
+        public bool Making => maker != null && maker.IsOpen;
+        /// Do you have this part?
+        public bool Has(DesignPartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(d.id);
         public Color Colour => TribeColours.All[Mathf.Clamp(data.war != null && data.war.version > 0 ? data.war.colour : 0, 0, TribeColours.All.Length - 1)];
         public Vector3 Home => world.Yours.nest;
         /// The shells you have. (Parts of one count, too, but aren't shown.)
@@ -71,6 +79,7 @@ namespace Spork.ModernWarStage
             if (data.creature == null || data.creature.sections.Count == 0) data.creature = CreatureDesign.Starter();
             bool first = data.modern == null || data.modern.version == 0 || data.modern.cities.Count == 0;
             if (first) data.modern = ModernSave.Of(data);
+            if (data.modern.book.Count == 0) data.modern.book.AddRange(Design.Starters(Colour));
             var plan = SeaPlan.For(data.map);
             SeaMap.Draw(plan);
             UiKit.tribe = this;
@@ -105,6 +114,10 @@ namespace Spork.ModernWarStage
             sounds = new GameObject("City sounds").AddComponent<CitySounds>();
             sounds.Init(cam);
             city.onPart = Part;
+            orders = VehicleOrders.Make(this);
+            fleet = Fleet.Make(this);
+            raids = new Raids(this);
+            raids.Settle();
             shadowsBefore = TribeStageGame.SetShadows(150f);
             hud = new GameObject("Modern HUD").AddComponent<ModernHud>();
             hud.Build(this);
@@ -176,9 +189,65 @@ namespace Spork.ModernWarStage
             city.Plant();
             look.WearNone();
             city.Wear(look);
+            raids.Wear(look);
             look.WearDone();
             folk.Lost();
+            fleet.Settle();
             pretend.cities[0].flag.position = city.FlagAt;
+        }
+
+        // ---------- Vehicles ----------
+
+        /// The yard has finished one.
+        public void Built(Vehicle v)
+        {
+            look.Land(v.at, 1.6f, 6f);
+            if (fleet.yours.Count == 1 && data.modern.raids == 0)
+                hud.events.Add($"Your first <b>{v.design.name}</b>! Click it, or pull a box round several with the left button. Then <b>right click</b> where they should go, or on what they should attack." + (raids.LookoutStands ? $" The {pretend.peoples[raids.owner]} have a <b>lookout</b> on your island. Look at the sea map." : ""), 40f);
+            autoSave.Soon();
+        }
+
+        /// One has fallen apart.
+        public void Fell(Vehicle v)
+        {
+            if (v.side == 0) { hud.events.Add($"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
+            int found = 10 + Mathf.RoundToInt(v.n.price * 0.3f);
+            Shells += found;
+            hud.events.Add($"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
+        }
+
+        /// One was talked into going home.
+        public void Swayed(Vehicle v) => hud.events.Add(v.side == 0 ? $"Your {v.design.name} doesn't want to fight any more." : $"A vehicle of the {pretend.peoples[v.side]} turns round and goes home in peace.", 8f, v.side == 0);
+
+        /// To the maker, with this page of the book. The world stands still meanwhile.
+        public void OpenMaker(int page)
+        {
+            if (Making) return;
+            tools.Cancel();
+            orders.LetGo();
+            hud.bar.CloseCards();
+            hud.canvas.enabled = false;
+            float wide = cam.fieldOfView, near = cam.nearClipPlane, far = cam.farClipPlane;
+            var (fog, from, to) = (RenderSettings.fog, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
+            var air = finish != null ? finish.sky.air : default;
+            (cam.nearClipPlane, cam.farClipPlane) = (0.05f, 400f);
+            (RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = (90f, 330f);
+            if (finish != null) finish.sky.air = new Vector4(0.68f, 150f, 34f, 0f);
+            Firelight.Dark();
+            day.Show(0.22f);
+            TribeStageGame.SetShadows(40f);
+            if (maker == null) { maker = new GameObject("Vehicle maker").AddComponent<DesignMaker>(); maker.Init(this); }
+            maker.Open(page, () =>
+            {
+                (cam.fieldOfView, cam.nearClipPlane, cam.farClipPlane) = (wide, near, far);
+                (RenderSettings.fog, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = (fog, from, to);
+                if (finish != null) finish.sky.air = air;
+                day.Apply();
+                hud.canvas.enabled = true;
+                hud.bar.OpenVehicles();
+                autoSave.Soon();
+                Step(0f);
+            });
         }
 
         // ---------- Saving ----------
@@ -189,6 +258,7 @@ namespace Spork.ModernWarStage
             var m = data.modern;
             (m.time, m.focus, m.yaw, m.distance) = (day.time, view.wantFocus, Mathf.Repeat(view.wantYaw, 360f), view.wantDistance);
             m.cities[0] = city.ToSave();
+            fleet.ToSave(m);
             data.stage = SceneName;
             return SaveGame.Write(data);
         }
@@ -197,6 +267,7 @@ namespace Spork.ModernWarStage
 
         public void Step(float dt)
         {
+            if (Making) { maker.Step(dt); sounds.Step(dt); return; }
             hud.Step(dt);
             map.Step();
             if (Paused) return;
@@ -205,6 +276,9 @@ namespace Spork.ModernWarStage
             view.Step(dt);
             day.Step(dt, view.focus);
             pretend.Step(dt, cam, view.distance);
+            fleet.Step(dt, day.Night);
+            raids.Step(dt);
+            orders.Step(dt);
             sounds.Step(dt);
             autoSave.Step(dt, Save);
             StepLook(dt);
@@ -254,6 +328,8 @@ namespace Spork.ModernWarStage
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) way.y -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) way.x += 1f;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) way.x -= 1f;
+                bool keep = kb.ctrlKey.isPressed || kb.leftCommandKey.isPressed;
+                for (int i = 1; i <= 9; i++) if (kb[Key.Digit1 + i - 1].wasPressedThisFrame) { if (keep) orders.Keep(i); else orders.Call(i); }
                 if (kb.qKey.isPressed) view.Turn(SeaCamera.TurnRate * dt);
                 if (kb.eKey.isPressed) view.Turn(-SeaCamera.TurnRate * dt);
             }
@@ -265,12 +341,15 @@ namespace Spork.ModernWarStage
                 var at = mouse.position.ReadValue();
                 var ray = cam.ScreenPointToRay(at);
                 tools.Point(!overUi && world.Under(ray, out var there) ? there : (Vector3?)null, ray);
-                if (mouse.leftButton.wasPressedThisFrame && !overUi) { hud.bar.CloseCards(); tools.Press(); }
+                bool free = tools.tool == CityTools.Tool.None, add = kb != null && kb.shiftKey.isPressed;
+                if (free) orders.Point(ray, overUi); else orders.LetGo();
+                if (mouse.leftButton.wasPressedThisFrame && !overUi) { hud.bar.CloseCards(); if (free) orders.Press(at); else tools.Press(); }
+                if (free) { if (mouse.leftButton.wasReleasedThisFrame) orders.Release(at, add); else if (mouse.leftButton.isPressed) orders.Drag(at); }
                 if (mouse.leftButton.wasReleasedThisFrame) tools.Release();
-                // (The right button turns the view; only clicked, it lets go of what is in the hand.)
+                // (The right button turns the view; only clicked, it sends the vehicles that are chosen, or lets go of what is in the hand.)
                 if (mouse.rightButton.wasPressedThisFrame) dragged = 0f;
                 if (turning) dragged += mouse.delta.ReadValue().magnitude;
-                if (mouse.rightButton.wasReleasedThisFrame && dragged < 6f) { tools.Cancel(); hud.bar.CloseCards(); }
+                if (mouse.rightButton.wasReleasedThisFrame && dragged < 6f && !overUi && !(free && orders.Right(ray))) { tools.Cancel(); hud.bar.CloseCards(); }
                 if (turning) view.Turn(mouse.delta.ReadValue().x * SeaCamera.DragTurn);
                 else way += TribeStageGame.EdgeWay(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
                 float scroll = mouse.scroll.ReadValue().y;
@@ -281,10 +360,12 @@ namespace Spork.ModernWarStage
 
         public void Escape()
         {
-            if (map.IsOpen) map.Close();
+            if (Making) maker.Finish();
+            else if (map.IsOpen) map.Close();
             else if (Paused) pause.Escape();
             else if (hud.bar.CardsOpen) hud.bar.CloseCards();
             else if (tools.tool != CityTools.Tool.None) tools.Cancel();
+            else if (orders.picked.Count > 0) orders.picked.Clear();
             else pause.Open();
         }
 
@@ -292,13 +373,14 @@ namespace Spork.ModernWarStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            if (!Paused) ReadInput(Time.deltaTime);
+            if (Making) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
         }
 
         void OnDestroy()
         {
+            raids?.Clear();
             if (shadowsBefore > 0f) TribeStageGame.SetShadows(shadowsBefore);
             if (waterMaterial != null && (waterMaterial.hideFlags & HideFlags.DontSaveInEditor) != 0) CellAssets.Kill(waterMaterial);
             MainMenu.FreeMouse();

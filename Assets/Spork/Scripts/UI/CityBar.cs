@@ -8,28 +8,36 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// The bar at the bottom of the modern war stage: Street, Buildings and Take away. Buildings opens a row of cards above it; one
+    /// The bar at the bottom of the modern war stage: Street, Buildings, Vehicles and Take away. Buildings and Vehicles open a row of cards above it; one
     /// line above that says what can be done just now. And at the top left the city's name, its face and its shells.
     public class CityBar
     {
         class Card { public CityKind kind; public Button button; public Image picture; public Text price, count; public PointerOver over; }
+        /// A page of the book of designs.
+        class Page { public Button button, change; public Image picture, shell; public Text name, price, plus; public PointerOver over, overChange; public string shown; }
 
         const float Wide = 172f, High = 54f, Gap = 8f, CardWide = 138f, CardHigh = 176f;
         static readonly Color Sky = new Color(0.35f, 0.62f, 0.68f), Dark = new Color(0.3f, 0.19f, 0.12f), Short = new Color(1f, 0.5f, 0.43f);
 
         readonly ModernWarGame game;
-        public readonly Button street, buildings, take;
-        readonly RectTransform row, hintBox, panel, whyBox;
+        public readonly Button street, buildings, vehicles, take, stop, mend;
+        readonly RectTransform row, shelf, hintBox, panel, whyBox;
         readonly Text hint, title, shells, why;
         readonly Image face;
         readonly PointerOver overPanel;
         readonly List<Card> cards = new List<Card>();
+        readonly List<Page> pages = new List<Page>();
+        readonly RectTransform pulled;
         bool pictured;
         int shownFace = -1;
 
         /// How far down the panel at the top left reaches.
         public float LowestY => whyBox.gameObject.activeSelf ? whyBox.offsetMin.y : panel.offsetMin.y;
-        public bool CardsOpen => row.gameObject.activeSelf;
+        public bool CardsOpen => BuildingsOpen || VehiclesOpen;
+        public bool BuildingsOpen => row.gameObject.activeSelf;
+        public bool VehiclesOpen => shelf.gameObject.activeSelf;
+        public Button PageOf(int i) => pages[i].button;
+        public Button ChangeOf(int i) => pages[i].change;
         public Button CardOf(CityKind k) => cards.Find(c => c.kind == k).button;
         public string Hint => hintBox.gameObject.activeSelf ? hint.text : "";
         public string ShellWords => shells.text;
@@ -50,13 +58,34 @@ namespace Spork.UI
             }
             street = Bar(0, "Street", () => Press(CityTools.Tool.Street));
             buildings = Bar(1, "Buildings", OpenCards);
-            take = Bar(2, "Take away", () => Press(CityTools.Tool.Take));
+            vehicles = Bar(2, "Vehicles", () => { if (VehiclesOpen) CloseCards(); else OpenVehicles(); });
+            take = Bar(3, "Take away", () => Press(CityTools.Tool.Take));
 
             var kinds = CityBuildings.Shown;
             float wide = kinds.Length * (CardWide + Gap) + Gap;
             row = UiKit.Box(canvas, "Cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
             for (int i = 0; i < kinds.Length; i++) Make(kinds[i], Gap + i * (CardWide + Gap));
             row.gameObject.SetActive(false);
+            wide = Design.Book * (CardWide + Gap) + Gap;
+            shelf = UiKit.Box(canvas, "Vehicle cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
+            for (int i = 0; i < Design.Book; i++) MakePage(i, Gap + i * (CardWide + Gap));
+            shelf.gameObject.SetActive(false);
+            Button Order(string words, float x0, float x1, UnityEngine.Events.UnityAction click)
+            {
+                var b = UiKit.Btn(canvas, words, words, 18, UiKit.ButtonBg, UiKit.Ink, click);
+                b.navigation = new Navigation { mode = Navigation.Mode.None };
+                ((RectTransform)b.transform).Place(Low, Low, new Vector2(x0, 116f), new Vector2(x1, 156f));
+                return b;
+            }
+            stop = Order("Stop", -160f, -56f, () => game.orders.Stop());
+            mend = Order("Go home and mend", -48f, 160f, () => game.orders.Mend());
+            // The box that is pulled round vehicles.
+            var frame = UiKit.Box(canvas, "Pulled box", new Color(1f, 0.85f, 0.45f, 0.16f), UiKit.Round);
+            frame.raycastTarget = false;
+            var edge = frame.gameObject.AddComponent<Outline>();
+            (edge.effectColor, edge.effectDistance) = (new Color(1f, 0.85f, 0.45f, 0.8f), new Vector2(1.5f, 1.5f));
+            pulled = frame.rectTransform;
+            pulled.gameObject.SetActive(false);
 
             var box = UiKit.Box(canvas, "Hint", new Color(0.1f, 0.05f, 0.08f, 0.8f), UiKit.Round);
             box.raycastTarget = false;
@@ -128,6 +157,70 @@ namespace Spork.UI
             cards.Add(c);
         }
 
+        void MakePage(int n, float x)
+        {
+            var c = new Page();
+            c.button = UiKit.Btn(shelf, "page " + n, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (n >= Book.Count) game.OpenMaker(n); else game.fleet.Build(Book[n]); });
+            c.button.navigation = new Navigation { mode = Navigation.Mode.None };
+            c.over = c.button.gameObject.AddComponent<PointerOver>();
+            Put(c.button, x, Gap, CardWide, CardHigh);
+            var well = UiKit.Box(c.button.transform, "well", Sky, UiKit.Round);
+            well.raycastTarget = false;
+            Put(well, 9f, 9f, CardWide - 18f, 96f);
+            well.gameObject.AddComponent<Mask>();
+            c.picture = Picture(well.transform, null);
+            c.picture.preserveAspect = false;
+            c.picture.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-60f, -60f), new Vector2(60f, 60f));
+            Text Say(int size, TextAnchor anchor, float px, float py, float pw)
+            {
+                var t = UiKit.Label(c.button.transform, "", size, UiKit.Ink, anchor, FontStyle.Bold);
+                t.raycastTarget = false;
+                Put(t, px, py, pw, 26f);
+                return t;
+            }
+            c.plus = UiKit.Label(well.transform, "+", 64, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            c.plus.raycastTarget = false;
+            c.plus.rectTransform.Fill();
+            c.name = Say(17, TextAnchor.MiddleCenter, 2f, 107f, CardWide - 4f);
+            c.shell = Picture(c.button.transform, Pictures.Of(Good.Shell));
+            Put(c.shell, 10f, 141f, 24f, 24f);
+            c.price = Say(17, TextAnchor.MiddleLeft, 36f, 140f, 34f);
+            c.change = UiKit.Btn(c.button.transform, "Change", "Change", 14, UiKit.Panel, UiKit.Ink, () => game.OpenMaker(n));
+            c.change.navigation = new Navigation { mode = Navigation.Mode.None };
+            c.overChange = c.change.gameObject.AddComponent<PointerOver>();
+            Put(c.change, CardWide - 70f, 137f, 62f, 32f);
+            pages.Add(c);
+        }
+
+        List<Design> Book => game.data.modern.book;
+
+        /// The row with your designs.
+        public void OpenVehicles()
+        {
+            CloseCards();
+            game.tools.Cancel();
+            for (int i = 0; i < pages.Count; i++)
+            {
+                var p = pages[i];
+                bool there = i < Book.Count;
+                p.button.gameObject.SetActive(i <= Book.Count);
+                p.picture.gameObject.SetActive(there);
+                p.plus.gameObject.SetActive(!there);
+                p.change.gameObject.SetActive(there);
+                p.shell.gameObject.SetActive(there);
+                Set(p.name, there ? Book[i].name : "Design a new one");
+                p.name.fontSize = there ? 17 : 14;
+                string key = there ? JsonUtility.ToJson(Book[i]) : null;
+                if (there && p.shown != key) { Forget(p.picture.sprite); p.picture.sprite = Photo(Book[i]); p.shown = key; }
+            }
+            float wide = Mathf.Min(pages.Count, Book.Count + 1) * (CardWide + Gap) + Gap;
+            shelf.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
+            shelf.gameObject.SetActive(true);
+            Step();
+        }
+
+        static void Forget(Sprite s) { if (s == null) return; CellAssets.Kill(s.texture); CellAssets.Kill(s); }
+
         void Press(CityTools.Tool t)
         {
             CloseCards();
@@ -136,7 +229,8 @@ namespace Spork.UI
 
         void OpenCards()
         {
-            if (CardsOpen) { CloseCards(); return; }
+            if (BuildingsOpen) { CloseCards(); return; }
+            CloseCards();
             game.tools.Cancel();
             if (!pictured) foreach (var c in cards) c.picture.sprite = Photo(c.kind);
             pictured = true;
@@ -147,7 +241,9 @@ namespace Spork.UI
         public void CloseCards()
         {
             row.gameObject.SetActive(false);
+            shelf.gameObject.SetActive(false);
             foreach (var c in cards) c.over.over = false;
+            foreach (var p in pages) p.over.over = p.overChange.over = false;
         }
 
         static void Set(Text t, string words) { if (t.text != words) t.text = words; }
@@ -159,9 +255,10 @@ namespace Spork.UI
             if (feels != shownFace) { shownFace = feels; face.sprite = Pictures.Face(feels); }
             Set(title, city.name);
             Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{city.ShellsADay()} a day</color></size>");
-            string say = game.tools.Words();
+            string say = game.tools.tool == CityTools.Tool.None ? game.orders.Words() : game.tools.Words();
             Color ink = game.tools.wrong != null ? Short : UiKit.Ink;
-            if (CardsOpen)
+            if (VehiclesOpen) say = Pages(now, ref ink);
+            if (BuildingsOpen)
             {
                 say = "What shall we build?";
                 foreach (var c in cards)
@@ -177,8 +274,14 @@ namespace Spork.UI
                 }
             }
             street.image.color = game.tools.tool == CityTools.Tool.Street ? UiKit.Accent : UiKit.ButtonBg;
-            buildings.image.color = CardsOpen || game.tools.tool == CityTools.Tool.Build ? UiKit.Accent : UiKit.ButtonBg;
+            buildings.image.color = BuildingsOpen || game.tools.tool == CityTools.Tool.Build ? UiKit.Accent : UiKit.ButtonBg;
             take.image.color = game.tools.tool == CityTools.Tool.Take ? UiKit.Accent : UiKit.ButtonBg;
+            vehicles.image.color = VehiclesOpen ? UiKit.Accent : UiKit.ButtonBg;
+            var jobs = game.fleet.jobs;
+            Set(vehicles.GetComponentInChildren<Text>(), jobs.Count == 0 ? "Vehicles" : $"Vehicles  ({Mathf.CeilToInt(jobs[0].left)} s" + (jobs.Count > 1 ? $", {jobs.Count})" : ")"));
+            bool some = game.orders.picked.Count > 0 && !CardsOpen;
+            if (stop.gameObject.activeSelf != some) { stop.gameObject.SetActive(some); mend.gameObject.SetActive(some); }
+            Pull();
             if (hintBox.gameObject.activeSelf != say.Length > 0) hintBox.gameObject.SetActive(say.Length > 0);
             if (say.Length > 0)
             {
@@ -195,6 +298,58 @@ namespace Spork.UI
             whyBox.Place(Vector2.up, Vector2.up, new Vector2(16f, -96f - why.preferredHeight - 16f), new Vector2(356f, -96f));
         }
 
+        /// What the cards of the designs say.
+        string Pages(int now, ref Color ink)
+        {
+            var fleet = game.fleet;
+            string say = $"Which one shall the yard build?   {fleet.yours.Count + fleet.jobs.Count} of {fleet.Crews} crews have one.";
+            string trouble = game.city.Count(CityKind.Yard) == 0 || fleet.Yard == null ? fleet.Wrong(Book[0]) : null;
+            if (trouble != null) (say, ink) = (trouble, Short);
+            for (int i = 0; i < pages.Count; i++)
+            {
+                var p = pages[i];
+                if (i >= Book.Count) { Set(p.price, ""); if (p.over.over) (say, ink) = ("Design a vehicle of your own.", UiKit.Ink); continue; }
+                string wrong = fleet.Wrong(Book[i]);
+                int price = Book[i].Numbers().price;
+                Set(p.price, price.ToString());
+                p.price.color = now >= price ? UiKit.Ink : Short;
+                p.button.image.color = wrong == null ? UiKit.ButtonBg : Dark;
+                if (p.overChange.over) (say, ink) = ("Change how it looks and what it can do.", UiKit.Ink);
+                else if (p.over.over) (say, ink) = (wrong ?? Tells(Book[i]), wrong == null ? UiKit.Ink : Short);
+            }
+            return say;
+        }
+
+        /// What it can do, in a few words.
+        static string Tells(Design d)
+        {
+            var n = d.Numbers();
+            string pace = n.speed > 9f ? "quick" : n.speed > 6.2f ? "neither quick nor slow" : "slow", hard = n.strength > 165f ? "very sturdy" : n.strength > 105f ? "sturdy" : "light";
+            return $"{d.In(PartSlot.Weapon).Def.name}. It is {pace} and {hard}" + (n.Grade == 0 ? ", for gentle slopes." : n.Grade == 1 ? ", and gets over hills." : ", and gets up almost anything.");
+        }
+
+        void Pull()
+        {
+            var b = game.orders.box;
+            if (pulled.gameObject.activeSelf != b.HasValue) pulled.gameObject.SetActive(b.HasValue);
+            if (!b.HasValue) return;
+            var whole = (RectTransform)pulled.parent;
+            var size = new Vector2(whole.rect.width / game.cam.pixelWidth, whole.rect.height / game.cam.pixelHeight);
+            pulled.Place(Vector2.zero, Vector2.zero, Vector2.Scale(b.Value.min, size), Vector2.Scale(b.Value.max, size));
+        }
+
+        Sprite Photo(Design d)
+        {
+            var v = new GameObject("portrait").AddComponent<VehicleBody>();
+            v.transform.position = new Vector3(0f, -600f, 0f);
+            v.Build(d, true);
+            var at = v.transform.position + Vector3.up * v.Size.y * 0.43f;
+            var s = Shoot(at, new Vector3(0.75f, 0.42f, 1f), Mathf.Max(v.Size.z * 2.1f, v.Size.y * 1.9f, 4.4f) * 1.95f);
+            v.gameObject.SetActive(false);
+            CellAssets.Kill(v.gameObject);
+            return s;
+        }
+
         /// A picture of a building in your colours, in daylight.
         Sprite Photo(CityKind kind)
         {
@@ -204,15 +359,23 @@ namespace Spork.UI
             var mesh = CityBuildings.Model(kind, 0, game.city.colours).Build("portrait");
             stand.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             stand.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
+            float high = kind == CityKind.Tower ? 3.8f : 1.7f, far = Mathf.Max(info.radius * 4.6f, info.high * 2.35f);
+            var s = Shoot(stand.position + Vector3.up * high, new Vector3(0.62f, 0.55f, 1f), far);
+            CellAssets.Kill(stand.gameObject);
+            CellAssets.Kill(mesh);
+            return s;
+        }
+
+        /// Takes the picture, from this side and this far off.
+        Sprite Shoot(Vector3 at, Vector3 side, float far)
+        {
             var cam = new GameObject("portrait camera").AddComponent<Camera>();
             cam.enabled = false;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Sky;
             cam.fieldOfView = 26f;
             cam.farClipPlane = 90f;
-            float high = kind == CityKind.Tower ? 3.8f : 1.7f, far = Mathf.Max(info.radius * 4.6f, info.high * 2.35f);
-            var at = stand.position + Vector3.up * high;
-            cam.transform.position = at + new Vector3(0.62f, 0.55f, 1f).normalized * far;
+            cam.transform.position = at + side.normalized * far;
             cam.transform.LookAt(at);
             game.day.Show(0.1f);
             Color fire = Shader.GetGlobalColor("_SporkFireColor");
@@ -233,8 +396,6 @@ namespace Spork.UI
             RenderSettings.fog = fog;
             game.day.Apply();
             CellAssets.Kill(cam.gameObject);
-            CellAssets.Kill(stand.gameObject);
-            CellAssets.Kill(mesh);
             var s = Sprite.Create(tex, new Rect(0, 0, 200, 200), Vector2.one * 0.5f);
             s.hideFlags = HideFlags.DontSave;
             return s;

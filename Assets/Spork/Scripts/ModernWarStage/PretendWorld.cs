@@ -12,12 +12,15 @@ namespace Spork.ModernWarStage
     {
         public const int MostVehicles = 120, MostCities = 20;
 
-        /// A city: where it is, whose (0 is you, 1 to 12 the others), and its flag. empty: only a place for one.
-        public class City { public Vector3 at; public int owner, isle; public bool empty; public string name; public Transform flag; }
+        /// A city: where it is, whose (0 is you, 1 to 12 the others), and its flag. empty: only a place for one (lookout: somebody watches you from there).
+        public class City { public Vector3 at; public int owner, isle; public bool empty, lookout; public string name; public Transform flag; }
         public readonly List<City> cities = new List<City>();
         public readonly List<string> peoples = new List<string>();
         readonly List<Color> colours = new List<Color>();
+        readonly List<Creature.CreatureDesign> creatures = new List<Creature.CreatureDesign>();
         public Color ColourOf(int owner) => colours[owner];
+        /// What the people of a civilization look like (yours are not kept here).
+        public Creature.CreatureDesign CreatureOf(int owner) => creatures[owner];
 
         public enum Way { Land, Sea, Air }
         public class Vehicle { public Way way; public Transform body; public Vector3[] round; public float[] along; public float speed, start; }
@@ -47,7 +50,8 @@ namespace Spork.ModernWarStage
             int own = CivFlags.Nearest(yours);
             colours.Add(yours);
             peoples.Add(this.own ?? "Your city");
-            foreach (var e in CivLibrary.Pick(CivLibrary.PerGame, dice)) peoples.Add(e.Name);
+            creatures.Add(null);
+            foreach (var e in CivLibrary.Pick(CivLibrary.PerGame, dice)) { peoples.Add(e.Name); creatures.Add(e.design); }
             for (int i = 0; i < CivFlags.Colours.Length; i++) if (i != own) colours.Add(CivFlags.Colours[i]);
             var home = world.Yours.nest;
             cities.Add(new City { at = home, name = peoples[0] });
@@ -117,6 +121,20 @@ namespace Spork.ModernWarStage
             c.flag.position = Top(c);
             // (It is far bigger than a real one when you are far off, and so would its shadow be.)
             c.flag.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// Somebody has a lookout on a free place, with their flag there; and it is free again.
+        public void Claim(City c, int owner, Vector3 flag)
+        {
+            (c.owner, c.lookout, c.name) = (owner, true, "Lookout of the " + peoples[owner]);
+            Raise(c);
+            c.flag.position = flag;
+        }
+        public void Leave(City c)
+        {
+            (c.lookout, c.name) = (false, "Free place");
+            if (c.flag != null) CellAssets.Kill(c.flag.gameObject);
+            c.flag = null;
         }
 
         /// Where the flag stands: on the roof of the hall.

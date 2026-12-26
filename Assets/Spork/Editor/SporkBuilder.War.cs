@@ -384,16 +384,16 @@ namespace Spork.EditorTools
 
                 // The ending comes only once, so from now on the pause panel leads on.
                 tribe.pause.Open();
-                Expect("the pause panel has a button to the war stage once the ending was seen", tribe.pause.more.gameObject.activeInHierarchy);
+                Expect("the pause panel has a button to the war stage once the ending was seen", tribe.pause.more[0].gameObject.activeInHierarchy);
                 MainMenu.LastLoad = null;
-                tribe.pause.more.onClick.Invoke();
+                tribe.pause.more[0].onClick.Invoke();
                 var (from, trial) = StageHandoff.TakeWar();
                 Expect("which goes there", MainMenu.LastLoad == StageHandoff.WarScene && from != null && !trial && JsonUtility.ToJson(from.war.chief) == looks && !tribe.pause.IsOpen && Time.timeScale == 1f);
 
                 // ---------- Straight from the tribe stage with the test word; older saves ----------
                 tribe = OpenTribeStage();
                 tribe.pause.Open();
-                Expect("before the ending there is no such button", !tribe.pause.more.gameObject.activeSelf);
+                Expect("before the ending there is no such button", !tribe.pause.more[0].gameObject.activeSelf);
                 tribe.pause.Close();
                 tribe.firstFire.Finish();
                 foreach (char c in TribeStageGame.WarCode) tribe.TypeForCheck(c);
@@ -675,7 +675,7 @@ namespace Spork.EditorTools
                 float then = war.day.time;
                 Run(0.5f, () => p.move = Vector2.up);
                 Expect("paused, everything stands still", p.transform.position == was && war.day.time == then && Time.timeScale == 0f);
-                Expect("on its own there is no village to go back to", !war.pause.more.gameObject.activeSelf);
+                Expect("on its own there is no village to go back to", !war.pause.more[0].gameObject.activeSelf);
                 war.pause.Escape();
                 p.LetGo();
                 Run(0.2f);

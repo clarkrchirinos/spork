@@ -477,6 +477,7 @@ namespace Spork.WarStage
             pause.Build();
             pause.onSave = Save;
             pause.AddMore("Show me how to play", () => !Overseas && !hud.lessons.On, () => { pause.Close(); hud.lessons.Begin(); });
+            pause.AddMore("Many years later", () => data.war.ended, () => { pause.Close(); ToModern(); });
             player.Stand(startAt, startFacing);
             hands.Step(0f);
             gulls = new Gulls(this);
@@ -879,6 +880,13 @@ namespace Spork.WarStage
         }
 
         public void ToMenu() => MainMenu.Load(MainMenu.SceneName);
+
+        /// On to the modern war stage, many years later. (If the end was only shown, nothing of it is saved.)
+        public void ToModern()
+        {
+            StageHandoff.StoreModern(data, trial || !data.war.ended);
+            MainMenu.Load(StageHandoff.ModernScene);
+        }
 
         string typed = "";
 

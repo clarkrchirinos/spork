@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,9 +16,9 @@ namespace Spork.Menu
         public Text savedText;
         public SettingsPanel settings;
         RectTransform root, panel;
-        /// One button more, for when there is something else to go to (null: there never is), and when it is there.
-        public Button more;
-        System.Func<bool> moreWhen;
+        /// More buttons, for when there is something else to go to, and when each is there.
+        public readonly List<Button> more = new List<Button>();
+        readonly List<System.Func<bool>> moreWhen = new List<System.Func<bool>>();
 
         public bool IsOpen => root != null && root.gameObject.activeSelf;
 
@@ -45,15 +46,17 @@ namespace Spork.Menu
         static Button Row(RectTransform panel, string label, int row, bool main, UnityEngine.Events.UnityAction click)
         {
             var b = UiKit.Btn(panel, label, label, 26, main ? UiKit.Accent : UiKit.ButtonBg, main ? UiKit.AccentInk : UiKit.Ink, click);
-            b.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-150f, -170f - row * 88f), new Vector2(150f, -102f - row * 88f));
+            Seat(b, row);
             return b;
         }
+
+        static void Seat(Button b, int row) => b.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-150f, -170f - row * 88f), new Vector2(150f, -102f - row * 88f));
 
         /// One more button under the others, shown when the panel opens and `when` says so.
         public void AddMore(string label, System.Func<bool> when, UnityEngine.Events.UnityAction click)
         {
-            more = Row(panel, label, 4, false, click);
-            moreWhen = when;
+            more.Add(Row(panel, label, 4 + more.Count, false, click));
+            moreWhen.Add(when);
         }
 
         /// Save: writes the game, so Continue on the main menu carries on from here.
@@ -67,11 +70,16 @@ namespace Spork.Menu
         {
             if (root == null) return;
             root.gameObject.SetActive(true);
-            if (more != null)
+            if (more.Count > 0)
             {
-                bool on = moreWhen();
-                more.gameObject.SetActive(on);
-                float half = on ? 314f : 270f;
+                int on = 0;
+                for (int i = 0; i < more.Count; i++)
+                {
+                    bool here = moreWhen[i]();
+                    more[i].gameObject.SetActive(here);
+                    if (here) Seat(more[i], 4 + on++);
+                }
+                float half = 270f + on * 44f;
                 panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-200f, -half), new Vector2(200f, half));
             }
             if (savedText != null) savedText.text = "";

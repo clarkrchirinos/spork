@@ -22,7 +22,7 @@ namespace Spork.WarStage
         public bool CardShowing { get; private set; }
         public RectTransform card;
         public Text title, about;
-        public Button goOnButton, menuButton;
+        public Button laterButton, goOnButton, menuButton;
         public CreatorMusic music;
         /// The chiefs, and the ones who come with them (the first of each raft is a chief).
         public readonly List<Transform> homeRafts = new List<Transform>();
@@ -116,16 +116,18 @@ namespace Spork.WarStage
 
         void MakeCard()
         {
-            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -210f), new Vector2(496f, 210f));
+            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -250f), new Vector2(496f, 250f));
             title = UiKit.Label(card, "The war is over", 36, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -96f), new Vector2(-14f, -24f));
-            about = UiKit.Label(card, Summary + "\nThe space stage comes next.", 24, UiKit.Ink, TextAnchor.MiddleCenter);
+            about = UiKit.Label(card, Summary + "\nWhat will become of you all?", 24, UiKit.Ink, TextAnchor.MiddleCenter);
             about.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -210f), new Vector2(-14f, -100f));
-            goOnButton = UiKit.Btn(card, "keep playing", "Keep playing", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) Finish(); });
+            laterButton = UiKit.Btn(card, "many years later", "Many years later", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.ToModern(); });
+            ((RectTransform)laterButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 182f), new Vector2(190f, 248f));
+            goOnButton = UiKit.Btn(card, "keep playing", "Keep playing", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) Finish(); });
             ((RectTransform)goOnButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 170f));
             menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) game.ToMenu(); });
             ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 26f), new Vector2(190f, 92f));
-            foreach (var b in new[] { goOnButton, menuButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            foreach (var b in new[] { laterButton, goOnButton, menuButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
             // The song of the fire dance. (It fades out when it is all over.)
             music = game.gameObject.AddComponent<CreatorMusic>();

@@ -101,7 +101,7 @@ namespace Spork.EditorTools
                     Expect($"{what}: the four islands: {s.words.text}", war.cam.transform.position.y > 200f && !s.card.gameObject.activeSelf && !war.data.war.ended);
                     To(SailingStory.Shot.Together, 9f);
                     for (int k = 0; k < 60; k++) war.Step(dt);
-                    Expect($"{what}: the card, after {SailingStory.EndsAfter:0} seconds, and it is saved", s.CardShowing && s.card.gameObject.activeInHierarchy && s.about.text.Contains("space stage") && war.data.war.ended && SaveGame.Read()?.war.ended == true);
+                    Expect($"{what}: the card, after {SailingStory.EndsAfter:0} seconds, and it is saved", s.CardShowing && s.card.gameObject.activeInHierarchy && s.about.text.Contains("become of you all") && s.laterButton.gameObject.activeInHierarchy && war.data.war.ended && SaveGame.Read()?.war.ended == true);
                     // (As it is on a screen: without one, the card has no size.)
                     UiKit.CaptureWith(s.canvas, war.cam);
                     Canvas.ForceUpdateCanvases();

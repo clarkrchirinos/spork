@@ -11,19 +11,23 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// Where you design your vehicles: a turntable in the creators' meadow. Your book of designs is at the top, the parts (and paint)
+    /// Where you design your vehicles and boats: a turntable in the creators' meadow. Your book of designs is at the top, the parts (and paint)
     /// at the left, what the vehicle is good at at the right. A part is clicked or dragged onto it; there it can be slid, turned
     /// round, made bigger, and dragged away. (Made after the gun maker, so that it is used the same way.)
     public class DesignMaker : MonoBehaviour
     {
         /// In the meadow, which has its own sky round it.
         public static readonly Vector3 StagePos = new Vector3(2600f, 40f, 0f);
-        const float Size = 0.5f, Table = 0.2f;
+        const float Table = 0.2f;
+        /// 0 land vehicles, 1 boats: which book is open.
+        public int kind { get; private set; }
+        float Size => kind == 1 ? 0.42f : 0.5f;
+        float Stands => kind == 1 ? Table + 0.27f : Table;
         public const string Help = "Drag a part onto it, or click the part. Drag the background to turn it round.", OnHelp = "Scroll to change its size, drag it away to take it off.",
-            SlideHelp = "Drag to move it, scroll to change its size, drag it away to take it off.", BodyHelp = "Pick a body. Everything else moves over to it.",
+            SlideHelp = "Drag to move it, scroll to change its size, drag it away to take it off.", BodyHelp = "Pick a body. Everything else moves over to it.", HullHelp = "Pick a hull. Everything else moves over to it.",
             PaintHelp = "Pick a color for the paint and one for the planks.", OffHelp = "Let go to take it off.", Locked = "You don't have this part yet. New parts are found in the wrecks of those who attack you, and in their lookouts.";
 
-        class Tile { public DesignPartDef def; public GameObject go; public Image back, padlock; }
+        class Tile { public int kind; public DesignPartDef def; public GameObject go; public Image back, padlock; }
 
         ModernWarGame game;
         public Canvas canvas;
@@ -31,6 +35,10 @@ namespace Spork.UI
         /// Which design of the book it is, and the kind of parts that is open at the left (the last: paint).
         public int slot, folder;
         public static int Paint => DesignParts.Slots.Length;
+        (PartSlot slot, string name)[] Slots => DesignParts.SlotsOf(kind);
+        readonly Text[] barNames = new Text[6];
+        GameObject cradle;
+        Mesh cradleMesh;
         public Button doneButton, undoButton, randomButton;
         public InputField nameField;
         public readonly List<Button> bookButtons = new List<Button>(), folderButtons = new List<Button>();
@@ -54,7 +62,7 @@ namespace Spork.UI
         readonly Dictionary<Mesh, (Vector3[] at, int[] tris)> shapes = new Dictionary<Mesh, (Vector3[], int[])>();
 
         public bool IsOpen { get; private set; }
-        List<Design> Book => game.data.modern.book;
+        List<Design> Book => game.data.modern.Book(kind);
         public Design Design => Book[slot];
         public DesignPart Hover => hover;
         public DesignPart Grabbed => grabbed;
@@ -81,10 +89,20 @@ namespace Spork.UI
             table.transform.SetParent(stage, false);
             table.AddComponent<MeshFilter>().sharedMesh = tableMesh = w.Build("turntable");
             table.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
+            // Boats lie on two wooden blocks.
+            w = new Works();
+            foreach (float z in new[] { -0.75f, 0.75f })
+            {
+                w.Of(Craft.Kind.Wood, new Color(0.62f, 0.42f, 0.26f)).Box(new Vector3(0f, 0f, z), 1.25f, 0.1f, 0.2f);
+                foreach (float x in new[] { -1f, 1f }) w.Rod(new Vector3(x * 0.55f, 0.02f, z), new Vector3(x * 0.4f, 0.3f, z), 0.06f, 0.05f);
+            }
+            cradle = new GameObject("blocks");
+            cradle.transform.SetParent(stage, false);
+            cradle.transform.localPosition = Vector3.up * Table;
+            cradle.AddComponent<MeshFilter>().sharedMesh = cradleMesh = w.Build("blocks");
+            cradle.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
             body = new GameObject("vehicle").AddComponent<VehicleBody>();
             body.transform.SetParent(stage, false);
-            body.transform.localPosition = Vector3.up * Table;
-            body.transform.localScale = Vector3.one * Size;
             canvas = UiKit.MakeCanvas(gameObject, 20);
             BuildScreen(canvas.transform);
             stage.gameObject.SetActive(false);
@@ -120,15 +138,15 @@ namespace Spork.UI
                 folderButtons.Add(b);
             }
             tileBox = At(UiKit.Rect("tiles", shelf.transform), TopLeft, 144f, -580f, 408f, -12f);
-            foreach (var def in DesignParts.All)
+            foreach (var (what, def) in DesignParts.All.Select(d => (0, d)).Concat(DesignParts.Boats.Select(d => (1, d))))
             {
                 var d = def;
-                int i = DesignParts.All.Where(x => x.slot == d.slot).ToList().IndexOf(d);
+                int i = DesignParts.AllOf(what).Where(x => x.slot == d.slot).ToList().IndexOf(d);
                 var back = UiKit.Box(tileBox, d.id, UiKit.Well, UiKit.Round);
                 // (Seven weapons: four rows of two.)
                 At(back, TopLeft, i % 2 * 134f, -(i / 2 + 1) * 112f + 7f, i % 2 * 134f + 128f, -(i / 2) * 112f);
                 var pic = UiKit.Rect("picture", back.transform).Fill(4f).gameObject.AddComponent<RawImage>();
-                pic.texture = Picture(d);
+                pic.texture = Picture(what, d);
                 pic.uvRect = new Rect(0f, 0.09f, 1f, 0.82f);
                 pic.raycastTarget = false;
                 var lockImage = UiKit.Box(back.transform, "Padlock", Color.white, UiKit.Padlock);
@@ -140,7 +158,7 @@ namespace Spork.UI
                 On(EventTriggerType.PointerDown, () => Pick(d));
                 On(EventTriggerType.PointerEnter, () => { pointed = d; Refresh(); });
                 On(EventTriggerType.PointerExit, () => { if (pointed == d) { pointed = null; Refresh(); } });
-                tiles.Add(new Tile { def = d, go = back.gameObject, back = back, padlock = lockImage });
+                tiles.Add(new Tile { kind = what, def = d, go = back.gameObject, back = back, padlock = lockImage });
             }
             partName = UiKit.Label(tileBox, "", 19, UiKit.Accent, TextAnchor.UpperLeft, FontStyle.Bold);
             partText = UiKit.Label(tileBox, "", 16, UiKit.Ink, TextAnchor.UpperLeft);
@@ -178,7 +196,7 @@ namespace Spork.UI
             for (int i = 0; i < 6; i++)
             {
                 float y = -68f - i * 34f;
-                At(UiKit.Label(card.transform, DesignNumbers.BarNames[i], 17, UiKit.Ink), TopLeft, 18f, y - 28f, 104f, y);
+                At(barNames[i] = UiKit.Label(card.transform, "", 17, UiKit.Ink), TopLeft, 18f, y - 28f, 104f, y);
                 var well = UiKit.Box(card.transform, "bar", UiKit.Well, UiKit.Round);
                 At(well, TopLeft, 106f, y - 22f, 254f, y - 6f);
                 var change = UiKit.Box(well.transform, "change", Color.white, UiKit.Round);
@@ -198,11 +216,11 @@ namespace Spork.UI
         }
 
         /// A picture of a part, taken the first time it is needed.
-        Texture Picture(DesignPartDef def) => pictures.TryGetValue(def.id, out var made) && made != null ? made : pictures[def.id] = Photo(def, 176);
+        Texture Picture(int of, DesignPartDef def) => pictures.TryGetValue(def.id, out var made) && made != null ? made : pictures[def.id] = Photo(of, def, 176);
 
-        RenderTexture Photo(DesignPartDef def, int size)
+        RenderTexture Photo(int of, DesignPartDef def, int size)
         {
-            var d = new Design { main = game.Colour, body = 1 };
+            var d = new Design { kind = of, main = game.Colour, body = 1 - of };
             d.Put(def.id, def.slot == PartSlot.Charm ? 0.5f : -1f, def.slot == PartSlot.Charm ? 0f : 30f);
             var v = new GameObject("part picture").AddComponent<VehicleBody>();
             v.transform.position = StagePos + new Vector3(0f, 400f, 0f);
@@ -233,9 +251,14 @@ namespace Spork.UI
 
         // ---------- Opening and leaving ----------
 
-        public void Open(int which, Action whenDone)
+        public void Open(int which, Action whenDone, int of = 0)
         {
             done = whenDone;
+            kind = of;
+            for (int i = 0; i < Paint; i++) folderButtons[i].GetComponentInChildren<Text>().text = Slots[i].name;
+            for (int i = 0; i < 6; i++) barNames[i].text = DesignNumbers.BarNames(kind)[i];
+            cradle.SetActive(kind == 1);
+            body.transform.localPosition = Vector3.up * Stands;
             stage.gameObject.SetActive(true);
             canvas.enabled = true;
             (yaw, pitch, zoom) = (215f, 14f, 1f);
@@ -262,7 +285,7 @@ namespace Spork.UI
         public void Choose(int i)
         {
             LetGo();
-            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.First(game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
+            if (i >= Book.Count) { i = Book.Count; Book.Add(kind == 1 ? Design.BoatStarters(game.Colour)[0] : Design.First(game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
             slot = i;
             undo.Clear();
             Rebuild();
@@ -316,7 +339,8 @@ namespace Spork.UI
             var dice = new System.Random(UnityEngine.Random.Range(0, 1 << 30));
             Color Any() { var c = CreatureEditor.Swatches[dice.Next(14)]; c.a = 1f; return c; }
             string name = Design.name;
-            var d = Design.Surprise(dice, Open_, dice.Next(2) == 0 ? game.Colour : Any());
+            var paint = dice.Next(2) == 0 ? game.Colour : Any();
+            var d = kind == 1 ? Design.SurpriseBoat(dice, Open_, paint) : Design.Surprise(dice, Open_, paint);
             if (dice.Next(3) == 0) d.second = Any();
             d.name = name;
             Book[slot] = d;
@@ -335,6 +359,7 @@ namespace Spork.UI
         {
             shapes.Clear();
             body.Build(Design, true);
+            body.transform.localScale = Vector3.one * Size;
         }
 
         void Refresh()
@@ -359,14 +384,14 @@ namespace Spork.UI
             paintBox.gameObject.SetActive(folder == Paint);
             foreach (var t in tiles)
             {
-                t.go.SetActive(folder != Paint && t.def.slot == DesignParts.Slots[folder].slot);
+                t.go.SetActive(folder != Paint && t.kind == kind && t.def.slot == Slots[folder].slot);
                 t.back.color = (t.def.slot == PartSlot.Body ? d.Body == t.def : d.parts.Exists(p => p.id == t.def.id)) ? UiKit.Accent : UiKit.Well;
                 t.padlock.gameObject.SetActive(!Open_(t.def));
             }
             foreach (var (c, ring, planks) in swatches) ring.color = Same(c, planks ? d.second : d.main) ? UiKit.Ink : Color.clear;
             undoButton.interactable = undo.Count > 0;
 
-            var about = pointed ?? hover?.Def ?? (folder == Paint ? null : DesignParts.Slots[folder].slot == PartSlot.Body ? d.Body : d.In(DesignParts.Slots[folder].slot)?.Def);
+            var about = pointed ?? hover?.Def ?? (folder == Paint ? null : Slots[folder].slot == PartSlot.Body ? d.Body : d.In(Slots[folder].slot)?.Def);
             partName.text = about == null ? "" : about.name;
             partText.text = about == null ? "" : Open_(about) ? about.about : Locked;
 
@@ -382,9 +407,9 @@ namespace Spork.UI
                 // (Only of the price a longer bar is a worse one.)
                 changeImages[i].color = more != (i == 5) ? new Color(0.85f, 1f, 0.7f) : new Color(0.95f, 0.35f, 0.25f);
             }
-            string goes = next.Grade == 0 ? "Drives on gentle slopes only." : next.Grade == 1 ? "Gets over hills." : "Gets up almost anything.";
-            string kind = next.arm == Arm.None ? "It has no weapon." : next.Kind ? "Sends enemies home, breaks nothing." : next.arm == Arm.Smoke ? "Hides everybody near it." : next.arm == Arm.Net ? "Slows whoever it hits." : "";
-            numbers.text = $"{next.price} shells.  {goes}\n{kind}";
+            string goes = kind == 1 ? next.carries == 0 ? "Carries nobody." : next.carries == 1 ? "Carries one land vehicle." : $"Carries {next.carries} land vehicles." : next.Grade == 0 ? "Drives on gentle slopes only." : next.Grade == 1 ? "Gets over hills." : "Gets up almost anything.";
+            string does = next.arm == Arm.None ? "It has no weapon." : next.Kind ? "Sends enemies home, breaks nothing." : next.arm == Arm.Smoke ? "Hides everybody near it." : next.arm == Arm.Net ? "Slows whoever it hits." : "";
+            numbers.text = $"{next.price} shells.  {goes}\n{does}";
         }
 
         static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;
@@ -486,7 +511,7 @@ namespace Spork.UI
                 {
                     ghost = new GameObject("held").transform;
                     ghost.SetParent(stage, false);
-                    var pic = new Design { main = Design.main, second = Design.second, body = held.slot == PartSlot.Body ? 0 : Design.body };
+                    var pic = new Design { kind = kind, main = Design.main, second = Design.second, body = held.slot == PartSlot.Body ? 0 : Design.body };
                     pic.Put(held.id, 0.5f, 0f);
                     var v = ghost.gameObject.AddComponent<VehicleBody>();
                     v.Build(pic, true);
@@ -539,7 +564,7 @@ namespace Spork.UI
                 Remember();
                 grabbed = hover;
                 grabAt = OnHull(ray, out _, out _, out var p) ? body.transform.TransformPoint(p) : body.transform.TransformPoint(Vector3.up);
-                folder = Array.FindIndex(DesignParts.Slots, s => s.slot == grabbed.Def.slot);
+                folder = Array.FindIndex(Slots, s => s.slot == grabbed.Def.slot);
                 Refresh();
                 return;
             }
@@ -576,10 +601,11 @@ namespace Spork.UI
             // The whole vehicle fits between the shelf and the card, whatever the shape of the window.
             float half = Mathf.Tan(20f * Mathf.Deg2Rad), shape = Mathf.Max(0.5f, game.cam.aspect), wide = Mathf.Max(900f, ((RectTransform)canvas.transform).rect.width);
             float left = 448f / wide, right = 1f - 298f / wide;
-            float seen = Mathf.Max(3f, body.Size.z * 2f * Size + 0.3f), high = Mathf.Max(1.9f, body.Size.y * Size + 0.5f);
+            var whole = body.Size / body.Scale * Size;
+            float seen = Mathf.Max(3f, whole.z * 2f + 0.3f), high = Mathf.Max(1.9f, whole.y + 0.5f);
             float far = Mathf.Max(seen * 1.12f / (2f * half * shape * (right - left)), high * 1.5f / (2f * half)) * zoom + 0.8f;
             var turn = Quaternion.Euler(pitch, yaw, 0f);
-            var middle = StagePos + Vector3.up * (Table + Mathf.Max(0.75f, body.Size.y * Size * 0.42f)) - turn * Vector3.right * (left + right - 1f) * half * shape * far;
+            var middle = StagePos + Vector3.up * (Stands + Mathf.Max(0.75f, whole.y * 0.42f)) - turn * Vector3.right * (left + right - 1f) * half * shape * far;
             var eye = middle - turn * Vector3.forward * far;
             eye.y = Mathf.Max(eye.y, StagePos.y + 0.35f);
             game.cam.transform.SetPositionAndRotation(eye, turn);
@@ -587,7 +613,7 @@ namespace Spork.UI
 
             var on = grabbed ?? hover;
             tip.text = grabbed != null && off ? OffHelp : on != null ? DesignParts.Slides(on.Def.slot) ? SlideHelp : OnHelp : pointed != null && !Open_(pointed) ? Locked
-                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : folder == 0 ? BodyHelp : Help;
+                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : folder == 0 ? kind == 1 ? HullHelp : BodyHelp : Help;
             tip.color = on == null && Design.Missing() != null ? UiKit.Accent : UiKit.Ink;
         }
 
@@ -602,6 +628,6 @@ namespace Spork.UI
             Mouse(mouse.position.ReadValue(), overUi, mouse.leftButton.wasPressedThisFrame, mouse.leftButton.isPressed, mouse.scroll.ReadValue().y, mouse.delta.ReadValue(), Time.unscaledDeltaTime);
         }
 
-        void OnDestroy() { if (tableMesh != null) CellAssets.Kill(tableMesh); }
+        void OnDestroy() { if (tableMesh != null) CellAssets.Kill(tableMesh); if (cradleMesh != null) CellAssets.Kill(cradleMesh); }
     }
 }

@@ -18,6 +18,8 @@ namespace Spork.CreatureStage
         /// The time of day, 0..1.
         public float time = StartAt;
         public Light sun;
+        /// How much darker than usual the night is here (0..1), for a stage with many lights of its own.
+        public float deep;
         public readonly List<Transform> flies = new List<Transform>();
         Camera cam;
         float clock;
@@ -36,7 +38,8 @@ namespace Spork.CreatureStage
         public void Init(Camera c, Material glow)
         {
             cam = c;
-            sun = FindAnyObjectByType<Light>();
+            // (There may be fires already: only the sun shines from one side on everything.)
+            sun = System.Array.Find(FindObjectsByType<Light>(FindObjectsSortMode.None), l => l.type == LightType.Directional);
             if (sun != null) sun.shadowStrength = 0.9f;
             // A strong warm sun that isn't too high, and blue light from the sky in the shade.
             var noon = new Look
@@ -139,18 +142,19 @@ namespace Spork.CreatureStage
             var a = looks[i];
             var b = looks[i + 1];
             float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.at, b.at, t));
+            float dim = 1f - deep * NightAt(t);
             if (sun != null)
             {
                 var e = sun.transform.eulerAngles;
                 sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(a.pitch, b.pitch, k), e.y, 0f);
                 sun.color = Color.Lerp(a.sun, b.sun, k);
-                sun.intensity = Mathf.Lerp(a.strength, b.strength, k);
+                sun.intensity = Mathf.Lerp(a.strength, b.strength, k) * dim;
             }
             var air = Island.Land.air;
             RenderSettings.fogColor = Color.Lerp(a.haze, b.haze, k) * air;
-            RenderSettings.ambientSkyColor = Color.Lerp(a.up, b.up, k);
-            RenderSettings.ambientEquatorColor = Color.Lerp(a.side, b.side, k);
-            RenderSettings.ambientGroundColor = Color.Lerp(a.down, b.down, k);
+            RenderSettings.ambientSkyColor = Color.Lerp(a.up, b.up, k) * dim;
+            RenderSettings.ambientEquatorColor = Color.Lerp(a.side, b.side, k) * dim;
+            RenderSettings.ambientGroundColor = Color.Lerp(a.down, b.down, k) * dim;
             if (cam != null) cam.backgroundColor = Color.Lerp(a.sky, b.sky, k) * air;
             LandLook.Air(RenderSettings.fogColor, Color.Lerp(a.sky, b.sky, k) * air, Color.Lerp(a.top, b.top, k), sun, NightAt(t));
         }

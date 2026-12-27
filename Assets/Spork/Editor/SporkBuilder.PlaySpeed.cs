@@ -32,6 +32,9 @@ namespace Spork.EditorTools
         /// The modern war stage, with all its cities, from near to far and back: -speedModern.
         const string Modern = "spork.playspeed.modern";
         static bool modern;
+        /// How it begins, with the first vehicle and what comes after: -speedOpening.
+        const string Opening = "spork.playspeed.opening";
+        static bool opening;
         static readonly bool watch = System.Environment.GetCommandLineArgs().Contains("-speedScripts");
         static int zone;
         static double loadBegan, slowest;
@@ -69,7 +72,8 @@ namespace Spork.EditorTools
                 alloc = On(ProfilerCategory.Memory, "GC Allocated In Frame");
                 own = SessionState.GetBool(Own, false);
                 cell = SessionState.GetBool(Cell, false);
-                modern = SessionState.GetBool(Modern, false);
+                opening = SessionState.GetBool(Opening, false);
+                modern = opening || SessionState.GetBool(Modern, false);
                 if (modern) scenes = new[] { "MainMenu", "ModernWarStage" };
                 if (cell) scenes = new[] { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage" };
                 if (own) scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
@@ -100,6 +104,7 @@ namespace Spork.EditorTools
             SessionState.SetBool(Own, i >= 0);
             SessionState.SetBool(Cell, args.Contains("-speedCell") || args.Contains("-speedLoad"));
             SessionState.SetBool(Modern, args.Contains("-speedModern"));
+            SessionState.SetBool(Opening, args.Contains("-speedOpening"));
             if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
             EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
@@ -121,7 +126,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, 42f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : 42f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -143,7 +148,7 @@ namespace Spork.EditorTools
                 d.war.guns[0] = GunDesign.Ready(GunType.Pistol, TribeColours.All[Mathf.Max(0, d.war.colour)]);
                 StageHandoff.StoreWar(d, true);
             }
-            if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = true; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
+            if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = !opening; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
             slowest = 0;
             // (Out of the pool the way a player goes: that is prepared, and has a fade.)
             if (cell && scenes[at] == "FishStage") Object.FindAnyObjectByType<CellStageGame>().SkipToFish();
@@ -194,6 +199,7 @@ namespace Spork.EditorTools
         {
             var g = Object.FindAnyObjectByType<Spork.ModernWarStage.ModernWarGame>();
             if (g == null || g.view == null) return;
+            if (opening) { Tell(g); return; }
             var heights = new[] { 32f, 75f, 140f, 330f, 700f, Spork.ModernWarStage.SeaCamera.MaxDistance, 40f, 41f };
             int z = Mathf.Min((int)((now - began) / 5), heights.Length - 1);
             if (z != zone)
@@ -207,6 +213,22 @@ namespace Spork.EditorTools
             }
             g.view.Pan(Vector2.right * 0.15f, Time.deltaTime);
         }
+
+        /// Watches the opening, takes the first vehicle as it is after five seconds, and looks on.
+        static void Tell(Spork.ModernWarStage.ModernWarGame g)
+        {
+            int z = g.Telling ? (int)g.opening.shot : g.maker != null && g.maker.IsOpen ? 6 : 7;
+            if (z != zone)
+            {
+                if (zone >= 0) Report();
+                frames.Clear();
+                zone = z;
+                told = Now;
+                Debug.Log("[Spork] play: zone " + (z < 6 ? g.opening.shot.ToString() : z == 6 ? "the first vehicle" : "the lessons"));
+            }
+            if (z == 6 && Now - told > 5) g.maker.Finish();
+        }
+        static double told;
 
         /// Says which scripts took the longest in the last frame the profiler saw.
         static void Scripts()

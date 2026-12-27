@@ -24,7 +24,7 @@ namespace Spork.ModernWarStage
         public static float Befriended(Civ c) => Mathf.Clamp01(Mathf.InverseLerp(Mathf.Min(0f, Civ.NatureOf(c.character)), Civ.Delighted, c.Mood));
 
         /// What they want for a city: less the better they like you, more the richer it is.
-        public static int Price(Town t, Civ c) => Mathf.RoundToInt((240f + 26f * t.rank) * (0.55f + 0.45f * t.spot.size) * (1.3f - 0.65f * c.Mood) / 10f) * 10;
+        public static int Price(Town t, Civ c) => Mathf.RoundToInt((9600f + 1000f * t.rank) * (0.55f + 0.45f * t.spot.size) * (1.3f - 0.65f * c.Mood) / 100f) * 100;
 
         /// Why it can't be bought now; null: it can.
         public static string WhyNotSold(Town t, Civ c, int cities, float shells)
@@ -40,7 +40,7 @@ namespace Spork.ModernWarStage
         public static int Peace(Civ c, int cities)
         {
             float beaten = -(c.Of(Deed.Towers) + c.Of(Deed.City) + c.Of(Deed.Vehicles)), afraid = -c.Of(Deed.Warlike);
-            return Mathf.RoundToInt((70f + 25f * cities) * (c.character == Character.Fierce ? 1.3f : 1f) * Mathf.Clamp(1f - beaten * 1.6f - afraid * 1.2f, 0.25f, 1f) / 5f) * 5;
+            return Mathf.RoundToInt((2800f + 1000f * cities) * (c.character == Character.Fierce ? 1.3f : 1f) * Mathf.Clamp(1f - beaten * 1.6f - afraid * 1.2f, 0.25f, 1f) / 100f) * 100;
         }
     }
 }

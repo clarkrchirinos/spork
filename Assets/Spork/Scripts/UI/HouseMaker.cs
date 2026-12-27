@@ -288,7 +288,7 @@ namespace Spork.UI
             if (i > book.pages.Count)
             {
                 i = book.pages.Count + 1;
-                var d = HouseDesign.Starter(kind, game.Colour);
+                var d = HouseDesign.Plain(kind, game.Colour);
                 d.name = HouseDesign.Name(new System.Random(i * 31 + game.data.map + (int)kind * 7));
                 book.pages.Add(d);
             }
@@ -472,7 +472,7 @@ namespace Spork.UI
             m.RecalculateBounds();
         }
 
-        static float Bar(HouseNumbers n, int i, CityKind k) => i == 0 ? n.room / 2f : i == 1 ? n.strength / 2f : i == 2 ? n.beauty / 2f : n.price / (HouseDesign.Price(k) * 2.2f);
+        static float Bar(HouseNumbers n, int i, CityKind k) => i == 0 ? n.room / 2f : i == 1 ? n.strength / 2f : i == 2 ? n.beauty / 2f : n.work / 2.2f;
 
         void Refresh()
         {
@@ -527,11 +527,11 @@ namespace Spork.UI
         /// What its bars are good for, in a few words.
         public static string Good(CityKind k) => k switch
         {
-            CityKind.Home => "Room: more people to work near by. Strength: thieves get less. Beauty: content people.",
-            CityKind.Workshop => "Room: more shells every day. Strength: thieves get less. Beauty: content people.",
+            CityKind.Home => "Room: nobody likes it cramped. Strength: thieves get less. Beauty: content people.",
+            CityKind.Workshop => "Room: more shells. Strength: thieves get less. Beauty: content people.",
             CityKind.Joy => "Beauty is what counts here: it makes people content.",
             CityKind.Tower => "Room: more hands, so it shoots faster. Strength: it stands longer. Beauty: content people.",
-            _ => "Room: more shells every day. Strength: its gate holds longer. Beauty: content people.",
+            _ => "Room: more shells. Strength: its gate holds longer. Beauty: content people.",
         };
 
         static bool Same(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) < 0.02f;

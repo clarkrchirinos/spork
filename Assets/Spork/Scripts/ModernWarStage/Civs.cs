@@ -208,7 +208,7 @@ namespace Spork.ModernWarStage
             if (c == null || WhyNotSold(t) != null) return false;
             int price = Winning.Price(t, c);
             game.Shells -= price;
-            c.shells += price;
+            c.shells += price / CityMoney.Dearer;
             Towns.Take(t, 0, Way.Trade);
             return true;
         }

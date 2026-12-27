@@ -71,16 +71,16 @@ namespace Spork.EditorTools
                     var a = with.Numbers();
                     with.Put(p.id);
                     var b = with.Numbers();
-                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.carries > a.carries, worse = b.speed < a.speed || b.strength < a.strength || b.price > a.price;
+                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.carries > a.carries, worse = b.speed < a.speed || b.strength < a.strength || b.work > a.work;
                     if (!better || !worse) Say(false, $"{p.name} makes something better and something worse");
                 }
                 foreach (var slot in new[] { PartSlot.Body, PartSlot.Moves, PartSlot.Weapon })
                 {
                     var all = DesignParts.Boats.Where(p => p.slot == slot).ToList();
-                    Say(all.Count >= 4 && !all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.price <= b.price && a.hit / Mathf.Max(0.01f, a.every) >= b.hit / Mathf.Max(0.01f, b.every))), $"{all.Count} of {slot}, none is the best at everything");
+                    Say(all.Count >= 4 && !all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.work <= b.work && a.hit / Mathf.Max(0.01f, a.every) >= b.hit / Mathf.Max(0.01f, b.every))), $"{all.Count} of {slot}, none is the best at everything");
                 }
                 int start = DesignParts.Boats.Count(p => p.start);
-                Say(DesignParts.Boats.Length >= 20 && start * 2 >= DesignParts.Boats.Length - 2 && DesignParts.Boats.Where(p => !p.start).All(p => DesignParts.Won.Contains(DesignParts.WonBy(p))), $"{start} of {DesignParts.Boats.Length} parts are there from the start, all others can be won");
+                Say(DesignParts.Boats.Length >= 20 && start * 2 >= DesignParts.Boats.Length - 2 && DesignParts.Boats.Where(p => !p.start && DesignParts.Offered(p)).All(p => DesignParts.Won.Contains(DesignParts.WonBy(p))), $"{start} of {DesignParts.Boats.Length} parts are there from the start, all others can be won");
                 var book = Design.BoatStarters(Color.red);
                 Say(book.All(d => d.Missing() == null && d.Boat && d.parts.All(p => p.Def.start)) && book[0].Numbers().carries == 3, $"the {book.Count()} boats in the book can be built at once, and the {book[0].name} carries {book[0].Numbers().carries}");
                 var v = new GameObject("try").AddComponent<VehicleBody>();
@@ -123,10 +123,10 @@ namespace Spork.EditorTools
                 var m = g.maker;
                 g.Step(0.05f);
                 Say(m.IsOpen && m.Design.Boat && m.Design.name == book[0].name, $"the maker opens with the {m.Design.name}");
-                m.Put(DesignParts.Of("cutter"));
+                Say(!m.Put(DesignParts.Of("cutter")), "there is only one hull");
                 m.Put(DesignParts.Of("sails"));
                 m.Put(DesignParts.Of("boat-rattler"));
-                Say(m.Design.body == 1 && m.Design.In(PartSlot.Moves).id == "sails" && m.Design.In(PartSlot.Weapon).id == "boat-rattler", "another hull, sails and a rattler");
+                Say(m.Design.body == 0 && m.Design.In(PartSlot.Moves).id == "sails" && m.Design.In(PartSlot.Weapon).id == "boat-rattler", "sails and a rattler");
                 Say(!m.Put(DesignParts.Of("screws")), "a part that isn't won yet stays on the shelf");
                 m.Surprise();
                 Say(m.Design.Boat && m.Design.Missing() == null, "a surprise is a boat, too");
@@ -404,12 +404,12 @@ namespace Spork.EditorTools
                 Pass(g, 60f);
                 Say(weak.guards.Count == 0 && f.others.Count(v => !g.raids.guards.Contains(v)) == 0, "when it is quiet the guards go in again");
                 float shells = g.Shells;
-                int crews = f.Crews, parts = g.data.modern.parts.Count, day = g.ShellsADay();
+                int crews = f.Crews, parts = g.data.modern.parts.Count, day = g.ShellsASecond();
                 var many = LandAt(g, weak, 5);
                 many.AddRange(LandAt(g, weak, 1, 1));
                 float took = Storm(g, weak, many);
                 Say(weak.Owner == 0 && took < 400f, $"six take it in {took:0} s, {many.Count(v => v.Alive)} are left: " + g.hud.events.Last);
-                Say(g.Shells > shells + 60f && g.data.modern.parts.Count == parts + 4 && g.data.modern.parts.Skip(parts).Count(p => HouseParts.Of(p) != null) == 2 && f.Crews == Mathf.Min(Fleet.Most, crews + 2) && g.ShellsADay() > day, $"for that there are {g.Shells - shells:0} shells, 2 parts for vehicles and 2 for buildings, {f.Crews} crews instead of {crews}, and {g.ShellsADay()} shells a day instead of {day}");
+                Say(g.Shells > shells + 60f && g.data.modern.parts.Count == parts + 4 && g.data.modern.parts.Skip(parts).Count(p => HouseParts.Of(p) != null) == 2 && f.Crews == Mathf.Min(Fleet.Most, crews + 2) && g.ShellsASecond() > day, $"for that there are {g.Shells - shells:0} shells, 2 parts for vehicles and 2 for buildings, {f.Crews} crews instead of {crews}, and {g.ShellsASecond()} shells a day instead of {day}");
                 Say(weak.place.owner == 0 && weak.place.flies == 0 && CityMoney.Feeling(weak.content) == 0 && weak.place.houses.Count > 0, "your flag is up, its houses stay, and its people are gloomy");
                 g.Step(0.1f);
                 float before = weak.content;
@@ -471,7 +471,7 @@ namespace Spork.EditorTools
                 var g = StartModern(WarStageGame.OnItsOwn(1));
                 SaveGame.pathOverride = Path.Combine(dir, "save.json");
                 AutoSave.On = true;
-                g.Shells = 5000;
+                g.Shells = 200000;
                 Pass(g, 3f);
                 Say(g.mornings.kept == 1 && g.mornings.All().Count == 1 && g.mornings.All()[0].picture != null && g.mornings.All()[0].picture.width == 360, "the very first morning is kept, with a picture");
                 PullAll(g, 6);
@@ -513,8 +513,9 @@ namespace Spork.EditorTools
                 Pass(g, 5f);
                 Say(t1 > 38f, $"there were {t0:0} s before they came, and {t1:0} s more to stop them");
                 float shells = g.Shells;
-                Pass(g, 78f, 0.2f);
-                Say(Mathf.Abs(g.Shells - shells - weak.ShellsADay * 0.1f) < 2f, $"it brings nothing any more ({g.Shells - shells:0} shells in a tenth of a day)");
+                float due = 0f;
+                for (int i = 0; i < 390; i++) { g.Step(0.2f); due += weak.ShellsASecond * 0.2f; }
+                Say(Mathf.Abs(g.Shells - shells - due) < due * 0.01f, $"it brings nothing any more ({g.Shells - shells:0} shells in a tenth of a day, {due:0} of them from the other one)");
                 g.fleet.Build(m.book[0]);
                 Pass(g, 45f);
                 Say(g.fleet.yours.Count == 1 && g.world.Nearest(g.fleet.yours[0].at) == weak.isle, "the city you have won builds a vehicle");
@@ -608,7 +609,7 @@ namespace Spork.EditorTools
                     for (int i = 0; i < 4; i++) Render(g.cam, Path.Combine(outDir, $"boats-{sheet}-near.png"));
                     foreach (var v in g.fleet.yours.ToList()) if (v.Boat) g.fleet.Remove(v);
                 }
-                foreach (var (page, folder) in new[] { (0, 0), (1, 2), (2, DesignMaker.Paint) })
+                foreach (var (page, folder) in new[] { (0, 0), (1, 1), (2, DesignMaker.Paint) })
                 {
                     g.OpenMaker(page, 1);
                     g.maker.OpenFolder(folder);

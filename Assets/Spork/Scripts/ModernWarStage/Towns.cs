@@ -48,7 +48,7 @@ namespace Spork.ModernWarStage
         public bool First => place.index == 0;
         public string Name => First ? place.owner == 0 ? "your city" : "your first city" : place.called;
         public Fort Hall => whole ? null : hall;
-        public int ShellsADay => whole ? 0 : Mathf.RoundToInt((CityMoney.Feeling(content) == 0 ? 0.5f : 1f) * (45f + 5f * rank) * (0.4f + 0.6f * place.size)) + (city != null ? city.ShellsADay() : 0);
+        public int ShellsASecond => whole ? 0 : Mathf.RoundToInt(CityMoney.Pace(content) * (250f + 25f * rank) * (0.4f + 0.6f * place.size)) + (city != null ? city.ShellsASecond() : 0);
         /// How content they will be with you in the end.
         public float Wanted => Mathf.Clamp01(0.62f + (city == null ? 0f : city.Count(CityKind.Home, true) * 0.01f + city.Count(CityKind.Joy, true) * 0.09f - city.Count(CityKind.Workshop, true) * 0.035f));
     }
@@ -59,7 +59,7 @@ namespace Spork.ModernWarStage
     {
         /// How near an enemy has to be for the guards to come out; how near those stand who take it, and those who still defend it; and how long the flag takes.
         public const float Alarm = 85f, Taking = 34f, Defending = 42f, FlagTime = 12f;
-        public const int Loot = 90;
+        public const int Loot = 3500;
 
         readonly ModernWarGame game;
         readonly System.Random dice;
@@ -316,7 +316,7 @@ namespace Spork.ModernWarStage
             if (t.Owner == 0)
             {
                 t.content = Mathf.MoveTowards(t.content, Mathf.Max(t.Wanted, t.content > 0.75f ? 0.78f : 0f), 0.0012f * dt);
-                game.Shells += t.ShellsADay * dt / DayCycle.DayLength;
+                game.Shells += t.ShellsASecond * dt;
                 if (t.city != null) t.city.content = t.content;
             }
             else if (t.city != null) t.city.content = 0.4f;
@@ -485,12 +485,12 @@ namespace Spork.ModernWarStage
                 {
                     // (Better to leave standing what need not be broken.)
                     t.content = way == Way.Friendship ? 0.92f : way == Way.Trade ? 0.62f : Mathf.Clamp(0.28f - broken * 0.05f, 0.1f, 0.28f);
-                    int shells = calm ? 0 : Loot + 12 * t.rank;
+                    int shells = calm ? 0 : Loot + 500 * t.rank;
                     game.Shells += shells;
                     var parts = t.place.first == was ? game.raids.Find(2) : new List<string>();
                     if (t.place.first == was) parts.AddRange(game.raids.FindHouse(2, was));
                     string found = parts.Count > 0 ? $"new parts: <b>{string.Join(", ", parts)}</b>." : "";
-                    if (way == Way.Force) game.hud.events.Add($"<b>{Big(t.Name)} is yours!</b> It gives you shells every day and two more crews. Build there, too: pull new streets out of the ends of the old ones. Its people are still gloomy. You find {shells} shells" + (found.Length > 0 ? " and " + found : "."), 26f);
+                    if (way == Way.Force) game.hud.events.Add($"<b>{Big(t.Name)} is yours!</b> It gives you shells every second and two more crews. Build there, too: pull new streets out of the ends of the old ones. Its people are still gloomy. You find {shells} shells" + (found.Length > 0 ? " and " + found : "."), 26f);
                     else game.hud.events.Add((way == Way.Trade ? $"<b>You have bought {t.Name}.</b> Its people are content. Build there, too: pull new streets out of the ends of the old ones." : $"<b>{t.Name} has joined you!</b> Its people are delighted, and both flags fly. Build there, too: pull new streets out of the ends of the old ones.") + (found.Length > 0 ? " They show you " + found : ""), 26f);
                 }
                 game.civs.Won(t, was, way);

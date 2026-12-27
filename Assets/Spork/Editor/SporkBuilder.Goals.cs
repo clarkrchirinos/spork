@@ -23,9 +23,18 @@ namespace Spork.EditorTools
             var d = WarStageGame.OnItsOwn(map);
             if (war != null) d.war = war;
             StageHandoff.StoreModern(d, trial);
-            ModernWarGame.tells = true;
+            (ModernWarGame.tells, plainBooks) = (true, true);
             try { return StartStage<ModernWarGame>(ModernScenePath); }
-            finally { ModernWarGame.tells = null; }
+            finally { (ModernWarGame.tells, plainBooks) = (null, false); }
+        }
+
+        /// Puts on what the vehicle, boat or aircraft in the maker still needs, as a player does.
+        static void Ready(ModernWarGame g)
+        {
+            var m = g.maker;
+            if (m.Design.Missing() == null) return;
+            foreach (string id in m.Design.Air ? new[] { "broadwings", "puller", "air-thrower" } : m.Design.Boat ? new[] { "oars", "boat-thrower" } : new[] { "bigwheels", "thrower" }) m.Put(DesignParts.Of(id));
+            if (m.Design.Missing() != null) throw new System.Exception("it still needs " + m.Design.Missing());
         }
 
         /// Skips the opening (a key is held), and gives back how long that takes.
@@ -65,6 +74,7 @@ namespace Spork.EditorTools
                 float t = 0f, slow = 0f;
                 int dark = 0;
                 string lights = null;
+                float flew = 0f, sank = 0f, last = 0f, far = 0f, tipped = 0f;
                 var watch = new System.Diagnostics.Stopwatch();
                 for (; g.Telling && t < 60f; t += 0.05f)
                 {
@@ -91,8 +101,20 @@ namespace Spork.EditorTools
                     if (ms > 60f) Debug.Log(GoalCheck + $"opening:   {at}: {ms:0} ms");
                     if (t > 0.5f && g.Telling) slow = Mathf.Max(slow, ms);
                     if (float.IsNaN(g.cam.transform.position.x)) dark++;
+                    if (g.Telling && o.shot == ModernOpening.Shot.Cart && o.clock > ModernOpening.LetGo)
+                    {
+                        // How far its lowest point is over whatever is under its middle.
+                        float low = 99f;
+                        foreach (var f in o.cart.GetComponentsInChildren<MeshFilter>()) if (f.sharedMesh != null) foreach (var q in f.sharedMesh.vertices) low = Mathf.Min(low, o.room.root.InverseTransformPoint(f.transform.TransformPoint(q)).y);
+                        far = o.room.root.InverseTransformPoint(o.cart.transform.position).x;
+                        last = low - (far < OpeningProps.BenchWide * 0.5f - 0.12f ? OpeningProps.BenchHigh : 0.012f);
+                        if (last > 0.05f) flew += 0.05f;
+                        sank = Mathf.Min(sank, last);
+                        tipped = Mathf.Max(tipped, Vector3.Angle(o.cart.transform.up, Vector3.up));
+                    }
                 }
                 Say(seen.SequenceEqual(new[] { ModernOpening.Shot.Wheel, ModernOpening.Shot.Kettle, ModernOpening.Shot.Cart, ModernOpening.Shot.Years, ModernOpening.Shot.Lights, ModernOpening.Shot.Chief }) && dark == 0, "the scenes: " + string.Join(", ", seen));
+                Say(far > OpeningProps.BenchWide * 0.5f + 0.3f && far < 2.4f && tipped > 30f && flew < 0.45f && Mathf.Abs(last) < 0.03f && sank > -0.05f, $"the little cart falls off the bench: {flew:0.00} s in the air, it tips by {tipped:0} degrees, and stands on the floor {far:0.0} m out ({last:0.000} over it, never deeper than {sank:0.000})");
                 Say(Mathf.Abs(t - whole) < 1f, $"over by itself after {t:0.0} s");
                 Say(slow < 160f, $"no moment of it takes longer than {slow:0} ms");
                 string after = WhatStands(g);
@@ -101,6 +123,8 @@ namespace Spork.EditorTools
 
                 // The first vehicle.
                 var m = g.maker;
+                Say(m.Design.parts.Count == 0, "it begins with the plain body: " + m.Design.Body.name);
+                m.Put(DesignParts.Of("thrower"));
                 m.Put(DesignParts.Of("wheels"));
                 m.PaintIt(Color.magenta, false);
                 m.TakeOff(m.Design.In(PartSlot.Moves));
@@ -172,7 +196,7 @@ namespace Spork.EditorTools
         static bool PutsNothing(ModernWarGame g)
         {
             g.maker.Finish();
-            g.Shells = 900;
+            g.Shells = 36000;
             return !(PutSomewhere(g, CityKind.Home) && PutSomewhere(g, CityKind.Workshop) && PutSomewhere(g, CityKind.Yard));
         }
 
@@ -186,7 +210,7 @@ namespace Spork.EditorTools
             {
                 var g = Told();
                 SkipOpening(g);
-                g.maker.Finish();
+                Ready(g); g.maker.Finish();
                 var l = g.hud.lessons;
                 Canvas.ForceUpdateCanvases();
                 Pass(g, 0.2f);
@@ -251,7 +275,7 @@ namespace Spork.EditorTools
                 // Skipped, and gone on with.
                 g = Told();
                 SkipOpening(g);
-                g.maker.Finish();
+                Ready(g); g.maker.Finish();
                 l = g.hud.lessons;
                 g.view.wantYaw += 40f;
                 Pass(g, 2f);
@@ -304,6 +328,8 @@ namespace Spork.EditorTools
                 int kind = w.Contains("Boats") ? 1 : w.Contains("In the air") ? 2 : 0;
                 g.hud.bar.OpenVehicles(kind);
                 g.hud.bar.PageOf(0).onClick.Invoke();
+                // (A plain page opens the maker first.)
+                if (g.Making) { Ready(g); g.maker.Finish(); g.hud.bar.OpenVehicles(kind); g.hud.bar.PageOf(0).onClick.Invoke(); }
                 g.hud.bar.CloseCards();
             }
             else if (line.At == ModernGoals.Goal.Ship && g.hud.shipButton.gameObject.activeSelf)
@@ -334,7 +360,7 @@ namespace Spork.EditorTools
             {
                 var g = Told();
                 SkipOpening(g);
-                g.maker.Finish();
+                Ready(g); g.maker.Finish();
                 g.hud.lessons.End();
                 g.data.modern.raidIn = 99999f;
                 var line = g.hud.goals;
@@ -344,7 +370,7 @@ namespace Spork.EditorTools
                 Pass(g, 1f);
                 for (int turn = 0; turn < 260 && line.At != ModernGoals.Goal.Over; turn++)
                 {
-                    g.Shells = 3000;
+                    g.Shells = 120000;
                     if (line.Cheering) { Pass(g, ModernGoals.Cheer + 0.5f); continue; }
                     string now = line.Text + " / " + line.Way;
                     if (said.Count == 0 || said[said.Count - 1] != now) { said.Add(now); Debug.Log(GoalCheck + "line:   " + now + (line.Where is Vector3 at ? $" (mark at {at.x:0}, {at.z:0})" : "")); }
@@ -486,7 +512,7 @@ namespace Spork.EditorTools
                 var sky = Object.FindAnyObjectByType<SkyLight>();
                 var marks = new Dictionary<ModernOpening.Shot, float[]>
                 {
-                    [ModernOpening.Shot.Wheel] = new[] { 0.95f, 2.3f, 4.6f }, [ModernOpening.Shot.Kettle] = new[] { 0.7f, 2f, 3.4f }, [ModernOpening.Shot.Cart] = new[] { 0.8f, 2.3f, 3.2f },
+                    [ModernOpening.Shot.Wheel] = new[] { 0.95f, 2.3f, 4.6f }, [ModernOpening.Shot.Kettle] = new[] { 0.7f, 2f, 3.4f }, [ModernOpening.Shot.Cart] = new[] { 0.8f, 2.3f, 3.2f, 3.6f, 3.8f, 3.9f, 4f, 4.1f, 4.2f, 4.4f, 4.9f },
                     [ModernOpening.Shot.Years] = new[] { 0.5f, 2f, 3.6f, 5f, 7.2f }, [ModernOpening.Shot.Lights] = new[] { 0.9f, 2.6f, 5.6f }, [ModernOpening.Shot.Chief] = new[] { 0.8f, 2.4f, 3.9f }
                 };
                 var taken = new HashSet<string>();
@@ -519,7 +545,7 @@ namespace Spork.EditorTools
             {
                 var g = Told(1);
                 SkipOpening(g);
-                g.maker.Finish();
+                Ready(g); g.maker.Finish();
                 var sky = Object.FindAnyObjectByType<SkyLight>();
                 UiKit.CaptureWith(g.hud.canvas, g.cam);
                 void Shot(string name)
@@ -546,7 +572,7 @@ namespace Spork.EditorTools
                 g.hud.lessons.End();
                 Pass(g, 1f);
                 Shot("line-city");
-                g.Shells = 3000;
+                g.Shells = 120000;
                 PullAll(g, 4);
                 for (int i = 0; i < 3; i++) PutSomewhere(g, CityKind.Home);
                 for (int i = 0; i < 2; i++) PutSomewhere(g, CityKind.Workshop);

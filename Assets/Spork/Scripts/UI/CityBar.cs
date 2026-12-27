@@ -180,7 +180,7 @@ namespace Spork.UI
         void MakePage(int n, float x)
         {
             var c = new Page();
-            c.button = UiKit.Btn(shelf, "page " + n, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (n >= Book.Count) game.OpenMaker(n, kind); else game.fleet.Build(Book[n]); });
+            c.button = UiKit.Btn(shelf, "page " + n, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (n >= Book.Count || Book[n].Missing() != null) game.OpenMaker(n, kind); else game.fleet.Build(Book[n]); });
             c.button.navigation = new Navigation { mode = Navigation.Mode.None };
             c.over = c.button.gameObject.AddComponent<PointerOver>();
             Put(c.button, x, Gap, CardWide, CardHigh);
@@ -203,8 +203,9 @@ namespace Spork.UI
             c.plus.rectTransform.Fill();
             c.name = Say(17, TextAnchor.MiddleCenter, 2f, 107f, CardWide - 4f);
             c.shell = Picture(c.button.transform, Pictures.Of(Good.Shell));
-            Put(c.shell, 10f, 141f, 24f, 24f);
-            c.price = Say(17, TextAnchor.MiddleLeft, 36f, 140f, 34f);
+            Put(c.shell, 6f, 142f, 22f, 22f);
+            c.price = Say(16, TextAnchor.MiddleLeft, 30f, 140f, 38f);
+            c.price.horizontalOverflow = HorizontalWrapMode.Overflow;
             c.change = UiKit.Btn(c.button.transform, "Change", "Change", 14, UiKit.Panel, UiKit.Ink, () => game.OpenMaker(n, kind));
             c.change.navigation = new Navigation { mode = Navigation.Mode.None };
             c.overChange = c.change.gameObject.AddComponent<PointerOver>();
@@ -290,6 +291,9 @@ namespace Spork.UI
             foreach (var p in pages) p.over.over = p.overChange.over = false;
         }
 
+        /// 12,345, and from a million on 1.23 million: there is not much room.
+        static string Many(int n) => n < 1000000 ? n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : (n / 10000 / 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "M";
+
         static void Set(Text t, string words) { if (t.text != words) t.text = words; }
 
         public void Step()
@@ -299,7 +303,7 @@ namespace Spork.UI
             if (feels != shownFace) { shownFace = feels; face.sprite = Pictures.Face(feels); }
             int held = game.towns.Held.Count();
             Set(title, city.name);
-            Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{game.ShellsADay()} a day{(held > 1 || held > 0 && game.city.owner != 0 ? $"  ·  {held} {(held == 1 ? "city" : "cities")}" : "")}</color></size>");
+            Set(shells, $"{Many(now)}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{Many(game.ShellsASecond())} {(held > 1 || held > 0 && game.city.owner != 0 ? $"/ s  ·  {held} {(held == 1 ? "city" : "cities")}" : "a second")}</color></size>");
             string say = game.tools.tool == CityTools.Tool.None ? game.orders.Words() : game.tools.Words();
             // (Nothing can be built in a city that somebody else has.)
             bool mine = city.owner == 0;
@@ -355,7 +359,7 @@ namespace Spork.UI
             bool ask = overPanel.over;
             if (whyBox.gameObject.activeSelf != ask) whyBox.gameObject.SetActive(ask);
             if (!ask) return;
-            Set(why, city.owner != 0 ? $"The {game.pretend.peoples[city.owner]} have it now." : (city.old != null ? $"The {game.pretend.peoples[city.old.first]} built this city. They are {CityMoney.Feels[feels].ToLower()}. Homes and joy places make them happier." : CityMoney.Why(city)) + (held > 1 ? "\nYour cities: " + string.Join(", ", game.towns.Held.Select(t => $"{(t.First ? "the first" : t.place.called)} (+{(t.whole ? t.city.ShellsADay() : t.ShellsADay)}, {CityMoney.Feels[CityMoney.Feeling(t.whole ? t.city.content : t.content)].ToLower()})")) + "." : ""));
+            Set(why, city.owner != 0 ? $"The {game.pretend.peoples[city.owner]} have it now." : (city.old != null ? $"The {game.pretend.peoples[city.old.first]} built this city. They are {CityMoney.Feels[feels].ToLower()}. Homes and joy places make them happier." : CityMoney.Why(city)) + (held > 1 ? "\nYour cities: " + string.Join(", ", game.towns.Held.Select(t => $"{(t.First ? "the first" : t.place.called)} (+{Many(t.whole ? t.city.ShellsASecond() : t.ShellsASecond)}, {CityMoney.Feels[CityMoney.Feeling(t.whole ? t.city.content : t.content)].ToLower()})")) + "." : ""));
             why.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(12f, -200f), new Vector2(328f, -8f));
             whyBox.Place(Vector2.up, Vector2.up, new Vector2(16f, -96f - why.preferredHeight - 16f), new Vector2(356f, -96f));
         }
@@ -377,6 +381,7 @@ namespace Spork.UI
                 p.price.color = now >= price ? UiKit.Ink : Short;
                 p.button.image.color = wrong == null ? UiKit.ButtonBg : Dark;
                 if (p.overChange.over) (say, ink) = ("Change how it looks and what it can do.", UiKit.Ink);
+                else if (p.over.over && Book[i].Missing() is string need) (say, ink) = ($"It still needs {need}. Click to put it on.", UiKit.Ink);
                 else if (p.over.over) (say, ink) = (wrong ?? Tells(Book[i]), wrong == null ? UiKit.Ink : Short);
             }
             return say;

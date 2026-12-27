@@ -12,24 +12,24 @@ namespace Spork.ModernWarStage
         /// There from the beginning; the others come with cities you win.
         public bool start;
         /// room: how much it holds. For rooms strength and beauty are how good they are (1: usual), for everything else what they add.
-        /// price: as a share of what the usual building costs.
-        public float room, strength, beauty, price;
+        /// work: how much longer it takes to build, as a share of the usual building.
+        public float room, strength, beauty, work;
     }
 
     /// The rooms, roofs, doors, windows, extras, lamps and flags of the building maker.
     public static class HouseParts
     {
-        static HousePartDef P(string id, HouseSlot slot, string name, bool start, float room, float strength, float beauty, float price, string about)
-            => new HousePartDef { id = "h-" + id, slot = slot, name = name, start = start, room = room, strength = strength, beauty = beauty, price = price, about = about };
+        static HousePartDef P(string id, HouseSlot slot, string name, bool start, float room, float strength, float beauty, float work, string about)
+            => new HousePartDef { id = "h-" + id, slot = slot, name = name, start = start, room = room, strength = strength, beauty = beauty, work = work, about = about };
 
         public static readonly HousePartDef[] All =
         {
             P("round", HouseSlot.Room, "Round room", true, 1f, 1.1f, 1f, 0.29f, "Like the huts of old, only better built."),
             P("square", HouseSlot.Room, "Square room", true, 1.1f, 1f, 0.85f, 0.28f, "Four good walls. Everything fits on it."),
-            P("long", HouseSlot.Room, "Long room", true, 1.65f, 0.85f, 0.8f, 0.38f, "The most room for its price, but long walls are weak. Click it to turn it."),
+            P("long", HouseSlot.Room, "Long room", true, 1.65f, 0.85f, 0.8f, 0.38f, "A lot of room, quickly built, but long walls are weak. Click it to turn it."),
             P("stilts", HouseSlot.Room, "Room on stilts", true, 0.95f, 0.5f, 1.4f, 0.29f, "High and airy, with shade below. Its legs are easily broken."),
             P("tower", HouseSlot.Room, "Tower room", true, 0.75f, 1.8f, 1f, 0.38f, "Narrow, high, and very thick walls. There is little room inside."),
-            P("eight", HouseSlot.Room, "Eight-cornered room", false, 1.35f, 1.3f, 1.2f, 0.45f, "Good at everything, and it costs that much."),
+            P("eight", HouseSlot.Room, "Eight-cornered room", false, 1.35f, 1.3f, 1.2f, 0.45f, "Good at everything, and it takes that much longer to build."),
             P("bell", HouseSlot.Room, "Bell room", false, 1.2f, 1.5f, 1.05f, 0.44f, "Broad at the foot, so that nothing pushes it over."),
 
             P("point", HouseSlot.Roof, "Pointed roof", true, 0f, 0f, 0.13f, 0.05f, "Tiles up to a point, with a brass knob."),
@@ -38,7 +38,7 @@ namespace Spork.ModernWarStage
             P("dome", HouseSlot.Roof, "Dome", false, 0f, 0.08f, 0.2f, 0.11f, "Round and strong, with brass ribs."),
             P("onion", HouseSlot.Roof, "Onion roof", false, 0f, -0.05f, 0.32f, 0.12f, "Everybody stops and looks up."),
             P("garden", HouseSlot.Roof, "Garden roof", false, 0f, -0.14f, 0.38f, 0.09f, "Bushes and flowers on top. The roof below gets damp and weak."),
-            P("tent", HouseSlot.Roof, "Tent roof", false, 0f, -0.1f, 0.22f, 0.03f, "Striped cloth on a pole. Cheap and cheerful."),
+            P("tent", HouseSlot.Roof, "Tent roof", false, 0f, -0.1f, 0.22f, 0.03f, "Striped cloth on a pole. Quick and cheerful."),
 
             P("door", HouseSlot.Door, "Plain door", true, 0f, 0f, 0.04f, 0.02f, "A door like any other."),
             P("shade", HouseSlot.Door, "Door with a cloth", true, 0f, -0.03f, 0.12f, 0.03f, "A striped cloth keeps the rain off whoever knocks."),

@@ -31,7 +31,7 @@ namespace Spork.EditorTools
                 foreach (var slot in HouseParts.Slots.Select(s => s.slot))
                 {
                     var of = all.Where(p => p.slot == slot).ToList();
-                    var best = of.FirstOrDefault(a => of.All(b => a == b || a.room >= b.room && a.strength >= b.strength && a.beauty >= b.beauty && a.price <= b.price));
+                    var best = of.FirstOrDefault(a => of.All(b => a == b || a.room >= b.room && a.strength >= b.strength && a.beauty >= b.beauty && a.work <= b.work));
                     Say(of.Count >= 3 && of.Exists(p => p.start) && best == null, $"{of.Count} of {slot}, none is the best at everything {best?.name}");
                 }
                 foreach (var k in HouseDesign.Kinds)
@@ -39,7 +39,7 @@ namespace Spork.EditorTools
                     var d = HouseDesign.Starter(k, Color.cyan);
                     var n = d.Numbers();
                     Say(d.Missing() == null && d.parts.All(p => p.Def != null && p.Def.start) && Holds(d) == null, $"{k}: {d.name} has {d.parts.Count} parts, room {n.room:0.00}, strength {n.strength:0.00}, beauty {n.beauty:0.00}, {n.price} shells (the usual {HouseDesign.Price(k)}). {Holds(d)}");
-                    Say(n.room > 0.7f && n.room < 1.6f && n.strength > 0.6f && n.strength < 1.6f && n.beauty > 0.7f && n.beauty < 2f && n.price > HouseDesign.Price(k) * 0.7f && n.price < HouseDesign.Price(k) * 1.9f, "  neither much better nor much worse than the usual one");
+                    Say(n.room > 0.7f && n.room < 1.6f && n.strength > 0.6f && n.strength < 1.6f && n.beauty > 0.7f && n.beauty < 2f && n.work > 0.7f && n.work < 1.9f && n.price == HouseDesign.Price(k), "  neither much better nor much worse than the usual one");
                 }
                 // Many surprises: each can be built, holds together, and is drawn quickly.
                 var dice = new System.Random(5);
@@ -110,7 +110,7 @@ namespace Spork.EditorTools
             try
             {
                 var g = OpenModernStage(1, false);
-                g.Shells = 5000;
+                g.Shells = 200000;
                 Pass(g, 0.5f);
                 PullAll(g, 6);
                 Say(PutSomewhere(g, CityKind.Home) && g.city.buildings.Last().design == null, "at first everything looks as usual");
@@ -201,7 +201,7 @@ namespace Spork.EditorTools
 
                 // Without a door it isn't built.
                 m.Choose(2);
-                m.TakeOff(m.Design.parts.FindIndex(p => p.Is(HouseSlot.Door)));
+                Say(m.Design.parts.Count == 1, "a new page is one plain room");
                 g.Step(0.05f);
                 Say(m.Tip.Contains("a door"), m.Tip);
                 g.Escape();
@@ -225,14 +225,14 @@ namespace Spork.EditorTools
                 // What it is good for.
                 foreach (var b in g.city.buildings) { b.grown = 1f; b.growth?.Show(1f); }
                 float quiet = CityMoney.Wanted(g.city);
-                int day = g.city.ShellsADay();
+                int day = g.city.ShellsASecond();
                 var hall = g.city.Hall;
                 Say(g.NewHall(true) != null, "the hall: " + g.NewHall(true));
                 g.data.modern.House(CityKind.Hall).chosen = 1;
                 shells = g.Shells;
                 Say(g.NewHall() == null && g.city.Hall != hall && g.city.Hall.design != null && !g.city.Hall.Done && g.Shells < shells, $"a new hall is begun for {shells - g.Shells:0} shells");
-                Pass(g, 30f);
-                Say(g.city.Hall.Done && g.fleet.forts.Count(f => f.building == g.city.Hall) == 1 && !g.fleet.forts.Exists(f => f.building == hall), $"and stands, {g.city.Hall.High:0.0} m high; the city makes {g.city.ShellsADay()} shells a day (before {day})");
+                Pass(g, g.city.Hall.Time + 6f);
+                Say(g.city.Hall.Done && g.fleet.forts.Count(f => f.building == g.city.Hall) == 1 && !g.fleet.forts.Exists(f => f.building == hall), $"and stands, {g.city.Hall.High:0.0} m high; the city makes {g.city.ShellsASecond()} shells a second (before {day})");
                 Say(g.city.FlagAt.y > g.city.Hall.at.y + 5f, "the flag is on top of it");
                 g.data.modern.House(CityKind.Tower).chosen = 1;
                 Say(PutSomewhere(g, CityKind.Tower), "a tower like the page is built");
@@ -350,7 +350,7 @@ namespace Spork.EditorTools
             {
                 StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true);
                 var g = StartStage<ModernWarGame>(ModernScenePath);
-                g.Shells = 9000;
+                g.Shells = 360000;
                 g.data.modern.raidIn = 99999f;
                 PullAll(g, 7);
                 var sky = Object.FindAnyObjectByType<SkyLight>();

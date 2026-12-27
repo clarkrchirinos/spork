@@ -119,7 +119,7 @@ namespace Spork.EditorTools
         /// A city with streets and houses round the square, as a player has it by then.
         static void Grown(ModernWarGame g)
         {
-            g.Shells = 9000;
+            g.Shells = 360000;
             PullAll(g, 4);
             foreach (var k in new[] { CityKind.Home, CityKind.Home, CityKind.Home, CityKind.Workshop, CityKind.Joy, CityKind.Home, CityKind.Home, CityKind.Workshop, CityKind.Yard, CityKind.Home, CityKind.Joy, CityKind.Home }) PutSomewhere(g, k);
             Finished(g);

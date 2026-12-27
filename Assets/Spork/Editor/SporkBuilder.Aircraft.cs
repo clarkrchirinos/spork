@@ -24,7 +24,7 @@ namespace Spork.EditorTools
         {
             StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true);
             var g = StartStage<ModernWarGame>(ModernScenePath);
-            g.Shells = 9000;
+            g.Shells = 360000;
             PullAll(g, 6);
             if (!PutSomewhere(g, CityKind.Airfield)) throw new System.Exception("no room for an airfield");
             if (yard) PutSomewhere(g, CityKind.Yard);
@@ -51,13 +51,13 @@ namespace Spork.EditorTools
                     var a = with.Numbers();
                     with.Put(p.id);
                     var b = with.Numbers();
-                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.climb > a.climb, worse = b.speed < a.speed || b.strength < a.strength || b.price > a.price;
+                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.climb > a.climb, worse = b.speed < a.speed || b.strength < a.strength || b.work > a.work;
                     if (!better || !worse) Say(false, $"{p.name} makes something better and something worse");
                 }
                 foreach (var slot in new[] { PartSlot.Body, PartSlot.Wings, PartSlot.Moves, PartSlot.Tail, PartSlot.Weapon })
                 {
                     var all = DesignParts.Planes.Where(p => p.slot == slot).ToList();
-                    var best = all.FirstOrDefault(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.climb >= b.climb && a.price <= b.price && a.hit / a.every >= b.hit / b.every));
+                    var best = all.FirstOrDefault(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.climb >= b.climb && a.work <= b.work && a.hit / a.every >= b.hit / b.every));
                     Say(all.Count >= 3 && best == null, $"{all.Count} of {slot}, none is the best at everything {best?.name}");
                 }
                 int start = DesignParts.Planes.Count(p => p.start), many = DesignParts.Planes.Length;
@@ -288,14 +288,14 @@ namespace Spork.EditorTools
                 var land = f.ways.On(g.world.Yours);
                 var field = land.Snap(g.city.at + Vector3.forward * 45f, 0);
                 void Empty() { foreach (var v in f.yours.Concat(f.others).ToList()) if (!g.raids.guards.Contains(v)) f.Remove(v); }
-                // A few against a few of the same price, many times; how often do the first ones win, and how much is left?
+                // A few against a few that take as long to build, many times; how often do the first ones win, and how much is left?
                 (int won, int of) Duel(Design a, Design b, int many = 2, int times = 4)
                 {
                     int won = 0;
                     for (int n = 0; n < times; n++)
                     {
                         Empty();
-                        int enough = Mathf.Max(1, Mathf.RoundToInt(many * a.Numbers().price / (float)b.Numbers().price));
+                        int enough = Mathf.Max(1, Mathf.RoundToInt(many * a.Numbers().work / b.Numbers().work));
                         for (int i = 0; i < many; i++) f.Add(a, field + new Vector3(i * 6f, 0f, -14f - n), 0f, 0);
                         for (int i = 0; i < enough; i++) f.Add(b, b.Air ? field + new Vector3(i * 7f, 0f, 14f) : land.Snap(field + new Vector3(i * 6f, 0f, 14f), b.Numbers().Grade), 180f, 1);
                         var foes = f.others.Where(v => !g.raids.guards.Contains(v)).ToList();
@@ -314,7 +314,7 @@ namespace Spork.EditorTools
                 }
                 var book = g.data.modern.book;
                 var throwers = Duel(air[0], book[0]);
-                Say(throwers.won >= 3, $"{air[0].name}s against {book[0].name}s (throwers) for the same shells: they win {throwers.won} of {throwers.of}");
+                Say(throwers.won >= 3, $"{air[0].name}s against {book[0].name}s (throwers) for the same work: they win {throwers.won} of {throwers.of}");
                 var stones = Duel(air[1], book[0]);
                 Say(stones.won >= 3, $"{air[1].name}s against {book[0].name}s: {stones.won} of {stones.of}");
                 var rattlers = Duel(air[1], book[1]);

@@ -115,7 +115,7 @@ namespace Spork.ModernWarStage
         /// How many of a kind there are, with those that are still being built.
         public int Have(int kind) => yours.Count(v => v.design.kind == kind) + Waiting(kind);
         int Waiting(int kind) => jobs.Count(j => j.design.kind == kind);
-        static float Whole(Design d) => 9f + d.Numbers().price * (d.Boat ? 0.2f : 0.22f);
+        static float Whole(Design d) => 9f + d.Numbers().work * (d.Boat ? 0.2f : 0.22f);
 
         /// Why this one can't be built now; null: it can.
         public string Wrong(Design d)

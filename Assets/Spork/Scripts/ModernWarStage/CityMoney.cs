@@ -3,17 +3,19 @@ using UnityEngine;
 
 namespace Spork.ModernWarStage
 {
-    /// What things cost, how many shells a city makes in a day, and how content its people are.
+    /// What things cost, how many shells a city makes in a second, and how content its people are.
     public static class CityMoney
     {
         /// Shells for each metre of street.
-        public const float StreetMetre = 0.4f;
+        public const float StreetMetre = 5f;
         /// What comes back when something is taken away.
         public const float Back = 0.5f;
-        /// Shells a day: the hall; a workshop; and as much again for each home near it, up to this many.
-        public const int Hall = 60, Shop = 60, ShopHome = 60, MostHomes = 3;
-        /// How near a home has to be to help, and how near is too near to sleep well.
-        public const float NearHome = 26f, NextDoor = 9.5f;
+        /// Shells a second: the hall, and a workshop whose people are neither happy nor unhappy.
+        public const int Hall = 100, Shop = 500;
+        /// How near to a workshop is too near to sleep well.
+        public const float NextDoor = 9.5f;
+        /// Everything costs so many times what it did at first. The other peoples still count their own shells as they did then.
+        public const float Dearer = 40f;
 
         /// How content one can be: below the first of these gloomy, then uneasy, then content, and from the last on delighted.
         public const float Gloomy = 0.3f, Uneasy = 0.5f, Delighted = 0.75f;
@@ -26,31 +28,15 @@ namespace Spork.ModernWarStage
 
         static float Far(City.Building a, City.Building b) => new Vector2(a.at.x - b.at.x, a.at.z - b.at.z).magnitude;
 
-        /// How many homes help this workshop.
-        public static int Helped(City c, City.Building shop)
-        {
-            int n = 0;
-            foreach (var b in c.buildings) if (b.kind == CityKind.Home && b.Done && Far(b, shop) < NearHome) n++;
-            // (Those who lived there before work, too.)
-            if (c.old != null) foreach (var h in c.old.houses) if (new Vector2(h.x - shop.at.x, h.z - shop.at.z).magnitude < NearHome) n++;
-            return Mathf.Min(n, MostHomes);
-        }
+        /// How fast people work: 1 between uneasy and content, less than half as fast when all is lost, and more than half as fast again when nobody could be happier.
+        public static float Pace(float content) => content < Uneasy ? Mathf.Lerp(0.4f, 1f, content / Uneasy) : Mathf.Lerp(1f, 1.6f, (content - Uneasy) / (1f - Uneasy));
 
-        /// Roomy workshops make more, and roomy homes send more people to work.
-        public static int ShellsADay(City c)
+        /// Roomy workshops make more.
+        public static int ShellsASecond(City c)
         {
             float all = c.old != null ? 0f : Hall * HouseNumbers.Counts(c.Hall?.numbers.room ?? 1f);
-            foreach (var b in c.buildings) if (b.kind == CityKind.Workshop && b.Done) all += Shop * HouseNumbers.Counts(b.numbers.room) + ShopHome * Helped(c, b) * Roomy(c, b);
-            return Mathf.RoundToInt(Feeling(c.content) == 0 ? all / 2f : all);
-        }
-
-        /// How roomy the homes near a workshop are, on the whole.
-        static float Roomy(City c, City.Building shop)
-        {
-            float sum = 0f;
-            int n = 0;
-            foreach (var b in c.buildings) if (b.kind == CityKind.Home && b.Done && Far(b, shop) < NearHome) { sum += HouseNumbers.Counts(b.numbers.room); n++; }
-            return n == 0 ? 1f : sum / n;
+            foreach (var b in c.buildings) if (b.kind == CityKind.Workshop && b.Done) all += Shop * HouseNumbers.Counts(b.numbers.room);
+            return Mathf.RoundToInt(all * Pace(c.content));
         }
 
         /// How much prettier than usual the city is: what every building adds.
@@ -81,7 +67,10 @@ namespace Spork.ModernWarStage
         /// How content they will be if everything stays like this.
         public static float Wanted(City c)
         {
-            int homes = c.Count(CityKind.Home, true), joys = c.Count(CityKind.Joy, true), shops = c.Count(CityKind.Workshop, true);
+            int joys = c.Count(CityKind.Joy, true), shops = c.Count(CityKind.Workshop, true);
+            // (Nobody likes it cramped.)
+            float homes = 0f;
+            foreach (var b in c.buildings) if (b.kind == CityKind.Home && b.Done) homes += HouseNumbers.Counts(b.numbers.room);
             return Mathf.Clamp01(Uneasy + 0.02f + homes * 0.025f + joys * 0.13f - shops * 0.06f - Disturbed(c) * 0.06f + Pretty(c));
         }
 
@@ -101,7 +90,7 @@ namespace Spork.ModernWarStage
             string s = Feels[Feeling(c.content)] + ".";
             if (good.Count > 0) s += " Glad of: " + string.Join(", ", good) + ".";
             if (not.Count > 0) s += " Not so glad of: " + string.Join(", ", not) + ".";
-            return Feeling(c.content) == 0 ? s + " A gloomy city makes only half as many shells." : s;
+            return s + $" So they work at {Mathf.RoundToInt(Pace(c.content) * 100f)}% speed.";
         }
     }
 }

@@ -21,14 +21,14 @@ namespace Spork.ModernWarStage
 
         static readonly Info[] all =
         {
-            new Info { name = "City hall", does = "The heart of the city. Design one of your own, and it is built in the place of the old one.", most = 1, radius = 5.6f, high = 11f, time = 24f },
-            new Info { name = "Home", does = "Its people work in workshops near by, and like to live in peace and quiet.", price = 20, most = 12, radius = 2.7f, high = 5f, time = 14f },
-            new Info { name = "Workshop", does = "Makes shells every day. More with homes near it, but nobody likes one right next door.", price = 35, most = 6, radius = 3.6f, high = 6f, time = 20f },
-            new Info { name = "Joy place", does = "A garden, a bath, a long table or a playground. People are happy here.", price = 25, most = 4, radius = 4.2f, high = 4f, time = 16f },
-            new Info { name = "Vehicle yard", does = "Builds and mends land vehicles. Press Vehicles at the bottom once it stands.", price = 50, most = 1, radius = 5f, high = 6f, time = 24f },
-            new Info { name = "Harbor", does = "Builds and mends boats, and boats carry your vehicles to other islands. It belongs on the shore.", price = 50, most = 1, radius = 4.6f, high = 6f, time = 24f },
-            new Info { name = "Airfield", does = "Builds and mends aircraft, that fly over sea and mountains. It needs a lot of level ground.", price = 70, most = 1, radius = 7.4f, high = 8f, time = 26f },
-            new Info { name = "Tower", does = "Shoots at whoever attacks you.", price = 40, most = 6, radius = 2.3f, high = 9f, time = 16f },
+            new Info { name = "City hall", does = "The heart of the city. Design one of your own, and it is built in the place of the old one.", price = 1000, most = 1, radius = 5.6f, high = 11f, time = 24f },
+            new Info { name = "Home", does = "People live here in peace and quiet, and are happier for it. Every vehicle needs a crew from a home, too.", price = 250, most = 12, radius = 2.7f, high = 5f, time = 14f },
+            new Info { name = "Workshop", does = "Makes 500 shells a second: more if your people are happy, less if they are gloomy. Nobody likes one right next door.", price = 500, most = 6, radius = 3.6f, high = 6f, time = 20f },
+            new Info { name = "Joy place", does = "A garden, a bath, a long table or a playground. People are happy here.", price = 250, most = 4, radius = 4.2f, high = 4f, time = 16f },
+            new Info { name = "Vehicle yard", does = "Builds and mends land vehicles. Press Vehicles at the bottom once it stands.", price = 1000, most = 1, radius = 5f, high = 6f, time = 24f },
+            new Info { name = "Harbor", does = "Builds and mends boats, and boats carry your vehicles to other islands. It belongs on the shore.", price = 1000, most = 1, radius = 4.6f, high = 6f, time = 24f },
+            new Info { name = "Airfield", does = "Builds and mends aircraft, that fly over sea and mountains. It needs a lot of level ground.", price = 1000, most = 1, radius = 7.4f, high = 8f, time = 26f },
+            new Info { name = "Tower", does = "Shoots at whoever attacks you.", price = 500, most = 6, radius = 2.3f, high = 9f, time = 16f },
             new Info { name = "Old hut", does = "From when you were a village.", most = 3, radius = 3.3f, high = 4f },
         };
         public static Info Of(CityKind k) => all[(int)k];

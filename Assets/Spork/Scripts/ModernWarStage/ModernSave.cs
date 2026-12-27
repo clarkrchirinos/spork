@@ -12,9 +12,9 @@ namespace Spork.ModernWarStage
     {
         /// 0: a save of somebody who has never been here.
         public int version;
-        public const int Now = 1;
-        /// What you have at the start, and how much of what you found in the war comes along at most.
-        public const int Start = 150, Purse = 150;
+        public const int Now = 2;
+        /// What you have at the start, how much of what you found in the war comes along at most, and what each of those is worth here.
+        public const int Start = 2500, Purse = 150, Worth = 10;
         public float shells;
         /// The time of day, and where the view was.
         public float time = DayCycle.StartAt;
@@ -58,6 +58,26 @@ namespace Spork.ModernWarStage
         public int step, lesson, opening, band;
         public bool looked;
 
-        public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
+        public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Worth * Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
+
+        /// A game from when everything cost less, and the books began with finished designs: its shells are worth as much as they were, and
+        /// the finished designs that nobody has changed make way for plain ones. What you made yourself stays, and so does what stands.
+        public void Renew(Color colour)
+        {
+            if (version >= Now) return;
+            version = Now;
+            shells *= CityMoney.Dearer;
+            for (int k = 0; k < 3; k++)
+            {
+                var old = new HashSet<string>();
+                foreach (var d in Design.StartersOf(k, colour)) old.Add(JsonUtility.ToJson(d));
+                Book(k).RemoveAll(d => old.Contains(JsonUtility.ToJson(d)));
+            }
+            foreach (var h in houses)
+            {
+                string old = JsonUtility.ToJson(HouseDesign.Starter((CityKind)h.kind, colour));
+                for (int i = 0; i < h.pages.Count; i++) if (h.chosen != i + 1 && JsonUtility.ToJson(h.pages[i]) == old) h.pages[i] = HouseDesign.Plain((CityKind)h.kind, colour);
+            }
+        }
     }
 }

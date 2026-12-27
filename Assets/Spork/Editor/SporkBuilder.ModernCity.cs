@@ -17,6 +17,103 @@ namespace Spork.EditorTools
     {
         const string DayCheck = "[Spork] modern ";
 
+        /// The books are left as a player finds them, with plain pages.
+        static bool plainBooks;
+
+        /// Most checks need something to build: the plain first pages make way for the finished designs.
+        static void Fill(ModernWarGame g)
+        {
+            var m = g.data.modern;
+            for (int k = 0; k < 3; k++)
+                if (m.Book(k).Count == 1 && JsonUtility.ToJson(m.Book(k)[0]) == JsonUtility.ToJson(Design.Plain(k, g.Colour))) { m.Book(k).Clear(); m.Book(k).AddRange(Design.StartersOf(k, g.Colour)); }
+            foreach (var h in m.houses)
+                if (h.pages.Count == 1 && h.pages[0].Missing() != null) h.pages[0] = HouseDesign.Starter((CityKind)h.kind, g.Colour);
+        }
+
+        /// Check: every page begins with a plain body, there is one body for land vehicles and one for boats, what everything costs, and
+        /// that an older game gets all this and keeps what its player has made.
+        [MenuItem("Spork/Check Plain Designs")]
+        public static void CheckPlainDesigns()
+        {
+            int fails = 0;
+            void Say(bool ok, string what) { if (!ok) fails++; Debug.Log(DayCheck + "plain designs: " + (ok ? "ok    " : "WRONG ") + what); }
+            plainBooks = true;
+            try
+            {
+                var g = OpenModernStage(1, false);
+                Pass(g, 0.5f);
+                var m = g.data.modern;
+                for (int k = 0; k < 3; k++) Say(m.Book(k).Count == 1 && m.Book(k)[0].parts.Count == 0 && m.Book(k)[0].body == 0, $"the {(k == 0 ? "vehicles" : k == 1 ? "boats" : "aircraft")} begin with one plain {m.Book(k)[0].Body.name}, which still needs {m.Book(k)[0].Missing()}");
+                foreach (var k in HouseDesign.Kinds) Say(m.House(k).pages.Count == 1 && m.House(k).pages[0].parts.Count == 1 && m.House(k).pages[0].Missing() == "a door" && Holds(m.House(k).pages[0]) == null, $"the {k} begins with one plain room. {Holds(m.House(k).pages[0])}");
+                for (int k = 0; k < 2; k++)
+                {
+                    g.OpenMaker(0, k);
+                    g.Step(0.05f);
+                    var maker = g.maker;
+                    var shelves = maker.folderButtons.Where(b => b.gameObject.activeSelf).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text).ToList();
+                    Say(maker.Design.parts.Count == 0 && !shelves.Contains("Body") && !shelves.Contains("Hull") && shelves.Contains("Paint"), "in the maker there is no other body to choose: " + string.Join(", ", shelves));
+                    Say(DesignParts.BodiesOf(k).Skip(1).All(b => !maker.Put(b)) && maker.Design.body == 0, "and none can be put on");
+                    bool one = true;
+                    for (int i = 0; i < 20; i++) { maker.Surprise(); one &= maker.Design.body == 0 && maker.Design.Missing() == null; }
+                    Say(one, "a surprise has the same body");
+                    maker.Choose(1);
+                    Say(m.Book(k).Count == 2 && maker.Design.parts.Count == 0, "a new page is plain, too");
+                    g.Escape();
+                    g.Step(0.05f);
+                }
+                g.OpenHouseMaker(CityKind.Home);
+                g.houseMaker.Choose(2);
+                g.Step(0.05f);
+                Say(g.houseMaker.Design.parts.Count == 1, "a new page for homes is one plain room: " + g.houseMaker.Tip);
+                Say(g.houseMaker.Put(HouseParts.Of("h-door")) && g.houseMaker.Design.Missing() == null, "with a door it can be built");
+                g.Escape();
+                var starters = new[] { 0, 1, 2 }.SelectMany(k => Design.StartersOf(k, Color.red)).ToList();
+                Say(starters.All(d => d.Numbers().price == (d.kind == 0 ? 2000 : d.kind == 1 ? 2500 : 5000)), "vehicles cost 2000, boats 2500 and aircraft 5000, whatever is on them");
+                Say(CityBuildings.Shown.Append(CityKind.Hall).All(k => HouseDesign.Price(k) is 250 or 500 or 1000), "buildings: " + string.Join(", ", CityBuildings.Shown.Append(CityKind.Hall).Select(k => $"{k} {HouseDesign.Price(k)}")));
+
+                // An older game.
+                var data = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(g.data));
+                m = data.modern;
+                (m.version, m.shells) = (1, 200f);
+                for (int k = 0; k < 3; k++) { m.Book(k).Clear(); m.Book(k).AddRange(Design.StartersOf(k, g.Colour)); }
+                m.book[1].main = Color.magenta;
+                m.book.Add(Made("Mine", Color.cyan, 1, "wheels", "ram"));
+                m.houses.Clear();
+                foreach (var k in HouseDesign.Kinds) m.houses.Add(new HouseBook { kind = (int)k, chosen = k == CityKind.Tower ? 1 : 0, pages = { HouseDesign.Starter(k, g.Colour) } });
+                StageHandoff.StoreModern(data, true);
+                g = StartStage<ModernWarGame>(ModernScenePath);
+                m = g.data.modern;
+                Say(m.version == ModernSave.Now && Mathf.Abs(m.shells - 8000f) < 200f, $"an older game goes on: 200 shells are {m.shells:0} now");
+                Say(m.book.Count == 2 && m.book[0].main == Color.magenta && m.book[1].name == "Mine" && m.book[1].body == 1 && m.boats.Count == 1 && m.boats[0].parts.Count == 0, "what its player made is still there, and only the untouched pages are gone: " + string.Join(", ", m.book.Concat(m.boats).Select(d => d.name)));
+                Say(m.House(CityKind.Home).pages[0].parts.Count == 1 && m.House(CityKind.Tower).Chosen != null, "and what is being built from stays as it is");
+            }
+            catch (System.Exception) { fails++; throw; }
+            finally { plainBooks = false; Tidy(); Debug.Log(DayCheck + "plain designs check " + (fails == 0 ? "PASSED" : "FAILED x" + fails)); }
+        }
+
+        /// Pictures of the makers and of the cards at the bottom as a new player finds them.
+        public static void RenderPlainDesigns()
+        {
+            string outDir = Path.GetFullPath("Logs/previews");
+            plainBooks = true;
+            try
+            {
+                var g = OpenModernStage(1, false);
+                g.Shells = 12345;
+                PullAll(g, 6);
+                foreach (var k in new[] { CityKind.Workshop, CityKind.Yard, CityKind.Home }) PutSomewhere(g, k);
+                Pass(g, 40f);
+                void Shot(string name, Canvas canvas) { g.Step(0.2f); UiKit.CaptureWith(canvas, g.cam); for (int i = 0; i < 6; i++) Render(g.cam, Path.Combine(outDir, "plain-" + name + ".png")); }
+                for (int k = 0; k < 3; k++) { g.OpenMaker(0, k); g.Step(1f); Shot("maker-" + k, g.maker.canvas); g.Escape(); g.Step(0.1f); }
+                g.OpenHouseMaker(CityKind.Home); g.houseMaker.Choose(1); g.Step(1f); Shot("house", g.houseMaker.canvas); g.Escape(); g.Step(0.1f);
+                g.hud.bar.OpenVehicles(0);
+                Shot("cards-vehicles", g.hud.canvas);
+                g.hud.bar.OpenBuildings();
+                Shot("cards-buildings", g.hud.canvas);
+            }
+            finally { plainBooks = false; Tidy(); }
+        }
+
         /// The stage with a real game in it, that is saved.
         static ModernWarGame StartModern(SaveData d)
         {
@@ -130,7 +227,7 @@ namespace Spork.EditorTools
                 d.modern = null;
                 File.Delete(SaveGame.FilePath);
                 var g = StartModern(d);
-                Say(!g.trial && g.data.modern.version == ModernSave.Now && g.city.Hall != null && g.city.Count(CityKind.Hut) == 3 && Mathf.Abs(g.Shells - ModernSave.Start - 40) < 1f, $"a city begins: a hall, {g.city.Count(CityKind.Hut)} old huts, {g.Shells:0} shells (40 from the war)");
+                Say(!g.trial && g.data.modern.version == ModernSave.Now && g.city.Hall != null && g.city.Count(CityKind.Hut) == 3 && Mathf.Abs(g.Shells - ModernSave.Start - 40 * ModernSave.Worth) < 1f + g.ShellsASecond() * 2f, $"a city begins: a hall, {g.city.Count(CityKind.Hut)} old huts, {g.Shells:0} shells (40 from the war)");
                 Say(g.pause.saveButton.interactable, "it can be saved");
                 Pass(g, 6f);
                 var read = SaveGame.Read();
@@ -172,7 +269,7 @@ namespace Spork.EditorTools
                 Say(PutBuilding(g, CityKind.Home, Round(g, 180f, 45f)) != null, "no home without a street: " + PutBuilding(g, CityKind.Home, Round(g, 180f, 45f)));
 
                 // Streets.
-                g.Shells = 5000;
+                g.Shells = 200000;
                 Say(!PullStreet(g, Round(g, 180f, 30f), Round(g, 180f, 45f)), "a street can't begin in the middle of nowhere");
                 float before = g.Shells;
                 int streets = PullAll(g, 9);
@@ -204,7 +301,7 @@ namespace Spork.EditorTools
                 Say(!PullStreet(g, Round(g, 100f, 10f), Round(g, 100f, 35f)) && c.streets.all.Count == streets + more, "none without shells");
 
                 // Buildings.
-                g.Shells = 5000;
+                g.Shells = 200000;
                 foreach (var kind in new[] { CityKind.Airfield, CityKind.Yard, CityKind.Workshop, CityKind.Joy, CityKind.Tower, CityKind.Home })
                 {
                     before = g.Shells;
@@ -217,10 +314,10 @@ namespace Spork.EditorTools
                     Say(b.body.position.y + 0.02f >= g.world.Height(b.at.x, b.at.z) && Enumerable.Range(0, 8).All(i => { var q = b.at + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * b.Info.radius; return b.body.position.y - CityBuildings.Foot < g.world.Height(q.x, q.z); }), $"{b.Info.name}: its footings reach the ground all round");
                     Say(!b.Done && c.Count(kind, true) == 0, $"{b.Info.name}: not there at once");
                     int shown = b.growth.Shown;
-                    Pass(g, b.Info.time * 0.5f);
+                    Pass(g, b.Time * 0.5f);
                     bool half = !b.Done && b.growth.Shown > shown && b.growth.Shown < b.growth.parts.Count;
-                    Pass(g, b.Info.time * 0.6f);
-                    Say(half && b.Done && b.growth.Shown == b.growth.parts.Count && b.growth.now.SequenceEqual(b.growth.full) && b.growth.mesh.GetSubMesh(0).indexCount == b.growth.upTo.Last(), $"{b.Info.name}: grows out of {b.growth.parts.Count} parts in {b.Info.time:0} seconds");
+                    Pass(g, b.Time * 0.6f);
+                    Say(half && b.Done && b.growth.Shown == b.growth.parts.Count && b.growth.now.SequenceEqual(b.growth.full) && b.growth.mesh.GetSubMesh(0).indexCount == b.growth.upTo.Last(), $"{b.Info.name}: grows out of {b.growth.parts.Count} parts in {b.Time:0} seconds");
                 }
                 // The harbour, with a street to the shore if there is none yet.
                 var coast = c.isle.coast.OrderBy(p => Flat(p - c.at).magnitude).ToList();
@@ -245,27 +342,32 @@ namespace Spork.EditorTools
 
                 // Shells and moods.
                 Pass(g, 30f, 0.25f);
-                int day = c.ShellsADay();
+                int day = c.ShellsASecond();
                 before = g.Shells;
-                Pass(g, 78f, 0.25f);
-                Say(Mathf.Abs(g.Shells - before - day * 0.1f) < day * 0.012f, $"{day} shells a day: {g.Shells - before:0.0} in a tenth of one");
+                Pass(g, 10f, 0.25f);
+                Say(Mathf.Abs(g.Shells - before - day * 10f) < day * 0.6f, $"{day} shells a second: {g.Shells - before:0} in ten");
                 var shop = c.buildings.Find(b => b.kind == CityKind.Workshop);
                 c.buildings.Clear();
                 City.Building Pretend(CityKind k, float x) { var b = new City.Building { kind = k, at = c.at + Vector3.right * x }; c.buildings.Add(b); return b; }
+                c.content = CityMoney.Uneasy;
+                int none = c.ShellsASecond();
                 shop = Pretend(CityKind.Workshop, 0f);
-                int alone = c.ShellsADay();
-                Pretend(CityKind.Home, 15f); Pretend(CityKind.Home, -15f);
-                int two = c.ShellsADay();
-                Pretend(CityKind.Home, 20f); Pretend(CityKind.Home, -20f);
-                Say(alone == 120 && two == 240 && c.ShellsADay() == 300, $"a workshop makes more with homes near it: {alone}, {two}, and never more than {c.ShellsADay()}");
+                int one = c.ShellsASecond();
+                Pretend(CityKind.Workshop, 60f);
+                Say(one - none == 500 && c.ShellsASecond() - one == 500, $"a workshop makes {one - none} shells a second, and the next as many again");
+                c.buildings.RemoveAt(1);
+                var paces = new[] { 0f, 0.2f, 0.4f, 0.5f, 0.6f, 0.8f, 1f }.Select(x => { c.content = x; return c.ShellsASecond(); }).ToList();
+                Say(Enumerable.Range(1, paces.Count - 1).All(i => paces[i] > paces[i - 1]), "the happier the people, the faster they work: " + string.Join(", ", paces));
+                c.content = CityMoney.Uneasy;
+                Pretend(CityKind.Home, 15f); Pretend(CityKind.Home, -15f); Pretend(CityKind.Home, 20f); Pretend(CityKind.Home, -20f);
                 float quiet = CityMoney.Wanted(c);
                 c.buildings[1].at = c.at + Vector3.right * 6f;
                 float loud = CityMoney.Wanted(c);
                 Pretend(CityKind.Joy, 40f);
                 Say(loud < quiet && CityMoney.Wanted(c) > loud, $"a home next door to a workshop is unhappy ({quiet:0.00}, {loud:0.00}), a joy place helps ({CityMoney.Wanted(c):0.00}): {CityMoney.Why(c)}");
-                int glad = c.ShellsADay();
+                int glad = c.ShellsASecond();
                 c.content = 0.1f;
-                Say(c.ShellsADay() == glad / 2, "a gloomy city makes half as many");
+                Say(c.ShellsASecond() < glad * 0.6f, $"a gloomy city makes only {c.ShellsASecond()} instead of {glad}: {CityMoney.Why(c)}");
                 for (int i = 0; i < 5; i++) Pretend(CityKind.Workshop, 60f + i * 12f);
                 c.buildings.RemoveAll(b => b.kind == CityKind.Home || b.kind == CityKind.Joy);
                 Say(CityMoney.Feeling(CityMoney.Wanted(c)) == 0, "only workshops: gloomy");
@@ -278,7 +380,7 @@ namespace Spork.EditorTools
                 // Taking away.
                 g = OpenModernStage(1, false);
                 c = g.city;
-                g.Shells = 1000;
+                g.Shells = 40000;
                 PullAll(g, 3);
                 // (A home at the end of a street, so that it has no other.)
                 foreach (var s in c.streets.all) if (c.Count(CityKind.Home) == 0) PutBuilding(g, CityKind.Home, s.way.Last() + Flat(s.way.Last() - s.way[s.way.Length - 2]).normalized * 5f);
@@ -291,7 +393,7 @@ namespace Spork.EditorTools
                 Say(c.Hall != null, "the hall stays");
                 before = g.Shells;
                 Take(home.at);
-                Say(!c.buildings.Contains(home) && Mathf.Abs(g.Shells - before - 10f) < 0.01f, "taking a home away brings back half its shells");
+                Say(!c.buildings.Contains(home) && Mathf.Abs(g.Shells - before - 125f) < 0.01f, "taking a home away brings back half its shells");
                 Take(c.Hall.at + Vector3.right * 200f);
                 int had = c.streets.all.Count, back = CityMoney.Street(Streets.Long(c.streets.all[street])) / 2;
                 before = g.Shells;
@@ -332,7 +434,7 @@ namespace Spork.EditorTools
                 foreach (int own in new[] { 1000 + 77731, 1000 + 4 * 77731, 1000 + 7 * 77731 })
                 {
                     g = OpenModernStage(own, false);
-                    g.Shells = 9000;
+                    g.Shells = 360000;
                     int n = PullAll(g, 9);
                     int stood = 0;
                     foreach (var k in new[] { CityKind.Airfield, CityKind.Yard, CityKind.Workshop, CityKind.Workshop, CityKind.Joy, CityKind.Joy, CityKind.Home, CityKind.Home, CityKind.Home, CityKind.Home, CityKind.Tower, CityKind.Tower }) if (PutSomewhere(g, k)) stood++;
@@ -354,7 +456,7 @@ namespace Spork.EditorTools
             {
                 AutoSave.On = true;
                 var g = StartModern(WarStageGame.OnItsOwn(1));
-                g.Shells = 900;
+                g.Shells = 36000;
                 PullAll(g, 4);
                 PutSomewhere(g, CityKind.Home);
                 Pass(g, 20f);
@@ -399,7 +501,7 @@ namespace Spork.EditorTools
                 File.Delete(SaveGame.FilePath);
                 StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true);
                 g = StartStage<ModernWarGame>(ModernScenePath);
-                g.Shells = 500;
+                g.Shells = 20000;
                 PullAll(g, 2);
                 Pass(g, 130f, 0.5f);
                 Say(!g.Save() && !File.Exists(SaveGame.FilePath), "with the test word nothing is saved");
@@ -454,7 +556,7 @@ namespace Spork.EditorTools
                 g.hud.bar.buildings.onClick.Invoke();
                 Take("cards", g.Home, 60f);
                 g.hud.bar.CloseCards();
-                g.Shells = 2000;
+                g.Shells = 80000;
                 PullAll(g, 5);
                 Vector3 from = g.city.streets.all[0].way.Last(), on = Flat(from - g.city.at).normalized;
                 g.tools.Pick(CityTools.Tool.Street);

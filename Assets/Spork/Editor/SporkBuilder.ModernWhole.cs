@@ -39,7 +39,7 @@ namespace Spork.EditorTools
                 var g = StartStage<ModernWarGame>(ModernScenePath);
                 Say(g.Telling, "after the first war comes the opening");
                 SkipOpening(g);
-                if (g.Making) g.maker.Finish();
+                if (g.Making) { Ready(g); g.maker.Finish(); }
                 g.hud.lessons.End();
                 if (own)
                 {
@@ -73,7 +73,7 @@ namespace Spork.EditorTools
                     }
                     else
                     {
-                        if (c.war) { g.Shells = 3000; if (!g.civs.MakePeace(c)) Say(false, "no peace with the " + c.Name + ": " + g.civs.WhyNoPeace(c)); }
+                        if (c.war) { g.Shells = 120000; if (!g.civs.MakePeace(c)) Say(false, "no peace with the " + c.Name + ": " + g.civs.WhyNoPeace(c)); }
                         t.trips = Winning.Trips(c);
                         bool bought = way == Way.Trade && g.civs.WhyNotSold(t) == null && g.civs.Buy(t);
                         if (!bought)
@@ -90,7 +90,7 @@ namespace Spork.EditorTools
                 for (int turn = 0; turn < 320 && !card; turn++)
                 {
                     var line = g.hud.goals;
-                    g.Shells = 3000;
+                    g.Shells = 120000;
                     g.data.modern.raidIn = 99999f;
                     if (line.Cheering) { Pass(g, ModernGoals.Cheer + 0.5f); played += ModernGoals.Cheer; }
                     else

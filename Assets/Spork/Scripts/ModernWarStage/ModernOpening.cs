@@ -21,7 +21,7 @@ namespace Spork.ModernWarStage
     public class ModernOpening : MonoBehaviour
     {
         public enum Shot { Wheel, Kettle, Cart, Years, Lights, Chief }
-        public static readonly float[] Lasts = { 5.4f, 4.7f, 4.4f, 8f, 6.6f, 5f };
+        public static readonly float[] Lasts = { 5.4f, 4.7f, 5.6f, 8f, 6.6f, 5f };
         public static float Whole => Lasts.Sum();
         /// The room is this high above the island; how tall and how long the chief is made for it.
         const float RoomHigh = 300f, ChiefTall = 1.35f, ChiefLong = 1.9f;
@@ -108,6 +108,8 @@ namespace Spork.ModernWarStage
             room = PowderHut.MakeRoom(transform, game.Colour);
             room.root.position = new Vector3(City.at.x, RoomHigh, City.at.z);
             foreach (var t in new[] { room.table, room.heap, room.rocks[0], room.rocks[1], room.bulb }) t.gameObject.SetActive(false);
+            // (Nor the bed: the little cart lands there.)
+            foreach (var n in new[] { "hides", "patches" }) if (room.root.Find(n) is Transform bed) bed.gameObject.SetActive(false);
             PowderHut.Paint(room.lamp, new Color(1.9f, 1f, 0.36f));
             OpeningProps.Bench(room.root, game.Colour);
             var on = Vector3.up * OpeningProps.BenchHigh;
@@ -429,13 +431,50 @@ namespace Spork.ModernWarStage
             Firelight.Shine(At(On + V(0.1f, 0.55f, 0.6f)), 5f, new Color(1f, 0.66f, 0.34f) * (1.9f + 0.25f * Mathf.Sin(all * 13f) + 0.4f * loud));
         }
 
-        /// Four hands hold it, and let go: it drives off by itself.
+        /// The end of the bench, how high the mat on the floor is, how far the wheels are before and behind its middle, and how fast it falls.
+        const float Edge = OpeningProps.BenchWide * 0.5f, Mat = 0.02f, Half = 0.26f, Pull = 6f;
+
+        /// It begins to tip a little before its middle is there: its nose is heavy.
+        const float Tips = Edge - 0.12f;
+
+        /// So long after it began to tip: how far on it is, how high its lowest wheel, and how much its nose hangs down. It tips
+        /// over the edge, lands on its front wheels, slaps down on the others, and rolls on a little.
+        static (float x, float low, float nose) Falling(float t, float speed)
+        {
+            // (Its back wheels stay on the bench until they are over the edge, too.)
+            float Nose(float s) => Mathf.Min(48f, Mathf.Asin(Mathf.Min(1f, Pull * 0.5f * s * s / Half)) * Mathf.Rad2Deg);
+            float Low(float s) => OpeningProps.BenchHigh - Pull * 0.5f * s * s - Half * Mathf.Sin(Nose(s) * Mathf.Deg2Rad);
+            float lands = 0f;
+            while (Low(lands) > Mat) lands += 0.002f;
+            if (t < lands) return (Tips + speed * t, Low(t), Nose(t));
+            float on = t - lands, nose = on < 0.18f ? Nose(lands) * (1f - on * on / (0.18f * 0.18f)) : on < 0.42f ? 10f * Mathf.Sin((on - 0.18f) / 0.24f * Mathf.PI) : on < 0.56f ? 3f * Mathf.Sin((on - 0.42f) / 0.14f * Mathf.PI) : 0f;
+            return (Tips + speed * lands + speed / 3.4f * (1f - Mathf.Exp(-3.4f * on)), Mat, nose);
+        }
+
+        /// Four hands hold it, and let go: it drives off by itself, and over the end of the bench.
         void MakeCart(float dt)
         {
             float t = clock, since = Mathf.Max(0f, t - LetGo);
             // (A little back, then faster and faster.)
             float gone = 0.34f * since * since, x = -0.5f + gone - 0.03f * Smooth(Part(t, LetGo - 0.45f, LetGo - 0.05f)) * (1f - Smooth(since * 3f));
-            Drive(x, dt, 1f);
+            float off_ = LetGo + Mathf.Sqrt((Tips + 0.5f) / 0.34f), down = 0f;
+            if (t < off_) Drive(x, dt, 1f);
+            else
+            {
+                float low, nose;
+                (x, low, nose) = Falling(t - off_, 0.68f * (off_ - LetGo));
+                Drive(x, dt, 0f);
+                // (It turns about the middle between its wheels.)
+                cart.transform.localPosition = V(x, low + Half * Mathf.Sin(nose * Mathf.Deg2Rad), 0.02f);
+                cart.transform.localRotation = Quaternion.Euler(nose, 90f, 0f);
+                down = Mathf.Clamp01((OpeningProps.BenchHigh - low) / (OpeningProps.BenchHigh - Mat));
+                if (done == 2 && low <= Mat)
+                {
+                    done = 3;
+                    Play("Hitwood", 0.45f);
+                    for (int k = 0; k < 14; k++) Puff.Add(At(V(x + Puff.R(-0.2f, 0.35f), 0.04f, Puff.R(-0.15f, 0.2f))), new Vector3(Puff.R(-0.5f, 0.7f), Puff.R(0.1f, 0.4f), Puff.R(-0.3f, 0.5f)), Puff.R(0.4f, 0.8f), 0.03f, 0.12f, new Color(0.8f, 0.68f, 0.54f, 0.5f), 0f, 0.5f);
+                }
+            }
             for (int h = 0; h < 4; h++)
             {
                 var hold = On + V(-0.5f + (h % 2 == 0 ? -0.2f : 0.2f), h < 2 ? 0.2f : 0.13f, h < 2 ? -0.2f : 0.22f);
@@ -444,14 +483,14 @@ namespace Spork.ModernWarStage
                 // (The two in front keep out of the picture.)
                 var after = On + Rests[h] + (h < 2 ? V(Mathf.Min(gone, 0.55f) * 0.6f - 0.25f, 0.1f, 0f) : V(h == 2 ? -0.42f : 0.5f, 0.02f, 0.12f));
                 float glad = Smooth(Part(t, LetGo + 0.9f + 0.1f * h, LetGo + 1.3f + 0.1f * h));
-                Hand(h, Vector3.Lerp(hold, after, off) + V(0f, glad * (0.1f + 0.07f * Mathf.Abs(Mathf.Sin(all * 8f + h))), 0f), Sides[h]);
+                Hand(h, Vector3.Lerp(hold, after, off) + V(0f, glad * (0.1f + 0.07f * Mathf.Abs(Mathf.Sin(all * 8f + h))), 0f) + Sides[h].normalized * (h < 2 ? 0f : 1.3f * Smooth(Part(t, LetGo + 1.1f, LetGo + 1.9f))), Sides[h]);
             }
             Steam(dt, 1f);
             if (done == 0 && t >= LetGo - 0.1f) { done = 1; Play("Part", 0.4f); }
             if (done == 1 && t >= LetGo + 1.1f) { done = 2; Play("Cheer", 0.2f, 3f); }
-            float follow = Mathf.Clamp(x + 0.12f, -0.4f, 0.55f);
-            Look(V(follow * 0.55f + 0.3f, 1.2f, 1.62f), On + V(Mathf.Lerp(-0.3f, follow, Smooth(since)), 0.14f, 0f));
-            Firelight.Shine(At(V(0.2f, 1.75f, 0.95f)), 6f, new Color(1f, 0.74f, 0.44f) * (2.1f + 0.08f * Mathf.Sin(all * 9f)));
+            float follow = Mathf.Clamp(x + 0.12f, -0.4f, 1.75f);
+            Look(V(follow * 0.55f + 0.3f, 1.2f, 1.62f), On + V(Mathf.Lerp(-0.3f, follow, Smooth(since)), 0.14f - 0.36f * down, 0f));
+            Firelight.Shine(At(V(0.2f + Mathf.Max(0f, follow - 0.55f), 1.75f, 0.95f)), 6f, new Color(1f, 0.74f, 0.44f) * (2.1f + 0.08f * Mathf.Sin(all * 9f)));
         }
 
         float at_;

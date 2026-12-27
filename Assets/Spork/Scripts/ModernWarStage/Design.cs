@@ -20,6 +20,8 @@ namespace Spork.ModernWarStage
         /// Metres a second, how much it takes, how far it reaches, how well it climbs (aircraft: how quickly they turn; 0..1), and what it costs.
         public float speed, strength, reach, climb;
         public int price;
+        /// How much there is to build: a yard needs longer for more.
+        public float work;
         public Arm arm;
         /// What a shot breaks, and the seconds between two.
         public float hit, every;
@@ -30,7 +32,7 @@ namespace Spork.ModernWarStage
         /// What it breaks in a second.
         public float Damage => Kind || every <= 0f ? 0f : hit / every;
 
-        static readonly string[] LandBars = { "Speed", "Strength", "Damage", "Reach", "Climbing", "Price" }, BoatBars = { "Speed", "Strength", "Damage", "Reach", "Carries", "Price" }, AirBars = { "Speed", "Strength", "Damage", "Reach", "Turning", "Price" };
+        static readonly string[] LandBars = { "Speed", "Strength", "Damage", "Reach", "Climbing", "Build time" }, BoatBars = { "Speed", "Strength", "Damage", "Reach", "Carries", "Build time" }, AirBars = { "Speed", "Strength", "Damage", "Reach", "Turning", "Build time" };
         static readonly string[] ShipBars = { "Speed", "Strength", "Distance", "Steering", "Room", "" };
         public static string[] BarNames(int kind) => kind == 1 ? BoatBars : kind == 2 ? AirBars : kind == 3 ? ShipBars : LandBars;
         public float Bar(int i) => Mathf.Clamp01(ship ? i switch
@@ -38,13 +40,13 @@ namespace Spork.ModernWarStage
             0 => speed / 12.5f, 1 => strength / 115f, 2 => reach / 13.5f, 3 => climb, 4 => carries / 10f, _ => 0f
         } : air ? i switch
         {
-            0 => (speed - 6f) / 21f, 1 => strength / 270f, 2 => Damage / 16f, 3 => reach / 26f, 4 => climb, _ => price / 125f
+            0 => (speed - 6f) / 21f, 1 => strength / 270f, 2 => Damage / 16f, 3 => reach / 26f, 4 => climb, _ => work / 125f
         } : boat ? i switch
         {
-            0 => (speed - 4f) / 13f, 1 => strength / 520f, 2 => Damage / 32f, 3 => reach / 50f, 4 => carries / 3f, _ => price / 130f
+            0 => (speed - 4f) / 13f, 1 => strength / 520f, 2 => Damage / 32f, 3 => reach / 50f, 4 => carries / 3f, _ => work / 130f
         } : i switch
         {
-            0 => (speed - 1.5f) / 11.5f, 1 => strength / 270f, 2 => Damage / 22f, 3 => reach / 34f, 4 => climb, _ => price / 95f
+            0 => (speed - 1.5f) / 11.5f, 1 => strength / 270f, 2 => Damage / 22f, 3 => reach / 34f, 4 => climb, _ => work / 95f
         });
         /// 0 gentle slopes, 1 hills, 2 nearly everything (see SeaWays).
         public int Grade => climb < 0.36f ? 0 : climb < 0.62f ? 1 : 2;
@@ -67,13 +69,18 @@ namespace Spork.ModernWarStage
 
         public static readonly Color Wood = new Color(0.52f, 0.34f, 0.21f);
         public const int Book = 6;
+        /// Every vehicle costs the same, whatever is on it, and so does every boat and every aircraft. (The great ship costs nothing.)
+        public static int PriceOf(int kind) => kind == 0 ? 2000 : kind == 1 ? 2500 : kind == 2 ? 5000 : 0;
         public const float Small = 0.75f, Big = 1.35f;
 
         public Design Clone() => JsonUtility.FromJson<Design>(JsonUtility.ToJson(this));
         public DesignPart In(PartSlot s) => parts.Find(p => p.Def?.slot == s);
         public DesignPartDef Body { get { var all = DesignParts.BodiesOf(kind); return all[Mathf.Clamp(body, 0, all.Length - 1)]; } }
 
-        /// The one that is in the book from the beginning.
+        /// What a page of the book begins with: the plain body, with nothing on it. (The great ship is there from the start.)
+        public static Design Plain(int kind, Color colour) => kind == 3 ? ShipStarter(colour) : new Design { kind = kind, name = kind == 1 ? "Waddler" : kind == 2 ? "Buzzer" : "Trundler", main = colour };
+
+        /// A good one to begin with, ready to drive.
         public static Design First(Color colour)
         {
             var d = new Design { name = "Trundler", main = colour };
@@ -81,7 +88,7 @@ namespace Spork.ModernWarStage
             return d;
         }
 
-        /// What is in the book from the beginning: one that throws, a quick one, and one that breaks nothing.
+        /// Finished ones (they were in the book from the beginning before it began with a plain one): one that throws, a quick one, and one that breaks nothing.
         public static Design[] Starters(Color colour)
         {
             var quick = new Design { name = "Skitter", main = Color.Lerp(colour, new Color(1f, 0.93f, 0.75f), 0.35f) };
@@ -170,17 +177,19 @@ namespace Spork.ModernWarStage
         {
             var b = Body;
             var n = new DesignNumbers { speed = b.speed, strength = b.strength, climb = b.climb, every = 1f, boat = kind == 1, air = kind == 2, ship = Ship, carries = b.carries };
-            float price = b.price, more = 0f;
+            float more = 0f;
+            n.work = b.work;
+            n.price = PriceOf(kind);
             foreach (var p in parts)
             {
                 var d = p.Def;
                 if (d == null || d.slot == PartSlot.Body) continue;
-                // (A bigger one does more, weighs more and costs more.)
+                // (A bigger one does more, weighs more and takes longer to build.)
                 float s = p.size;
                 n.speed += d.speed * s - (s - 1f) * 0.6f;
                 n.strength += d.strength * s;
                 n.climb += d.climb * s;
-                price += d.price * s;
+                n.work += d.work * s;
                 if (d.arm != Arm.None) { n.arm = d.arm; n.hit = d.hit * s; n.every = d.every * Mathf.Lerp(1f, s, 0.45f); n.reach = d.arm == Arm.Ram ? d.reach : d.reach * Mathf.Lerp(1f, s, 0.35f); }
                 else more += d.reach * s;
                 n.quills |= d.Model == "quills";
@@ -192,7 +201,6 @@ namespace Spork.ModernWarStage
             if (!Ship) n.speed = kind == 2 ? Mathf.Clamp(n.speed, 7f, 27f) : kind == 1 ? Mathf.Clamp(n.speed, 5f, 17f) : Mathf.Clamp(n.speed, 2.4f, 13f);
             n.strength = Mathf.Max(Ship ? 10f : 30f, n.strength);
             n.climb = Mathf.Clamp(n.climb, 0.05f, 1f);
-            n.price = Mathf.RoundToInt(price);
             return n;
         }
 

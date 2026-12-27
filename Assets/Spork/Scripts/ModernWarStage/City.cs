@@ -28,6 +28,8 @@ namespace Spork.ModernWarStage
             public float High => design != null ? design.High * HouseDesign.Unit(kind) : kind == CityKind.Hall ? 11.2f : kind == CityKind.Tower ? 8.3f : Info.high;
             public int Price => design != null ? numbers.price : Info.price;
             public CityBuildings.Info Info => CityBuildings.Of(kind);
+            /// Seconds it takes to build: a plain one goes up quickly.
+            public float Time => Info.time * Mathf.Clamp(numbers.work, 0.5f, 1.6f);
             /// The place before its door.
             public Vector3 Door => at + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (Info.radius + 0.6f);
         }
@@ -211,7 +213,7 @@ namespace Spork.ModernWarStage
 
         public Building Hall => buildings.Find(b => b.kind == CityKind.Hall);
         public int Count(CityKind k, bool done = false) { int n = 0; foreach (var b in buildings) if (b.kind == k && (b.Done || !done)) n++; return n; }
-        public int ShellsADay() => CityMoney.ShellsADay(this);
+        public int ShellsASecond() => CityMoney.ShellsASecond(this);
         /// The top of the hall, where the flag is.
         public Vector3 FlagAt => Hall != null ? Hall.at + Vector3.up * (Base(CityKind.Hall, Hall.at) - Hall.at.y + Hall.High * Mathf.Max(0.3f, Hall.grown)) : at + Vector3.up * 11f;
         /// The lanterns, and how many there are (for the checks).
@@ -437,12 +439,12 @@ namespace Spork.ModernWarStage
         // ---------- Every frame ----------
 
         /// Things grow, and moods change. Gives back how many shells came in.
-        public float Live(float dt, float day)
+        public float Live(float dt)
         {
             foreach (var b in buildings)
             {
                 if (b.Done || b.growth == null || !calm && b.kind == CityKind.Tower) continue;
-                b.grown = Mathf.Min(1f, b.grown + dt / b.Info.time);
+                b.grown = Mathf.Min(1f, b.grown + dt / b.Time);
                 bool next = b.growth.Show(b.grown);
                 if (next || b.Done) onPart?.Invoke(b, b.Done);
                 // (Now it gets its garden.)
@@ -450,7 +452,7 @@ namespace Spork.ModernWarStage
             }
             // (Those of a city you have won have their own mind, see Towns.cs.)
             if (old == null) content = Mathf.MoveTowards(content, CityMoney.Wanted(this), CityMoney.Changes * dt);
-            return ShellsADay() * dt / day;
+            return ShellsASecond() * dt;
         }
 
         /// You are looking at a city that others have built: its lamps are lit.

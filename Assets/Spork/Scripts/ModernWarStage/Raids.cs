@@ -15,7 +15,7 @@ namespace Spork.ModernWarStage
     {
         /// Seconds from your first yard or tower to the first one, and from the end of one to the next (and as much again at random).
         public const float First = 480f, Between = 330f, Spread = 150f;
-        public const int MostAtOnce = 8, LookoutShells = 150;
+        public const int MostAtOnce = 8, LookoutShells = 5000;
         /// How far from the city they land, at least and at most.
         const float NearLanding = 65f, FarLanding = 230f;
 
@@ -137,7 +137,7 @@ namespace Spork.ModernWarStage
             if (f.side != 0) { game.hud.events.Add("The gate of your city is broken. Stay there: when nobody defends it any more, your flag goes up.", 14f); return; }
             if (M.raids >= OnlyShells) { game.hud.events.Add($"They have broken the gate of <b>{(f.city == City ? "your city hall" : f.city.name)}</b>! Drive them away before their flag is up.", 16f, true, f.at); return; }
             f.strength = f.most * (f.city.hall = 0.25f);
-            int loot = Mathf.FloorToInt(Mathf.Min(120f, game.Shells * 0.25f) / CityMoney.Safe(f.city));
+            int loot = Mathf.FloorToInt(Mathf.Min(4000f, game.Shells * 0.25f) / CityMoney.Safe(f.city));
             game.Shells -= loot;
             game.hud.events.Add($"They broke the gate of the city hall and took {loot} shells. Now they drive home. Towers would help.", 16f, true);
             retreat = true;

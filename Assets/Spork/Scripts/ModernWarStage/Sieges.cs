@@ -16,7 +16,7 @@ namespace Spork.ModernWarStage
         readonly List<Vehicle> strays = new List<Vehicle>();
         /// How near you have to come to help, and how long they fight then at most.
         const float HelpNear = 120f, Longest = 260f;
-        const int HelpShells = 60;
+        const int HelpShells = 2000;
 
         void Arrived(Minds.Plan p)
         {

@@ -23,10 +23,11 @@ namespace Spork.ModernWarStage
     /// What a building is good at. 1 is as good as the usual one.
     public struct HouseNumbers
     {
-        public float room, strength, beauty;
+        /// (work: how long it takes to build.)
+        public float room, strength, beauty, work;
         public int price;
-        public static readonly HouseNumbers Usual = new HouseNumbers { room = 1f, strength = 1f, beauty = 1f };
-        public static readonly string[] BarNames = { "Room", "Strength", "Beauty", "Price" };
+        public static readonly HouseNumbers Usual = new HouseNumbers { room = 1f, strength = 1f, beauty = 1f, work = 1f };
+        public static readonly string[] BarNames = { "Room", "Strength", "Beauty", "Build time" };
         /// How much of a difference it makes to the city: less than the numbers say, so that no city is won or lost by its houses.
         public static float Counts(float x) => Mathf.Clamp(1f + (x - 1f) * 0.6f, 0.6f, 1.6f);
     }
@@ -54,7 +55,8 @@ namespace Spork.ModernWarStage
         public static float Highest(CityKind k) => k == CityKind.Tower ? 7.4f : k == CityKind.Hall ? 6.4f : 6f;
         /// How much room the usual one has.
         static float Needs(CityKind k) => k == CityKind.Hall ? 5f : k == CityKind.Workshop ? 3f : k == CityKind.Joy ? 2.6f : k == CityKind.Tower ? 1.7f : 2.1f;
-        public static int Price(CityKind k) => k == CityKind.Hall ? 60 : CityBuildings.Of(k).price;
+        /// (What it costs doesn't depend on how it looks.)
+        public static int Price(CityKind k) => CityBuildings.Of(k).price;
 
         // ---------- Its shape ----------
 
@@ -224,7 +226,7 @@ namespace Spork.ModernWarStage
 
         public HouseNumbers Numbers()
         {
-            float room = 0f, strong = 0f, whole = 0f, pretty = 0f, add = 0f, joy = 0f, price = 0f;
+            float room = 0f, strong = 0f, whole = 0f, pretty = 0f, add = 0f, joy = 0f, work = 0f;
             var seen = new Dictionary<string, int>();
             foreach (var p in parts)
             {
@@ -238,14 +240,14 @@ namespace Spork.ModernWarStage
                     strong += d.strength * big;
                     pretty += d.beauty * big;
                     whole += big;
-                    price += d.price * big * 2.1f / Needs(Kind);
+                    work += d.work * big * 2.1f / Needs(Kind);
                     continue;
                 }
                 room += d.room;
                 add += d.strength;
                 // (The third window like the others is not as pretty as the first.)
                 joy += d.beauty / (1f + same * 0.35f);
-                price += d.price;
+                work += d.work;
             }
             if (whole <= 0f) return default;
             room /= Needs(Kind);
@@ -254,7 +256,8 @@ namespace Spork.ModernWarStage
                 room = room,
                 strength = Mathf.Max(0.2f, strong / whole * (0.8f + 0.2f * Mathf.Min(room, 2f)) * (1f + add) * 0.95f),
                 beauty = pretty / whole * 0.35f + joy * 1.05f,
-                price = Mathf.Max(Price(Kind) / 4, Mathf.RoundToInt(Price(Kind) * (price + 0.08f))),
+                work = Mathf.Max(0.25f, work + 0.08f),
+                price = Price(Kind),
             };
         }
 
@@ -277,7 +280,17 @@ namespace Spork.ModernWarStage
         int R(string id, float x, float z, int on = -1, float size = 1f, float turn = 0f) { parts.Add(new HousePart { id = "h-" + id, x = x, z = z, on = on, size = size, turn = turn }); return parts.Count - 1; }
         void A(string id, int on, float angle = 0f, float up = 0.5f, float size = 1f, float x = 0f, float z = 0f) => parts.Add(new HousePart { id = "h-" + id, on = on, angle = angle, up = up, size = size, x = x, z = z });
 
-        /// A good one of each kind, to begin with.
+        /// What a page of the book begins with: one plain room, and nothing on it.
+        public static HouseDesign Plain(CityKind k, Color colour)
+        {
+            var d = Empty(k, colour);
+            d.name = k == CityKind.Workshop ? "Clatter" : k == CityKind.Joy ? "Merry" : k == CityKind.Tower ? "Watchful" : k == CityKind.Hall ? "Proud" : "Snug";
+            d.R(k == CityKind.Tower ? "tower" : k == CityKind.Joy ? "round" : k == CityKind.Home ? "square" : "long", 0f, 0f, size: k == CityKind.Hall ? 1.3f : 1.1f);
+            d.Fit();
+            return d;
+        }
+
+        /// A good one of each kind, finished.
         public static HouseDesign Starter(CityKind k, Color colour)
         {
             var d = Empty(k, colour);

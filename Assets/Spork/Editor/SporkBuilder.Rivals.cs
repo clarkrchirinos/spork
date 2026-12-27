@@ -183,8 +183,8 @@ namespace Spork.EditorTools
                 int price = Winning.Peace(foe, 1);
                 g.Shells = price - 1;
                 Say(!cs.MakePeace(foe) && cs.WhyNoPeace(foe).Contains("1 more"), "no peace without shells: " + cs.WhyNoPeace(foe));
-                g.Shells = 3000;
-                Say(cs.MakePeace(foe) && !foe.war && foe.truce > 500f && g.Shells == 3000 - price && !cs.Hostile(foe.id) && g.towns.HallOf(place).calm, $"peace for {price} shells, and it holds");
+                g.Shells = 120000;
+                Say(cs.MakePeace(foe) && !foe.war && foe.truce > 500f && g.Shells == 120000 - price && !cs.Hostile(foe.id) && g.towns.HallOf(place).calm, $"peace for {price} shells, and it holds");
                 foreach (var v in f.yours.ToList()) f.Remove(v);
                 Pass(g, 30f);
 
@@ -277,7 +277,7 @@ namespace Spork.EditorTools
                 Say(card.IsOpen && !card.TradeButton.interactable && card.WarButton.interactable && !card.FriendButton.interactable, "a click on a city: it can't be bought yet. " + card.Words(1));
                 var boat = f.Add(g.data.modern.boats[0], f.ways.Afloat(h.at), 0f, 0);
                 Say(cs.Come(new List<Vehicle> { boat }, t) && cs.Busy(boat), "a boat with a deck trades: " + g.hud.events.Last);
-                g.Shells = 100;
+                g.Shells = 4000;
                 float time = 0f;
                 for (; time < 1500f && t.trips < 1f; time += 0.1f) g.Step(0.1f);
                 Say(t.trips == 1f && time < 600f, $"the first trip took {time:0} s and brought {Civs.Brings(t, f.Haven)} shells");
@@ -286,7 +286,7 @@ namespace Spork.EditorTools
                 Say(g.data.modern.vehicles.Any(v => v.trade == t.place.index + 1), "saved, too");
                 for (; time < 3000f && t.trips < Winning.Trips(trader); time += 0.1f) g.Step(0.1f);
                 Say(cs.WhyNotSold(t) == null || cs.WhyNotSold(t).Contains("shells"), $"after {t.trips:0} trips in {time / 60f:0} min they would sell it for {Winning.Price(t, trader)} shells");
-                g.Shells = 5000;
+                g.Shells = 200000;
                 card.Open(t);
                 Say(card.TradeButton.interactable, "the button for it can be pressed");
                 float content = CityMoney.Feeling(t.content);
@@ -325,7 +325,7 @@ namespace Spork.EditorTools
                 var third = Peaceful(g, c => c.character == Character.Flying && cs.Cities(c.id) > 0);
                 t = TownOf(g, third);
                 t.trips = 3f;
-                g.Shells = 5000;
+                g.Shells = 200000;
                 Say(Mathf.Abs(Winning.Traded(t, third) - 0.5f) < 0.01f && Winning.Fought(t) < 0.01f, "half way by trade");
                 // (The strongest of all, with aircraft among its guards: seven of them only sometimes do it.)
                 var army = LandAt(g, t, 10);
@@ -342,12 +342,12 @@ namespace Spork.EditorTools
                 string trouble = null;
                 Follow(g, 150f, () => !tower.Stands, ref trouble);
                 Say(Winning.Fought(t) > 0.1f && last.Mood < 0f, $"a war half way: {Winning.Fought(t):0.00} broken, they think {last.Mood:0.00} of you");
-                g.Shells = 5000;
+                g.Shells = 200000;
                 Say(cs.MakePeace(last), "peace");
                 foreach (var v in some) if (v.Alive) f.Remove(v);
                 foreach (var d in new[] { horn, basket }) f.Add(d, f.ways.On(t.isle).Snap(t.At + Vector3.back * 38f + Vector3.right * f.yours.Count * 5f, 0), 0f, 0);
                 us = f.yours.FindAll(v => v.n.Kind);
-                for (days = 0; days < 20 && !cs.WouldJoin(last); days++) { cs.Come(us, t); Pass(g, 70f); cs.GiveFeast(t); g.data.modern.days++; g.Shells = 5000; Pass(g, 0.2f); }
+                for (days = 0; days < 20 && !cs.WouldJoin(last); days++) { cs.Come(us, t); Pass(g, 70f); cs.GiveFeast(t); g.data.modern.days++; g.Shells = 200000; Pass(g, 0.2f); }
                 Say(cs.Join(last) && t.Owner == 0, $"{days} days later they are friends after all");
 
                 // The fierce keep their last city.
@@ -380,19 +380,19 @@ namespace Spork.EditorTools
                 Say(free.Count == 6 && g.pretend.cities.Count == 20, $"{free.Count} free places on the islands of the others, of 20 places in all");
                 var place = free[0];
                 var v = f.Add(g.data.modern.book[0], f.ways.On(g.world.islands[place.isle]).Snap(place.at + Vector3.back * 45f, 0), 0f, 0);
-                g.Shells = 150;
+                g.Shells = 6000;
                 cs.Settle(new List<Vehicle> { v }, place);
                 Say(!cs.Busy(v), "not enough shells: " + g.hud.events.Last);
-                g.Shells = 1000;
+                g.Shells = 40000;
                 cs.Settle(new List<Vehicle> { v }, place);
                 Say(cs.Busy(v), g.hud.events.Last);
                 float time = 0f;
                 for (; time < 120f && place.empty; time += 0.1f) g.Step(0.1f);
-                Say(!place.empty && place.owner == 0 && g.cities.Count == 2 && g.Shells < 830, $"{time:0} s later it stands: " + g.hud.events.Last);
+                Say(!place.empty && place.owner == 0 && g.cities.Count == 2 && g.Shells <= 40000 - Civs.CityPrice + g.ShellsASecond() * (time + 1f), $"{time:0} s later it stands: " + g.hud.events.Last);
                 g.LookAt(place.at, 50f);
                 Pass(g, 0.5f);
                 Say(g.Here == g.cities[1] && g.hud.bar != null, "looked at from near, the bar below is about it");
-                g.Shells = 5000;
+                g.Shells = 200000;
                 var streets = g.Here.streets.all.Count;
                 PullAll(g, 4);
                 Say(g.Here.streets.all.Count > streets, $"streets can be pulled there ({g.Here.streets.all.Count - streets} more) " + string.Join(" / ", Enumerable.Range(0, 12).Select(i => { var s = g.Here.streets.Pull(Round(g, i * 30f, Streets.Square - 1f), Round(g, i * 30f + 8f, 30f)); return s == null ? "none" : g.Here.Wrong(s) ?? "fine"; }).Distinct()) + $" owner {g.Here.owner} {g.Here == g.cities[1]}");
@@ -416,7 +416,7 @@ namespace Spork.EditorTools
                 g.LookAt(won.At, 50f);
                 Pass(g, 0.5f);
                 Say(g.Here == won.city && g.Here.old == won.place, $"{won.Name} is yours now, and the bar is about it");
-                int day = g.ShellsADay(), stood = g.Here.buildings.Count;
+                int day = g.ShellsASecond(), stood = g.Here.buildings.Count;
                 int put = 0;
                 for (int i = 0; i < 3; i++) if (PutSomewhere(g, CityKind.Home)) put++;
                 Say(g.Here.Snap(CityKind.Home, won.place.ways[0][4]).Item3 != null, "along the old streets there is no room left: " + g.tools.Words());
@@ -487,7 +487,7 @@ namespace Spork.EditorTools
                 g.hud.card.Open(t);
                 Pass(g, 1f);
                 Shot("card", g.hud.canvas);
-                g.Shells = 900;
+                g.Shells = 36000;
                 cs.GiveFeast(t);
                 g.hud.card.Close();
                 g.LookAt(t.At + Vector3.back * 5f, 34f);
@@ -505,7 +505,7 @@ namespace Spork.EditorTools
                 cs.FoundCity(place);
                 g.LookAt(place.at, 50f);
                 Pass(g, 1f);
-                g.Shells = 5000;
+                g.Shells = 200000;
                 PullAll(g, 4);
                 for (int i = 0; i < 4; i++) PutSomewhere(g, CityKind.Home);
                 PutSomewhere(g, CityKind.Tower);

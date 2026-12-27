@@ -16,8 +16,8 @@ namespace Spork.ModernWarStage
         public PartSlot slot;
         /// Is it there from the start? (The others are won.)
         public bool start;
-        /// Metres a second, how much it can take, metres of reach, how well it climbs (0..1), and shells.
-        public float speed, strength, reach, climb, price;
+        /// Metres a second, how much it can take, metres of reach, how well it climbs (0..1), and how much there is to build.
+        public float speed, strength, reach, climb, work;
         /// Weapons: what each shot breaks (or how much it moves a heart), and how many seconds there are between two.
         public Arm arm;
         public float hit, every;
@@ -40,15 +40,15 @@ namespace Spork.ModernWarStage
             (PartSlot.Body, "Body"), (PartSlot.Moves, "Wheels"), (PartSlot.Weapon, "Weapon"), (PartSlot.Armour, "Armor"), (PartSlot.Engine, "Engine"), (PartSlot.Charm, "Charms")
         };
 
-        static DesignPartDef D(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float climb, float price, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f)
-            => new DesignPartDef { id = id, slot = slot, name = name, start = start, speed = speed, strength = strength, reach = reach, climb = climb, price = price, about = about, arm = arm, hit = hit, every = every };
+        static DesignPartDef D(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float climb, float work, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f)
+            => new DesignPartDef { id = id, slot = slot, name = name, start = start, speed = speed, strength = strength, reach = reach, climb = climb, work = work, about = about, arm = arm, hit = hit, every = every };
 
         public static readonly DesignPartDef[] All =
         {
             D("nut", PartSlot.Body, "Nutshell", true, 7.6f, 90f, 0f, 0.4f, 20f, "Round and light, like the shell of a nut. Good at everything, best at nothing."),
             D("wagon", PartSlot.Body, "Wagon", true, 6.2f, 135f, 0f, 0.28f, 26f, "A long box of planks. It takes a lot, but it is slow."),
             D("wedge", PartSlot.Body, "Wedge", false, 9.4f, 62f, 0f, 0.34f, 22f, "Low and sharp. The quickest one, but it breaks easily."),
-            D("barrel", PartSlot.Body, "Barrel", false, 6.8f, 110f, 0f, 0.52f, 30f, "A big barrel on its side. It climbs well and costs more."),
+            D("barrel", PartSlot.Body, "Barrel", false, 6.8f, 110f, 0f, 0.52f, 30f, "A big barrel on its side. It climbs well, and takes longer to build."),
 
             D("wheels", PartSlot.Moves, "Quick wheels", true, 1.6f, 0f, 0f, -0.06f, 6f, "Six small wheels. Quick on streets, poor on hills."),
             D("bigwheels", PartSlot.Moves, "Big wheels", true, 0.4f, 8f, 0f, 0.12f, 8f, "Four big wheels that roll over stones."),
@@ -69,7 +69,7 @@ namespace Spork.ModernWarStage
             D("quills", PartSlot.Armour, "Quills", false, -0.4f, 14f, 1.5f, 0f, 8f, "Long quills that keep others away. Whoever rams it hurts itself."),
 
             D("kettle", PartSlot.Engine, "Steam kettle", true, 1.7f, -6f, 0f, 0f, 9f, "Boils water and pushes hard. It doesn't like to be hit."),
-            D("tread", PartSlot.Engine, "Treadwheel", true, 0.8f, 4f, 0f, -0.05f, 4f, "The crew runs in a wheel. Cheap, but it gets tired on hills."),
+            D("tread", PartSlot.Engine, "Treadwheel", true, 0.8f, 4f, 0f, -0.05f, 4f, "The crew runs in a wheel. Quickly built, but it gets tired on hills."),
             D("sail", PartSlot.Engine, "Sail", false, 2.4f, -10f, 0f, -0.14f, 6f, "The wind does the work. Quick on level ground."),
             D("spring", PartSlot.Engine, "Big spring", false, 1.1f, -4f, 0f, 0.18f, 10f, "Wound up in the yard. It pushes it up hills."),
 
@@ -80,9 +80,9 @@ namespace Spork.ModernWarStage
             D("shell", PartSlot.Charm, "Lucky shell", true, 0f, 5f, 0f, -0.01f, 2f, "Found on the beach. It has always helped."),
         };
 
-        static DesignPartDef B(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float price, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f, string like = null, int carries = 0)
+        static DesignPartDef B(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float work, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f, string like = null, int carries = 0)
         {
-            var d = D(id, slot, name, start, speed, strength, reach, 0f, price, about, arm, hit, every);
+            var d = D(id, slot, name, start, speed, strength, reach, 0f, work, about, arm, hit, every);
             (d.like, d.carries) = (like, carries);
             return d;
         }
@@ -94,10 +94,10 @@ namespace Spork.ModernWarStage
             B("longboat", PartSlot.Body, "Longboat", false, 12.2f, 130f, 0f, 38f, "Long and light, with both ends high out of the water. The quickest one."),
             B("barge", PartSlot.Body, "Barge", false, 7.2f, 310f, 0f, 44f, "A floating box. Nothing sinks it soon, but it is in no hurry."),
 
-            B("oars", PartSlot.Moves, "Oars", true, 0.3f, 0f, 0f, 5f, "The crew rows. Cheap, and it always works."),
+            B("oars", PartSlot.Moves, "Oars", true, 0.3f, 0f, 0f, 5f, "The crew rows. Quickly built, and it always works."),
             B("sails", PartSlot.Moves, "Sails", true, 2.8f, -25f, 0f, 11f, "The wind does the work. Quick, but easily torn."),
-            B("paddles", PartSlot.Moves, "Paddle wheels", true, 1.5f, 25f, 0f, 16f, "Two big wheels, and a kettle that turns them. Sturdy, and it costs more."),
-            B("screws", PartSlot.Moves, "Screws", false, 3.6f, 0f, 0f, 23f, "Two brass screws at the back push it hard. They cost the most."),
+            B("paddles", PartSlot.Moves, "Paddle wheels", true, 1.5f, 25f, 0f, 16f, "Two big wheels, and a kettle that turns them. Sturdy, and it takes longer to build."),
+            B("screws", PartSlot.Moves, "Screws", false, 3.6f, 0f, 0f, 23f, "Two brass screws at the back push it hard. They take the longest to build."),
 
             B("ferry", PartSlot.Deck, "Ferry deck", true, -1.5f, -15f, 0f, 16f, "Room for three land vehicles. It fetches them by itself and brings them where you send them.", carries: 3),
             B("cart", PartSlot.Deck, "Small deck", true, -0.5f, -5f, 0f, 7f, "Room for one land vehicle.", carries: 1),
@@ -124,9 +124,9 @@ namespace Spork.ModernWarStage
         };
 
         /// (turn: how quickly it goes round a bend, 0..1.)
-        static DesignPartDef F(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float turn, float price, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f, string like = null, bool balloon = false)
+        static DesignPartDef F(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float turn, float work, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f, string like = null, bool balloon = false)
         {
-            var d = D(id, slot, name, start, speed, strength, reach, turn, price, about, arm, hit, every);
+            var d = D(id, slot, name, start, speed, strength, reach, turn, work, about, arm, hit, every);
             (d.like, d.balloon) = (like, balloon);
             return d;
         }
@@ -136,7 +136,7 @@ namespace Spork.ModernWarStage
             F("bumble", PartSlot.Body, "Bumbler", true, 14.5f, 92f, 0f, 0.42f, 34f, "Plump, with bands like a bee. It does everything well enough. It needs wings."),
             F("whale", PartSlot.Body, "Sky whale", true, 9.6f, 172f, 0f, 0.22f, 42f, "A small ship under a long balloon. Slow, but it takes a lot, and it can hang still in the air.", balloon: true),
             F("dart", PartSlot.Body, "Dart", false, 18.6f, 60f, 0f, 0.5f, 38f, "Thin and pointed. The quickest one, but it breaks easily. It needs wings."),
-            F("puff", PartSlot.Body, "Fire balloon", false, 8f, 128f, 0f, 0.4f, 25f, "A basket under a round balloon with a fire in it. The cheapest, and in no hurry at all.", balloon: true),
+            F("puff", PartSlot.Body, "Fire balloon", false, 8f, 128f, 0f, 0.4f, 25f, "A basket under a round balloon with a fire in it. The quickest to build, and in no hurry at all.", balloon: true),
 
             F("broadwings", PartSlot.Wings, "Broad wings", true, 1f, 14f, 0f, 0.02f, 9f, "One big wing on each side. A good beginning."),
             F("twowings", PartSlot.Wings, "Double wings", true, -1f, 30f, 0f, 0.16f, 13f, "Two on each side, with sticks between them. Sturdy, and good in a bend, but slower."),
@@ -223,17 +223,21 @@ namespace Spork.ModernWarStage
         };
         static readonly (PartSlot slot, string name)[] BoatSlots =
         {
-            (PartSlot.Body, "Hull"), (PartSlot.Moves, "Moved by"), (PartSlot.Deck, "Middle"), (PartSlot.Weapon, "Weapon"), (PartSlot.Armour, "Armor"), (PartSlot.Charm, "Charms")
+            (PartSlot.Moves, "Moved by"), (PartSlot.Deck, "Middle"), (PartSlot.Weapon, "Weapon"), (PartSlot.Armour, "Armor"), (PartSlot.Charm, "Charms")
         };
         static readonly (PartSlot slot, string name)[] PlaneSlots =
         {
             (PartSlot.Body, "Body"), (PartSlot.Wings, "Wings"), (PartSlot.Moves, "Propellers"), (PartSlot.Tail, "Tail"), (PartSlot.Weapon, "Weapon"), (PartSlot.Charm, "Charms")
         };
-        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : kind == 2 ? PlaneSlots : kind == 3 ? ShipSlots : Slots;
+        // (Land vehicles and boats have one body each, so there is nothing to choose.)
+        static readonly (PartSlot slot, string name)[] LandSlots = Array.FindAll(Slots, s => s.slot != PartSlot.Body);
+        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : kind == 2 ? PlaneSlots : kind == 3 ? ShipSlots : LandSlots;
+        /// Can you put it on? The other bodies of land vehicles and boats are only for those of the other peoples (and for what you made with them before).
+        public static bool Offered(DesignPartDef d) => d.slot != PartSlot.Body || Array.IndexOf(Bodies, d) <= 0 && Array.IndexOf(Hulls, d) <= 0;
         /// What has to be won to have it: itself, or the part of land vehicles it is like.
         public static string WonBy(DesignPartDef d) => d.like ?? d.id;
         /// Those that are won, one after the other.
-        public static readonly string[] Won = { "tracks", "net", "wedge", "feathers", "longboat", "iron", "dart", "sail", "gifts", "twirlers", "screws", "legs", "peacock", "barrel", "nest", "puff", "smoke", "spring", "barge", "quills" };
+        public static readonly string[] Won = { "tracks", "net", "feathers", "iron", "dart", "sail", "gifts", "twirlers", "screws", "legs", "peacock", "nest", "puff", "smoke", "spring", "quills" };
         /// Can it be slid forward and back? Can it be turned round the body? Is there room for several?
         public static bool Slides(PartSlot s) => s == PartSlot.Weapon || s == PartSlot.Engine || s == PartSlot.Charm;
         public static bool Turns(PartSlot s) => s == PartSlot.Charm;

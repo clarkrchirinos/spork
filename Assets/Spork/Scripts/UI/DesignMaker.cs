@@ -70,7 +70,7 @@ namespace Spork.UI
         public DesignPart Grabbed => grabbed;
         public DesignPartDef Held => held;
         public string Tip => tip.text;
-        public bool Open_(DesignPartDef d) => game.Has(d);
+        public bool Open_(DesignPartDef d) => game.Has(d) && DesignParts.Offered(d);
 
         // ---------- The screen ----------
 
@@ -323,7 +323,7 @@ namespace Spork.UI
         public void Choose(int i)
         {
             LetGo();
-            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.StartersOf(kind, game.Colour)[0]); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
+            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.Plain(kind, game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
             slot = i;
             undo.Clear();
             Rebuild();
@@ -442,7 +442,7 @@ namespace Spork.UI
                 bool more = b > a + 0.004f, less = b < a - 0.004f;
                 UiKit.SetMeter(bars[i], Mathf.Min(a, b), 2f);
                 UiKit.SetMeter(changes[i], more || less ? Mathf.Max(a, b) : 0f, 2f);
-                // (Only of the price a longer bar is a worse one.)
+                // (Only of the build time a longer bar is a worse one.)
                 changeImages[i].color = more != (i == 5) ? new Color(0.85f, 1f, 0.7f) : new Color(0.95f, 0.35f, 0.25f);
             }
             if (kind == 3)
@@ -658,7 +658,7 @@ namespace Spork.UI
 
             var on = grabbed ?? hover;
             tip.text = grabbed != null && off ? OffHelp : on != null ? DesignParts.Slides(on.Def.slot) ? SlideHelp : OnHelp : pointed != null && !Open_(pointed) ? NoPart
-                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : folder == 0 ? kind == 1 || kind == 3 ? HullHelp : BodyHelp : kind == 3 ? LastHelp : Help;
+                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : Slots[folder].slot == PartSlot.Body ? kind == 3 ? HullHelp : BodyHelp : kind == 3 ? LastHelp : Help;
             tip.color = on == null && Design.Missing() != null ? UiKit.Accent : UiKit.Ink;
         }
 

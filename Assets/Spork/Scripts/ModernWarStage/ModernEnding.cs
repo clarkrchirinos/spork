@@ -230,8 +230,9 @@ namespace Spork.ModernWarStage
         string Designed()
         {
             var m = game.data.modern;
-            int Own(int kind) { var from = Design.StartersOf(kind, game.Colour).Select(d => JsonUtility.ToJson(d)).ToList(); return m.Book(kind).Count(d => !from.Contains(JsonUtility.ToJson(d))); }
-            int houses = m.houses.Sum(h => { string first = JsonUtility.ToJson(HouseDesign.Starter((CityKind)h.kind, game.Colour)); return h.pages.Count(p => p != null && JsonUtility.ToJson(p) != first); });
+            // (A page that can't be built yet is nothing you have made.)
+            int Own(int kind) { var from = Design.StartersOf(kind, game.Colour).Select(d => JsonUtility.ToJson(d)).ToList(); return m.Book(kind).Count(d => d.Missing() == null && !from.Contains(JsonUtility.ToJson(d))); }
+            int houses = m.houses.Sum(h => { string first = JsonUtility.ToJson(HouseDesign.Starter((CityKind)h.kind, game.Colour)); return h.pages.Count(p => p != null && p.Missing() == null && JsonUtility.ToJson(p) != first); });
             var said = new List<string>();
             if (Own(0) is int a && a > 0) said.Add(Many(a, "vehicle", "vehicles"));
             if (Own(1) is int b && b > 0) said.Add(Many(b, "boat", "boats"));

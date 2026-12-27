@@ -138,7 +138,7 @@ namespace Spork.UI
                 string name = CityBuildings.Of(k).name.ToLowerInvariant();
                 int price = game.data.modern.House(k)?.Chosen?.Numbers().price ?? CityBuildings.Of(k).price;
                 if (game.city.streets.all.Count == 0) return game.tools.tool == CityTools.Tool.Street ? ("First a street: hold the left button on the square, and pull it outwards.", null) : ("First a street. Press <b>Street</b> at the bottom.", bar.street);
-                if (game.Shells < price) return ($"You need {price - Mathf.FloorToInt(game.Shells)} more shells for a {name}. Your city brings you some every day.", null);
+                if (game.Shells < price) return ($"You need {price - Mathf.FloorToInt(game.Shells)} more shells for a {name}. Your city brings you some every second.", null);
                 if (game.tools.tool == CityTools.Tool.Build && game.tools.kind == k) return ($"Click beside a street. The {name} is green where it can stand.", null);
                 return bar.BuildingsOpen ? ($"Click on the {name}. {why}", bar.CardOf(k)) : ($"Press <b>Buildings</b> at the bottom. {why}", bar.buildings);
             }

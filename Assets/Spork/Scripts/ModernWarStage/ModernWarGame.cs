@@ -112,11 +112,10 @@ namespace Spork.ModernWarStage
             if (data.creature == null || data.creature.sections.Count == 0) data.creature = CreatureDesign.Starter();
             bool first = data.modern == null || data.modern.version == 0 || data.modern.cities.Count == 0;
             if (first) data.modern = ModernSave.Of(data);
-            if (data.modern.book.Count == 0) data.modern.book.AddRange(Design.Starters(Colour));
-            if (data.modern.boats.Count == 0) data.modern.boats.AddRange(Design.BoatStarters(Colour));
-            if (data.modern.aircraft.Count == 0) data.modern.aircraft.AddRange(Design.AirStarters(Colour));
+            data.modern.Renew(Colour);
+            for (int k = 0; k < 3; k++) if (data.modern.Book(k).Count == 0) data.modern.Book(k).Add(Design.Plain(k, Colour));
             foreach (var k in HouseDesign.Kinds)
-                if (data.modern.House(k) == null) data.modern.houses.Add(new HouseBook { kind = (int)k, pages = { HouseDesign.Starter(k, Colour) } });
+                if (data.modern.House(k) == null) data.modern.houses.Add(new HouseBook { kind = (int)k, pages = { HouseDesign.Plain(k, Colour) } });
             var plan = SeaPlan.For(data.map);
             SeaMap.Draw(plan);
             UiKit.tribe = this;
@@ -338,9 +337,9 @@ namespace Spork.ModernWarStage
             look.Land(b.at, b.Info.radius * 0.8f, 8f);
             if (Here != city || hud.lessons.On) { }
             else if (b.kind == CityKind.Home && city.Count(CityKind.Home) == 1 && city.Count(CityKind.Workshop) == 0)
-                hud.events.Add("A <b>Workshop</b> makes shells, and more with homes near it. But nobody likes one right next door.", 30f);
+                hud.events.Add("A <b>Workshop</b> makes 500 shells a second, and more if your people are happy. But nobody likes one right next door.", 30f);
             else if (b.kind == CityKind.Workshop && city.Count(CityKind.Workshop) == 1)
-                hud.events.Add("Workshops are noisy. A <b>Joy place</b> makes people content again. Point at your city's name to see how they feel.", 30f);
+                hud.events.Add("Workshops are noisy. A <b>Joy place</b> makes people happier, and happy people work faster. Point at your city's name to see how they feel.", 30f);
             autoSave.Soon();
         }
 
@@ -424,8 +423,8 @@ namespace Spork.ModernWarStage
             pretend.Near(crowded, dt, day.Night, look, view.focus, Here.old != crowded);
         }
 
-        /// Shells a day of all your cities together.
-        public int ShellsADay() { int all = 0; foreach (var c in cities) if (c.owner == 0 && c.old == null) all += c.ShellsADay(); foreach (var t in towns.Yours) all += t.ShellsADay; return all; }
+        /// Shells a second of all your cities together.
+        public int ShellsASecond() { int all = 0; foreach (var c in cities) if (c.owner == 0 && c.old == null) all += c.ShellsASecond(); foreach (var t in towns.Yours) all += t.ShellsASecond; return all; }
 
         /// Your own city belongs to somebody else for now: nothing can be built there.
         public void Lost_() { tools.Cancel(); hud.bar.CloseCards(); }
@@ -463,7 +462,7 @@ namespace Spork.ModernWarStage
             if (v.helps) { hud.events.Add($"A vehicle of the {pretend.peoples[v.side]}, who came to help, is broken.", 8f, true); return; }
             // (Whoever defends a city of theirs is missed there. Whoever came to rob you should have stayed at home.)
             if (towns.all.Exists(t => t.guards.Contains(v))) civs.Did(Deed.Vehicles, v.side);
-            int found = 10 + Mathf.RoundToInt(v.n.price * 0.3f);
+            int found = Mathf.RoundToInt(v.n.price * 0.3f);
             Shells += found;
             hud.events.Add(v.Air ? $"An aircraft of the {pretend.peoples[v.side]} falls out of the sky. You find {found} shells." : v.Boat ? $"A boat of the {pretend.peoples[v.side]} has sunk{with}. You find {found} shells." : $"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
         }
@@ -572,7 +571,7 @@ namespace Spork.ModernWarStage
             hud.Step(dt);
             map.Step();
             if (Paused) return;
-            foreach (var c in cities) if (c.owner == 0) { float shells = c.Live(dt, DayCycle.DayLength); if (c.old == null) Shells += shells; }
+            foreach (var c in cities) if (c.owner == 0) { float shells = c.Live(dt); if (c.old == null) Shells += shells; }
             if (cities.Exists(c => c.changed)) Tell();
             view.Step(dt);
             Look();

@@ -23,7 +23,7 @@ namespace Spork.ModernWarStage
         }
         public readonly List<Errand> errands = new List<Errand>();
 
-        public const int CityPrice = 200, FeastPrice = 60, BasketPrice = 3;
+        public const int CityPrice = 10000, FeastPrice = 2000, BasketPrice = 100;
         /// How much of presents and of music counts on one day.
         public const float GiftsADay = 0.12f, SongsADay = 0.09f;
         const float Every = 5f, WarnTime = 7f;
@@ -74,7 +74,7 @@ namespace Spork.ModernWarStage
         Vector3 Berth(Vector3 at, Vehicle v) => Fleet.ways.Afloat(at + Quaternion.Euler(0f, Fleet.yours.IndexOf(v) * 137.5f, 0f) * Vector3.forward * 9f);
 
         /// What one trip brings: more from further off.
-        public static int Brings(Town t, Vector3 home) => Mathf.RoundToInt(10f + 0.03f * Far(t.At, home));
+        public static int Brings(Town t, Vector3 home) => Mathf.RoundToInt(400f + 1.2f * Far(t.At, home));
 
         // (True: it is over.)
         bool Trading(Errand e, float dt)
@@ -98,7 +98,7 @@ namespace Spork.ModernWarStage
             int shells = Brings(e.town, e.home);
             game.Shells += shells;
             if (e.v.Boat) game.sounds.War(null, e.v.at, 0.3f, 4f, "Bell");
-            c.shells += shells * 0.5f;
+            c.shells += shells * 0.5f / CityMoney.Dearer;
             Did(Deed.Trade, c.id);
             float before = e.town.trips;
             e.town.trips += 1f;

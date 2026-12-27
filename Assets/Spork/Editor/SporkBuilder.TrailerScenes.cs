@@ -613,7 +613,7 @@ namespace Spork.EditorTools
                 int k = (int)(t / 0.5f), was = (int)((t - dt) / 0.5f);
                 if (k != was)
                 {
-                    if (k == 1) maker.Put(DesignParts.Of("wedge"));
+
                     if (k == 2) maker.Put(DesignParts.Of("tracks"));
                     if (k == 3) maker.Put(DesignParts.Of("net"));
                 }

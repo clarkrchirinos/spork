@@ -67,7 +67,7 @@ namespace Spork.ModernWarStage
                 int have = Many(k), on = Begun(k) - have;
                 return have + on >= want ? $"{many}: {Of(have, want)}. The rest is being built." : $"Put down {many.ToLowerInvariant()}: {Of(have, want)}";
             }
-            string Make(int kind, string what, string tab) => game.fleet.jobs.Exists(j => j.design.kind == kind) ? $"Your {what} is being built" : $"Press Vehicles, then {tab}, and build {(kind == 2 ? "an" : "a")} {what}";
+            string Make(int kind, string what, string tab) => game.fleet.jobs.Exists(j => j.design.kind == kind) ? $"Your {what} is being built" : M.Book(kind).TrueForAll(d => d.Missing() != null) ? $"Press Vehicles, then {tab}, and design {(kind == 2 ? "an" : "a")} {what}" : $"Press Vehicles, then {tab}, and build {(kind == 2 ? "an" : "a")} {what}";
             switch (At)
             {
                 case Goal.City:

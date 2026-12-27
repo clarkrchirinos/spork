@@ -22,6 +22,7 @@ namespace Spork.EditorTools
             var game = Object.FindAnyObjectByType<T>();
             Random.InitState(5);
             typeof(T).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public).Invoke(game, null);
+            if (game is Spork.ModernWarStage.ModernWarGame modern && !plainBooks) Fill(modern);
             return game;
         }
 

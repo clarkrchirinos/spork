@@ -94,17 +94,17 @@ namespace Spork.EditorTools
                     DesignNumbers a = with.Numbers();
                     with.Put(p.id);
                     var b = with.Numbers();
-                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.climb > a.climb, worse = b.speed < a.speed || b.strength < a.strength || b.climb < a.climb || b.price > a.price;
+                    bool better = b.speed > a.speed || b.strength > a.strength || b.reach > a.reach || b.climb > a.climb, worse = b.speed < a.speed || b.strength < a.strength || b.climb < a.climb || b.work > a.work;
                     if (!better || !worse) Say(false, $"{p.name} makes something better and something worse");
                 }
                 Say(true, "every part makes something better and something worse");
                 foreach (var slot in new[] { PartSlot.Body, PartSlot.Moves, PartSlot.Weapon })
                 {
                     var all = DesignParts.All.Where(p => p.slot == slot).ToList();
-                    bool best = all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.climb >= b.climb && a.price <= b.price && a.hit / a.every >= b.hit / b.every));
+                    bool best = all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.climb >= b.climb && a.work <= b.work && a.hit / a.every >= b.hit / b.every));
                     Say(!best, $"no {slot} is the best at everything");
                 }
-                Say(DesignParts.Won.All(id => !DesignParts.Of(id).start) && DesignParts.All.Where(p => !p.start).All(p => DesignParts.Won.Contains(p.id)), $"{DesignParts.All.Count(p => p.start)} of {DesignParts.All.Length} parts are there from the start, all others can be won");
+                Say(DesignParts.Won.All(id => !DesignParts.Of(id).start) && DesignParts.All.Where(p => !p.start && DesignParts.Offered(p)).All(p => DesignParts.Won.Contains(p.id)), $"{DesignParts.All.Count(p => p.start)} of {DesignParts.All.Length} parts are there from the start, all others can be won");
                 Say(Design.Starters(Color.red).All(d => d.Missing() == null && d.parts.All(p => p.Def.start)), "the three designs in the book can be built at once");
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 var v = new GameObject("try").AddComponent<VehicleBody>();
@@ -151,8 +151,7 @@ namespace Spork.EditorTools
                 float time = g.day.time, shells = g.Shells;
                 Vector2 On(float t, float round) => g.cam.WorldToScreenPoint(m.body.transform.TransformPoint(m.body.shape.On(t, round)));
                 void Mouse(Vector2 at, bool ui, bool press, bool down, float wheel = 0f) { m.Mouse(at, ui, press, down, wheel, Vector2.zero, 0.05f); Step(0.05f); }
-                m.Put(DesignParts.Of("wagon"));
-                Say(m.Design.body == 1 && m.Design.In(PartSlot.Weapon).id == "thrower", "another body keeps the parts");
+                Say(!m.Put(DesignParts.Of("wagon")) && m.Design.body == 0, "there is only one body");
                 Say(!m.Put(DesignParts.Of("tracks")), "a part that isn't won yet stays on the shelf");
                 m.Put(DesignParts.Of("rattler"));
                 Say(m.Design.In(PartSlot.Weapon).id == "rattler" && m.Design.parts.Count(p => p.Def.slot == PartSlot.Weapon) == 1, "a new weapon takes the place of the old one");
@@ -190,7 +189,7 @@ namespace Spork.EditorTools
                 for (int i = 0; i < 40; i++) m.Undo();
                 Say(JsonUtility.ToJson(m.Design) == JsonUtility.ToJson(Design.First(g.Colour)), "undone all the way it is as it was");
                 m.Choose(3);
-                Say(g.data.modern.book.Count == 4 && m.Design.Missing() == null, $"a new page: {m.Design.name}");
+                Say(g.data.modern.book.Count == 4 && m.Design.parts.Count == 0, $"a new page: {m.Design.name}");
                 Say(g.day.time == time && Mathf.Abs(g.Shells - shells) < 0.01f, "the world stands still meanwhile");
                 g.Escape();
                 Say(!m.IsOpen && g.hud.canvas.enabled && g.hud.bar.VehiclesOpen, "Escape leads back, with the row of designs open");
@@ -206,7 +205,7 @@ namespace Spork.EditorTools
         {
             StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true);
             var g = StartStage<ModernWarGame>(ModernScenePath);
-            g.Shells = 5000;
+            g.Shells = 200000;
             PullAll(g, 6);
             if (!PutSomewhere(g, CityKind.Yard)) throw new System.Exception("no room for a yard");
             for (int i = 0; i < homes; i++) PutSomewhere(g, CityKind.Home);
@@ -411,8 +410,10 @@ namespace Spork.EditorTools
                 Say(sails >= 40f && sails < 200f, $"there are {sails:0} s to get ready (at least 40)");
                 Say(r.raiders.Count == 1 && g.world.Depth(r.raiders[0].at.x, r.raiders[0].at.z) < 0.4f, "somebody lands on the beach");
                 shells = g.Shells;
-                for (float t = 0f; t < 260f && r.raiders.Count > 0 && r.raiders[0].order != Vehicle.Order.Leave; t += 0.1f) g.Step(0.1f);
-                Say(g.Shells < shells && g.city.hall >= 0.2f && g.city.Hall != null, $"nobody stops them: they take {shells - g.Shells:0} shells, the hall is at {g.city.hall:0.00}: " + g.hud.events.Last);
+                float taken = 0f;
+                for (float t = 0f; t < 260f && r.raiders.Count > 0 && r.raiders[0].order != Vehicle.Order.Leave; t += 0.1f) { float had_ = g.Shells; g.Step(0.1f); taken = Mathf.Max(taken, had_ - g.Shells); }
+                // (Meanwhile the city goes on making more.)
+                Say(taken > Mathf.Min(4000f, shells * 0.25f) - 100f && taken < 4100f && g.city.hall >= 0.2f && g.city.Hall != null, $"nobody stops them: they take {taken:0} shells, the hall is at {g.city.hall:0.00}: " + g.hud.events.Last);
                 for (float t = 0f; t < 260f && r.Going; t += 0.1f) g.Step(0.1f);
                 Say(!r.Going && f.others.Count == 0 && m.raids == 1 && m.raidIn > Raids.Between - 20f, $"they go home, and the next ones come in {m.raidIn:0} s");
                 Pass(g, 100f);
@@ -494,11 +495,11 @@ namespace Spork.EditorTools
                     for (int i = 0; i < 6; i++) Render(g.cam, Path.Combine(outDir, "vehicle-" + name + ".png"));
                 }
                 g.data.modern.parts.AddRange(new[] { "tracks", "net", "wedge" });
-                foreach (var (page, folder) in new[] { (0, 0), (1, 2), (2, 5), (0, DesignMaker.Paint) })
+                foreach (var (page, folder) in new[] { (0, 0), (1, 1), (2, 4), (0, DesignMaker.Paint) })
                 {
                     g.OpenMaker(page);
                     g.maker.OpenFolder(folder);
-                    if (folder == DesignMaker.Paint) { g.maker.Put(DesignParts.Of("wedge")); g.maker.Put(DesignParts.Of("tracks")); g.maker.Put(DesignParts.Of("net")); g.maker.yaw = 150f; }
+                    if (folder == DesignMaker.Paint) { g.maker.Put(DesignParts.Of("tracks")); g.maker.Put(DesignParts.Of("net")); g.maker.yaw = 150f; }
                     g.Step(1f);
                     Shot("maker-" + page + "-" + folder, g.maker.canvas);
                     g.maker.Finish();

@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Spork.Menu;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Spork.EditorTools
@@ -70,6 +72,60 @@ namespace Spork.EditorTools
             File.WriteAllBytes(MenuArtDir + "/Planet.png", tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             Object.DestroyImmediate(rough);
+        }
+
+        /// The material of the solid asteroid (SpaceRock), which the game loads by name.
+        [MenuItem("Spork/Build Asteroid Look")]
+        public static void MakeAsteroidLook()
+        {
+            string path = Root + "/Resources/Look/Asteroid.mat";
+            var shader = SeaShader("Asteroid");
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) AssetDatabase.CreateAsset(new Material(shader), path);
+            else m.shader = shader;
+            AssetDatabase.SaveAssets();
+        }
+
+        /// Not a check: pictures of the asteroid (whole, cracking, broken) in the light of space, of dawn and of the sea.
+        public static void ShowAsteroid()
+        {
+            MakeAsteroidLook();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var mesh = Spork.Menu.SpaceRock.Whole;
+            Debug.Log($"[Spork] asteroid made in {watch.ElapsedMilliseconds} ms: {mesh.vertexCount} corners, pieces {string.Join(", ", Enumerable.Range(0, 3).Select(i => Spork.Menu.SpaceRock.Piece(i).vertexCount))}");
+            var cam = new GameObject("cam").AddComponent<Camera>();
+            cam.transform.position = new Vector3(0f, 0f, -10f);
+            cam.orthographic = true; cam.orthographicSize = 1.8f; cam.aspect = 16f / 9f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.08f, 0.2f);
+            Material M(Vector3 l, Color sun, Color sky, float heat, float crack, float wet)
+            {
+                var m = new Material(AssetDatabase.LoadAssetAtPath<Material>(Root + "/Resources/Look/Asteroid.mat"));
+                m.SetVector("_Light", l); m.SetColor("_Sun", sun); m.SetColor("_Sky", sky); m.SetFloat("_Heat", heat); m.SetFloat("_Crack", crack); m.SetFloat("_Wet", wet);
+                return m;
+            }
+            Vector3 space = new Vector3(-0.6f, 0.55f, 0.55f), under = new Vector3(-0.25f, 0.85f, 0.45f);
+            Color s1 = new Color(1.7f, 1.5f, 1.35f), s2 = new Color(0.13f, 0.08f, 0.2f), u1 = new Color(0.75f, 1.12f, 1.25f), u2 = new Color(0.09f, 0.22f, 0.32f);
+            var mats = new[] { M(space, s1, s2, 0f, 0f, 0f), M(space, s1, s2, 0.95f, 0f, 0f), M(under, u1, u2, 0f, 0f, 1f), M(under, u1, u2, 0f, 0.9f, 1f) };
+            for (int i = 0; i < 4; i++)
+            {
+                var t = Spork.Menu.SpaceRock.Make("rock", null, mesh, mats[i]);
+                t.position = new Vector3(-2.4f + 1.6f * i, 0.85f, 0f);
+                t.localScale = Vector3.one * 1.8f;
+                t.rotation = i == 3 ? Quaternion.identity : Quaternion.Euler(40f * i, 70f * i, 0f);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var t = Spork.Menu.SpaceRock.Make("piece", null, Spork.Menu.SpaceRock.Piece(i), mats[2]);
+                t.position = new Vector3(-2.2f + 1.7f * i, -0.85f, 0f);
+                t.localScale = Vector3.one * 2f;
+                t.rotation = Quaternion.Euler(i == 1 ? 75f : 10f, i == 0 ? 95f : i == 2 ? -95f : 0f, 0f);
+            }
+            var chip = Spork.Menu.SpaceRock.Make("chip", null, Spork.Menu.SpaceRock.Chip, mats[2]);
+            chip.position = new Vector3(2.7f, -0.85f, 0f);
+            Render(cam, Path.GetFullPath("Logs/previews/asteroid-rock.png"));
+            Debug.Log("[Spork] asteroid shown");
         }
 
         static string RockMap(int piece) => CutsceneArtDir + (piece == 0 ? "/AsteroidMap.png" : "/PieceMap" + piece + ".png");

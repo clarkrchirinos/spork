@@ -35,9 +35,11 @@ namespace Spork.Menu
         /// Where the rock stops sinking, in deep open water (and breaks).
         public static readonly Vector3 Bottom = new Vector3(0f, -27f, 25f);
         static readonly Vector3 SkyCam = new Vector3(0f, 7f, -40f), DiveCam = new Vector3(0f, -7f, -6f), FloorCam = new Vector3(0f, -22f, 6f);
-        /// Where each piece sits in the whole rock (picture space, -0.5 to 0.5), if the game does not say.
-        static readonly Vector2[] PieceAt = { new Vector2(-0.2f, 0.18f), new Vector2(0f, -0.2f), new Vector2(0.2f, 0.05f) };
-        static readonly float[] PieceSpin = { -70f, 85f, 40f };
+        /// How far each piece turns its hollow side toward the viewer, and how much it rolls meanwhile (degrees).
+        const float PieceTurn = 34f;
+        static readonly float[] PieceRoll = { 24f, -18f, -28f };
+        /// The rock tumbles about this as it flies, and comes to rest the way it will break.
+        static readonly Vector3 Tumble = new Vector3(0.75f, 0.5f, 0.35f).normalized;
 
         public static readonly Color SpaceDark = new Color(0.02f, 0.015f, 0.05f),
             Shallow = new Color(0.06f, 0.36f, 0.55f), Deep = new Color(0.025f, 0.17f, 0.32f);
@@ -59,7 +61,7 @@ namespace Spork.Menu
 
         public Camera cam;
         public PlanetView planet;
-        public Transform asteroid, cracks, fireball, trail, glint, puff, plume, ripple, surface;
+        public Transform asteroid, fireball, trail, glint, puff, plume, ripple, surface;
         public readonly Transform[] pieces = new Transform[3];
         public CellBody cell;
         public MenuSounds sounds;
@@ -70,7 +72,7 @@ namespace Spork.Menu
         public bool underwater;
 
         Transform space, sea, view;
-        Material sky, water, seaMat, fireMat, capMat, rockMat;
+        Material sky, water, seaMat, fireMat, capMat, rockMat, pieceMat;
         readonly Material[] splash = new Material[3];
         readonly List<Material> own = new List<Material>();
         Camera hidden;
@@ -97,7 +99,7 @@ namespace Spork.Menu
         public const float DustLife = 3f;
         public readonly List<Dust> dust = new List<Dust>();
 
-        readonly List<Bit> drops = new List<Bit>(), bubbles = new List<Bit>();
+        readonly List<Bit> drops = new List<Bit>(), bubbles = new List<Bit>(), chips = new List<Bit>();
         float bubbleDebt;
         readonly System.Random rng = new System.Random(3);
 
@@ -214,23 +216,33 @@ namespace Spork.Menu
             for (int i = 0; i < 90; i++)
                 bubbles.Add(new Bit { t = MenuArt.Card("bubble", sea, bubbleMat, g.bubbleMaterial != null ? null : MenuArt.Dot, Color.white, 10) });
 
-            // ---- The asteroid, its fire, its cracks and its pieces ----
+            // ---- The asteroid, its fire and its pieces ----
             fireMat = Own(Cell.Sea.Look("Fire"));
             capMat = Own(fireMat);
             capMat.SetFloat("_Head", 1f);
             fireball = MenuArt.Card("Fireball", transform, capMat, null, TrailRed, -1);
             trail = MenuArt.Card("Fire trail", transform, fireMat, null, TrailRed, -2);
-            rockMat = g.asteroidMaterial != null ? Own(g.asteroidMaterial) : null;
-            asteroid = MenuArt.Card("Asteroid", transform, rockMat != null ? rockMat : flat, rockMat != null ? null : MenuArt.Dot, Color.white, 0);
-            // The cracks run along the seams between the pieces (made from the piece pictures), so it breaks where it cracked.
-            cracks = MenuArt.Card("Glowing cracks", asteroid, flat, g.crackTexture != null ? (Texture)g.crackTexture : MenuArt.Cracks, new Color(2.6f, 0.95f, 0.3f, 0f), 1);
-            cracks.localPosition = new Vector3(0f, 0f, -0.01f);
+            // (Its shape is worked out in the background while the scene is still out in space.)
+            SpaceRock.Prepare();
+            rockMat = Own(Cell.Sea.Look("Asteroid"));
+            asteroid = SpaceRock.Make("Asteroid", transform, null, rockMat);
+            // It breaks along the seams that glowed, into the same rock in three pieces, and a few chips.
+            pieceMat = Own(rockMat);
+            Light(pieceMat, SunSea, SeaLight, SeaShade);
+            pieceMat.SetFloat("_Wet", 1f);
             for (int i = 0; i < 3; i++)
             {
-                var m = g.pieceMaterials != null && i < g.pieceMaterials.Length && g.pieceMaterials[i] != null ? Own(g.pieceMaterials[i]) : null;
-                if (m != null) Light(m, SunSea, SeaLight, SeaShade);
-                pieces[i] = MenuArt.Card("Piece " + (i + 1), transform, m != null ? m : flat, m != null ? null : MenuArt.Dot, Color.white, 0);
+                pieces[i] = SpaceRock.Make("Piece " + (i + 1), transform, null, pieceMat);
                 pieces[i].gameObject.SetActive(false);
+            }
+            var chipRng = new System.Random(8);
+            for (int i = 0; i < 16; i++)
+            {
+                float R() => (float)chipRng.NextDouble();
+                float a = (i + R()) * Mathf.PI / 8f;
+                var chip = SpaceRock.Make("chip", transform, SpaceRock.Chip, pieceMat);
+                chip.gameObject.SetActive(false);
+                chips.Add(new Bit { t = chip, v = new Vector3(Mathf.Cos(a), Mathf.Sin(a), R() - 0.5f) * (2.2f + 4.2f * R()), size = 0.22f + 0.6f * R() * R(), life = R() * 360f });
             }
             puff = MenuArt.Card("Glow puff", transform, flat, MenuArt.Dot, new Color(2.6f, 1.8f, 1f, 0f), 3);
             // The dust cloud: soft puffs all round the rock, spreading out when it cracks.
@@ -307,6 +319,15 @@ namespace Spork.Menu
             rock.SetColor("_Sky", shade);
         }
 
+        bool shaped;
+
+        void ShapeRock()
+        {
+            shaped = true;
+            asteroid.GetComponent<MeshFilter>().sharedMesh = SpaceRock.Whole;
+            for (int i = 0; i < 3; i++) pieces[i].GetComponent<MeshFilter>().sharedMesh = SpaceRock.Piece(i);
+        }
+
         Transform Child(string name)
         {
             var t = new GameObject(name).transform;
@@ -365,6 +386,7 @@ namespace Spork.Menu
         void Pose(float t, float dt)
         {
             bool inSpace = t < ApproachEnd;
+            if (!shaped && (t >= SpaceEnd || SpaceRock.IsReady)) ShapeRock();
             space.gameObject.SetActive(inSpace);
             sea.gameObject.SetActive(!inSpace);
             if (inSpace) planet.Step(dt);
@@ -452,16 +474,16 @@ namespace Spork.Menu
                 // Red hot as it falls; the water cools it.
                 rockMat.SetFloat("_Heat", t < EntryEnd ? fireGlow : 0.85f * (1f - S(EntryEnd + 0.8f, SinkEnd - 1.2f, t)));
                 rockMat.SetVector("_HeatDir", OnScreen(fire ? fireDir : Vector3.down));
+                rockMat.SetFloat("_Wet", underwater ? 1f : 0f);
+                rockMat.SetFloat("_Crack", t >= SinkEnd && t < BreakAt ? Mathf.InverseLerp(SinkEnd, BreakAt, t) * (0.93f + 0.07f * Mathf.Sin(t * 30f)) : 0f);
             }
 
-            // The asteroid always faces the camera, turning slowly as it tumbles.
+            // The asteroid tumbles as it falls, and turns slower and slower as it sinks.
             scale = rockSize;
             asteroid.gameObject.SetActive(rockShown && !(inSpace == false && !underwater && rock.y < -0.5f));
             asteroid.localPosition = rock;
             asteroid.localScale = Vector3.one * rockSize;
-            MenuArt.Face(asteroid, cam, t * (t < EntryEnd ? 40f : 6f));
-            float crackK = t >= SinkEnd && t < BreakAt ? Mathf.InverseLerp(SinkEnd, BreakAt, t) : 0f;
-            MenuArt.Tint(cracks, new Color(2.6f, 0.95f, 0.3f, crackK * crackK * (0.8f + 0.2f * Mathf.Sin(t * 30f))));
+            asteroid.rotation = cam.transform.rotation * RockTurn(t);
 
             // The far-off glint, then the fire trail.
             float g = t < SpaceEnd ? S(1.5f, 3.5f, t) : 1f - Mathf.Clamp01((t - SpaceEnd) * 2f);
@@ -548,6 +570,9 @@ namespace Spork.Menu
                 water.SetColor("_Down", c * 0.5f);
             }
         }
+
+        /// How the rock is turned at a time, as seen.
+        static Quaternion RockTurn(float t) => Quaternion.AngleAxis(t < EntryEnd ? t * 62f : (1f - Mathf.InverseLerp(EntryEnd, BreakAt, t)) * (1f - Mathf.InverseLerp(EntryEnd, BreakAt, t)) * -150f, Tumble);
 
         /// Which way a direction in the cutscene points on the screen.
         Vector4 OnScreen(Vector3 dir)
@@ -671,15 +696,23 @@ namespace Spork.Menu
                 pieces[i].gameObject.SetActive(broken);
                 if (!broken) continue;
                 // Each piece starts where it sits in the whole rock (same size, same turn), then drifts outward, turning.
-                var at = game != null && game.pieceCentres != null && i < game.pieceCentres.Length && game.pieceCentres[i] != Vector2.zero ? game.pieceCentres[i] : PieceAt[i];
-                float turn = t * 6f;
-                var flat = (Vector2)(Quaternion.Euler(0f, 0f, turn) * at);
+                var turn = cam.transform.rotation * RockTurn(BreakAt);
+                var sits = turn * SpaceRock.Centre(i) * scale;
                 var camT = cam.transform;
-                var outward = transform.InverseTransformDirection(camT.right * flat.x + camT.up * flat.y).normalized;
-                var toCam = transform.InverseTransformDirection(-camT.forward);
-                pieces[i].localPosition = Bottom + outward * 4f * spread + toCam * 0.6f * spread + Vector3.down * 0.8f * spread;
+                var outward = Vector3.ProjectOnPlane(sits, camT.forward).normalized;
+                pieces[i].localPosition = Bottom + sits + outward * 3.6f * spread - camT.forward * 0.6f * spread + Vector3.down * 0.8f * spread;
                 pieces[i].localScale = Vector3.one * scale;
-                MenuArt.Face(pieces[i], cam, turn + PieceSpin[i] * spread);
+                pieces[i].rotation = Quaternion.AngleAxis(PieceTurn * spread, Vector3.Cross(outward, camT.forward)) * Quaternion.AngleAxis(PieceRoll[i] * spread, camT.forward) * turn;
+            }
+            // The broken edges glow for a moment.
+            pieceMat.SetFloat("_Crack", broken ? 1f - S(0.1f, 1.1f, since) : 0f);
+            foreach (var c in chips)
+            {
+                c.t.gameObject.SetActive(broken);
+                if (!broken) continue;
+                c.t.localPosition = Bottom + cam.transform.rotation * (c.v * (0.25f + spread)) + Vector3.down * 0.35f * since * since;
+                c.t.localScale = Vector3.one * c.size;
+                c.t.rotation = Quaternion.Euler(c.life + since * 70f, c.life * 2f, since * 50f);
             }
             puff.gameObject.SetActive(broken && since < 0.7f);
             if (puff.gameObject.activeSelf)

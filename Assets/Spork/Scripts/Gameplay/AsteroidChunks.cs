@@ -18,10 +18,9 @@ namespace Spork.Gameplay
         public Transform chunk;
         public float Radius => Size * 0.27f;
         Transform card, glow;
-        /// Where the middle of the rock is in its picture (the drawing isn't centred).
-        Vector2 middle;
         Renderer glowR;
         Vector3 drift;
+        bool soon;
         float roll, spin, age, nextTry = TryGap;
 
         class Crumb { public Transform t; public Renderer dust; public Vector3 v; public float size, spin, roll, age; }
@@ -29,28 +28,24 @@ namespace Spork.Gameplay
         public int Crumbs => crumbs.Count;
 
         CellStageGame game;
-        Material[] rocks;
+        /// The asteroid's own rock (see SpaceRock), lit from above, softly, as things are in the water.
+        Material rock;
 
         public void Init(CellStageGame g)
         {
             game = g;
-            var from = g.pieceMaterials ?? new Material[0];
-            rocks = new Material[from.Length];
-            for (int i = 0; i < from.Length; i++)
-            {
-                if (from[i] == null) continue;
-                // Lit from above, softly, as things are in the water.
-                rocks[i] = new Material(from[i]) { name = "Asteroid chunk " + i };
-                rocks[i].SetVector("_Light", new Vector4(-0.55f, 0.7f, 0.5f, 0f));
-                rocks[i].SetColor("_Sun", new Color(1.15f, 1.2f, 1.2f));
-                rocks[i].SetColor("_Sky", new Color(0.24f, 0.26f, 0.36f));
-            }
+            Menu.SpaceRock.Prepare();
+            rock = new Material(Sea.Look("Asteroid")) { name = "Asteroid chunk" };
+            rock.SetVector("_Light", new Vector4(-0.55f, 0.7f, 0.5f, 0f));
+            rock.SetColor("_Sun", new Color(0.62f, 0.98f, 1.1f));
+            rock.SetColor("_Sky", new Color(0.09f, 0.21f, 0.31f));
+            rock.SetFloat("_Wet", 0.6f);
             NewPool();
         }
 
         void OnDestroy()
         {
-            if (rocks != null) foreach (var m in rocks) if (m != null) CellAssets.Kill(m);
+            if (rock != null) CellAssets.Kill(rock);
         }
 
         /// The parts one could leave: not found yet, and not already lying about.
@@ -67,11 +62,14 @@ namespace Spork.Gameplay
         {
             Clear();
             nextTry = TryGap;
-            if (Random.value < FirstChance) DriftIn();
+            // (In play, it waits until the rock's shape has been worked out.)
+            soon = Random.value < FirstChance;
+            if (soon && (Menu.SpaceRock.IsReady || !Application.isPlaying)) { soon = false; DriftIn(); }
         }
 
         public void Clear()
         {
+            soon = false;
             if (chunk != null) CellAssets.Kill(chunk.gameObject);
             chunk = null;
             foreach (var c in crumbs) if (c.t != null) CellAssets.Kill(c.t.gameObject);
@@ -105,21 +103,14 @@ namespace Spork.Gameplay
             at.y = 0.3f;
             chunk.position = at;
             glow = Blob(chunk, "glow", Ember, out glowR);
-            int which = rocks.Length > 0 ? Random.Range(0, rocks.Length) : -1;
-            middle = game.pieceCentres != null && which >= 0 && which < game.pieceCentres.Length ? game.pieceCentres[which] : Vector2.zero;
-            card = FoodSpawner.Card(chunk, which >= 0 && rocks[which] != null ? rocks[which] : game.stoneMaterial, Size, 0f);
+            card = Menu.SpaceRock.Make("rock", chunk, Menu.SpaceRock.Piece(Random.Range(0, 3)), rock);
+            card.localScale = Vector3.one * Size;
             drift = Vector3.zero;
             roll = Random.Range(0f, 360f);
             spin = Random.Range(8f, 16f) * (Random.value < 0.5f ? -1f : 1f);
             age = 0f;
             Show();
             return chunk;
-        }
-
-        Material Rock()
-        {
-            var m = rocks.Length > 0 ? rocks[Random.Range(0, rocks.Length)] : null;
-            return m != null ? m : game.stoneMaterial;
         }
 
         Transform Blob(Transform parent, string name, Color c, out Renderer r)
@@ -139,9 +130,9 @@ namespace Spork.Gameplay
 
         void Show()
         {
-            card.rotation = Facing * Quaternion.Euler(0f, 0f, roll);
-            // It turns about its own middle.
-            card.position = chunk.position + Vector3.up * 0.1f - card.rotation * new Vector3(middle.x, middle.y, 0f) * Size;
+            // It tumbles slowly about its own middle.
+            card.rotation = Facing * Quaternion.Euler(roll * 0.6f, roll * 0.35f, roll);
+            card.position = chunk.position + Vector3.up * 0.1f;
             glow.rotation = Facing;
             glow.localScale = Vector3.one * Size * (1.15f + 0.06f * Mathf.Sin(age * 2f));
         }
@@ -156,6 +147,7 @@ namespace Spork.Gameplay
         public void Step(float dt)
         {
             StepCrumbs(dt);
+            if (soon && Menu.SpaceRock.IsReady) { soon = false; DriftIn(); }
             if (chunk == null)
             {
                 nextTry -= dt;
@@ -191,7 +183,7 @@ namespace Spork.Gameplay
                 float a = i * 2.4f;
                 var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
                 var c = new Crumb { size = dust ? Random.Range(1.8f, 3f) : Random.Range(0.45f, 1.25f), v = dir * Random.Range(1.2f, dust ? 2.4f : 4.8f), spin = Random.Range(-220f, 220f), roll = Random.value * 360f };
-                c.t = dust ? Blob(transform, "dust", Dust, out c.dust) : FoodSpawner.Card(transform, Rock(), c.size, 0f);
+                c.t = dust ? Blob(transform, "dust", Dust, out c.dust) : Menu.SpaceRock.Make("crumb", transform, Menu.SpaceRock.Chip, rock);
                 c.t.position = at + dir * Random.Range(0.1f, Radius * 0.8f) + Vector3.up * (dust ? 0f : 0.2f);
                 crumbs.Add(c);
             }
@@ -220,7 +212,7 @@ namespace Spork.Gameplay
                 c.v *= Mathf.Exp(-2.4f * dt);
                 c.t.position += c.v * dt;
                 c.roll += c.spin * dt;
-                c.t.rotation = Facing * Quaternion.Euler(0f, 0f, c.roll);
+                c.t.rotation = Facing * (c.dust != null ? Quaternion.Euler(0f, 0f, c.roll) : Quaternion.Euler(c.roll * 0.7f, c.roll * 0.4f, c.roll));
                 // Bits shrink to nothing; dust spreads and fades.
                 c.t.localScale = Vector3.one * c.size * (c.dust != null ? 0.7f + k : 1f - k * k);
                 if (c.dust != null) CellAssets.Tint(c.dust, new Color(Dust.r, Dust.g, Dust.b, Dust.a * (1f - k)));

@@ -547,17 +547,23 @@ namespace Spork.CreatureStage
             foreach (var kv in squares)
             {
                 var combine = new CombineInstance[kv.Value.Count];
-                var colors = new List<Color>();
+                int corners = 0, next = 0;
+                foreach (var p in kv.Value) corners += p.mesh.vertexCount;
+                var colors = new Color[corners];
                 // What each piece is, for the ground's shader: how it moves in the wind, and whether it is leaves.
-                var kinds = new List<Vector2>();
+                var kinds = new Vector2[corners];
                 for (int i = 0; i < combine.Length; i++)
                 {
                     var p = kv.Value[i];
                     combine[i] = new CombineInstance { mesh = p.mesh, transform = p.at.localToWorldMatrix };
                     var c = linear ? p.color.linear : p.color;
-                    if (p.at.name == "leaves") crowns.Add(new Crown { at = p.at.position, turn = p.at.rotation, size = p.at.lossyScale, which = p.mesh.name[p.mesh.name.Length - 1] - '0', color = p.color });
-                    var kind = p.at.name switch { "leaves" => new Vector2(0.5f, 1f), "trunk" => new Vector2(0.5f, 0f), "tuft" => new Vector2(1f, 0f), _ => Vector2.zero };
-                    for (int v = p.mesh.vertexCount; v > 0; v--) { colors.Add(c); kinds.Add(kind); }
+                    string part = p.at.name;
+                    if (part == "leaves") crowns.Add(new Crown { at = p.at.position, turn = p.at.rotation, size = p.at.lossyScale, which = p.mesh.name[p.mesh.name.Length - 1] - '0', color = p.color });
+                    var kind = part switch { "leaves" => new Vector2(0.5f, 1f), "trunk" => new Vector2(0.5f, 0f), "tuft" => new Vector2(1f, 0f), _ => Vector2.zero };
+                    int many = p.mesh.vertexCount;
+                    System.Array.Fill(colors, c, next, many);
+                    System.Array.Fill(kinds, kind, next, many);
+                    next += many;
                 }
                 var mesh = new Mesh { name = $"{name} {kv.Key.Item1},{kv.Key.Item2}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 mesh.CombineMeshes(combine, true, true);

@@ -114,7 +114,7 @@ namespace Spork.EditorTools
                 Discovery show = null;
                 void Until(System.Func<bool> ready, float most) { for (float t = 0f; t < most && !ready(); t += dt) war.Step(dt); }
                 var scenes = EditorBuildSettings.scenes;
-                Expect("the war stage is in the build, right after the tribe stage", scenes.Length == 6 && scenes[4].path == TribeScenePath && scenes[5].path == WarScenePath && scenes[5].enabled);
+                Expect("the war stage is in the build, right after the tribe stage, and the modern one after it", scenes.Length == 7 && scenes[6].path == ModernScenePath && scenes[6].enabled && scenes[4].path == TribeScenePath && scenes[5].path == WarScenePath && scenes[5].enabled);
 
                 // ---------- The scenes, with every kind of chief ----------
                 foreach (var (name, design, grip) in WarChiefs())

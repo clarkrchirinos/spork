@@ -163,7 +163,8 @@ namespace Spork.ModernWarStage
                     var p = on(u, v);
                     var n = Vector3.Cross(on(Mathf.Min(1f, u + e), v) - on(Mathf.Max(0f, u - e), v), on(u, Mathf.Min(1f, v + e)) - on(u, Mathf.Max(0f, v - e)));
                     var away = p - inside(v);
-                    if (n.sqrMagnitude < 1e-14f) n = away;
+                    // (Of small things the cross is so tiny that normalizing it would give nothing at all, and they would be black.)
+                    n = n.sqrMagnitude < 1e-14f ? away : n * 1e5f;
                     Point(p, Vector3.Dot(n, away) < 0f ? -n : n, 0f, new Vector2(p.z, p.y));
                 }
             for (int j = 0; j < along; j++)

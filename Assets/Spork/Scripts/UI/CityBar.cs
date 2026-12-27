@@ -13,7 +13,7 @@ namespace Spork.UI
     /// line above that says what can be done just now. And at the top left the city's name, its face and its shells.
     public class CityBar
     {
-        class Card { public CityKind kind; public Button button; public Image picture; public Text price, count; public PointerOver over; }
+        class Card { public CityKind kind; public Button button, design; public Image picture; public Text price, count; public PointerOver over, overDesign; public string shown; }
         /// A page of the book of designs.
         class Page { public Button button, change; public Image picture, shell; public Text name, price, plus; public PointerOver over, overChange; }
         /// Beside the designs: land vehicles or boats.
@@ -22,7 +22,7 @@ namespace Spork.UI
         int kind;
         readonly Dictionary<string, Sprite> photos = new Dictionary<string, Sprite>();
 
-        const float Wide = 172f, High = 54f, Gap = 8f, CardWide = 138f, CardHigh = 176f;
+        const float Wide = 172f, High = 54f, Gap = 8f, CardWide = 138f, Narrow = 121f, CardHigh = 176f;
         static readonly Color Sky = new Color(0.35f, 0.62f, 0.68f), Dark = new Color(0.3f, 0.19f, 0.12f), Short = new Color(1f, 0.5f, 0.43f);
 
         readonly ModernWarGame game;
@@ -34,7 +34,7 @@ namespace Spork.UI
         readonly List<Card> cards = new List<Card>();
         readonly List<Page> pages = new List<Page>();
         readonly RectTransform pulled;
-        bool pictured;
+
         int shownFace = -1;
 
         /// How far down the panel at the top left reaches.
@@ -46,6 +46,7 @@ namespace Spork.UI
         public Button TabOf(int of) => tabs[of];
         public Button ChangeOf(int i) => pages[i].change;
         public Button CardOf(CityKind k) => cards.Find(c => c.kind == k).button;
+        public Button DesignOf(CityKind k) => cards.Find(c => c.kind == k).design;
         public string Hint => hintBox.gameObject.activeSelf ? hint.text : "";
         public string ShellWords => shells.text;
         public int Face => shownFace;
@@ -68,10 +69,10 @@ namespace Spork.UI
             vehicles = Bar(2, "Vehicles", () => { if (VehiclesOpen) CloseCards(); else OpenVehicles(); });
             take = Bar(3, "Take away", () => Press(CityTools.Tool.Take));
 
-            var kinds = CityBuildings.Shown;
-            float wide = kinds.Length * (CardWide + Gap) + Gap;
+            var kinds = CityBuildings.Shown.Append(CityKind.Hall).ToArray();
+            float wide = kinds.Length * (Narrow + Gap) + Gap;
             row = UiKit.Box(canvas, "Cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
-            for (int i = 0; i < kinds.Length; i++) Make(kinds[i], Gap + i * (CardWide + Gap));
+            for (int i = 0; i < kinds.Length; i++) Make(kinds[i], Gap + i * (Narrow + Gap));
             row.gameObject.SetActive(false);
             wide = Design.Book * (CardWide + Gap) + Gap;
             shelf = UiKit.Box(canvas, "Vehicle cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
@@ -146,13 +147,13 @@ namespace Spork.UI
         {
             var info = CityBuildings.Of(kind);
             var c = new Card { kind = kind };
-            c.button = UiKit.Btn(row, info.name, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { CloseCards(); game.tools.Pick(CityTools.Tool.Build, kind); });
+            c.button = UiKit.Btn(row, info.name, "", 16, UiKit.ButtonBg, UiKit.Ink, () => { if (kind == CityKind.Hall) { if (game.NewHall() == null) CloseCards(); return; } CloseCards(); game.tools.Pick(CityTools.Tool.Build, kind); });
             c.button.navigation = new Navigation { mode = Navigation.Mode.None };
             c.over = c.button.gameObject.AddComponent<PointerOver>();
-            Put(c.button, x, Gap, CardWide, CardHigh);
+            Put(c.button, x, Gap, Narrow, CardHigh);
             var well = UiKit.Box(c.button.transform, "well", Sky, UiKit.Round);
             well.raycastTarget = false;
-            Put(well, 9f, 9f, CardWide - 18f, 102f);
+            Put(well, 9f, 9f, Narrow - 18f, 102f);
             well.gameObject.AddComponent<Mask>();
             c.picture = Picture(well.transform, null);
             c.picture.preserveAspect = false;
@@ -164,11 +165,16 @@ namespace Spork.UI
                 Put(t, px, py, pw, 26f);
                 return t;
             }
-            Say(info.name, 17, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold, 2f, 113f, CardWide - 4f);
+            Say(info.name, 17, UiKit.Ink, TextAnchor.MiddleCenter, FontStyle.Bold, 2f, 113f, Narrow - 4f);
             Put(Picture(c.button.transform, Pictures.Of(Good.Shell)), 12f, 142f, 24f, 24f);
             c.price = Say(info.price.ToString(), 17, UiKit.Ink, TextAnchor.MiddleLeft, FontStyle.Bold, 39f, 141f, 40f);
-            c.count = Say("", 14, UiKit.Muted, TextAnchor.MiddleRight, FontStyle.Normal, 70f, 141f, CardWide - 82f);
+            c.count = Say("", 14, UiKit.Muted, TextAnchor.MiddleRight, FontStyle.Normal, 62f, 141f, Narrow - 72f);
             cards.Add(c);
+            if (!HouseDesign.Can(kind)) return;
+            c.design = UiKit.Btn(c.button.transform, "Design", "Design", 14, UiKit.Panel, UiKit.Ink, () => game.OpenHouseMaker(kind));
+            c.design.navigation = new Navigation { mode = Navigation.Mode.None };
+            c.overDesign = c.design.gameObject.AddComponent<PointerOver>();
+            Put(c.design, Narrow - 71f, 11f, 60f, 28f);
         }
 
         void MakePage(int n, float x)
@@ -256,13 +262,22 @@ namespace Spork.UI
             if (game.tools.tool == t) game.tools.Cancel(); else game.tools.Pick(t);
         }
 
-        void OpenCards()
+        void OpenCards() { if (BuildingsOpen) CloseCards(); else OpenBuildings(); }
+
+        /// The row with what can be built, as it looks in your books now.
+        public void OpenBuildings()
         {
-            if (BuildingsOpen) { CloseCards(); return; }
             CloseCards();
             game.tools.Cancel();
-            if (!pictured) foreach (var c in cards) c.picture.sprite = Photo(c.kind);
-            pictured = true;
+            foreach (var c in cards)
+            {
+                var d = game.data.modern.House(c.kind)?.Chosen;
+                string now = d == null ? "" : JsonUtility.ToJson(d);
+                if (c.shown == now) continue;
+                c.shown = now;
+                Forget(c.picture.sprite);
+                c.picture.sprite = Photo(c.kind, d);
+            }
             row.gameObject.SetActive(true);
             Step();
         }
@@ -271,7 +286,7 @@ namespace Spork.UI
         {
             row.gameObject.SetActive(false);
             shelf.gameObject.SetActive(false);
-            foreach (var c in cards) c.over.over = false;
+            foreach (var c in cards) { c.over.over = false; if (c.overDesign != null) c.overDesign.over = false; }
             foreach (var p in pages) p.over.over = p.overChange.over = false;
         }
 
@@ -299,12 +314,25 @@ namespace Spork.UI
                 {
                     var info = CityBuildings.Of(c.kind);
                     int have = city.Count(c.kind);
-                    bool can = have < info.most && now >= info.price;
+                    var d = game.data.modern.House(c.kind)?.Chosen;
+                    int price = d?.Numbers().price ?? (c.kind == CityKind.Hall ? HouseDesign.Price(c.kind) : info.price);
+                    Set(c.price, price.ToString());
+                    if (c.design != null && c.overDesign.over) say = c.kind == CityKind.Hall ? "Design a hall of your own. Then press its card, and it is built in the place of the old one." : $"Design how it looks. What stands already stays as it is.";
+                    if (c.kind == CityKind.Hall)
+                    {
+                        string not = game.NewHall(true);
+                        Set(c.count, "anew");
+                        c.price.color = now >= price ? UiKit.Ink : Short;
+                        c.button.image.color = not == null ? UiKit.ButtonBg : Dark;
+                        if (c.over.over && !c.overDesign.over) say = not ?? $"{info.does} {price} shells.";
+                        continue;
+                    }
+                    bool can = have < info.most && now >= price;
                     Set(c.count, have >= info.most ? info.most == 1 ? "built" : "all built" : info.most == 1 ? "" : $"{have} of {info.most}");
-                    c.price.color = now >= info.price ? UiKit.Ink : Short;
+                    c.price.color = now >= price ? UiKit.Ink : Short;
                     c.button.image.color = can ? UiKit.ButtonBg : Dark;
                     c.button.interactable = have < info.most;
-                    if (c.over.over) say = info.does;
+                    if (c.over.over && (c.overDesign == null || !c.overDesign.over)) say = d != null ? $"{d.name}. {info.does}" : info.does;
                 }
             }
             street.image.color = game.tools.tool == CityTools.Tool.Street ? UiKit.Accent : UiKit.ButtonBg;
@@ -416,15 +444,16 @@ namespace Spork.UI
         }
 
         /// A picture of a building in your colours, in daylight.
-        Sprite Photo(CityKind kind)
+        Sprite Photo(CityKind kind, HouseDesign d = null)
         {
             var info = CityBuildings.Of(kind);
             var stand = new GameObject("portrait").transform;
             stand.position = new Vector3(0f, -600f, 0f);
-            var mesh = CityBuildings.Model(kind, 0, game.city.colours).Build("portrait");
+            var mesh = (d != null ? CityBuildings.Model(d) : CityBuildings.Model(kind, 0, game.city.colours)).Build("portrait");
             stand.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             stand.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
-            float high = kind == CityKind.Tower ? 3.8f : 1.7f, far = Mathf.Max(info.radius * 4.6f, info.high * 2.35f);
+            float high = kind == CityKind.Tower ? 3.8f : kind == CityKind.Hall ? 4.4f : 1.7f, far = Mathf.Max(info.radius * 4.6f, info.high * 2.35f);
+            if (d != null) (high, far) = (d.High * HouseDesign.Unit(kind) * 0.46f, Mathf.Max(info.radius * 4.7f, d.High * HouseDesign.Unit(kind) * 2.9f));
             var s = Shoot(stand.position + Vector3.up * high, new Vector3(0.62f, 0.55f, 1f), far);
             CellAssets.Kill(stand.gameObject);
             CellAssets.Kill(mesh);

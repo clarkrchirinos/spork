@@ -36,11 +36,38 @@ namespace Spork.ModernWarStage
             return Mathf.Min(n, MostHomes);
         }
 
+        /// Roomy workshops make more, and roomy homes send more people to work.
         public static int ShellsADay(City c)
         {
-            int all = c.old != null ? 0 : Hall;
-            foreach (var b in c.buildings) if (b.kind == CityKind.Workshop && b.Done) all += Shop + ShopHome * Helped(c, b);
-            return Feeling(c.content) == 0 ? all / 2 : all;
+            float all = c.old != null ? 0f : Hall * HouseNumbers.Counts(c.Hall?.numbers.room ?? 1f);
+            foreach (var b in c.buildings) if (b.kind == CityKind.Workshop && b.Done) all += Shop * HouseNumbers.Counts(b.numbers.room) + ShopHome * Helped(c, b) * Roomy(c, b);
+            return Mathf.RoundToInt(Feeling(c.content) == 0 ? all / 2f : all);
+        }
+
+        /// How roomy the homes near a workshop are, on the whole.
+        static float Roomy(City c, City.Building shop)
+        {
+            float sum = 0f;
+            int n = 0;
+            foreach (var b in c.buildings) if (b.kind == CityKind.Home && b.Done && Far(b, shop) < NearHome) { sum += HouseNumbers.Counts(b.numbers.room); n++; }
+            return n == 0 ? 1f : sum / n;
+        }
+
+        /// How much prettier than usual the city is: what every building adds.
+        static float Pretty(City c)
+        {
+            float sum = 0f;
+            foreach (var b in c.buildings) if (b.Done && b.design != null) sum += (HouseNumbers.Counts(b.numbers.beauty) - 1f) * (b.kind == CityKind.Joy ? 0.12f : b.kind == CityKind.Hall ? 0.05f : 0.025f);
+            return Mathf.Clamp(sum, -0.12f, 0.2f);
+        }
+
+        /// How well homes and workshops keep what is in them, when somebody comes to take it (1: as usual, 2: they get only half).
+        public static float Safe(City c)
+        {
+            float sum = 0f;
+            int n = 0;
+            foreach (var b in c.buildings) if (b.kind == CityKind.Home || b.kind == CityKind.Workshop) { sum += HouseNumbers.Counts(b.numbers.strength); n++; }
+            return n == 0 ? 1f : sum / n;
         }
 
         /// How many homes have a workshop next door.
@@ -55,7 +82,7 @@ namespace Spork.ModernWarStage
         public static float Wanted(City c)
         {
             int homes = c.Count(CityKind.Home, true), joys = c.Count(CityKind.Joy, true), shops = c.Count(CityKind.Workshop, true);
-            return Mathf.Clamp01(Uneasy + 0.02f + homes * 0.025f + joys * 0.13f - shops * 0.06f - Disturbed(c) * 0.06f);
+            return Mathf.Clamp01(Uneasy + 0.02f + homes * 0.025f + joys * 0.13f - shops * 0.06f - Disturbed(c) * 0.06f + Pretty(c));
         }
 
         /// Why they feel as they do, in a few words.
@@ -66,6 +93,9 @@ namespace Spork.ModernWarStage
             var not = new List<string>();
             if (homes > 0) good.Add(homes == 1 ? "a home" : homes + " homes");
             if (joys > 0) good.Add(joys == 1 ? "a joy place" : joys + " joy places");
+            float pretty = Pretty(c);
+            if (pretty > 0.015f) good.Add("pretty houses");
+            else if (pretty < -0.015f) not.Add("plain houses");
             if (shops > 0) not.Add(shops == 1 ? "a noisy workshop" : shops + " noisy workshops");
             if (bad > 0) not.Add(bad == 1 ? "a home right next to one" : bad + " homes right next to one");
             string s = Feels[Feeling(c.content)] + ".";

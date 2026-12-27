@@ -32,6 +32,9 @@ namespace Spork.ModernWarStage
         /// The book of designs of a kind (see Design.kind).
         public List<Design> Book(int kind) => kind == 1 ? boats : kind == 2 ? aircraft : book;
         public List<string> parts = new List<string>();
+        /// Your books of buildings, and which page of each is built from now on (see HouseDesign.cs).
+        public List<HouseBook> houses = new List<HouseBook>();
+        public HouseBook House(CityKind k) => houses.Find(h => h.kind == (int)k);
         public List<Vehicle.Save> vehicles = new List<Vehicle.Save>(), jobs = new List<Vehicle.Save>();
         /// Seconds until somebody comes next, how many have come, and whether their lookout on your island is taken (1).
         public float raidIn;

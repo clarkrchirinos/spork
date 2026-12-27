@@ -35,6 +35,8 @@ namespace Spork.ModernWarStage
         public bool tower;
         public Vector3 at;
         public float cool, room, high;
+        /// How much quicker than usual it shoots: a roomy tower has more hands.
+        public float quick = 1f;
         /// The building of your city it is; null: it stands somewhere else.
         public City.Building building;
         public City city;

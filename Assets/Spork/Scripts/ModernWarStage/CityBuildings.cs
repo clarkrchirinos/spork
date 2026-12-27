@@ -9,7 +9,7 @@ namespace Spork.ModernWarStage
 
     /// What can stand in a city: what each is for, what it costs, how many there can be, and what it looks like in the colours of
     /// the city. The front of each looks along z, to its street.
-    public static class CityBuildings
+    public static partial class CityBuildings
     {
         public class Info
         {
@@ -21,7 +21,7 @@ namespace Spork.ModernWarStage
 
         static readonly Info[] all =
         {
-            new Info { name = "City hall", does = "The heart of the city.", most = 1, radius = 5.6f, high = 11f },
+            new Info { name = "City hall", does = "The heart of the city. Design one of your own, and it is built in the place of the old one.", most = 1, radius = 5.6f, high = 11f, time = 24f },
             new Info { name = "Home", does = "Its people work in workshops near by, and like to live in peace and quiet.", price = 20, most = 12, radius = 2.7f, high = 5f, time = 14f },
             new Info { name = "Workshop", does = "Makes shells every day. More with homes near it, but nobody likes one right next door.", price = 35, most = 6, radius = 3.6f, high = 6f, time = 20f },
             new Info { name = "Joy place", does = "A garden, a bath, a long table or a playground. People are happy here.", price = 25, most = 4, radius = 4.2f, high = 4f, time = 16f },
@@ -393,14 +393,22 @@ namespace Spork.ModernWarStage
                 w.at = was;
             }
             DoorLamp(w, V(0.65f, 1.3f, 1.55f));
-            // The thrower on top: a cradle and a long spoon.
+            var here = w.at;
+            w.at = here * Matrix4x4.Translate(V(0f, 6.3f, 0f));
+            Thrower(w);
+            w.at = here;
+        }
+
+        /// The thrower on top of a tower: a cradle and a long spoon.
+        static void Thrower(Works w)
+        {
             w.Of(Craft.Kind.Wood, Wood);
-            foreach (float x in new[] { -0.45f, 0.45f }) { Beam(w, V(x, 6.3f, -0.6f), V(x, 7.5f, 0f), 0.09f); Beam(w, V(x, 6.3f, 0.6f), V(x, 7.5f, 0f), 0.09f); }
-            Beam(w, V(-0.6f, 7.5f, 0f), V(0.6f, 7.5f, 0f), 0.09f);
+            foreach (float x in new[] { -0.45f, 0.45f }) { Beam(w, V(x, 0f, -0.6f), V(x, 1.2f, 0f), 0.09f); Beam(w, V(x, 0f, 0.6f), V(x, 1.2f, 0f), 0.09f); }
+            Beam(w, V(-0.6f, 1.2f, 0f), V(0.6f, 1.2f, 0f), 0.09f);
             w.Of(Craft.Kind.Wood, Pale);
-            Beam(w, V(0f, 8.3f, 1.3f), V(0f, 6.8f, -1.1f), 0.09f);
-            w.Of(Craft.Kind.Iron, Brass).Round(V(0f, 6.75f, -1.2f), 9, (0f, 0.15f), (0.2f, 0.36f), (0.22f, 0.28f));
-            w.Of(Craft.Kind.Stone, Stone).Ball(V(0f, 8.2f, 1.3f), Vector3.one * 0.36f, 8, 6);
+            Beam(w, V(0f, 2f, 1.3f), V(0f, 0.5f, -1.1f), 0.09f);
+            w.Of(Craft.Kind.Iron, Brass).Round(V(0f, 0.45f, -1.2f), 9, (0f, 0.15f), (0.2f, 0.36f), (0.22f, 0.28f));
+            w.Of(Craft.Kind.Stone, Stone).Ball(V(0f, 1.9f, 1.3f), Vector3.one * 0.36f, 8, 6);
         }
 
         /// A roof with two slopes of tiles over a gable, its ridge along z: boards along the edges, and round tiles on the ridge.

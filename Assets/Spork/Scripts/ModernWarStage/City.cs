@@ -21,13 +21,20 @@ namespace Spork.ModernWarStage
             public Transform body;
             public Growth growth;
             public HutLife life;
+            /// What somebody has made up for it (null: it looks as such a building usually does), and how good that is.
+            public HouseDesign design;
+            public HouseNumbers numbers = HouseNumbers.Usual;
+            /// How high its top is over its floor.
+            public float High => design != null ? design.High * HouseDesign.Unit(kind) : kind == CityKind.Hall ? 11.2f : kind == CityKind.Tower ? 8.3f : Info.high;
+            public int Price => design != null ? numbers.price : Info.price;
             public CityBuildings.Info Info => CityBuildings.Of(kind);
             /// The place before its door.
             public Vector3 Door => at + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (Info.radius + 0.6f);
         }
 
         [Serializable] public class SavedStreet { public int from = -1, at; public Vector3[] way; }
-        [Serializable] public class SavedBuilding { public int kind, look; public Vector3 at; public float yaw, grown, hurt; }
+        /// (design: which of the designs of the city it has, counted from 1; 0: none.)
+        [Serializable] public class SavedBuilding { public int kind, look, design; public Vector3 at; public float yaw, grown, hurt; }
         [Serializable]
         public class Save
         {
@@ -40,6 +47,8 @@ namespace Spork.ModernWarStage
             public float hall = 1f, content = CityMoney.Uneasy + 0.02f;
             public List<SavedStreet> streets = new List<SavedStreet>();
             public List<SavedBuilding> buildings = new List<SavedBuilding>();
+            /// Every building keeps the design it was built with, even if the book has changed since. (Each only once.)
+            public List<HouseDesign> designs = new List<HouseDesign>();
         }
 
         public int owner, isleNumber;
@@ -96,7 +105,7 @@ namespace Spork.ModernWarStage
             else
             {
                 foreach (var k in s.streets) c.streets.all.Add(new Streets.Street { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => c.streets.On(p + c.isle.at)) });
-                foreach (var b in s.buildings) c.Put((CityKind)b.kind, b.at + c.isle.at, b.yaw, b.look, b.grown).hurt = b.hurt;
+                foreach (var b in s.buildings) c.Put((CityKind)b.kind, b.at + c.isle.at, b.yaw, b.look, b.grown, b.design > 0 && b.design <= s.designs.Count ? s.designs[b.design - 1] : null).hurt = b.hurt;
             }
             c.Pave();
             c.Step(0f, 0f, null, c.at);
@@ -109,7 +118,18 @@ namespace Spork.ModernWarStage
             var s = new Save { name = name, owner = owner, isle = isleNumber, place = place != null ? place.index : 0, at = at - isle.at, hall = hall, content = content };
             // (Those that were there before are there again by themselves.)
             for (int i = streets.given; i < streets.all.Count; i++) { var k = streets.all[i]; s.streets.Add(new SavedStreet { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => p - isle.at) }); }
-            foreach (var b in buildings) s.buildings.Add(new SavedBuilding { kind = (int)b.kind, look = b.look, at = b.at - isle.at, yaw = b.yaw, grown = b.grown, hurt = b.hurt });
+            var known = new List<string>();
+            int Numbered(HouseDesign d)
+            {
+                if (d == null) return 0;
+                string all = JsonUtility.ToJson(d);
+                int i = known.IndexOf(all);
+                if (i >= 0) return i + 1;
+                known.Add(all);
+                s.designs.Add(d);
+                return known.Count;
+            }
+            foreach (var b in buildings) s.buildings.Add(new SavedBuilding { kind = (int)b.kind, look = b.look, design = Numbered(b.design), at = b.at - isle.at, yaw = b.yaw, grown = b.grown, hurt = b.hurt });
             return s;
         }
 
@@ -192,7 +212,7 @@ namespace Spork.ModernWarStage
         public int Count(CityKind k, bool done = false) { int n = 0; foreach (var b in buildings) if (b.kind == k && (b.Done || !done)) n++; return n; }
         public int ShellsADay() => CityMoney.ShellsADay(this);
         /// The top of the hall, where the flag is.
-        public Vector3 FlagAt => Hall != null ? Hall.at + Vector3.up * (Base(CityKind.Hall, Hall.at) - Hall.at.y + 11.2f) : at + Vector3.up * 11f;
+        public Vector3 FlagAt => Hall != null ? Hall.at + Vector3.up * (Base(CityKind.Hall, Hall.at) - Hall.at.y + Hall.High * Mathf.Max(0.3f, Hall.grown)) : at + Vector3.up * 11f;
         /// The lanterns, and how many there are (for the checks).
         public IReadOnlyList<Vector3> Lamps => lamps;
 
@@ -274,9 +294,11 @@ namespace Spork.ModernWarStage
         }
 
         /// Puts one there. (Whether it can stand there, and what it costs, was looked at before.)
-        public Building Put(CityKind kind, Vector3 p, float yaw, int look, float grown)
+        /// design: what it shall look like (null: as usual). It gets a copy of its own.
+        public Building Put(CityKind kind, Vector3 p, float yaw, int look, float grown, HouseDesign design = null)
         {
             var b = new Building { kind = kind, at = streets.On(p), yaw = yaw, look = look, grown = Mathf.Clamp01(grown) };
+            if (design != null) (b.design, b.numbers) = (design.Clone(), design.Numbers());
             if (kind == CityKind.Hut)
             {
                 b.body = new GameObject("old hut").transform;
@@ -286,7 +308,7 @@ namespace Spork.ModernWarStage
             }
             else
             {
-                b.growth = CityBuildings.Model(kind, look, colours).Grow(kind.ToString());
+                b.growth = (b.design != null ? CityBuildings.Model(b.design, look) : CityBuildings.Model(kind, look, colours)).Grow(kind.ToString());
                 b.body = Show(kind.ToString(), b.growth.mesh);
                 b.growth.Show(b.grown);
             }
@@ -294,6 +316,14 @@ namespace Spork.ModernWarStage
             buildings.Add(b);
             changed = true;
             return b;
+        }
+
+        /// The same place gets another look: it is built anew there.
+        public Building Again(Building b, HouseDesign design, float grown = 0f)
+        {
+            buildings.Remove(b);
+            Drop(b);
+            return Put(b.kind, b.at, b.yaw, b.look, grown, design);
         }
 
         public void Remove(Building b)
@@ -449,7 +479,9 @@ namespace Spork.ModernWarStage
                 if (!b.Done || b.kind != CityKind.Workshop && b.kind != CityKind.Home || (b.at - focus).sqrMagnitude > 70f * 70f) continue;
                 bool shop = b.kind == CityKind.Workshop;
                 if (look.puffs.R(0f, 1f) > dt * (shop ? 2.4f : 0.7f)) continue;
-                var from = b.body.TransformPoint(CityBuildings.Chimney(b.kind, b.look));
+                var top = b.design != null ? CityBuildings.Chimney(b.design) : CityBuildings.Chimney(b.kind, b.look);
+                if (top == null) continue;
+                var from = b.body.TransformPoint(top.Value);
                 look.puffs.Add(from, Vector3.up * look.puffs.R(1.1f, 1.7f) + LandLook.Wind * look.puffs.R(0.9f, 1.5f), look.puffs.R(3f, 4.6f), shop ? 0.32f : 0.18f, look.puffs.R(0.9f, 1.3f) * (shop ? 1.3f : 0.8f),
                     Color.Lerp(new Color(0.94f, 0.9f, 0.92f, shop ? 0.3f : 0.2f), new Color(0.62f, 0.56f, 0.72f, 0.1f), night));
             }

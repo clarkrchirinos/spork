@@ -58,6 +58,7 @@ namespace Spork.ModernWarStage
         public VehicleOrders orders;
         /// Where vehicles are designed (made when it is first opened).
         public DesignMaker maker;
+        public HouseMaker houseMaker;
         public readonly AutoSave autoSave = new AutoSave();
         /// Only to look at: nothing is saved.
         public bool trial;
@@ -69,7 +70,8 @@ namespace Spork.ModernWarStage
         public static bool full;
 
         public bool Paused => pause != null && pause.IsOpen;
-        public bool Making => maker != null && maker.IsOpen;
+        public bool Making => maker != null && maker.IsOpen || houseMaker != null && houseMaker.IsOpen;
+        public bool Has(HousePartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(d.id);
         /// Do you have this part?
         public bool Has(DesignPartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(DesignParts.WonBy(d));
         public Color Colour => TribeColours.All[Mathf.Clamp(data.war != null && data.war.version > 0 ? data.war.colour : 0, 0, TribeColours.All.Length - 1)];
@@ -95,6 +97,8 @@ namespace Spork.ModernWarStage
             if (data.modern.book.Count == 0) data.modern.book.AddRange(Design.Starters(Colour));
             if (data.modern.boats.Count == 0) data.modern.boats.AddRange(Design.BoatStarters(Colour));
             if (data.modern.aircraft.Count == 0) data.modern.aircraft.AddRange(Design.AirStarters(Colour));
+            foreach (var k in HouseDesign.Kinds)
+                if (data.modern.House(k) == null) data.modern.houses.Add(new HouseBook { kind = (int)k, pages = { HouseDesign.Starter(k, Colour) } });
             var plan = SeaPlan.For(data.map);
             SeaMap.Draw(plan);
             UiKit.tribe = this;
@@ -319,7 +323,38 @@ namespace Spork.ModernWarStage
         public void Swayed(Vehicle v) => hud.events.Add(v.side == 0 ? $"Your {v.design.name} doesn't want to fight any more." : $"A vehicle of the {pretend.peoples[v.side]} turns round and goes home in peace.", 8f, v.side == 0);
 
         /// To the maker, with this page of the book. The world stands still meanwhile.
-        public void OpenMaker(int page, int kind = 0)
+        public void OpenMaker(int page, int kind = 0) => ToMaker(done =>
+        {
+            if (maker == null) { maker = new GameObject("Vehicle maker").AddComponent<DesignMaker>(); maker.Init(this); }
+            maker.Open(page, done, kind);
+        }, () => hud.bar.OpenVehicles(kind));
+
+        /// The same for the buildings of a kind.
+        public void OpenHouseMaker(CityKind kind) => ToMaker(done =>
+        {
+            if (houseMaker == null) { houseMaker = new GameObject("Building maker").AddComponent<HouseMaker>(); houseMaker.Init(this); }
+            houseMaker.Open(kind, done);
+        }, () => hud.bar.OpenBuildings());
+
+        /// The hall is built anew, as it looks in the book now. Gives back why not; null: it is being built.
+        public string NewHall(bool only = false)
+        {
+            var c = Here;
+            var hall = c.Hall;
+            var want = data.modern.House(CityKind.Hall).Chosen;
+            if (hall == null || c.owner != 0) return "There is no hall of yours here.";
+            if (!hall.Done) return "It is still being built.";
+            if (JsonUtility.ToJson(want) == JsonUtility.ToJson(hall.design)) return want == null ? "First press Design, and make a hall of your own." : "The hall looks like that already.";
+            if (!c.calm || c.hall < 0.99f) return "First the hall has to be whole, and nobody may attack.";
+            int price = want?.Numbers().price ?? HouseDesign.Price(CityKind.Hall);
+            if (Shells < price) return $"You need {price - Mathf.FloorToInt(Shells)} more shells.";
+            if (only) return null;
+            Shells -= price;
+            Placed(c.Again(hall, want));
+            return null;
+        }
+
+        void ToMaker(System.Action<System.Action> open, System.Action back)
         {
             if (Making) return;
             tools.Cancel();
@@ -335,18 +370,17 @@ namespace Spork.ModernWarStage
             Firelight.Dark();
             day.Show(0.22f);
             TribeStageGame.SetShadows(40f);
-            if (maker == null) { maker = new GameObject("Vehicle maker").AddComponent<DesignMaker>(); maker.Init(this); }
-            maker.Open(page, () =>
+            open(() =>
             {
                 (cam.fieldOfView, cam.nearClipPlane, cam.farClipPlane) = (wide, near, far);
                 (RenderSettings.fog, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = (fog, from, to);
                 if (finish != null) finish.sky.air = air;
                 day.Apply();
                 hud.canvas.enabled = true;
-                hud.bar.OpenVehicles(kind);
+                back();
                 autoSave.Soon();
                 Step(0f);
-            }, kind);
+            });
         }
 
         // ---------- Saving ----------
@@ -374,7 +408,7 @@ namespace Spork.ModernWarStage
 
         public void Step(float dt)
         {
-            if (Making) { maker.Step(dt); sounds.Step(dt); return; }
+            if (Making) { if (maker != null && maker.IsOpen) maker.Step(dt); else houseMaker.Step(dt); sounds.Step(dt); return; }
             if (mornings.CardShowing) { mornings.Step(dt); view.Step(dt); StepLook(dt); return; }
             hud.Step(dt);
             map.Step();
@@ -483,7 +517,7 @@ namespace Spork.ModernWarStage
         public void Escape()
         {
             if (mornings.CardShowing) return;
-            if (Making) maker.Finish();
+            if (Making) { if (maker != null && maker.IsOpen) maker.Finish(); else houseMaker.Finish(); }
             else if (map.IsOpen) map.Close();
             else if (Paused) pause.Escape();
             else if (hud.bar.CardsOpen) hud.bar.CloseCards();

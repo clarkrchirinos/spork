@@ -137,7 +137,7 @@ namespace Spork.ModernWarStage
             if (f.side != 0) { game.hud.events.Add("The gate of your city is broken. Stay there: when nobody defends it any more, your flag goes up.", 14f); return; }
             if (M.raids >= OnlyShells) { game.hud.events.Add($"They have broken the gate of <b>{(f.city == City ? "your city hall" : f.city.name)}</b>! Drive them away before their flag is up.", 16f, true, f.at); return; }
             f.strength = f.most * (f.city.hall = 0.25f);
-            int loot = Mathf.FloorToInt(Mathf.Min(120f, game.Shells * 0.25f));
+            int loot = Mathf.FloorToInt(Mathf.Min(120f, game.Shells * 0.25f) / CityMoney.Safe(f.city));
             game.Shells -= loot;
             game.hud.events.Add($"They broke the gate of the city hall and took {loot} shells. Now they drive home. Towers would help.", 16f, true);
             retreat = true;
@@ -192,6 +192,21 @@ namespace Spork.ModernWarStage
         {
             var names = new List<string>();
             foreach (var id in DesignParts.Won) if (names.Count < many && !M.parts.Contains(id)) { M.parts.Add(id); names.Add(DesignParts.Of(id).name); }
+            return names;
+        }
+
+        /// New parts for buildings: each people shows you its own.
+        public List<string> FindHouse(int many, int people)
+        {
+            var names = new List<string>();
+            var all = HouseParts.Won;
+            for (int i = 0; i < all.Length && names.Count < many; i++)
+            {
+                var d = all[(i + people * 3) % all.Length];
+                if (M.parts.Contains(d.id)) continue;
+                M.parts.Add(d.id);
+                names.Add(d.name);
+            }
             return names;
         }
 

@@ -109,6 +109,9 @@ namespace Spork.ModernWarStage
             }
         }
 
+        /// What you have designed for the kind you are building (null: the usual one).
+        HouseDesign Design => game.data.modern.House(kind)?.Chosen;
+
         string Afford() => game.Shells < price ? $"You need {price - Mathf.FloorToInt(game.Shells)} more shells." : null;
 
         void Street(Vector3 p)
@@ -145,7 +148,7 @@ namespace Spork.ModernWarStage
 
         void Build(Vector3 p)
         {
-            price = CityBuildings.Of(kind).price;
+            price = Design?.Numbers().price ?? CityBuildings.Of(kind).price;
             string why;
             (spot.at, spot.yaw, why) = City.Snap(kind, p);
             wrong = why ?? Afford();
@@ -155,7 +158,7 @@ namespace Spork.ModernWarStage
             Paint(ghost.GetComponent<Renderer>(), wrong == null ? Good : Bad);
         }
 
-        Mesh Ghost(int next) { var m = CityBuildings.Model(kind, next, City.colours).Build("ghost " + next); return m; }
+        Mesh Ghost(int next) => (Design is HouseDesign d ? CityBuildings.Model(d, next) : CityBuildings.Model(kind, next, City.colours)).Build("ghost " + next);
 
         void Take(Vector3 p, Ray ray)
         {
@@ -175,7 +178,7 @@ namespace Spork.ModernWarStage
             wrong = null;
             if (over != null)
             {
-                price = Mathf.FloorToInt(over.Info.price * CityMoney.Back);
+                price = Mathf.FloorToInt(over.Price * CityMoney.Back);
                 if (over.kind == CityKind.Hall) wrong = "The city hall stays. It is the heart of the city.";
                 return;
             }
@@ -212,7 +215,7 @@ namespace Spork.ModernWarStage
             else if (tool == Tool.Build && wrong == null)
             {
                 game.Shells -= price;
-                game.Placed(City.Put(kind, spot.at, spot.yaw, City.NextLook(kind), 0f));
+                game.Placed(City.Put(kind, spot.at, spot.yaw, City.NextLook(kind), 0f, Design));
                 // (The next one, if there can be one.)
                 if (City.Count(kind) >= CityBuildings.Of(kind).most) Cancel();
             }

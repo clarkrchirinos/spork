@@ -213,6 +213,8 @@ namespace Spork.ModernWarStage
             var isle = game.world.islands[place.isle];
             var c = City.Make(game.world, new City.Save { name = place.called, isle = place.isle, at = place.at - isle.at }, game.Colour, null, false);
             c.place = place;
+            // (Its hall is built as your book says.)
+            if (c.Hall != null && game.data.modern.House(CityKind.Hall)?.Chosen is HouseDesign d) c.Again(c.Hall, d, 1f);
             game.cities.Add(c);
             game.Watch(c);
             game.pretend.Found(place, 0, true, 1f);

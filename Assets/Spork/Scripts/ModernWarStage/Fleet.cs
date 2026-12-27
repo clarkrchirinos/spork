@@ -169,8 +169,8 @@ namespace Spork.ModernWarStage
                     if ((b.kind == CityKind.Tower && b.Done || b.kind == CityKind.Hall) && !forts.Exists(f => f.building == b))
                     {
                         bool tower = b.kind == CityKind.Tower;
-                        float most = tower ? Fort.TowerStrength : Fort.HallStrength;
-                        forts.Add(new Fort { side = c.owner, building = b, city = c, tower = tower, at = b.at, room = b.Info.radius, high = tower ? 9.2f : 8f, most = most, strength = most * Mathf.Clamp(tower ? 1f - b.hurt : c.hall, 0.05f, 1f) });
+                        float most = (tower ? Fort.TowerStrength : Fort.HallStrength) * HouseNumbers.Counts(b.numbers.strength);
+                        forts.Add(new Fort { side = c.owner, building = b, city = c, tower = tower, at = b.at, room = b.Info.radius, high = tower ? b.High + 0.9f : 8f, quick = HouseNumbers.Counts(b.numbers.room), most = most, strength = most * Mathf.Clamp(tower ? 1f - b.hurt : c.hall, 0.05f, 1f) });
                     }
             }
             foreach (var isle in game.cities.Select(c => c.isle).Distinct()) Pave(isle);

@@ -47,7 +47,7 @@ namespace Spork.ModernWarStage
                 if (!f.tower || !f.Stands || (f.cool -= dt) > 0f) continue;
                 var t = Nearest(f, f.at, Fort.Reach, true);
                 if (t == null) { f.cool = 0.4f; continue; }
-                f.cool = Fort.Every * R(0.9f, 1.1f);
+                f.cool = Fort.Every / f.quick * R(0.9f, 1.1f);
                 shots.Fire(Arm.Thrower, f.at + Vector3.up * 8.6f, t, Fort.Hit, f, Hidden(t), 26f);
                 game.sounds.War("Throw", f.at, 0.5f, 0.12f);
             }

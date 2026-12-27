@@ -484,6 +484,7 @@ namespace Spork.ModernWarStage
                     int shells = calm ? 0 : Loot + 12 * t.rank;
                     game.Shells += shells;
                     var parts = t.place.first == was ? game.raids.Find(2) : new List<string>();
+                    if (t.place.first == was) parts.AddRange(game.raids.FindHouse(2, was));
                     string found = parts.Count > 0 ? $"new parts: <b>{string.Join(", ", parts)}</b>." : "";
                     if (way == Way.Force) game.hud.events.Add($"<b>{Big(t.Name)} is yours!</b> It gives you shells every day and two more crews. Build there, too: pull new streets out of the ends of the old ones. Its people are still gloomy. You find {shells} shells" + (found.Length > 0 ? " and " + found : "."), 26f);
                     else game.hud.events.Add((way == Way.Trade ? $"<b>You have bought {t.Name}.</b> Its people are content. Build there, too: pull new streets out of the ends of the old ones." : $"<b>{t.Name} has joined you!</b> Its people are delighted, and both flags fly. Build there, too: pull new streets out of the ends of the old ones.") + (found.Length > 0 ? " They show you " + found : ""), 26f);

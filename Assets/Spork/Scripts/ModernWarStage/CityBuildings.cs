@@ -27,7 +27,7 @@ namespace Spork.ModernWarStage
             new Info { name = "Joy place", does = "A garden, a bath, a long table or a playground. People are happy here.", price = 25, most = 4, radius = 4.2f, high = 4f, time = 16f },
             new Info { name = "Vehicle yard", does = "Builds and mends land vehicles. Press Vehicles at the bottom once it stands.", price = 50, most = 1, radius = 5f, high = 6f, time = 24f },
             new Info { name = "Harbour", does = "Builds and mends boats, and boats carry your vehicles to other islands. It belongs on the shore.", price = 50, most = 1, radius = 4.6f, high = 6f, time = 24f },
-            new Info { name = "Airfield", does = "Will build and mend aircraft. It needs a lot of level ground. (There are no aircraft yet.)", price = 70, most = 1, radius = 7.4f, high = 8f, time = 26f },
+            new Info { name = "Airfield", does = "Builds and mends aircraft, that fly over sea and mountains. It needs a lot of level ground.", price = 70, most = 1, radius = 7.4f, high = 8f, time = 26f },
             new Info { name = "Tower", does = "Shoots at whoever attacks you.", price = 40, most = 6, radius = 2.3f, high = 9f, time = 16f },
             new Info { name = "Old hut", does = "From when you were a village.", most = 3, radius = 3.3f, high = 4f },
         };

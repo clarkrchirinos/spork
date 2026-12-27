@@ -9,7 +9,7 @@ namespace Spork.ModernWarStage
     /// Whatever flies through the air: stones, small shot, nets and presents. It flies to where it was aimed at; who has driven on isn't hit.
     public class VehicleShots
     {
-        class Shot { public Arm arm; public Vector3 from, to; public Target target; public Target by; public float hit, age, time, arc; public Transform body; public bool misses; }
+        class Shot { public Arm arm; public Vector3 from, to; public Target target; public Target by; public float hit, age, time, arc; public Transform body; public bool misses, falls; }
         readonly List<Shot> flying = new List<Shot>();
         readonly Dictionary<Arm, Stack<Transform>> rest = new Dictionary<Arm, Stack<Transform>>();
         readonly Dictionary<Arm, Mesh> shapes = new Dictionary<Arm, Mesh>();
@@ -51,7 +51,7 @@ namespace Spork.ModernWarStage
             float far = (to - from).magnitude, time = Mathf.Max(0.08f, far / speed);
             // (Where it will be by then, if it goes on like this.)
             if (target is Vehicle v && v.Moving) to += v.Ahead * v.pace * time * 0.9f;
-            if (misses) { var off = fleet.Turn() * Vector3.forward * fleet.R(2.6f, 4.5f); to = new Vector3(to.x + off.x, target.At.y, to.z + off.z); }
+            if (misses) { var off = fleet.Turn() * Vector3.forward * fleet.R(2.6f, 4.5f); to = new Vector3(to.x + off.x, target is Vehicle { Air: true } ? to.y : target.At.y, to.z + off.z); }
             if (!rest.TryGetValue(arm, out var free)) rest[arm] = free = new Stack<Transform>();
             Transform t;
             if (free.Count > 0) { t = free.Pop(); t.gameObject.SetActive(true); }
@@ -86,10 +86,22 @@ namespace Spork.ModernWarStage
                 var s = flying[i];
                 s.age += dt;
                 if (s.age < s.time) { Pose(s); continue; }
+                bool there = !s.misses && s.target.Stands && Vector3.ProjectOnPlane(s.target.Middle - s.to, Vector3.up).magnitude < s.target.Room + Near && Mathf.Abs(s.target.Middle.y - s.to.y) < 5f;
+                // What misses in the air falls down behind it.
+                if (!there && !s.falls && s.target is Vehicle { Air: true, down: false })
+                {
+                    var way = Vector3.ProjectOnPlane(s.to - s.from, Vector3.up);
+                    var ground = fleet.game.world.On(s.to + way * 0.45f);
+                    (s.falls, s.misses, s.from, s.age, s.arc) = (true, true, s.to, 0f, 0f);
+                    s.to = ground;
+                    s.time = Mathf.Clamp((ground - s.from).magnitude / 20f, 0.2f, 1.4f);
+                    Pose(s);
+                    continue;
+                }
                 flying.RemoveAt(i);
                 s.body.gameObject.SetActive(false);
                 rest[s.arm].Push(s.body);
-                bool there = !s.misses && s.target.Stands && Vector3.ProjectOnPlane(s.target.Middle - s.to, Vector3.up).magnitude < s.target.Room + Near;
+
                 fleet.Land(s.arm, s.to, (s.to - s.from).normalized, there ? s.target : null, s.hit, s.by);
             }
         }

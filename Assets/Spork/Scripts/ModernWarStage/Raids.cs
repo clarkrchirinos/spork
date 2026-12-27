@@ -230,7 +230,7 @@ namespace Spork.ModernWarStage
 
         void Vanish(Vehicle v)
         {
-            game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
+            if (v.Land) game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
             Fleet.Remove(v);
         }
 
@@ -271,7 +271,10 @@ namespace Spork.ModernWarStage
             var harbour = Fleet.ways.BeachFor(from.isle, from.At, 0, prey.At);
             var beach = harbour == null ? null : Landing(prey, harbour.water);
             if (beach == null) return;
-            int side = from.Owner, many = Next, ships = (many + EachBoat - 1) / EachBoat;
+            // (The flying peoples send some of theirs through the air.)
+            int side = from.Owner, many = Next, wings = game.civs.Of(side)?.character == Character.Flying && many > 1 ? 1 + many / 4 : 0;
+            many -= wings;
+            int ships = (many + EachBoat - 1) / EachBoat;
             var colour = game.pretend.ColourOf(side);
             System.Func<DesignPartDef, bool> have = p => p.start || M.raids > 3;
             (origin, retreat, homeward, clock, fought) = (harbour.water, false, false, 0f, Fleet.beaten);
@@ -304,10 +307,19 @@ namespace Spork.ModernWarStage
                 Fleet.trips.Add(trip);
                 boats.Add(boat);
             }
+            for (int i = 0; i < wings; i++)
+            {
+                var v = Fleet.Add(Design.SurpriseAir(dice, have, colour, true), from.At + Quaternion.Euler(0f, i * 120f, 0f) * Vector3.forward * 12f, 0f, side);
+                v.strength = v.most *= Mathf.Lerp(0.7f, 1f, M.raids / 6f);
+                v.n.speed = Mathf.Min(v.n.speed, Far(v.at, prey.At) / Warning);
+                v.yaw = Quaternion.LookRotation(Vector3.ProjectOnPlane(prey.At - v.at, Vector3.up)).eulerAngles.y;
+                v.Send(Vehicle.Order.Go, Vector3.Lerp(beach.land, prey.At, 0.35f));
+                raiders.Add(v);
+            }
             game.civs.Declare(side, false);
             game.civs.Raided(side, beach);
             string who = game.pretend.peoples[side], load = many == 1 ? "a vehicle" : many + " vehicles";
-            game.hud.events.Add($"{(ships == 1 ? "A boat" : ships + " boats")} of the {who} {(ships == 1 ? "is" : "are")} coming to {prey.Name}, from the <b>{Wind(beach.water - prey.At)}</b>, with {load} on board. " + (M.raids < OnlyShells ? "They want your shells." : "They want the city!"), 20f, true, beach.land);
+            game.hud.events.Add($"{(ships == 1 ? "A boat" : ships + " boats")} of the {who} {(ships == 1 ? "is" : "are")} coming to {prey.Name}, from the <b>{Wind(beach.water - prey.At)}</b>, with {load} on board{(wings == 0 ? "" : wings == 1 ? ", and an aircraft over them" : $", and {wings} aircraft over them")}. " + (M.raids < OnlyShells ? "They want your shells." : "They want the city!"), 20f, true, beach.land);
             game.sounds.War("Alarm", game.cam.transform.position, 0.45f, 1f);
         }
 
@@ -332,10 +344,11 @@ namespace Spork.ModernWarStage
             foreach (var v in raiders.ToList())
             {
                 if (v.aboard != null) continue;
+                if (v.Air && v.order != Vehicle.Order.Go) v.n.speed = v.cruise;
                 if (v.order == Vehicle.Order.Leave)
                 {
                     if (v.Moving) continue;
-                    var boat = boats.Find(b => Far(b.at, v.at) < 32f && !Under(b) && b.cargo.Count < b.n.carries);
+                    var boat = v.Air ? null : boats.Find(b => Far(b.at, v.at) < 32f && !Under(b) && b.cargo.Count < b.n.carries);
                     if (boat != null) Fleet.Board(v, boat); else { raiders.Remove(v); Vanish(v); }
                     continue;
                 }
@@ -348,7 +361,7 @@ namespace Spork.ModernWarStage
                     else if (!v.Moving && Far(v.at, prey.At) > 24f) v.Send(Vehicle.Order.Go, Fleet.ways.On(prey.isle).Snap(prey.At + Vector3.ProjectOnPlane(v.at - prey.At, Vector3.up).normalized * 14f, v.n.Grade, v.at));
                 }
                 // (Whoever stands in their way is dealt with first.)
-                else if (v.order == Vehicle.Order.Attack && v.target is Fort && Fleet.yours.Find(o => o.Stands && !o.Boat && o.Far(v.at) < 11f) is Vehicle near) v.Send(Vehicle.Order.Attack, near.at, near);
+                else if (v.order == Vehicle.Order.Attack && v.target is Fort && Fleet.yours.Find(o => o.Stands && o.Land && o.Far(v.at) < 11f) is Vehicle near) v.Send(Vehicle.Order.Attack, near.at, near);
             }
             if (retreat) foreach (var b in boats) if (b.cargo.Count > 0 && Fleet.trips.Find(t => t.boat == b) is Fleet.Trip trip && trip.stage == Fleet.Stage.Sailing) Fleet.trips.Remove(trip);
             if (boats.Exists(Under) || raiders.Exists(v => v.aboard == null || v.hop < 1f)) return;
@@ -366,7 +379,7 @@ namespace Spork.ModernWarStage
             var isle = game.world.Nearest(v.at);
             foreach (var t in Fleet.Targets())
             {
-                if (t.side != 0 || !t.Stands || t is Vehicle { Boat: true } || game.world.Nearest(t.At) != isle) continue;
+                if (t.side != 0 || !t.Stands || t is Vehicle { Land: false } || game.world.Nearest(t.At) != isle) continue;
                 float far = t.Far(v.at) + (t is Vehicle ? 12f : ((Fort)t).tower ? 0f : 25f);
                 if (far < least) (least, best) = (far, t);
             }
@@ -391,6 +404,7 @@ namespace Spork.ModernWarStage
             {
                 if (v.aboard != null || v.side != t.Owner || v.order == Vehicle.Order.Leave) continue;
                 raiders.Remove(v);
+                v.n.speed = v.cruise;
                 v.Stop();
                 v.guard = true;
                 v.post = v.at;
@@ -405,6 +419,9 @@ namespace Spork.ModernWarStage
             v.guard = false;
             if (v.Boat) { v.Send(Vehicle.Order.Leave, Fleet.ways.Afloat(v.at + Vector3.ProjectOnPlane(v.at - game.world.Nearest(v.at).at, Vector3.up).normalized * 60f)); return; }
             if (v.aboard != null) return;
+            // (Those who fly go home through the air, and yours to the airfield.)
+            if (v.Air && v.side == 0) { v.heart = 0f; Fleet.Home(new List<Vehicle> { v }); return; }
+            if (v.Air) { var out_ = Vector3.ProjectOnPlane(v.at - game.world.Nearest(v.at).at, Vector3.up); v.n.speed = v.cruise; v.Send(Vehicle.Order.Leave, v.at + (out_.sqrMagnitude > 1f ? out_.normalized : Vector3.forward) * 260f); return; }
             var boat = raiders.Contains(v) ? boats.OrderBy(b => Far(b.at, v.at)).FirstOrDefault() : null;
             var ways = Fleet.ways.At(v.at);
             if (boat != null) { v.Send(Vehicle.Order.Leave, ways.Snap(boat.at, v.n.Grade, v.at)); return; }

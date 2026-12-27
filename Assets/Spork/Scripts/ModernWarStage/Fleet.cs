@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Spork.ModernWarStage
 {
-    /// All real land vehicles and boats, yours and the others', and what can be attacked: building them, driving, sailing, crossing
-    /// the sea (see Ferry.cs), fighting (see VehicleMind.cs), mending, falling apart, and their crews running home.
+    /// All real land vehicles, boats and aircraft, yours and the others', and what can be attacked: building them, driving, sailing, crossing
+    /// the sea (see Ferry.cs), flying (see Flying.cs), fighting (see VehicleMind.cs), mending, falling apart, and their crews running home.
     public partial class Fleet : MonoBehaviour
     {
         public const int Most = 10, MostBoats = 6, MostWaiting = 5;
@@ -52,7 +52,7 @@ namespace Spork.ModernWarStage
             {
                 var at = g.world.Yours.at + s.at;
                 // (Whoever was on board when the game was saved stands on the nearest beach.)
-                if (!s.design.Boat && g.world.Depth(at.x, at.z) > LandWays.Wade) at = f.ways.At(at).Snap(at, s.design.Numbers().Grade);
+                if (s.design.kind == 0 && g.world.Depth(at.x, at.z) > LandWays.Wade) at = f.ways.At(at).Snap(at, s.design.Numbers().Grade);
                 var v = f.Add(s.design, at, s.yaw, 0);
                 v.strength = v.most * Mathf.Clamp(s.left, 0.05f, 1f);
                 (v.group, v.route) = (s.group, s.trade);
@@ -82,15 +82,21 @@ namespace Spork.ModernWarStage
             return b;
         }
         int Count(CityKind kind) => Cities.Sum(c => c.Count(kind));
-        static CityKind KindOf(int kind) => kind == 1 ? CityKind.Harbour : CityKind.Yard;
+        static CityKind KindOf(int kind) => kind == 1 ? CityKind.Harbour : kind == 2 ? CityKind.Airfield : CityKind.Yard;
         /// Where a kind of them (see Design.kind) is built and mended: where it stands while it is built, where it comes out, and which way that is.
         public class Works_ { public Vector3 at, door; public float yaw; }
         /// (While your own city is lost, one that you have won does it.)
         public Works_ Maker(int kind)
         {
-            var b = kind == 1 ? Harbour : Yard;
+            var b = Works(KindOf(kind));
             if (b != null)
             {
+                if (kind == 2)
+                {
+                    int free = 0;
+                    while (free < onField.Length - 1 && yours.Exists(o => o.Air && o.berth.HasValue && Off(o.berth.Value - Stand(b, free)) < 2f)) free++;
+                    return new Works_ { at = Stand(b, free), door = b.at, yaw = b.yaw + 180f };
+                }
                 if (kind == 0) return new Works_ { at = b.at, door = b.Door, yaw = b.yaw };
                 var out_ = Quaternion.Euler(0f, b.yaw + 180f, 0f) * Vector3.forward;
                 var door = ways.Afloat(b.at + out_ * 24f);
@@ -99,12 +105,12 @@ namespace Spork.ModernWarStage
             if (City.owner == 0) return null;
             var town = game.towns.Held.FirstOrDefault();
             if (town == null) return null;
-            if (kind == 0) { var p = ways.On(town.isle).Snap(town.At + Vector3.back * 12f, 0); return new Works_ { at = p, door = p, yaw = 180f }; }
+            if (kind != 1) { var p = ways.On(town.isle).Snap(town.At + Vector3.back * 12f, 0); return new Works_ { at = p, door = p, yaw = 180f }; }
             var q = town.Water;
             return new Works_ { at = q, door = q, yaw = Quaternion.LookRotation(Vector3.ProjectOnPlane(q - town.At, Vector3.up)).eulerAngles.y };
         }
 
-        /// Every hut and home has a crew for one, and every city you have won for two more. (Boats are sailed by whoever built them.)
+        /// Every hut and home has a crew for one, and every city you have won for two more. (Boats and aircraft go with whoever built them.)
         public int Crews => Mathf.Min(Most, Cities.Sum(c => c.Count(CityKind.Hut) + c.Count(CityKind.Home, true)) + 2 * game.towns.Yours.Count());
         /// How many of a kind there are, with those that are still being built.
         public int Have(int kind) => yours.Count(v => v.design.kind == kind) + Waiting(kind);
@@ -116,13 +122,15 @@ namespace Spork.ModernWarStage
         {
             if (Maker(d.kind) == null)
             {
+                if (d.Air) return Count(CityKind.Airfield) == 0 ? "First build an airfield. It is under Buildings, and needs a lot of level ground." : "The airfield isn't finished yet.";
                 if (Count(KindOf(d.kind)) == 0) return d.Boat ? "First build a harbour on the shore. It is under Buildings." : "First build a vehicle yard. It is under Buildings.";
                 return d.Boat ? "The harbour isn't finished yet." : "The vehicle yard isn't finished yet.";
             }
             if (d.Missing() != null) return $"It still needs {d.Missing()}. Press Change.";
+            if (d.Air && Have(2) >= MostAir) return $"You have {MostAir} aircraft, that is all the airfield can look after.";
             if (Have(d.kind) >= (d.Boat ? MostBoats : Most)) return d.Boat ? $"You have {MostBoats} boats, that is all the harbour can look after." : $"You have {Most} vehicles, that is all the yard can look after.";
-            if (!d.Boat && Have(0) >= Crews) return "Every vehicle needs a crew. Build another home.";
-            if (Waiting(d.kind) >= MostWaiting) return d.Boat ? "The harbour has enough to do for now." : "The yard has enough to do for now.";
+            if (d.kind == 0 && Have(0) >= Crews) return "Every vehicle needs a crew. Build another home.";
+            if (Waiting(d.kind) >= MostWaiting) return d.Air ? "The airfield has enough to do for now." : d.Boat ? "The harbour has enough to do for now." : "The yard has enough to do for now.";
             int price = d.Numbers().price;
             return game.Shells < price ? $"You need {price - Mathf.FloorToInt(game.Shells)} more shells." : null;
         }
@@ -140,12 +148,12 @@ namespace Spork.ModernWarStage
 
         public Vehicle Add(Design d, Vector3 at, float yaw, int side)
         {
-            var v = new Vehicle { design = d, n = d.Numbers(), side = side, at = at, post = at, yaw = yaw, think = R(0f, 0.4f) };
+            var v = new Vehicle { design = d, n = d.Numbers(), side = side, at = at, post = at, yaw = yaw, think = R(0f, 0.4f), cruise = d.Numbers().speed };
             v.most = v.strength = v.n.strength;
-            v.body = new GameObject((side == 0 ? "" : "Their ") + (d.Boat ? "boat" : "vehicle")).AddComponent<VehicleBody>();
+            v.body = new GameObject((side == 0 ? "" : "Their ") + (d.Boat ? "boat" : d.Air ? "aircraft" : "vehicle")).AddComponent<VehicleBody>();
             v.body.transform.SetParent(transform, false);
             v.body.Build(d);
-            if (d.Boat) v.Float(clock); else v.Lie(0f, game.world.Nearest(at));
+            if (d.Boat) v.Float(clock); else if (d.Air) v.Begin(game.world, side == 0 && OnField(at)); else v.Lie(0f, game.world.Nearest(at));
             (side == 0 ? yours : others).Add(v);
             return v;
         }
@@ -192,11 +200,12 @@ namespace Spork.ModernWarStage
         public float Send(List<Vehicle> who, Vector3 to, Vehicle.Order order = Vehicle.Order.Go)
         {
             float off = 0f;
-            int i = 0, k = 0;
+            int i = 0, k = 0, high = 0;
             var isle = game.world.Nearest(to);
             foreach (var v in who)
             {
                 v.guard = false;
+                if (v.Air) { SendAir(v, to, high++, order); continue; }
                 if (v.Boat) { SendBoat(v, to, k++, order); continue; }
                 if (v.aboard != null) { Redirect(v, to, null); continue; }
                 float a = i * 2.39996f, r = 3.7f * Mathf.Sqrt(i);
@@ -232,6 +241,7 @@ namespace Spork.ModernWarStage
             {
                 v.guard = false;
                 if (v.aboard != null) { Redirect(v, t.At, t); continue; }
+                if (v.Air) { v.berth = null; if (Reaches(v, t)) v.Send(Vehicle.Order.Attack, t.At, t); continue; }
                 float a = i * 2.39996f, r = 3.7f * Mathf.Sqrt(i);
                 i++;
                 if (!v.Boat && !afloat && isle != game.world.Nearest(v.at) && Cross(v, isle, t.At, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r, t)) continue;
@@ -246,7 +256,8 @@ namespace Spork.ModernWarStage
         {
             var yard = Maker(0);
             Vector3 home = yard != null ? yard.door + (yard.door - yard.at).normalized * 2f : (City.owner == 0 ? City.at : game.towns.Held.First().At) + Vector3.back * 9f;
-            Send(who.FindAll(v => !v.Boat), home, Vehicle.Order.Home);
+            Send(who.FindAll(v => v.Land), home, Vehicle.Order.Home);
+            foreach (var v in who) if (v.Air) { v.guard = false; Land(v); }
             Send(who.FindAll(v => v.Boat), Haven, Vehicle.Order.Home);
         }
 
@@ -261,12 +272,13 @@ namespace Spork.ModernWarStage
             clock += dt;
             Work(dt, 0);
             Work(dt, 1);
+            Work(dt, 2);
             Think(dt);
             Ferries(dt);
             int looks = 2;
             foreach (var v in All)
             {
-                if (!v.wants || looks == 0) continue;
+                if (!v.wants || looks == 0 || v.Air) continue;
                 looks -= v.Boat ? 2 : 1;
                 v.wants = false;
                 v.way ??= new List<Vector3>();
@@ -282,6 +294,7 @@ namespace Spork.ModernWarStage
                 v.cool -= dt;
                 v.caught = Mathf.Max(0f, v.caught - dt);
                 if (v.Boat) v.Sail(dt, ways.Sea, clock);
+                else if (v.Air) v.Fly(dt, game.world);
                 else if (v.aboard != null) continue;
                 else if (!v.Landing(dt, game.world.Nearest(v.at))) v.Drive(dt, ways.At(v.at));
                 float aim = v.foe != null && v.foe.Stands ? Mathf.DeltaAngle(v.yaw, Quaternion.LookRotation(Vector3.ProjectOnPlane(v.foe.At - v.at, Vector3.up) + Vector3.forward * 1e-4f).eulerAngles.y) : 0f;
@@ -310,6 +323,14 @@ namespace Spork.ModernWarStage
             if (yard == null || (j.left -= dt) > 0f) return;
             jobs.Remove(j);
             var v = Add(j.design, yard.at, yard.yaw, 0);
+            if (v.Air)
+            {
+                // (It stands there until it is sent, if there is room.)
+                if (yours.Exists(o => o != v && o.Air && o.down && Off(o.at - v.at) < 2f)) { v.Begin(game.world, false); v.berth = null; }
+                game.sounds.Done(yard.at);
+                game.Built(v);
+                return;
+            }
             if (v.Boat)
             {
                 for (int i = 0; i < 24; i++)
@@ -346,8 +367,10 @@ namespace Spork.ModernWarStage
                 for (int k = i + 1; k < all.Count; k++)
                 {
                     Vehicle a = all[i], b = all[k];
-                    if (a.Boat != b.Boat) continue;
-                    float gap = a.Boat ? 10.5f : 3.1f;
+                    // (Whoever is in the air flies over everybody else. One that stands on the airfield is driven round.)
+                    bool parked = a.Air && a.down && b.Land || b.Air && b.down && a.Land;
+                    if (a.design.kind != b.design.kind && !parked || a.Air && b.Air && (a.down || b.down || Mathf.Abs(a.at.y - b.at.y) > 4f)) continue;
+                    float gap = a.Boat ? 10.5f : parked ? 3.9f : a.Air ? 7f : 3.1f;
                     var d = a.at - b.at;
                     d.y = 0f;
                     float far = d.magnitude;
@@ -358,7 +381,8 @@ namespace Spork.ModernWarStage
                     float push = Mathf.Min(room - far, 3.2f * dt);
                     // Who stands makes way for who drives.
                     float share = a.Moving == b.Moving ? 0.5f : a.Moving ? 0.25f : 0.75f;
-                    void Shove(Vehicle v, Vector3 by) { var p = v.at + by; var land = ways.Of(v); if (land.Open(p, v.n.Grade) && (land.Clear(p) || !land.Clear(v.at))) v.at = p; }
+                    if (parked) share = a.Air ? 0f : 1f;
+                    void Shove(Vehicle v, Vector3 by) { var p = v.at + by; if (v.Air) { if (!v.down) v.at = p; return; } var land = ways.Of(v); if (land.Open(p, v.n.Grade) && (land.Clear(p) || !land.Clear(v.at))) v.at = p; }
                     // (Two that meet head on go round each other to the right.)
                     var side = Vector3.Cross(Vector3.up, way) * 0.6f;
                     Shove(a, (way + (a.Moving && b.Moving ? side : Vector3.zero)) * push * share);
@@ -371,12 +395,12 @@ namespace Spork.ModernWarStage
 
         void Mend(float dt)
         {
-            Works_ yard = null, harbour = null;
-            if (yours.Exists(v => v.strength < v.most)) (yard, harbour) = (Maker(0), Maker(1));
+            Works_ yard = null, harbour = null, field = null;
+            if (yours.Exists(v => v.strength < v.most)) (yard, harbour, field) = (Maker(0), Maker(1), Maker(2));
             foreach (var v in yours)
             {
-                if (v.strength >= v.most || v.sinceHit < 5f || v.pace > 1f || v.aboard != null) continue;
-                var where = v.Boat ? harbour : yard;
+                if (v.strength >= v.most || v.sinceHit < 5f || v.pace > 1f && !(v.Air && !v.Moving) || v.aboard != null) continue;
+                var where = v.Boat ? harbour : v.Air ? field : yard;
                 bool there = where != null && (v.at - where.door).magnitude < (v.Boat ? 2f * MendNear : MendNear);
                 // (The people of the cities you have won help as well as they can.)
                 if (!there && !(v.Boat ? (v.at - Haven).magnitude < 2f * MendNear : Cities.Any(c => (v.at - c.at).magnitude < MendNear)) && !game.towns.Yours.Any(t => (v.at - (v.Boat ? t.Water : t.At)).magnitude < 2f * MendNear)) continue;
@@ -403,6 +427,7 @@ namespace Spork.ModernWarStage
             if (v.strength < v.most * 0.45f && look.puffs.R(0f, 1f) < dt * 5f)
                 look.puffs.Add(v.at + Vector3.up * 1.4f + Turn() * Vector3.forward * 0.4f, Vector3.up * 1.6f + LandLook.Wind * 0.8f, look.puffs.R(1.2f, 2f), 0.2f, look.puffs.R(0.6f, 0.9f), new Color(0.2f, 0.17f, 0.2f, 0.42f));
             if (v.Boat) { Foam(v, dt, night); return; }
+            if (v.Air) { Trail(v, dt, night); return; }
             if (v.pace < 1.5f) return;
             look.Tread(v.at, 1.5f);
             if ((v.dusty -= dt * v.pace) > 0f) return;
@@ -473,7 +498,7 @@ namespace Spork.ModernWarStage
         /// Its crew climbs out and runs: yours home to the city, the others' to the shore.
         void Run(Vehicle v)
         {
-            if (runners.Count >= 6) return;
+            if (runners.Count >= 6 || v.Air && game.world.Depth(v.at.x, v.at.z) > 0.1f) return;
             var who = v.side == 0 ? game.data.creature : game.pretend.CreatureOf(v.side);
             if (who == null) return;
             var r = new Runner { at = v.at + v.Ahead * -1.2f, yaw = v.yaw + 180f, body = new GameObject("crew").AddComponent<CreatureBody>() };

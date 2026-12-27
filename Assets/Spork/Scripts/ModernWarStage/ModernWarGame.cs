@@ -94,6 +94,7 @@ namespace Spork.ModernWarStage
             if (first) data.modern = ModernSave.Of(data);
             if (data.modern.book.Count == 0) data.modern.book.AddRange(Design.Starters(Colour));
             if (data.modern.boats.Count == 0) data.modern.boats.AddRange(Design.BoatStarters(Colour));
+            if (data.modern.aircraft.Count == 0) data.modern.aircraft.AddRange(Design.AirStarters(Colour));
             var plan = SeaPlan.For(data.map);
             SeaMap.Draw(plan);
             UiKit.tribe = this;
@@ -291,10 +292,12 @@ namespace Spork.ModernWarStage
         /// The yard has finished one.
         public void Built(Vehicle v)
         {
-            if (!v.Boat) look.Land(v.at, 1.6f, 6f);
-            if (v.Boat && data.modern.boatsBuilt++ == 0)
+            if (v.Land) look.Land(v.at, 1.6f, 6f);
+            if (v.Air && data.modern.flown++ == 0)
+                hud.events.Add($"Your first aircraft, the <b>{v.design.name}</b>! It flies over sea and mountains, straight to where you send it. It is strong against vehicles on the ground, but towers and rattlers are dangerous for it. It can't take a city by itself: for the flag somebody has to stand on the ground.", 40f);
+            else if (v.Boat && data.modern.boatsBuilt++ == 0)
                 hud.events.Add($"Your first boat, the <b>{v.design.name}</b>! It is sent about like your vehicles. " + (v.n.carries > 0 ? "And it carries them: <b>right click</b> with your land vehicles on another island, and it fetches them by itself." : "One with a <b>deck</b> carries your land vehicles to other islands."), 40f);
-            else if (fleet.yours.Count == 1 && data.modern.raids == 0)
+            else if (v.Land && fleet.yours.Count == 1 && data.modern.raids == 0)
                 hud.events.Add($"Your first <b>{v.design.name}</b>! Click it, or pull a box round several with the left button. Then <b>right click</b> where they should go, or on what they should attack." + (raids.LookoutStands ? $" The {pretend.peoples[raids.owner]} have a <b>lookout</b> on your island. Look at the sea map." : ""), 40f);
             autoSave.Soon();
         }
@@ -303,13 +306,13 @@ namespace Spork.ModernWarStage
         public void Fell(Vehicle v)
         {
             string with = v.cargo.Count == 0 ? "" : v.cargo.Count == 1 ? " with the vehicle on it" : $" with {v.cargo.Count} vehicles on it";
-            if (v.side == 0) { hud.events.Add(v.Boat ? $"Your {v.design.name} has sunk{with}. Its crew swims home." : $"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
+            if (v.side == 0) { hud.events.Add(v.Air ? $"Your {v.design.name} is shot down. Its crew floats down and walks home." : v.Boat ? $"Your {v.design.name} has sunk{with}. Its crew swims home." : $"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
             if (v.helps) { hud.events.Add($"A vehicle of the {pretend.peoples[v.side]}, who came to help, is broken.", 8f, true); return; }
             // (Whoever defends a city of theirs is missed there. Whoever came to rob you should have stayed at home.)
             if (towns.all.Exists(t => t.guards.Contains(v))) civs.Did(Deed.Vehicles, v.side);
             int found = 10 + Mathf.RoundToInt(v.n.price * 0.3f);
             Shells += found;
-            hud.events.Add(v.Boat ? $"A boat of the {pretend.peoples[v.side]} has sunk{with}. You find {found} shells." : $"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
+            hud.events.Add(v.Air ? $"An aircraft of the {pretend.peoples[v.side]} falls out of the sky. You find {found} shells." : v.Boat ? $"A boat of the {pretend.peoples[v.side]} has sunk{with}. You find {found} shells." : $"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
         }
 
         /// One was talked into going home.

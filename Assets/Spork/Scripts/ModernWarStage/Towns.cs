@@ -268,9 +268,10 @@ namespace Spork.ModernWarStage
                     bool theirs = v.Team == t.Owner || v.guard && t.guards.Contains(v);
                     if (!theirs && (v.Team != 0 && t.Owner != 0 || !Fights(t))) continue;
                     float far = Far(v.at, t.At);
-                    if (!theirs && far < Alarm + (v.Boat ? 25f : 0f)) near++;
-                    if (v.aboard != null || v.Boat) continue;
-                    if (theirs && far < Defending && !(v.Boat)) defending++;
+                    if (!theirs && far < Alarm + (v.Land ? 0f : 25f)) near++;
+                    // (Only who stands on the ground can hold a city.)
+                    if (v.aboard != null || !v.Land) continue;
+                    if (theirs && far < Defending) defending++;
                     if (!theirs && far < Taking) taking++;
                 }
                 if (near > 0 && t.alarm <= 0f && t.Owner > 0 && !t.First) game.civs.Rally(t);
@@ -341,10 +342,11 @@ namespace Spork.ModernWarStage
                 int k = t.guards.Count;
                 var ways = Fleet.ways.On(t.isle);
                 // (Every third one is a boat, where the water is near.)
-
+                // (And the flying peoples have aircraft.)
+                bool flies = k % 3 == 1 && game.civs.Of(t.Owner)?.character == Character.Flying;
                 bool afloat = k % 3 == 2 && t.Beach != null && Far(t.Beach.water, t.At) < 110f;
                 Func<DesignPartDef, bool> have = p => p.start || t.rank > 4;
-                var d = afloat ? Design.SurpriseBoat(dice, have, game.pretend.ColourOf(t.Owner), true) : Design.Surprise(dice, have, game.pretend.ColourOf(t.Owner), true);
+                var d = flies ? Design.SurpriseAir(dice, have, game.pretend.ColourOf(t.Owner), true) : afloat ? Design.SurpriseBoat(dice, have, game.pretend.ColourOf(t.Owner), true) : Design.Surprise(dice, have, game.pretend.ColourOf(t.Owner), true);
                 float turn = k * 137.5f + t.rank * 40f;
                 var way = Quaternion.Euler(0f, turn, 0f) * Vector3.forward;
                 var from = afloat ? t.Beach.water : ways.Snap(t.At + way * 11f, 0);
@@ -361,7 +363,7 @@ namespace Spork.ModernWarStage
                 foreach (var g in t.guards)
                 {
                     if (!g.Alive || g.Moving || g.foe != null || g.order == Vehicle.Order.Attack || g.n.Kind) continue;
-                    var foe = Fleet.yours.Concat(Fleet.others).Where(v => v.Stands && !v.calm && v.Team != g.Team && (v.Team == 0 || g.Team == 0) && v.Boat == g.Boat && Far(v.at, t.At) < Alarm).OrderBy(v => Far(v.at, g.at)).FirstOrDefault();
+                    var foe = Fleet.yours.Concat(Fleet.others).Where(v => v.Stands && !v.calm && v.Team != g.Team && (v.Team == 0 || g.Team == 0) && (g.Boat ? v.Boat : g.Air ? v.Land || v.Air : v.Land || v.Air && g.n.arm != Arm.Ram) && Far(v.at, t.At) < Alarm).OrderBy(v => Far(v.at, g.at)).FirstOrDefault();
                     if (foe != null) g.Send(Vehicle.Order.Attack, foe.at, foe);
                 }
             }
@@ -377,7 +379,7 @@ namespace Spork.ModernWarStage
 
         void Gone(Vehicle v)
         {
-            if (!v.Boat) game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
+            if (v.Land) game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
             Fleet.Remove(v);
         }
 
@@ -392,7 +394,7 @@ namespace Spork.ModernWarStage
             else t.progress = Mathf.Max(0f, t.progress - dt / (FlagTime * 1.5f));
             int side = t.Owner;
             if (open && taking > 0 && side != 0) side = 0;
-            else if (open && side == 0) side = Fleet.others.Where(v => v.Alive && !v.Boat && v.Team != 0).OrderBy(v => Far(v.at, t.At)).Select(v => v.side).FirstOrDefault();
+            else if (open && side == 0) side = Fleet.others.Where(v => v.Alive && v.Land && v.Team != 0).OrderBy(v => Far(v.at, t.At)).Select(v => v.side).FirstOrDefault();
             if (t.progress > 0f || was > 0f)
             {
                 float down = 1f - Mathf.Abs(1f - 2f * Mathf.Clamp01(t.progress));
@@ -478,7 +480,7 @@ namespace Spork.ModernWarStage
                 else
                 {
                     // (Better to leave standing what need not be broken.)
-                    t.content = way == Way.Friendship ? 0.92f : way == Way.Trade ? 0.62f : Mathf.Clamp(0.3f - broken * 0.05f, 0.1f, 0.3f);
+                    t.content = way == Way.Friendship ? 0.92f : way == Way.Trade ? 0.62f : Mathf.Clamp(0.28f - broken * 0.05f, 0.1f, 0.28f);
                     int shells = calm ? 0 : Loot + 12 * t.rank;
                     game.Shells += shells;
                     var parts = t.place.first == was ? game.raids.Find(2) : new List<string>();

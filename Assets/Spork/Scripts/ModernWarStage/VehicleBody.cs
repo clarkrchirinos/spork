@@ -16,11 +16,12 @@ namespace Spork.ModernWarStage
         /// (top: how round it is above its middle, if that is another way than below.)
         struct Cut { public float wide, up, down, edge, top; }
 
-        static float Long(int body) => body >= Tub ? BoatLong(body) : body switch { 0 => 3.9f, 1 => 4.3f, 2 => 4.5f, _ => 3.7f };
+        static float Long(int body) => body >= Bumble ? PlaneLong(body) : body >= Tub ? BoatLong(body) : body switch { 0 => 3.9f, 1 => 4.3f, 2 => 4.5f, _ => 3.7f };
         static bool Flat(int body) => body != 0;
 
         static Cut At(int body, float t)
         {
+            if (body >= Bumble) return PlaneAt(body, t);
             if (body >= Tub) return BoatAt(body, t);
             float u = Mathf.Abs(t * 2f - 1f);
             switch (body)
@@ -39,8 +40,9 @@ namespace Spork.ModernWarStage
             public readonly float ride, len, roll;
             public Shape(Design d)
             {
-                body = Array.IndexOf(DesignParts.BodiesOf(d.kind), d.Body) + (d.Boat ? Tub : 0);
+                body = Array.IndexOf(DesignParts.BodiesOf(d.kind), d.Body) + (d.Boat ? Tub : d.Air ? Bumble : 0);
                 len = Long(body);
+                if (d.Air) { (ride, roll) = (PlaneRide(body), 0f); return; }
                 if (d.Boat) { (ride, roll) = (0f, 0f); return; }
                 var m = d.In(PartSlot.Moves);
                 float s = m?.size ?? 1f;
@@ -96,6 +98,7 @@ namespace Spork.ModernWarStage
         static void Hull(Works w, Design d, Shape s)
         {
             if (d.Boat) { BoatHull(w, d, s); return; }
+            if (d.Air) { PlaneHull(w, d, s); return; }
             int body = s.body;
             Color main = d.main, side = d.second;
             // Painted above, planks below, and a brass rail between them.
@@ -463,7 +466,7 @@ namespace Spork.ModernWarStage
 
         /// The weapon turns by itself; a wheel's or a leg's place, its side (-1 left) and its turn in the order of steps.
         public Transform hull, weapon;
-        class Mover { public Transform t; public float side, turn; public Vector3 rest; }
+        class Mover { public Transform t; public float side, turn; public Vector3 rest; public bool wing; }
         readonly List<Mover> movers = new List<Mover>();
         Mesh[] chain;
         /// (For the maker: which things belong to which part; the hull itself has none.)
@@ -526,7 +529,9 @@ namespace Spork.ModernWarStage
             Clean();
             own = apart;
             design = d;
-            transform.localScale = Vector3.one * (Scale = d.Boat ? BoatSize : 1f);
+            transform.localScale = Vector3.one * (Scale = d.Boat ? BoatSize : d.Air ? AirSize : 1f);
+            // (Weapons and charms are smaller on an aircraft.)
+            float fits = d.Air ? AirArms : 1f;
             var s = shape = new Shape(d);
             string key = apart ? "" : JsonUtility.ToJson(d);
             var moves = d.In(PartSlot.Moves);
@@ -539,6 +544,8 @@ namespace Spork.ModernWarStage
                 var def = p.Def;
                 if (def == null) continue;
                 if (def.slot == PartSlot.Armour) still.Add((p, w => Armour(w, def.Model, p.size, s, d)));
+                else if (def.slot == PartSlot.Wings) still.Add((p, w => Wings(w, p, s, d)));
+                else if (def.slot == PartSlot.Tail) still.Add((p, w => Tail(w, p, s, d)));
                 else if (def.slot == PartSlot.Deck) still.Add((p, w => Middle(w, p.id, p.size, s, d)));
                 else if (def.slot == PartSlot.Engine || def.slot == PartSlot.Charm)
                     still.Add((p, w =>
@@ -547,15 +554,15 @@ namespace Spork.ModernWarStage
                         {
                             float t = Mathf.Lerp(0.07f, 0.93f, p.along);
                             var stand = def.slot == PartSlot.Engine || Upright(def.Model) ? Matrix4x4.Translate(s.On(t, p.turn * side)) : Stand(s, t, p.turn * side);
-                            w.at = stand * Matrix4x4.Scale(new Vector3(side, 1f, 1f) * p.size);
-                            if (side < 0f) w.at = stand * Matrix4x4.Scale(Vector3.one * p.size);
+                            w.at = stand * Matrix4x4.Scale(new Vector3(side, 1f, 1f) * p.size * fits);
+                            if (side < 0f) w.at = stand * Matrix4x4.Scale(Vector3.one * p.size * fits);
                             Thing(w, def.Model, d);
                             w.at = Matrix4x4.identity;
                         }
                     }));
             }
             // What the hull needs for its wheels.
-            if (moves != null) still.Add((moves, w => { if (d.Boat) Rig(w, s, moves, d); else Axles(w, s, moves, d); }));
+            if (moves != null) still.Add((moves, w => { if (d.Boat) Rig(w, s, moves, d); else if (d.Air) Holds(w, s, moves, d); else Axles(w, s, moves, d); }));
             hull = Put("hull", Mesh(key + "hull", w => { Hull(w, d, s); if (!apart) foreach (var (_, draw) in still) draw(w); }), Vector3.zero);
             if (apart) foreach (var (p, draw) in still) models.Add((p, Put(p.id, Mesh("", draw), Vector3.zero, hull)));
 
@@ -563,12 +570,13 @@ namespace Spork.ModernWarStage
             {
                 weaponSize = arms.size;
                 weaponAt = arms.Def.arm == Arm.Ram ? d.Boat ? new Vector3(0f, 0.12f, s.len * 0.5f - 0.1f) : new Vector3(0f, s.ride + (s.body == 2 ? 0f : 0.06f), s.len * 0.5f - 0.1f) : s.On(Mathf.Lerp(0.1f, 0.9f, arms.along), 0f, -0.04f);
-                weapon = Put("weapon", Mesh(key + "arms", w => Thing(w, arms.Def.Model, d)), weaponAt, hull);
+                weapon = Put("weapon", Mesh(key + "arms", w => { w.at = Matrix4x4.Scale(Vector3.one * fits); Thing(w, arms.Def.Model, d); w.at = Matrix4x4.identity; }), weaponAt, hull);
                 weapon.localScale = Vector3.one * arms.size;
                 if (apart) models.Add((arms, weapon));
             }
             engineAt = engine == null ? Vector3.zero : s.On(Mathf.Lerp(0.07f, 0.93f, engine.along), 0f) + V(-0.3f, 1.2f, -0.22f) * engine.size;
             if (moves != null && d.Boat) { Drives(key, s, moves, d, apart); engineAt = Funnel(s, moves, 1f) + Vector3.up * 0.9f; }
+            else if (d.Air) Flyers(key, s, d, apart);
             else if (moves != null) Movers(key, s, moves, d, apart);
 
             var box = new Bounds();
@@ -660,6 +668,7 @@ namespace Spork.ModernWarStage
         public void Roll(float metres)
         {
             gone += metres / Scale;
+            if (design.Air) return;
             if (design.Boat) Sail();
             else if (way == "tracks")
             {
@@ -687,7 +696,8 @@ namespace Spork.ModernWarStage
         {
             kick = Mathf.MoveTowards(kick, 0f, Mathf.Max(Mathf.Abs(kick), 0.08f) * 6f * dt);
             // (How a boat goes up and down is for the waves to say.)
-            if (hull != null && !design.Boat) hull.localPosition = Vector3.up * (Mathf.Sin(clock * 31f) * 0.006f * shake + (way == "legs" ? 0f : Mathf.Abs(Mathf.Sin(gone * 1.9f)) * 0.012f));
+            if (design.Air) Whirl(dt, clock);
+            else if (hull != null && !design.Boat) hull.localPosition = Vector3.up * (Mathf.Sin(clock * 31f) * 0.006f * shake + (way == "legs" ? 0f : Mathf.Abs(Mathf.Sin(gone * 1.9f)) * 0.012f));
             if (weapon == null) return;
             bool turns = design.In(PartSlot.Weapon).Def.arm != Arm.Ram;
             Aim = Mathf.MoveTowardsAngle(Aim, turns ? aim : 0f, 170f * dt);
@@ -696,9 +706,9 @@ namespace Spork.ModernWarStage
             weapon.localPosition = weaponAt + turn * Vector3.back * kick;
         }
 
-        public Vector3 MuzzleAt => weapon != null ? weapon.TransformPoint(Muzzle(design.In(PartSlot.Weapon).Def.Model)) : transform.position + Vector3.up * 1.5f;
+        public Vector3 MuzzleAt => weapon != null ? weapon.TransformPoint(Muzzle(design.In(PartSlot.Weapon).Def.Model) * (design.Air ? AirArms : 1f)) : transform.position + Vector3.up * 1.5f;
         /// The chimney's mouth; null: it doesn't smoke.
-        public Vector3? Chimney => design.Boat ? way == "paddles" || way == "screws" ? hull.TransformPoint(engineAt) : (Vector3?)null : design.In(PartSlot.Engine)?.id == "kettle" ? hull.TransformPoint(engineAt) : (Vector3?)null;
+        public Vector3? Chimney => design.Air ? (Vector3?)null : design.Boat ? way == "paddles" || way == "screws" ? hull.TransformPoint(engineAt) : (Vector3?)null : design.In(PartSlot.Engine)?.id == "kettle" ? hull.TransformPoint(engineAt) : (Vector3?)null;
         public IEnumerable<Transform> Loose() { foreach (var m in movers) yield return m.t; if (weapon != null) yield return weapon; }
     }
 }

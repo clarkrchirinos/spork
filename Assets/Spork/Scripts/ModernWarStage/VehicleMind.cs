@@ -18,7 +18,7 @@ namespace Spork.ModernWarStage
         public IEnumerable<Target> Targets() { foreach (var v in yours) yield return v; foreach (var v in others) yield return v; foreach (var f in forts) yield return f; }
 
         /// Can it do anything to that at all? (A ram has to get there: boats to boats, vehicles to what is on land.)
-        static bool Reaches(Target of, Target t) => !(of is Vehicle v) || v.n.arm != Arm.Ram || v.Boat == (t is Vehicle u && u.Boat);
+        static bool Reaches(Target of, Target t) => !(of is Vehicle v) || v.n.arm != Arm.Ram || (t is Vehicle u ? v.design.kind == u.design.kind : v.Land);
 
         /// The nearest enemy within this far; vehicles before buildings.
         Target Nearest(Target of, Vector3 from, float within, bool onlyVehicles)
@@ -72,12 +72,15 @@ namespace Spork.ModernWarStage
             // (A ferry with somebody on board looks for no quarrel, and neither does one that is fetching somebody.)
             if (v.cargo.Count > 0 || v.Boat && (trips.Exists(t => t.boat == v) || game.civs.Busy(v))) return;
             // Nothing to do: it goes for whoever comes near, but not far from where it was left.
-            float further = v.Boat ? 14f : 0f;
+            float further = v.Air ? 10f : v.Boat ? 14f : 0f;
+            // (One that is badly hurt stays on the airfield and is mended.)
+            if (v.down && v.strength < v.most * 0.6f) return;
             var near = v.foe == null ? Nearest(v, v.at, (v.guard ? Sees + 7f : Sees) + further, kind) : null;
             float astray = Vector3.ProjectOnPlane(v.at - v.post, Vector3.up).magnitude;
             if (near != null && near.Far(v.post) < Leash + further + reach && astray < Leash + further) { v.goal = near.At; v.wants = !v.Moving || (v.way != null && (v.way[v.way.Count - 1] - near.At).magnitude > 4f); }
             else if (v.foe != null) { v.way = null; v.wants = false; }
-            else if (astray > (v.Boat ? 9f : 2.5f) && !v.Moving) { v.goal = v.post; v.wants = true; }
+            else if (v.Air && v.berth.HasValue) { if (!v.down && !v.Moving) v.Send(Vehicle.Order.Home, v.berth.Value); }
+            else if (astray > (v.Air ? 2f * v.Wide + 6f : v.Boat ? 9f : 2.5f) && !v.Moving) { v.goal = v.post; v.wants = true; }
         }
 
         /// Is it in the smoke?
@@ -193,7 +196,7 @@ namespace Spork.ModernWarStage
                 // (Whoever runs into quills hurts itself.)
                 if (arm == Arm.Ram && v.n.quills && by is Vehicle r) Hurt(r, much * 0.4f, v);
             }
-            Hurt(hit, building ? much * OnBuildings(arm) : much, by);
+            Hurt(hit, building ? much * OnBuildings(arm) : much * Strong(arm, by, hit), by);
         }
 
         public void Hurt(Target t, float much, Target by)

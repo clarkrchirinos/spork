@@ -17,7 +17,7 @@ namespace Spork.UI
         /// A page of the book of designs.
         class Page { public Button button, change; public Image picture, shell; public Text name, price, plus; public PointerOver over, overChange; }
         /// Beside the designs: land vehicles or boats.
-        readonly Button[] tabs = new Button[2];
+        readonly Button[] tabs = new Button[3];
         const float TabWide = 96f;
         int kind;
         readonly Dictionary<string, Sprite> photos = new Dictionary<string, Sprite>();
@@ -76,12 +76,12 @@ namespace Spork.UI
             wide = Design.Book * (CardWide + Gap) + Gap;
             shelf = UiKit.Box(canvas, "Vehicle cards", UiKit.Panel, UiKit.Round).rectTransform.Place(Low, Low, new Vector2(-wide * 0.5f, 78f), new Vector2(wide * 0.5f, 78f + CardHigh + Gap * 2f));
             for (int i = 0; i < Design.Book; i++) MakePage(i, TabWide + Gap * 2f + i * (CardWide + Gap));
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < tabs.Length; i++)
             {
                 int of = i;
-                tabs[i] = UiKit.Btn(shelf, "tab " + i, i == 0 ? "On land" : "Boats", 18, UiKit.ButtonBg, UiKit.Ink, () => OpenVehicles(of));
+                tabs[i] = UiKit.Btn(shelf, "tab " + i, i == 0 ? "On land" : i == 1 ? "Boats" : "In the air", 18, UiKit.ButtonBg, UiKit.Ink, () => OpenVehicles(of));
                 tabs[i].navigation = new Navigation { mode = Navigation.Mode.None };
-                Put(tabs[i], Gap, Gap + i * (CardHigh + Gap) * 0.5f, TabWide, (CardHigh - Gap) * 0.5f);
+                Put(tabs[i], Gap, Gap + i * (CardHigh + Gap) / tabs.Length, TabWide, (CardHigh + Gap) / tabs.Length - Gap);
             }
             shelf.gameObject.SetActive(false);
             Button Order(string words, float x0, float x1, UnityEngine.Events.UnityAction click)
@@ -208,12 +208,12 @@ namespace Spork.UI
 
         List<Design> Book => game.data.modern.Book(kind);
 
-        /// The row with your designs (of: 0 on land, 1 boats, -1 those that were open last).
+        /// The row with your designs (of: 0 on land, 1 boats, 2 aircraft, -1 those that were open last).
         public void OpenVehicles(int of = -1)
         {
             CloseCards();
             if (of >= 0) kind = of;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < tabs.Length; i++)
             {
                 tabs[i].image.color = i == kind ? UiKit.Accent : UiKit.ButtonBg;
                 tabs[i].GetComponentInChildren<Text>().color = i == kind ? UiKit.AccentInk : UiKit.Ink;
@@ -236,10 +236,10 @@ namespace Spork.UI
                 p.picture.sprite = photo;
             }
             // (Pictures of what a design once looked like are thrown away.)
-            if (photos.Count > 2 * Design.Book + 6)
+            if (photos.Count > tabs.Length * Design.Book + 6)
             {
                 var keep = new HashSet<string>();
-                for (int of_ = 0; of_ < 2; of_++) foreach (var d in game.data.modern.Book(of_)) keep.Add(JsonUtility.ToJson(d));
+                for (int of_ = 0; of_ < tabs.Length; of_++) foreach (var d in game.data.modern.Book(of_)) keep.Add(JsonUtility.ToJson(d));
                 foreach (var old in new List<string>(photos.Keys)) if (!keep.Contains(old)) { Forget(photos[old]); photos.Remove(old); }
             }
             float wide = TabWide + Gap + Mathf.Min(pages.Count, Book.Count + 1) * (CardWide + Gap) + Gap;
@@ -336,13 +336,13 @@ namespace Spork.UI
         string Pages(int now, ref Color ink)
         {
             var fleet = game.fleet;
-            string say = kind == 1 ? $"Which one shall the harbour build?   You have {fleet.Have(1)} of {Fleet.MostBoats} boats." : $"Which one shall the yard build?   {fleet.Have(0)} of {fleet.Crews} crews have one.";
+            string say = kind == 2 ? $"Which one shall the airfield build?   You have {fleet.Have(2)} of {Fleet.MostAir} aircraft." : kind == 1 ? $"Which one shall the harbour build?   You have {fleet.Have(1)} of {Fleet.MostBoats} boats." : $"Which one shall the yard build?   {fleet.Have(0)} of {fleet.Crews} crews have one.";
             string trouble = fleet.Maker(kind) == null ? fleet.Wrong(Book[0]) : null;
             if (trouble != null) (say, ink) = (trouble, Short);
             for (int i = 0; i < pages.Count; i++)
             {
                 var p = pages[i];
-                if (i >= Book.Count) { Set(p.price, ""); if (p.over.over) (say, ink) = (kind == 1 ? "Design a boat of your own." : "Design a vehicle of your own.", UiKit.Ink); continue; }
+                if (i >= Book.Count) { Set(p.price, ""); if (p.over.over) (say, ink) = (kind == 2 ? "Design an aircraft of your own." : kind == 1 ? "Design a boat of your own." : "Design a vehicle of your own.", UiKit.Ink); continue; }
                 string wrong = fleet.Wrong(Book[i]);
                 int price = Book[i].Numbers().price;
                 Set(p.price, price.ToString());
@@ -358,6 +358,11 @@ namespace Spork.UI
         static string Tells(Design d)
         {
             var n = d.Numbers();
+            if (d.Air)
+            {
+                string fast = n.speed > 18.5f ? "quick" : n.speed > 13.5f ? "neither quick nor slow" : "slow", sturdy = n.strength > 170f ? "very sturdy" : n.strength > 110f ? "sturdy" : "light";
+                return (d.In(PartSlot.Weapon)?.Def.name ?? "No weapon") + $". It is {fast} and {sturdy}, and " + (d.Hangs ? "hangs still in the air." : n.climb < 0.45f ? "goes round in wide bends." : "turns well.");
+            }
             if (d.Boat)
             {
                 string fast = n.speed > 11.5f ? "quick" : n.speed > 9f ? "neither quick nor slow" : "slow", sturdy = n.strength > 290f ? "very sturdy" : n.strength > 190f ? "sturdy" : "light";
@@ -404,7 +409,7 @@ namespace Spork.UI
             v.transform.position = new Vector3(0f, -600f, 0f);
             v.Build(d, true);
             var at = v.transform.position + Vector3.up * v.Size.y * 0.43f;
-            var s = Shoot(at, new Vector3(0.75f, 0.42f, 1f), Mathf.Max(v.Size.z * 2.1f, v.Size.y * 1.9f, 4.4f) * 1.95f);
+            var s = Shoot(at, new Vector3(0.75f, 0.42f, 1f), Mathf.Max(d.Air ? v.Size.x * 1.75f : 0f, v.Size.z * 2.1f, v.Size.y * 1.9f, 4.4f) * 1.95f);
             v.gameObject.SetActive(false);
             CellAssets.Kill(v.gameObject);
             return s;

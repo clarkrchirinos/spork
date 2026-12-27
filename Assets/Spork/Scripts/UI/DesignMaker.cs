@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace Spork.UI
 {
-    /// Where you design your vehicles and boats: a turntable in the creators' meadow. Your book of designs is at the top, the parts (and paint)
+    /// Where you design your vehicles, boats and aircraft: a turntable in the creators' meadow. Your book of designs is at the top, the parts (and paint)
     /// at the left, what the vehicle is good at at the right. A part is clicked or dragged onto it; there it can be slid, turned
     /// round, made bigger, and dragged away. (Made after the gun maker, so that it is used the same way.)
     public class DesignMaker : MonoBehaviour
@@ -19,9 +19,9 @@ namespace Spork.UI
         /// In the meadow, which has its own sky round it.
         public static readonly Vector3 StagePos = new Vector3(2600f, 40f, 0f);
         const float Table = 0.2f;
-        /// 0 land vehicles, 1 boats: which book is open.
+        /// 0 land vehicles, 1 boats, 2 aircraft: which book is open.
         public int kind { get; private set; }
-        float Size => kind == 1 ? 0.42f : 0.5f;
+        float Size => kind == 2 ? 0.44f : kind == 1 ? 0.42f : 0.5f;
         float Stands => kind == 1 ? Table + 0.27f : Table;
         public const string Help = "Drag a part onto it, or click the part. Drag the background to turn it round.", OnHelp = "Scroll to change its size, drag it away to take it off.",
             SlideHelp = "Drag to move it, scroll to change its size, drag it away to take it off.", BodyHelp = "Pick a body. Everything else moves over to it.", HullHelp = "Pick a hull. Everything else moves over to it.",
@@ -138,7 +138,7 @@ namespace Spork.UI
                 folderButtons.Add(b);
             }
             tileBox = At(UiKit.Rect("tiles", shelf.transform), TopLeft, 144f, -580f, 408f, -12f);
-            foreach (var (what, def) in DesignParts.All.Select(d => (0, d)).Concat(DesignParts.Boats.Select(d => (1, d))))
+            foreach (var (what, def) in Enumerable.Range(0, DesignParts.Kinds).SelectMany(k => DesignParts.AllOf(k).Select(d => (k, d))))
             {
                 var d = def;
                 int i = DesignParts.AllOf(what).Where(x => x.slot == d.slot).ToList().IndexOf(d);
@@ -220,7 +220,7 @@ namespace Spork.UI
 
         RenderTexture Photo(int of, DesignPartDef def, int size)
         {
-            var d = new Design { kind = of, main = game.Colour, body = 1 - of };
+            var d = new Design { kind = of, main = game.Colour, body = of == 0 ? 1 : 0 };
             d.Put(def.id, def.slot == PartSlot.Charm ? 0.5f : -1f, def.slot == PartSlot.Charm ? 0f : 30f);
             var v = new GameObject("part picture").AddComponent<VehicleBody>();
             v.transform.position = StagePos + new Vector3(0f, 400f, 0f);
@@ -285,7 +285,7 @@ namespace Spork.UI
         public void Choose(int i)
         {
             LetGo();
-            if (i >= Book.Count) { i = Book.Count; Book.Add(kind == 1 ? Design.BoatStarters(game.Colour)[0] : Design.First(game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
+            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.StartersOf(kind, game.Colour)[0]); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
             slot = i;
             undo.Clear();
             Rebuild();
@@ -340,7 +340,7 @@ namespace Spork.UI
             Color Any() { var c = CreatureEditor.Swatches[dice.Next(14)]; c.a = 1f; return c; }
             string name = Design.name;
             var paint = dice.Next(2) == 0 ? game.Colour : Any();
-            var d = kind == 1 ? Design.SurpriseBoat(dice, Open_, paint) : Design.Surprise(dice, Open_, paint);
+            var d = Design.SurpriseOf(kind, dice, Open_, paint);
             if (dice.Next(3) == 0) d.second = Any();
             d.name = name;
             Book[slot] = d;
@@ -407,7 +407,7 @@ namespace Spork.UI
                 // (Only of the price a longer bar is a worse one.)
                 changeImages[i].color = more != (i == 5) ? new Color(0.85f, 1f, 0.7f) : new Color(0.95f, 0.35f, 0.25f);
             }
-            string goes = kind == 1 ? next.carries == 0 ? "Carries nobody." : next.carries == 1 ? "Carries one land vehicle." : $"Carries {next.carries} land vehicles." : next.Grade == 0 ? "Drives on gentle slopes only." : next.Grade == 1 ? "Gets over hills." : "Gets up almost anything.";
+            string goes = kind == 2 ? d.Hangs ? "It can hang still in the air." : next.climb < 0.45f ? "It goes round in wide bends." : next.climb < 0.75f ? "It turns well." : "It turns like a bird." : kind == 1 ? next.carries == 0 ? "Carries nobody." : next.carries == 1 ? "Carries one land vehicle." : $"Carries {next.carries} land vehicles." : next.Grade == 0 ? "Drives on gentle slopes only." : next.Grade == 1 ? "Gets over hills." : "Gets up almost anything.";
             string does = next.arm == Arm.None ? "It has no weapon." : next.Kind ? "Sends enemies home, breaks nothing." : next.arm == Arm.Smoke ? "Hides everybody near it." : next.arm == Arm.Net ? "Slows whoever it hits." : "";
             numbers.text = $"{next.price} shells.  {goes}\n{does}";
         }
@@ -449,7 +449,8 @@ namespace Spork.UI
                     if (score < least) (least, t, round, at) = (score, u, a, p);
                 }
             float gap = Vector3.Cross(d, at - o).magnitude;
-            return gap < 0.55f;
+            // (A balloon belongs to it, too.)
+            return gap < 0.55f || Design.Hangs && Hit(body.hull, ray) < float.MaxValue;
         }
 
         /// The part under the cursor. (Not one behind the hull.)
@@ -602,7 +603,7 @@ namespace Spork.UI
             float half = Mathf.Tan(20f * Mathf.Deg2Rad), shape = Mathf.Max(0.5f, game.cam.aspect), wide = Mathf.Max(900f, ((RectTransform)canvas.transform).rect.width);
             float left = 448f / wide, right = 1f - 298f / wide;
             var whole = body.Size / body.Scale * Size;
-            float seen = Mathf.Max(3f, whole.z * 2f + 0.3f), high = Mathf.Max(1.9f, whole.y + 0.5f);
+            float seen = Mathf.Max(3f, Mathf.Max(whole.z, whole.x) * 2f + 0.3f), high = Mathf.Max(1.9f, whole.y + 0.5f);
             float far = Mathf.Max(seen * 1.12f / (2f * half * shape * (right - left)), high * 1.5f / (2f * half)) * zoom + 0.8f;
             var turn = Quaternion.Euler(pitch, yaw, 0f);
             var middle = StagePos + Vector3.up * (Stands + Mathf.Max(0.75f, whole.y * 0.42f)) - turn * Vector3.right * (left + right - 1f) * half * shape * far;

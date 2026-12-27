@@ -28,16 +28,16 @@ namespace Spork.ModernWarStage
         public int days, game;
         /// Your book of designs, the parts you have won, your vehicles (their places as seen from the middle of your island), and what the
         /// yard is still building (left: how much of it is done).
-        public List<Design> book = new List<Design>(), boats = new List<Design>();
+        public List<Design> book = new List<Design>(), boats = new List<Design>(), aircraft = new List<Design>();
         /// The book of designs of a kind (see Design.kind).
-        public List<Design> Book(int kind) => kind == 1 ? boats : book;
+        public List<Design> Book(int kind) => kind == 1 ? boats : kind == 2 ? aircraft : book;
         public List<string> parts = new List<string>();
         public List<Vehicle.Save> vehicles = new List<Vehicle.Save>(), jobs = new List<Vehicle.Save>();
         /// Seconds until somebody comes next, how many have come, and whether their lookout on your island is taken (1).
         public float raidIn;
         public int raids, lookout;
-        /// How many boats you have built.
-        public int boatsBuilt;
+        /// How many boats and aircraft you have built.
+        public int boatsBuilt, flown;
         /// The twelve others, all places for a city as they are now, how long all of it has gone on, and the day the presents of today are counted for.
         public List<Civ.Save> civs = new List<Civ.Save>();
         public List<PretendWorld.Save> places = new List<PretendWorld.Save>();

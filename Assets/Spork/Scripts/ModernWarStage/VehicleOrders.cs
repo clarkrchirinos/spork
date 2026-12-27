@@ -191,8 +191,12 @@ namespace Spork.ModernWarStage
             if (picked.Count == 0) return hover is Vehicle v ? v.design.name : "";
             if (hover is Fort calm && calm.calm) return $"{game.towns.Of(calm)?.Name}. Right click: a boat with a deck trades, horns and baskets make friends.";
             if (hover != null && hover.side != 0) return hover is Fort f ? f.tower ? "Right click to attack the tower." : "Right click to attack the city hall." : "Right click to attack it.";
-            int boats = picked.FindAll(v => v.Boat).Count;
-            string many = picked.Count == 1 ? picked[0].design.name : boats == 0 ? picked.Count + " vehicles" : boats == picked.Count ? boats + " boats" : $"{boats} boat{(boats > 1 ? "s" : "")} and {picked.Count - boats} vehicle{(picked.Count - boats > 1 ? "s" : "")}";
+            int boats = picked.FindAll(v => v.Boat).Count, air = picked.FindAll(v => v.Air).Count, land = picked.Count - boats - air;
+            var parts = new List<string>();
+            if (air > 0) parts.Add(air + " aircraft");
+            if (boats > 0) parts.Add(boats + (boats > 1 ? " boats" : " boat"));
+            if (land > 0) parts.Add(land + (land > 1 ? " vehicles" : " vehicle"));
+            string many = picked.Count == 1 ? picked[0].design.name : parts.Count < 3 ? string.Join(" and ", parts) : $"{parts[0]}, {parts[1]} and {parts[2]}";
             if (picked.Count == 1 && game.civs.Of(picked[0]) is Civs.Errand busy) return $"{many} {game.civs.Words(busy)}.";
             return $"{many}: right click where to go, or on what to attack.";
         }
@@ -242,7 +246,7 @@ namespace Spork.ModernWarStage
             {
                 bool on = i < picked.Count && picked[i].aboard == null;
                 if (rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
-                if (on) Lay(rings[i], picked[i].at, picked[i].Boat ? Quaternion.identity : picked[i].body.transform.rotation, (picked[i].Boat ? 7f : 2.75f) + 0.04f * Mathf.Sin(clock * 4f));
+                if (on) Lay(rings[i], picked[i].at, picked[i].Land || picked[i].down ? picked[i].body.transform.rotation : Quaternion.identity, (picked[i].Boat ? 7f : picked[i].Air ? 4f : 2.75f) + 0.04f * Mathf.Sin(clock * 4f));
             }
             if (mark != null)
             {

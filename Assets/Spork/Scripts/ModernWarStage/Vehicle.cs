@@ -46,8 +46,8 @@ namespace Spork.ModernWarStage
         public override float High => high;
     }
 
-    /// One land vehicle or boat: where it is, what it was told, and how it drives or sails.
-    public class Vehicle : Target
+    /// One land vehicle, boat or aircraft: where it is, what it was told, and how it drives or sails (or flies, see Flying.cs).
+    public partial class Vehicle : Target
     {
         [Serializable]
         public class Save
@@ -76,6 +76,8 @@ namespace Spork.ModernWarStage
         public bool wants;
         /// Seconds until it can shoot again, is out of the net, and thinks again.
         public float cool, caught, think, stuck, dusty;
+        /// How fast it can go by its design. (It may be told to go slower.)
+        public float cruise;
         /// How much of the horns and presents of others it has had.
         public float heart;
         /// Stays near its post and goes back there (guards).
@@ -100,7 +102,7 @@ namespace Spork.ModernWarStage
 
         public override Vector3 At => at;
         public override Vector3 Middle => at + Vector3.up * (Boat ? 1.6f : 1.1f);
-        public override float Room => Boat ? 3f : 1.3f;
+        public override float Room => Boat ? 3f : Air ? 2.2f : 1.3f;
         public override float High => body != null ? body.Size.y + 0.5f : 3f;
         /// (Whoever is on board is hit with the boat, not by itself.)
         public override bool Stands => strength > 0f && order != Order.Leave && aboard == null;

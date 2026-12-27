@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Spork.ModernWarStage
 {
     /// Where on a vehicle a part belongs.
-    public enum PartSlot { Body, Moves, Armour, Weapon, Engine, Charm, Deck }
+    public enum PartSlot { Body, Moves, Armour, Weapon, Engine, Charm, Deck, Wings, Tail }
     /// What a weapon does. The last two break nothing: whoever hears or gets enough of them goes home in peace.
     public enum Arm { None, Thrower, Rattler, Ram, Net, Smoke, Horn, Gifts }
 
@@ -21,13 +21,15 @@ namespace Spork.ModernWarStage
         /// Weapons: what each shot breaks (or how much it moves a heart), and how many seconds there are between two.
         public Arm arm;
         public float hit, every;
+        /// Aircraft: is it held up by a balloon? (Then it needs no wings.)
+        public bool balloon;
         /// Boats: how many land vehicles have room on it; and which part of land vehicles it is like. (Who has won that one has this one, too.)
         public int carries;
         public string like;
         public string Model => like ?? id;
     }
 
-    /// All the parts, of land vehicles (All) and of boats (Boats). The four bodies come first in both, in the order of Design.body.
+    /// All the parts, of land vehicles (All), of boats (Boats) and of aircraft (Planes). The four bodies come first in each, in the order of Design.body.
     public static class DesignParts
     {
         /// For the checks: everything is there.
@@ -121,24 +123,72 @@ namespace Spork.ModernWarStage
             B("boat-shell", PartSlot.Charm, "Lucky shell", true, -0.05f, 10f, 0f, 3f, "Back on the sea at last. It has always helped.", like: "shell"),
         };
 
+        /// (turn: how quickly it goes round a bend, 0..1.)
+        static DesignPartDef F(string id, PartSlot slot, string name, bool start, float speed, float strength, float reach, float turn, float price, string about, Arm arm = Arm.None, float hit = 0f, float every = 1f, string like = null, bool balloon = false)
+        {
+            var d = D(id, slot, name, start, speed, strength, reach, turn, price, about, arm, hit, every);
+            (d.like, d.balloon) = (like, balloon);
+            return d;
+        }
+
+        public static readonly DesignPartDef[] Planes =
+        {
+            F("bumble", PartSlot.Body, "Bumbler", true, 14.5f, 92f, 0f, 0.42f, 34f, "Plump, with bands like a bee. It does everything well enough. It needs wings."),
+            F("whale", PartSlot.Body, "Sky whale", true, 9.6f, 172f, 0f, 0.22f, 42f, "A small ship under a long balloon. Slow, but it takes a lot, and it can hang still in the air.", balloon: true),
+            F("dart", PartSlot.Body, "Dart", false, 18.6f, 60f, 0f, 0.5f, 38f, "Thin and pointed. The quickest one, but it breaks easily. It needs wings."),
+            F("puff", PartSlot.Body, "Fire balloon", false, 8f, 128f, 0f, 0.4f, 25f, "A basket under a round balloon with a fire in it. The cheapest, and in no hurry at all.", balloon: true),
+
+            F("broadwings", PartSlot.Wings, "Broad wings", true, 1f, 14f, 0f, 0.02f, 9f, "One big wing on each side. A good beginning."),
+            F("twowings", PartSlot.Wings, "Double wings", true, -1f, 30f, 0f, 0.16f, 13f, "Two on each side, with sticks between them. Sturdy, and good in a bend, but slower."),
+            F("finlets", PartSlot.Wings, "Swept fins", true, 2.8f, -6f, 0f, -0.08f, 7f, "Short and sharp. Quick, but they don't like bends."),
+            F("feathers", PartSlot.Wings, "Feather wings", false, 0.2f, 4f, 0f, 0.3f, 14f, "They beat like those of a bird, and turn like one."),
+
+            F("puller", PartSlot.Moves, "Nose propeller", true, 1.6f, 0f, 0f, 0.02f, 7f, "One big propeller in front."),
+            F("pushers", PartSlot.Moves, "Two pushers", true, 3.4f, -4f, 0f, -0.05f, 14f, "One on each side, at the back. They push hard."),
+            F("twirlers", PartSlot.Moves, "Four twirlers", false, 1.2f, 10f, 0f, 0.18f, 16f, "Four little ones in a row. They pull it round any corner."),
+
+            F("fishtail", PartSlot.Tail, "Fish tail", true, 0.5f, 0f, 0f, 0.08f, 4f, "It has always worked in the water."),
+            F("kitetail", PartSlot.Tail, "Kite tail", true, -0.4f, 12f, 0f, 0.05f, 5f, "Two boxes of cloth and a string with bows. It holds a lot."),
+            F("peacock", PartSlot.Tail, "Peacock tail", false, -0.5f, 2f, 0f, 0.24f, 10f, "Nine long feathers. It turns on the spot, and everybody looks."),
+
+            F("air-thrower", PartSlot.Weapon, "Stone dropper", true, -0.9f, 0f, 17f, 0f, 17f, "Throws heavy stones down. Good against towers and slow vehicles, poor against other aircraft.", Arm.Thrower, 23f, 2.9f, "thrower"),
+            F("air-rattler", PartSlot.Weapon, "Rattler", true, -0.3f, 0f, 15f, 0f, 15f, "Many small shots. The best against other aircraft, poor against towers.", Arm.Rattler, 2.5f, 0.24f, "rattler"),
+            F("air-net", PartSlot.Weapon, "Net thrower", false, -0.3f, 0f, 15f, 0f, 13f, "Whoever is caught in the net is slow for a while.", Arm.Net, 9f, 3f, "net"),
+            F("air-smoke", PartSlot.Weapon, "Smoke pot", false, 0f, 6f, 10f, 0f, 9f, "Hides everybody under it in smoke, so that most shots miss.", Arm.Smoke, 0f, 9f, "smoke"),
+            F("air-horn", PartSlot.Weapon, "Loudhorn", true, -0.2f, 0f, 17f, 0f, 12f, "Music from above. It breaks nothing. Whoever hears enough of it turns round and goes home.", Arm.Horn, 9f, 1.4f, "horn"),
+            F("air-gifts", PartSlot.Weapon, "Gift basket", false, 0.1f, 0f, 11f, 0f, 8f, "Presents fall out of the sky. Who gets enough of them doesn't want to fight any more.", Arm.Gifts, 16f, 1.8f, "gifts"),
+
+            F("air-pennant", PartSlot.Charm, "Pennant", true, 0.5f, -3f, 0f, 0f, 2f, "Everybody flies a little faster with a flag.", like: "pennant"),
+            F("air-horns", PartSlot.Charm, "Horns", true, -0.1f, 8f, 0f, 0f, 3f, "They look fierce, and they are hard.", like: "horns"),
+            F("air-eyes", PartSlot.Charm, "Big eyes", true, 0f, -2f, 1.4f, 0f, 3f, "From up here it sees everything.", like: "eyes"),
+            F("air-lantern", PartSlot.Charm, "Lantern", true, -0.1f, 0f, 0.8f, 0.02f, 2f, "A star that moves.", like: "lantern"),
+            F("air-shell", PartSlot.Charm, "Lucky shell", true, -0.05f, 5f, 0f, 0f, 2f, "It has come a long way from the beach.", like: "shell"),
+        };
+
         static readonly Dictionary<string, DesignPartDef> byId = Make();
-        static Dictionary<string, DesignPartDef> Make() { var d = new Dictionary<string, DesignPartDef>(); foreach (var p in All) d[p.id] = p; foreach (var p in Boats) d[p.id] = p; return d; }
+        static Dictionary<string, DesignPartDef> Make() { var d = new Dictionary<string, DesignPartDef>(); foreach (var all in new[] { All, Boats, Planes }) foreach (var p in all) d[p.id] = p; return d; }
         public static DesignPartDef Of(string id) => id != null && byId.TryGetValue(id, out var d) ? d : null;
         /// The bodies, in order.
         public static readonly DesignPartDef[] Bodies = Array.FindAll(All, d => d.slot == PartSlot.Body);
         public static readonly DesignPartDef[] Hulls = Array.FindAll(Boats, d => d.slot == PartSlot.Body);
-        /// The same for each kind of design: 0 land vehicles, 1 boats.
-        public static DesignPartDef[] AllOf(int kind) => kind == 1 ? Boats : All;
-        public static DesignPartDef[] BodiesOf(int kind) => kind == 1 ? Hulls : Bodies;
+        public static readonly DesignPartDef[] Crafts = Array.FindAll(Planes, d => d.slot == PartSlot.Body);
+        /// The same for each kind of design: 0 land vehicles, 1 boats, 2 aircraft.
+        public const int Kinds = 3;
+        public static DesignPartDef[] AllOf(int kind) => kind == 1 ? Boats : kind == 2 ? Planes : All;
+        public static DesignPartDef[] BodiesOf(int kind) => kind == 1 ? Hulls : kind == 2 ? Crafts : Bodies;
         static readonly (PartSlot slot, string name)[] BoatSlots =
         {
             (PartSlot.Body, "Hull"), (PartSlot.Moves, "Moved by"), (PartSlot.Deck, "Middle"), (PartSlot.Weapon, "Weapon"), (PartSlot.Armour, "Armor"), (PartSlot.Charm, "Charms")
         };
-        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : Slots;
+        static readonly (PartSlot slot, string name)[] PlaneSlots =
+        {
+            (PartSlot.Body, "Body"), (PartSlot.Wings, "Wings"), (PartSlot.Moves, "Propellers"), (PartSlot.Tail, "Tail"), (PartSlot.Weapon, "Weapon"), (PartSlot.Charm, "Charms")
+        };
+        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : kind == 2 ? PlaneSlots : Slots;
         /// What has to be won to have it: itself, or the part of land vehicles it is like.
         public static string WonBy(DesignPartDef d) => d.like ?? d.id;
         /// Those that are won, one after the other.
-        public static readonly string[] Won = { "tracks", "net", "wedge", "longboat", "iron", "sail", "gifts", "screws", "legs", "barrel", "nest", "smoke", "spring", "barge", "quills" };
+        public static readonly string[] Won = { "tracks", "net", "wedge", "feathers", "longboat", "iron", "dart", "sail", "gifts", "twirlers", "screws", "legs", "peacock", "barrel", "nest", "puff", "smoke", "spring", "barge", "quills" };
         /// Can it be slid forward and back? Can it be turned round the body? Is there room for several?
         public static bool Slides(PartSlot s) => s == PartSlot.Weapon || s == PartSlot.Engine || s == PartSlot.Charm;
         public static bool Turns(PartSlot s) => s == PartSlot.Charm;

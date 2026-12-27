@@ -44,7 +44,7 @@ namespace Spork.ModernWarStage
 
         void Vanish(Vehicle v)
         {
-            if (!v.Boat) game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
+            if (v.Land) game.look.puffs.Burst(v.at, 0.6f, 8, 1.2f, 0.9f, 0.6f, LandLook.Dust(v.at, 0.4f));
             Fleet.Remove(v);
         }
 
@@ -71,7 +71,8 @@ namespace Spork.ModernWarStage
             var from = land.Snap(t.At - way * Mathf.Min(52f, Far(t.At, beach.land)), 0, beach.land);
             for (int i = 0; i < many; i++)
             {
-                var d = Design.Surprise(dice, x => x.start || minds.clock > 2400f, c.colour, true);
+                bool flies = c.character == Character.Flying && i % 3 == 1;
+                var d = flies ? Design.SurpriseAir(dice, x => x.start || minds.clock > 2400f, c.colour, true) : Design.Surprise(dice, x => x.start || minds.clock > 2400f, c.colour, true);
                 var at = land.Snap(from + Quaternion.Euler(0f, i * 137.5f, 0f) * Vector3.forward * 4f * Mathf.Sqrt(i), d.Numbers().Grade, from);
                 s.who.Add(Fleet.Add(d, at, Quaternion.LookRotation(way).eulerAngles.y, c.id));
             }
@@ -114,9 +115,9 @@ namespace Spork.ModernWarStage
             }
             foreach (var v in s.who)
             {
-                if (v.order == Vehicle.Order.Attack && v.target != null) { if (v.target is Fort && Fleet.yours.Find(o => o.Stands && !o.Boat && o.Far(v.at) < 12f) is Vehicle o_) v.Send(Vehicle.Order.Attack, o_.at, o_); continue; }
+                if (v.order == Vehicle.Order.Attack && v.target != null) { if (v.target is Fort && Fleet.yours.Find(o => o.Stands && o.Land && o.Far(v.at) < 12f) is Vehicle o_) v.Send(Vehicle.Order.Attack, o_.at, o_); continue; }
                 Target best = s.town.towers.Where(f => f.Stands).OrderBy(f => f.Far(v.at)).FirstOrDefault();
-                best ??= Fleet.yours.Where(o => o.Stands && !o.Boat && Far(o.at, s.town.At) < HelpNear).OrderBy(o => o.Far(v.at)).FirstOrDefault();
+                best ??= Fleet.yours.Where(o => o.Stands && o.Land && Far(o.at, s.town.At) < HelpNear).OrderBy(o => o.Far(v.at)).FirstOrDefault();
                 if (best != null) v.Send(Vehicle.Order.Attack, best.At, best);
                 else if (!v.Moving && Far(v.at, s.town.At) > 26f) v.Send(Vehicle.Order.Go, Fleet.ways.On(s.town.isle).Snap(s.town.At + Vector3.ProjectOnPlane(v.at - s.town.At, Vector3.up).normalized * 16f, v.n.Grade, v.at));
             }

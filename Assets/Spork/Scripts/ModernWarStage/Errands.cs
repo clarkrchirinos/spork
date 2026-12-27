@@ -133,7 +133,7 @@ namespace Spork.ModernWarStage
             if (c == null || c.war) return true;
             if (v.Moving || v.aboard != null || v.cross != null) return false;
             if (Far(v.at, v.Boat ? e.town.Water : e.town.At) > (v.Boat ? 30f : 48f)) { if (v.Boat) v.Send(Vehicle.Order.Go, Berth(e.town.Water, v)); else Fleet.Send(new List<Vehicle> { v }, Square(e.town)); return (e.tries += 1f) > 6f; }
-            v.yaw = Mathf.MoveTowardsAngle(v.yaw, Quaternion.LookRotation(Vector3.ProjectOnPlane(e.town.At - v.at, Vector3.up)).eulerAngles.y, 60f * dt);
+            if (!v.Air) v.yaw = Mathf.MoveTowardsAngle(v.yaw, Quaternion.LookRotation(Vector3.ProjectOnPlane(e.town.At - v.at, Vector3.up)).eulerAngles.y, 60f * dt);
             if ((e.next -= dt) > 0f) return false;
             e.next = Every;
             bool gifts = v.n.arm == Arm.Gifts;

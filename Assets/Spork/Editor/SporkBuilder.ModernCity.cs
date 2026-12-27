@@ -24,44 +24,44 @@ namespace Spork.EditorTools
             return StartStage<ModernWarGame>(ModernScenePath);
         }
 
-        static Vector3 Round(ModernWarGame g, float turn, float far) => g.city.streets.On(g.city.at + Quaternion.Euler(0f, turn, 0f) * Vector3.forward * far);
+        static Vector3 Round(ModernWarGame g, float turn, float far) => g.Here.streets.On(g.Here.at + Quaternion.Euler(0f, turn, 0f) * Vector3.forward * far);
 
         static Ray Down(Vector3 p) => new Ray(p + Vector3.up * 60f, Vector3.down);
 
         /// Pulls a street with the mouse, as a player does. Gives back whether it was laid.
         static bool PullStreet(ModernWarGame g, Vector3 from, Vector3 to)
         {
-            int had = g.city.streets.all.Count;
+            int had = g.Here.streets.all.Count;
             g.tools.Pick(CityTools.Tool.Street);
             g.tools.Point(from, Down(from));
             g.tools.Press();
             for (int i = 1; i <= 4; i++) { var p = Vector3.Lerp(from, to, i / 4f); g.tools.Point(p, Down(p)); }
             g.tools.Release();
-            return g.city.streets.all.Count > had;
+            return g.Here.streets.all.Count > had;
         }
 
         /// Puts a building near there with the mouse, or says why not.
         static string PutBuilding(ModernWarGame g, CityKind kind, Vector3 near)
         {
-            int had = g.city.buildings.Count;
+            int had = g.Here.buildings.Count;
             g.tools.Pick(CityTools.Tool.Build, kind);
             g.tools.Point(near, Down(near));
             string wrong = g.tools.wrong;
             g.tools.Press();
             g.tools.Cancel();
-            return g.city.buildings.Count > had ? null : wrong ?? "nothing happened";
+            return g.Here.buildings.Count > had ? null : wrong ?? "nothing happened";
         }
 
         /// The first place along the streets where it can stand (not near a home, if quiet).
         static bool PutSomewhere(ModernWarGame g, CityKind kind, float awayFromHomes = 0f)
         {
-            foreach (var s in g.city.streets.all)
+            foreach (var s in g.Here.streets.all)
                 for (int i = 2; i < s.way.Length; i += 2)
                     foreach (float side in new[] { 1f, -1f })
                     {
                         var p = s.way[i] + Vector3.Cross(Vector3.up, s.way[i] - s.way[i - 1]).normalized * side * 5f;
-                        var (at, _, wrong) = g.city.Snap(kind, p);
-                        if (wrong != null || g.city.buildings.Any(b => b.kind == CityKind.Home && (b.at - at).magnitude < awayFromHomes)) continue;
+                        var (at, _, wrong) = g.Here.Snap(kind, p);
+                        if (wrong != null || g.Here.buildings.Any(b => b.kind == CityKind.Home && (b.at - at).magnitude < awayFromHomes)) continue;
                         if (PutBuilding(g, kind, p) == null) return true;
                     }
             return false;

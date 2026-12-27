@@ -353,6 +353,8 @@ namespace Spork.EditorTools
         /// Lands so many vehicles of a page beside a city, as if a ferry had brought them.
         static List<Vehicle> LandAt(ModernWarGame g, ModernWarStage.Town t, int many, int page = 0, int side = 0)
         {
+            // (Whoever comes with weapons means war.)
+            if (side == 0 && t.Owner > 0) g.civs.Declare(t.Owner, true);
             var ways = g.fleet.ways.On(t.isle);
             var beach = g.fleet.ways.BeachFor(t.isle, t.At, 0, null);
             var all = new List<Vehicle>();

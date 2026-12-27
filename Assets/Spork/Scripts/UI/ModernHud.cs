@@ -19,6 +19,8 @@ namespace Spork.UI
         public ModernGoals goals;
         public Text goal, goalWay;
         public Image goalBox;
+        /// Under it, for the great ship: put it together, or let it fly; and to change it once more.
+        public Button shipButton, changeButton;
         static readonly Color Watch = new Color(1f, 0.62f, 0.4f);
         ModernWarGame game;
 
@@ -35,6 +37,9 @@ namespace Spork.UI
             goalWay.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -64f), new Vector2(0f, -38f));
             foreach (var t in new Graphic[] { goalBox, goal, goalWay }) t.raycastTarget = false;
             goals = new ModernGoals(g);
+            shipButton = UiKit.Btn(canvas.transform, "Ship", "Build the ship", 20, UiKit.Accent, UiKit.AccentInk, () => g.yard?.Act());
+            changeButton = UiKit.Btn(canvas.transform, "Change ship", "Change the ship", 18, UiKit.ButtonBg, UiKit.Ink, () => g.yard?.Design_());
+            foreach (var b in new[] { shipButton, changeButton }) b.gameObject.SetActive(false);
             bar = new CityBar(g, canvas.transform);
             Button Low(string name, string words, float up, UnityEngine.Events.UnityAction click)
             {
@@ -73,6 +78,24 @@ namespace Spork.UI
             }
             if (goalBox.gameObject.activeSelf != (goals.Text != "")) goalBox.gameObject.SetActive(goals.Text != "");
             goal.color = goals.Danger ? Watch : UiKit.Accent;
+            ShowShip();
+        }
+
+        /// (After the first flight only while you look at the ship.)
+        void ShowShip()
+        {
+            var y = game.yard;
+            bool wanted = y != null && !lessons.On && !game.map.IsOpen && !goals.Danger && !goals.Cheering && (goals.At == ModernGoals.Goal.Ship || y.InView);
+            string words = wanted ? y.Button : null;
+            bool change = wanted && y.Changes && y.InView;
+            if (shipButton.gameObject.activeSelf != (words != null)) shipButton.gameObject.SetActive(words != null);
+            if (changeButton.gameObject.activeSelf != change) changeButton.gameObject.SetActive(change);
+            if (words == null) return;
+            var label = shipButton.GetComponentInChildren<Text>();
+            if (label.text != words) label.text = words;
+            float top = goals.Text == "" ? -14f : goals.Way == "" ? -68f : -92f, left = change ? -190f : -95f;
+            ((RectTransform)shipButton.transform).Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(left, top - 46f), new Vector2(left + 184f, top));
+            ((RectTransform)changeButton.transform).Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(6f, top - 46f), new Vector2(190f, top));
         }
     }
 }

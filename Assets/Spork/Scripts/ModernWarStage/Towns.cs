@@ -452,6 +452,8 @@ namespace Spork.ModernWarStage
             t.trips = 0f;
             // (With friends both flags fly.)
             t.place.with = side == 0 && way == Way.Friendship ? was : -1;
+            // (Remembered for the very end. Your own city, won back, was always yours.)
+            t.place.won = side != 0 || t.First ? 0 : way == Way.Force ? 1 : way == Way.Trade ? 2 : 3;
             t.progress = 0f;
             t.place.owner = side;
             t.alarm = 0f;

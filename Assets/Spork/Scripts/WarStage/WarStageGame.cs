@@ -897,6 +897,7 @@ namespace Spork.WarStage
             if (typed.EndsWith(EndCode) && Walking && !Overseas && !Making && !Paused && !Sailing && story == null && view == null && fallen <= 0f) { typed = ""; TellEnd(true); return; }
             if (typed.EndsWith(BoatsCode) && Walking && !Overseas && !Making && !Paused && !Sailing && story == null && view == null && fallen <= 0f && !camps.Fighting) { typed = ""; camps.landing.Begin(true); return; }
             if (typed.EndsWith(ModernWarStage.ModernWarGame.Code) && (Walking || Making || discovery != null && discovery.CardShowing) && !Paused) { typed = ""; StageHandoff.StoreModern(data, true); MainMenu.Load(StageHandoff.ModernScene); return; }
+            if (typed.EndsWith(ModernWarStage.ModernWarGame.LiftCode) && (Walking || Making || discovery != null && discovery.CardShowing) && !Paused) { typed = ""; ModernWarStage.ModernWarGame.lifts = true; StageHandoff.StoreModern(data, true); MainMenu.Load(StageHandoff.ModernScene); return; }
             if (!typed.EndsWith(AgainCode) || !Walking && !Making && !discovery.CardShowing || Paused) return;
             typed = "";
             StageHandoff.StoreWar(data, true, true);

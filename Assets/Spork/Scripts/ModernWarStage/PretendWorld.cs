@@ -28,6 +28,8 @@ namespace Spork.ModernWarStage
             public float size = 1f;
             /// (Built of real buildings: here is only its flag.)
             public bool real;
+            /// How you won it: 0 you did not (or nobody knows any more), 1 by force, 2 bought, 3 they joined you.
+            public int won;
             /// Somebody whose flag flies there beside the other one (-1: nobody).
             public int with = -1;
             public Transform flag, second, body;
@@ -61,8 +63,8 @@ namespace Spork.ModernWarStage
         public System.Func<Vector3, bool> seen;
 
         /// What has to be remembered of a place for a city.
-        [System.Serializable] public class Save { public string called = ""; public bool founded, real; public int first, with = -1; public float size = 1f; }
-        public List<Save> ToSave() => cities.ConvertAll(c => new Save { called = c.called, founded = c.founded, real = c.real, first = c.first, with = c.with, size = c.size });
+        [System.Serializable] public class Save { public string called = ""; public bool founded, real; public int first, with = -1, won; public float size = 1f; }
+        public List<Save> ToSave() => cities.ConvertAll(c => new Save { called = c.called, founded = c.founded, real = c.real, first = c.first, with = c.with, won = c.won, size = c.size });
 
         /// The twelve for a sea that has none yet.
         public static List<Civ> Deal(int map) { var dice = new System.Random(map); return CivDeal.Deal(CivLibrary.Pick(CivLibrary.PerGame, dice), dice); }
@@ -114,7 +116,7 @@ namespace Spork.ModernWarStage
                 if (saved == null || i >= saved.Count) continue;
                 var s = saved[i];
                 if (s.called.Length > 0) c.called = s.called;
-                (c.size, c.with) = (s.size, s.with);
+                (c.size, c.with, c.won) = (s.size, s.with, s.won);
                 if (s.founded) (c.founded, c.real, c.empty, c.owner, c.first, c.flies, c.name) = (true, s.real, false, s.first, s.first, s.first, peoples[s.first]);
             }
             foreach (var c in cities) if (!c.empty) { if (!c.real) Build(c); Raise(c); Beside(c); }

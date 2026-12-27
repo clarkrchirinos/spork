@@ -8,7 +8,7 @@ namespace Spork.ModernWarStage
     /// golden mark over the place. How far you are is saved and never goes back; what was done already is passed over.
     public class ModernGoals
     {
-        public enum Goal { City, Water, First, Air, Power, Half, Whole, Over }
+        public enum Goal { City, Water, First, Air, Power, Half, Whole, Ship, Over }
         public const int Homes = 3, Shops = 2, Vehicles = 2, Cities = 4;
         /// How long "Well done!" stays, and the very last line.
         public const float Cheer = 2.6f, LastFor = 30f;
@@ -54,6 +54,7 @@ namespace Spork.ModernWarStage
             Goal.Power => Held >= Cities,
             Goal.Half => Held * 2 >= All,
             Goal.Whole => Held == All,
+            Goal.Ship => M.ended,
             _ => false,
         };
 
@@ -77,7 +78,7 @@ namespace Spork.ModernWarStage
                     return ("A working city", way, null);
                 }
                 case Goal.Water:
-                    if (Many(CityKind.Harbour) == 0) return Begun(CityKind.Harbour) > 0 ? ("Across the water", "Your harbour is being built", null) : ("Across the water", "Pull a street to the shore, and put a harbour there", Shore());
+                    if (Many(CityKind.Harbour) == 0) return Begun(CityKind.Harbour) > 0 ? ("Across the water", "Your harbor is being built", null) : ("Across the water", "Pull a street to the shore, and put a harbor there", Shore());
                     if (Built(1) == 0) return ("Across the water", Make(1, "boat", "Boats"), null);
                     return ("Across the water", "Look at another island: press M, and click on one", Other());
                 case Goal.First: { var (way, at) = Next(); return ("Win your first city", way, at); }
@@ -87,8 +88,23 @@ namespace Spork.ModernWarStage
                 case Goal.Power: { var (way, at) = Next(); return ($"Four cities: {Of(Held, Cities)}", way, at); }
                 case Goal.Half: { var (way, at) = Next(); return ($"Half the sea: {Of(Held, (All + 1) / 2)} cities", way, at); }
                 case Goal.Whole: { var (way, at) = Next(); return ($"The whole sea: {Of(Held, All)} cities", way, at); }
-                default: return over < LastFor ? ("The whole sea is yours!", "Every city is yours, or has joined you", null) : ("", "", null);
+                case Goal.Ship: { var (way, at) = ToTheStars(); return ("The great ship", way, at); }
+                default: return over < LastFor ? ("The whole sea is yours!", "And your ship flies to the stars", null) : ("", "", null);
             }
+        }
+
+        (string way, Vector3? at) ToTheStars()
+        {
+            var y = game.yard;
+            if (y == null)
+            {
+                if (Shipyard.Harbour(game).harbour != null) return ("Your peoples look for a good place by the harbor", null);
+                return Begun(CityKind.Harbour) > 0 ? ("Your harbor is being built", null) : ("Pull a street to the shore, and put a harbor there", Shore());
+            }
+            var at = y.transform.position;
+            if (!y.Gathered) return ($"Each people brings a piece of it: {y.Here} of {DesignParts.Brought.Length}", at);
+            if (!M.designed) return ("All pieces are here. Put your ship together", at);
+            return M.built < 1f ? ("Your ship is being built", at) : ("Your ship is ready for its first flight", at);
         }
 
         /// Are you looking at something else than your first city, where there is most room?

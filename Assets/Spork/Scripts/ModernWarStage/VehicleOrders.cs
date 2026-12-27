@@ -89,6 +89,7 @@ namespace Spork.ModernWarStage
         public void Click(Ray ray, bool add = false)
         {
             var v = Under(ray, true) as Vehicle;
+            if (v == null && !add && game.yard != null && game.yard.Button != null && !game.data.modern.ended && game.yard.Under(ray)) { game.hud.card.Close(); game.yard.Act(); return; }
             // (A click on somebody else's city tells about it.)
             if (v == null && !add)
             {
@@ -155,7 +156,7 @@ namespace Spork.ModernWarStage
             Mark(picked[0].cross?.goal ?? picked[0].goal, false);
         }
 
-        void Over() => game.hud.events.Add(game.fleet.Stranded ? "That is over the sea. They drive to the beach and wait there. A boat with a <b>deck</b> would fetch them by itself: build one in the harbour." : "That is over the sea. They drive to the beach, and a boat with a deck fetches them.", 9f);
+        void Over() => game.hud.events.Add(game.fleet.Stranded ? "That is over the sea. They drive to the beach and wait there. A boat with a <b>deck</b> would fetch them by itself: build one in the harbor." : "That is over the sea. They drive to the beach, and a boat with a deck fetches them.", 9f);
 
         public void Stop() { game.civs.Forget(picked); game.fleet.Stop(picked); }
         public void Mend() { if (picked.Count > 0) { game.civs.Forget(picked); game.fleet.Home(picked); Mark(picked[0].goal, false); } }

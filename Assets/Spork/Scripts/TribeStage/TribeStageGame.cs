@@ -883,6 +883,7 @@ namespace Spork.TribeStage
             }
             if (typed.EndsWith(WarCode)) { typed = ""; ToWar(true); return; }
             if (typed.EndsWith(ModernWarStage.ModernWarGame.Code)) { typed = ""; ToModern(); return; }
+            if (typed.EndsWith(ModernWarStage.ModernWarGame.LiftCode)) { typed = ""; ModernWarStage.ModernWarGame.lifts = true; ToModern(); return; }
             if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
             for (int i = 0; i < EndingCodes.Length; i++)
             {

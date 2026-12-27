@@ -25,6 +25,10 @@ namespace Spork.ModernWarStage
         public const string SceneName = StageHandoff.ModernScene;
         /// Typing this in the tribe or war stage shows this stage at once and saves nothing (for testing).
         public const string Code = "modern";
+        /// Typing this here (or in the tribe or war stage) shows the ending at once and saves nothing (for testing).
+        public const string LiftCode = "liftoff";
+        /// This stage was opened only to see its ending.
+        public static bool lifts;
 
         public SaveData data;
         public Camera cam;
@@ -74,6 +78,11 @@ namespace Spork.ModernWarStage
         /// The story a new game begins with (null: it is over).
         public ModernOpening opening;
         public bool Telling => opening != null;
+        /// Where the great ship is built (null: it is not time for it yet), and the ending, while it is on.
+        public Shipyard yard;
+        public ModernEnding ending;
+        public bool Flying => ending != null;
+        float yardIn;
 
         public bool Paused => pause != null && pause.IsOpen;
         public bool Making => maker != null && maker.IsOpen || houseMaker != null && houseMaker.IsOpen;
@@ -170,9 +179,78 @@ namespace Spork.ModernWarStage
             pause.onSave = Save;
             Greet(first);
             if (data.modern.lesson > 0) hud.lessons.Begin(data.modern.lesson - 1);
+            if (data.modern.yard) yard = Shipyard.Of(this);
             Step(0f);
-            if (data.modern.opening == 1) Tell_();
+            if (Keyboard.current != null) Keyboard.current.onTextInput += Typed;
+            if (lifts) { lifts = false; LiftOff(true); }
+            else if (data.modern.opening == 1) Tell_();
             else if (data.modern.opening == 2) FirstVehicle();
+        }
+
+        // ---------- The great ship ----------
+
+        /// The yard begins as soon as the whole sea is yours and there is a harbour.
+        void Yards(float dt)
+        {
+            if (yard != null) { yard.Step(dt); return; }
+            if (hud.goals.At < ModernGoals.Goal.Ship || (yardIn -= dt) > 0f) return;
+            yardIn = 2f;
+            yard = Shipyard.Of(this);
+            if (yard == null) return;
+            hud.events.Add("Together you want to do something nobody has done before: build a ship that flies to the stars. It is built <b>by the harbor</b>, and each people brings a piece of it.", 30f, false, yard.transform.position);
+            view.LookAt(yard.transform.position, 70f);
+            autoSave.Soon();
+        }
+
+        /// The ship flies, and with it this stage ends. only: just to see it; nothing of it is saved.
+        public void LiftOff(bool only = false)
+        {
+            if (Flying || Telling || Making || mornings.CardShowing || !only && (yard == null || !yard.Ready)) return;
+            tools.Cancel();
+            orders.LetGo();
+            orders.picked.Clear();
+            hud.bar.CloseCards();
+            map.Close();
+            hud.canvas.enabled = false;
+            // (The real one, if it isn't finished yet, is out of the way meanwhile.)
+            bool own = yard != null && yard.Ready;
+            if (yard != null && !own) yard.gameObject.SetActive(false);
+            var from = own ? yard : Shipyard.Pretend(this);
+            flown = only;
+            ending = new GameObject("Ending").AddComponent<ModernEnding>();
+            ending.Init(this, from, () =>
+            {
+                CellAssets.Kill(ending.gameObject);
+                ending = null;
+                if (!own) CellAssets.Kill(from.gameObject);
+                if (yard != null) yard.gameObject.SetActive(true);
+                TribeStageGame.SetShadows(150f);
+                if (!only) view.LookAt(from.transform.position, 62f);
+                view.Snap();
+                hud.canvas.enabled = true;
+                StepLook(0f);
+            });
+        }
+        bool flown;
+
+        /// The card of the ending is there: from now on this game has been to its end.
+        public void Flown()
+        {
+            if (flown) return;
+            data.modern.ended = true;
+            Save();
+        }
+
+        /// No haze: this is out in space.
+        public void OutOfTheAir() { if (finish != null) finish.sky.air = Vector4.zero; }
+
+        string typed = "";
+        public void Typed(char ch)
+        {
+            if (Paused || Flying || Telling || Making) return;
+            typed += char.ToLowerInvariant(ch);
+            if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
+            if (typed.EndsWith(LiftCode)) { typed = ""; LiftOff(true); }
         }
 
         // ---------- The opening ----------
@@ -379,6 +457,13 @@ namespace Spork.ModernWarStage
             maker.Open(page, done, kind);
         }, () => hud.bar.OpenVehicles(kind));
 
+        /// To the maker with the great ship.
+        public void OpenShipMaker(System.Action after) => ToMaker(done =>
+        {
+            if (maker == null) { maker = new GameObject("Vehicle maker").AddComponent<DesignMaker>(); maker.Init(this); }
+            maker.Open(0, done, 3);
+        }, after);
+
         /// The same for the buildings of a kind.
         public void OpenHouseMaker(CityKind kind) => ToMaker(done =>
         {
@@ -406,7 +491,7 @@ namespace Spork.ModernWarStage
 
         void ToMaker(System.Action<System.Action> open, System.Action back)
         {
-            if (Making) return;
+            if (Making || Flying) return;
             tools.Cancel();
             orders.LetGo();
             hud.bar.CloseCards();
@@ -459,6 +544,7 @@ namespace Spork.ModernWarStage
         public void Step(float dt)
         {
             if (Telling) { sounds.Step(dt); opening.Step(dt); return; }
+            if (Flying) { sounds.Step(dt); ending.Step(dt); return; }
             if (Making) { if (maker != null && maker.IsOpen) maker.Step(dt); else houseMaker.Step(dt); sounds.Step(dt); return; }
             if (mornings.CardShowing) { mornings.Step(dt); view.Step(dt); StepLook(dt); return; }
             hud.Step(dt);
@@ -476,6 +562,7 @@ namespace Spork.ModernWarStage
             if (mornings.CardShowing) return;
             civs.Step(dt);
             mornings.Step(dt);
+            Yards(dt);
             orders.Step(dt);
             sounds.Step(dt);
             autoSave.Step(dt, Save);
@@ -567,7 +654,7 @@ namespace Spork.ModernWarStage
 
         public void Escape()
         {
-            if (mornings.CardShowing || Telling) return;
+            if (mornings.CardShowing || Telling || Flying) return;
             if (Making) { if (maker != null && maker.IsOpen) maker.Finish(); else houseMaker.Finish(); }
             else if (map.IsOpen) map.Close();
             else if (Paused) pause.Escape();
@@ -582,13 +669,14 @@ namespace Spork.ModernWarStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            if (Telling || Making || mornings.CardShowing) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
+            if (Telling || Flying || Making || mornings.CardShowing) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
         }
 
         void OnDestroy()
         {
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= Typed;
             raids?.Clear();
             towns?.Clear();
             civs?.Clear();

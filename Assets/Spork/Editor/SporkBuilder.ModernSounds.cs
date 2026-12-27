@@ -19,7 +19,7 @@ namespace Spork.EditorTools
             {
                 var there = CityAir.Loops.Concat(CityAir.Tunes).Concat(CityAir.Single).ToList();
                 var have = there.Where(n => before(n) != null).ToList();
-                Debug.Log($"[Spork] modern sounds: NOTE  {have.Count} of {there.Count} are picked: {string.Join(", ", have)}");
+                Ok(have.Count == there.Count, $"all the user has picked are there ({have.Count} of {there.Count}{(have.Count < there.Count ? ", missing: " + string.Join(", ", there.Except(have)) : "")})");
 
                 CityAir.find = n => null;
                 var g = OpenModernStage();
@@ -61,6 +61,17 @@ namespace Spork.EditorTools
                 g.LookAt(g.city.at, 400f);
                 Pass(g, 3f);
                 Ok(Now("Crowd") == 0f, "from high up the city is not heard");
+                float peace = Now("Music/Peace");
+                var other = g.towns.all.First(t => !t.First);
+                g.LookAt(other.At, 60f);
+                Pass(g, 3f);
+                Ok(Now("Crowd") > 0.02f, $"you look at a city of others: its people are heard ({Now("Crowd"):0.000})");
+                g.LookAt(g.city.at, 60f);
+                Pass(g, 2f);
+                g.pause.Open();
+                Pass(g, 3f);
+                Ok(g.Paused && Mathf.Approximately(Now("Music/Peace"), peace), $"the tune of peace goes on in the pause ({Now("Music/Peace"):0.00})");
+                g.pause.Close();
                 float music = GameSettings.Music, effects = GameSettings.Effects;
                 try
                 {

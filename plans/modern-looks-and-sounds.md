@@ -24,7 +24,8 @@ Nothing is played in this stage that the user hasn't chosen for it, the music in
 at sea and in the air, a harbor, a crowd, and the tunes for peace, a fight and the ending play by themselves when they should; the thrower,
 the rattler, the horn, the bell, the flag, the splash, the sinking boat, the kettle and the lift-off come from what happens. The game looks
 for `Resources/Sounds/Modern/<name>` (tunes: `Sounds/Modern/Music/<name>`). As long as there is no such file it is silent, or plays the
-sound the user chose for the war stage, as before. The takes to choose from are on the sound picker page, in the tab "Modern war stage".
+sound the user chose for the war stage, as before. The takes to choose from are on the sound picker page, in the tab "Modern war stage". All 17 are picked and in the game (the fight: trumpets; the city: people 2).
+The tune of peace goes on all the time, in the makers, the pause and the opening too; only a fight and the great ship have their own music.
 
 ## Checks
 

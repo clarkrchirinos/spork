@@ -17,10 +17,12 @@ namespace Spork.ModernWarStage
         public static System.Func<string, AudioClip> find = name => Resources.Load<AudioClip>(Folder + name);
 
         /// How loud each may get, before the settings.
-        static readonly float[] Loud = { 0.13f, 0.14f, 0.11f, 0.12f, 0.1f };
+        static readonly float[] Loud = { 0.13f, 0.14f, 0.11f, 0.12f, 0.24f };
         const float PeaceLoud = 0.24f, BattleLoud = 0.28f, StarsLoud = 0.45f;
         /// Nothing is heard from further than Silent, and all of it from nearer than Near. It counts as a fight up to so long after the last hit.
         const float Silent = 150f, Near = 28f, Linger = 6f;
+        /// The people of the city you look at are heard from further: from every height you would look at a city from.
+        const float CrowdSilent = 200f, CrowdNear = 70f;
 
         public class Voice { public string name; public AudioSource source; public float loud, want, now; public bool music, on; }
         public readonly List<Voice> all = new List<Voice>();
@@ -47,7 +49,7 @@ namespace Spork.ModernWarStage
             all.Add(new Voice { name = name, source = s, loud = loud, music = music });
         }
 
-        float Hear(Vector3 at) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Silent, Near, (game.cam.transform.position - at).magnitude));
+        float Hear(Vector3 at, float silent = Silent, float near = Near) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(silent, near, (game.cam.transform.position - at).magnitude));
 
         /// The nearest engine of each kind counts, and every other one a little.
         void Engines()
@@ -97,11 +99,12 @@ namespace Spork.ModernWarStage
                 float water = 0f, night = game.day.Night;
                 foreach (var c in game.cities) foreach (var b in c.buildings) if (b.kind == CityKind.Harbour && b.Done) water = Mathf.Max(water, Hear(b.at));
                 Want("Harbor", water);
-                Want("Crowd", Hear(game.HereAt) * Mathf.Lerp(1f, 0.35f, night));
+                Want("Crowd", Hear(game.HereAt, CrowdSilent, CrowdNear) * Mathf.Lerp(1f, 0.5f, night));
             }
             if (story) fighting = 0f;
             Want("Music/Battle", outside && Fight ? 1f : 0f);
-            Want("Music/Peace", story || outside && Fight ? 0f : game.Making || game.Paused ? 0.6f : 1f);
+            // The tune of peace goes on all the time, in the makers, the pause and the opening too. Only a fight and the great ship have their own.
+            Want("Music/Peace", game.Flying || outside && Fight ? 0f : 1f);
             Want("Music/Stars", game.Flying ? 1f : 0f);
             foreach (var v in all) Go(v, dt);
         }

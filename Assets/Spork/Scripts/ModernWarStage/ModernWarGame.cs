@@ -68,6 +68,12 @@ namespace Spork.ModernWarStage
 
         /// For the checks: all the free places have a city, too.
         public static bool full;
+        /// A new game begins with the opening and the lessons. (The checks, which want to begin at once, ask for it.)
+        public static bool? tells;
+
+        /// The story a new game begins with (null: it is over).
+        public ModernOpening opening;
+        public bool Telling => opening != null;
 
         public bool Paused => pause != null && pause.IsOpen;
         public bool Making => maker != null && maker.IsOpen || houseMaker != null && houseMaker.IsOpen;
@@ -151,6 +157,7 @@ namespace Spork.ModernWarStage
             raids.Settle();
             civs.Settle();
             if (first) Gifts();
+            if (first && (tells ?? Application.isPlaying) && !full) (data.modern.opening, data.modern.lesson) = (1, 1);
             mornings = new Mornings(this, first);
             shadowsBefore = TribeStageGame.SetShadows(150f);
             hud = new GameObject("Modern HUD").AddComponent<ModernHud>();
@@ -162,8 +169,51 @@ namespace Spork.ModernWarStage
             pause.saveButton.interactable = !trial;
             pause.onSave = Save;
             Greet(first);
+            if (data.modern.lesson > 0) hud.lessons.Begin(data.modern.lesson - 1);
             Step(0f);
+            if (data.modern.opening == 1) Tell_();
+            else if (data.modern.opening == 2) FirstVehicle();
         }
+
+        // ---------- The opening ----------
+
+        void Tell_()
+        {
+            Save();
+            hud.canvas.enabled = false;
+            opening = new GameObject("Opening").AddComponent<ModernOpening>();
+            opening.Init(this, () =>
+            {
+                CellAssets.Kill(opening.gameObject);
+                opening = null;
+                (data.modern.opening, day.time) = (2, DayCycle.StartAt);
+                day.Apply();
+                view.LookAt(city.at, SeaCamera.StartDistance);
+                view.Snap();
+                hud.canvas.enabled = true;
+                Tell();
+                StepLook(0f);
+                Save();
+                FirstVehicle();
+            });
+        }
+
+        /// You design your first land vehicle, and it drives out onto the square.
+        void FirstVehicle() => ToMaker(done =>
+        {
+            if (maker == null) { maker = new GameObject("Vehicle maker").AddComponent<DesignMaker>(); maker.Init(this); }
+            maker.OpenFirst(done);
+        }, () =>
+        {
+            data.modern.opening = 0;
+            var way = Quaternion.Euler(0f, 205f, 0f) * Vector3.forward;
+            var from = fleet.ways.On(city.isle).Snap(city.at + way * 5f, 0);
+            var v = fleet.Add(maker.Design.Clone(), from, 205f, 0);
+            fleet.Send(new System.Collections.Generic.List<Vehicle> { v }, city.at + way * 14f);
+            view.LookAt(city.at + way * 6f, SeaCamera.StartDistance);
+            view.Snap();
+            sounds.War("Cheer", city.at, 0.4f, 1f);
+        });
 
         string CityName => string.IsNullOrWhiteSpace(data.creature.name) ? "Your city" : "City of the " + data.creature.name;
 
@@ -182,7 +232,7 @@ namespace Spork.ModernWarStage
         void Greet(bool first)
         {
             if (trial) hud.events.Add("Only to look at: nothing is saved here.", 14f);
-            if (city.streets.all.Count > 0) return;
+            if (city.streets.all.Count > 0 || data.modern.lesson > 0) return;
             if (first) hud.events.Add("Move with <b>W A S D</b>, turn with <b>Q</b> and <b>E</b>. Turn the mouse wheel to go far out, until you see the whole sea.", 24f);
             hud.events.Add("Many years later your village is a city. Press <b>Street</b> at the bottom, and pull a street out of the square.", 40f);
         }
@@ -194,7 +244,7 @@ namespace Spork.ModernWarStage
         {
             sounds.Begin(s.way[s.way.Length / 2]);
             for (int i = 0; i < s.way.Length; i += 3) look.Land(s.way[i], 1.1f, 5f);
-            if (Here == city && city.streets.all.Count == 1 && city.Count(CityKind.Home) == 0) hud.events.Add("Now press <b>Buildings</b>, and put a home beside your street.", 30f);
+            if (!hud.lessons.On && Here == city && city.streets.all.Count == 1 && city.Count(CityKind.Home) == 0) hud.events.Add("Now press <b>Buildings</b>, and put a home beside your street.", 30f);
             autoSave.Soon();
         }
 
@@ -203,7 +253,7 @@ namespace Spork.ModernWarStage
         {
             sounds.Begin(b.at);
             look.Land(b.at, b.Info.radius * 0.8f, 8f);
-            if (Here != city) { }
+            if (Here != city || hud.lessons.On) { }
             else if (b.kind == CityKind.Home && city.Count(CityKind.Home) == 1 && city.Count(CityKind.Workshop) == 0)
                 hud.events.Add("A <b>Workshop</b> makes shells, and more with homes near it. But nobody likes one right next door.", 30f);
             else if (b.kind == CityKind.Workshop && city.Count(CityKind.Workshop) == 1)
@@ -229,7 +279,7 @@ namespace Spork.ModernWarStage
         }
 
         /// The land, the flag and the people learn of what was changed.
-        void Tell()
+        public void Tell()
         {
             foreach (var c in cities) if (c.changed) { c.changed = false; c.Plant(); }
             look.WearNone();
@@ -408,6 +458,7 @@ namespace Spork.ModernWarStage
 
         public void Step(float dt)
         {
+            if (Telling) { sounds.Step(dt); opening.Step(dt); return; }
             if (Making) { if (maker != null && maker.IsOpen) maker.Step(dt); else houseMaker.Step(dt); sounds.Step(dt); return; }
             if (mornings.CardShowing) { mornings.Step(dt); view.Step(dt); StepLook(dt); return; }
             hud.Step(dt);
@@ -440,7 +491,7 @@ namespace Spork.ModernWarStage
             Step(0f);
         }
 
-        void StepLook(float dt)
+        public void StepLook(float dt)
         {
             var eye = cam.transform.position;
             world.Show(eye);
@@ -516,7 +567,7 @@ namespace Spork.ModernWarStage
 
         public void Escape()
         {
-            if (mornings.CardShowing) return;
+            if (mornings.CardShowing || Telling) return;
             if (Making) { if (maker != null && maker.IsOpen) maker.Finish(); else houseMaker.Finish(); }
             else if (map.IsOpen) map.Close();
             else if (Paused) pause.Escape();
@@ -531,7 +582,7 @@ namespace Spork.ModernWarStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            if (Making || mornings.CardShowing) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
+            if (Telling || Making || mornings.CardShowing) MainMenu.FreeMouse(); else if (!Paused) ReadInput(Time.deltaTime);
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
         }

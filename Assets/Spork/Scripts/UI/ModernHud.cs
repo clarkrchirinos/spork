@@ -14,11 +14,27 @@ namespace Spork.UI
         public Button mapButton, homeButton;
         /// About somebody else's city, once it is clicked.
         public CityCard card;
+        public ModernLessons lessons;
+        /// What there is to do, in gold at the top.
+        public ModernGoals goals;
+        public Text goal, goalWay;
+        public Image goalBox;
+        static readonly Color Watch = new Color(1f, 0.62f, 0.4f);
+        ModernWarGame game;
 
         public void Build(ModernWarGame g)
         {
+            game = g;
             canvas = UiKit.MakeCanvas(gameObject, 10);
             events = new EventList(canvas.transform);
+            // (Dark behind it, so it can be read before a white cloud.)
+            goalBox = UiKit.Box(canvas.transform, "Goal", new Color(0.1f, 0.05f, 0.08f, 0.66f), UiKit.Round);
+            goal = UiKit.Label(goalBox.transform, "", 22, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+            goal.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -38f), new Vector2(0f, -8f));
+            goalWay = UiKit.Label(goalBox.transform, "", 17, UiKit.Ink, TextAnchor.MiddleCenter);
+            goalWay.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -64f), new Vector2(0f, -38f));
+            foreach (var t in new Graphic[] { goalBox, goal, goalWay }) t.raycastTarget = false;
+            goals = new ModernGoals(g);
             bar = new CityBar(g, canvas.transform);
             Button Low(string name, string words, float up, UnityEngine.Events.UnityAction click)
             {
@@ -29,6 +45,7 @@ namespace Spork.UI
             mapButton = Low("Map", "Sea map  (M)", 16f, () => { g.tools.Cancel(); bar.CloseCards(); g.map.Open(); });
             homeButton = Low("Home", "Your city  (H)", 68f, g.HomeKey);
             card = new CityCard(g, canvas.transform);
+            lessons = new ModernLessons(g, canvas.transform);
             // (Space goes to the last thing that happened, and doesn't press the button that was clicked last.)
             if (UnityEngine.EventSystems.EventSystem.current != null) UnityEngine.EventSystems.EventSystem.current.sendNavigationEvents = false;
         }
@@ -36,8 +53,26 @@ namespace Spork.UI
         public void Step(float dt)
         {
             bar.Step();
-            events.Step(dt, bar.LowestY - 8f);
+            lessons.Step(dt, bar.LowestY);
+            events.Step(dt, (lessons.Showing ? lessons.LowestY : bar.LowestY) - 8f);
             card.Step(dt);
+            ShowGoal(dt);
+        }
+
+        /// (Not in the lessons, which say themselves what to do.)
+        void ShowGoal(float dt)
+        {
+            goals.Step(dt, lessons.On || game.map.IsOpen);
+            bool other = goal.text != goals.Text || goalWay.text != goals.Way;
+            if (goal.text != goals.Text) goal.text = goals.Text;
+            if (goalWay.text != goals.Way) goalWay.text = goals.Way;
+            if (other)
+            {
+                float half = Mathf.Max(goal.preferredWidth, goalWay.preferredWidth) * 0.5f + 20f;
+                goalBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-half, goals.Way == "" ? -60f : -84f), new Vector2(half, -14f));
+            }
+            if (goalBox.gameObject.activeSelf != (goals.Text != "")) goalBox.gameObject.SetActive(goals.Text != "");
+            goal.color = goals.Danger ? Watch : UiKit.Accent;
         }
     }
 }

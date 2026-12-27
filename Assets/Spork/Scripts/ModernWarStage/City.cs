@@ -341,6 +341,9 @@ namespace Spork.ModernWarStage
 
         public void Lay(Streets.Street s) { streets.all.Add(s); Pave(); }
 
+        /// These are all the streets there are (for the opening, in which they grow).
+        public void Lay(IEnumerable<Streets.Street> only) { streets.all.Clear(); streets.all.AddRange(only); Pave(); }
+
         /// Why a street can't be laid there; null: it can.
         public string Wrong(Streets.Street s)
         {

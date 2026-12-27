@@ -270,9 +270,34 @@ namespace Spork.UI
             Step(0f);
         }
 
+        /// Your very first vehicle is designed here: it has to work before you can go on.
+        public bool First { get; private set; }
+        RectTransform firstCard;
+
+        public void OpenFirst(Action whenDone)
+        {
+            Open(0, whenDone);
+            First = true;
+            if (firstCard == null)
+            {
+                var box = UiKit.Box(canvas.transform, "First vehicle", new Color(0.1f, 0.05f, 0.08f, 0.8f), UiKit.Round);
+                box.raycastTarget = false;
+                firstCard = At(box, TopMid, -205f, -178f, 330f, -82f);
+                var big = UiKit.Label(firstCard, "Your first vehicle!", 24, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
+                big.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(8f, -42f), new Vector2(-8f, -8f));
+                var small = UiKit.Label(firstCard, "Change it until you like it. Then press <b>Done</b>, and it drives out into your city.", 17, UiKit.Ink, TextAnchor.MiddleCenter);
+                small.supportRichText = true;
+                small.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(16f, -90f), new Vector2(-16f, -42f));
+                foreach (var t in new[] { big, small }) t.raycastTarget = false;
+            }
+            firstCard.gameObject.SetActive(true);
+        }
+
         public void Finish()
         {
-            if (!IsOpen) return;
+            if (!IsOpen || First && Design.Missing() != null) return;
+            First = false;
+            if (firstCard != null) firstCard.gameObject.SetActive(false);
             LetGo();
             foreach (var d in Book) if (string.IsNullOrWhiteSpace(d.name)) d.name = Design.Name(new System.Random(Book.IndexOf(d) + 7));
             IsOpen = false;

@@ -470,8 +470,10 @@ namespace Spork.EditorTools
                 var toSun = (Vector2)(sys.sun.position - lit.Position);
                 Expect("the planets are lit from the sun",Vector2.Dot(lit.shade.right, toSun.normalized) > 0.99f);
                 var music = menu.sounds.music;
+                Debug.Log($"[Spork] menu music: {music.name} {music.length:0.0} s, loudness {Loudness(music):0.000} (Deep space: {Loudness(MenuSounds.Tune(MenuSounds.TuneName)):0.000})");
+                Expect("the menu music is the piano and strings song, all of it", music.name == "Tune " + MenuSounds.MenuTuneName && music.length > 75f && music.channels == 2);
                 Expect("calm music plays, with real sound in it", music != null && Loudness(music) > 0.02f && menu.sounds.musicSource.loop
-                    && Mathf.Abs(menu.sounds.musicSource.volume - MenuSounds.MusicBase * GameSettings.Music) < 1e-4f);
+                    && Mathf.Abs(menu.sounds.musicSource.volume - MenuSounds.MenuMusicBase * GameSettings.Music) < 1e-4f);
 
                 var cam = Camera.main;
                 UiKit_Capture(menu.canvas, cam);
@@ -542,7 +544,7 @@ namespace Spork.EditorTools
                 Debug.Log($"[Spork] settings now: master {GameSettings.Master:0.00}, music {GameSettings.Music:0.00}, effects {GameSettings.Effects:0.00}, fullscreen {GameSettings.Fullscreen}, size {GameSettings.Size}; listener {AudioListener.volume:0.00}");
                 Expect("the sliders change the volumes", Mathf.Approximately(GameSettings.Master, 0.6f) && Mathf.Approximately(GameSettings.Music, 0.25f) && Mathf.Approximately(GameSettings.Effects, 0.4f));
                 Expect("the master volume is the listener's volume", Mathf.Approximately(AudioListener.volume, 0.6f));
-                Expect("the music follows the music volume straight away", Mathf.Abs(menu.sounds.musicSource.volume - MenuSounds.MusicBase * 0.25f) < 1e-4f);
+                Expect("the music follows the music volume straight away", Mathf.Abs(menu.sounds.musicSource.volume - MenuSounds.MenuMusicBase * 0.25f) < 1e-4f);
                 Expect("the toggle and the dropdown change the screen settings", !GameSettings.Fullscreen && GameSettings.Size == size);
                 Expect("each slider shows its value", sp.musicPct.text == "25%" && sp.masterPct.text == "60%");
                 Render(cam, Path.Combine(outDir, "24-settings.png"));

@@ -3,19 +3,25 @@ using UnityEngine;
 
 namespace Spork.Menu
 {
-    /// The menu's music and the asteroid cutscene's sounds, all made in code like CellSounds.
+    /// The menu's music and the asteroid cutscene's sounds, made in code like CellSounds, all but the menu's song.
     /// Music goes through the music volume, everything else through the effects volume.
     /// The same tune is on the sound picker page (Tools/sounds, the "Music" kind), built the same way.
     public class MenuSounds : MonoBehaviour
     {
         public const int Rate = CellSounds.Rate;
 
-        /// The menu music: "Deep space", the user's pick from the sound picker.
+        /// The menu music: "Piano and strings", the user's pick for the trailer and then for the menu too (made with ElevenLabs).
+        /// A whole song, not a short loop: it ends softly and starts again.
+        public const string MenuTuneName = "Piano and strings";
+        /// The asteroid cutscene's and the great ship's music: "Deep space", the user's pick from the sound picker.
         public const string TuneName = "Deep space";
-        /// Each tune is one seamless loop this long.
+        /// Each tune made from notes (see TuneMaker) is one seamless loop this long.
         public const float TuneLength = 16f;
         /// The music's own loudness before the music volume, and the effects' loudness before the effects volume.
         public const float MusicBase = 0.55f, HumBase = 0.35f, RumbleBase = 0.55f;
+        /// The menu's song is recorded about half as loud as the tunes, so it is turned up to match.
+        public const float MenuMusicBase = 0.95f;
+        float musicBase = MusicBase;
 
         public AudioClip music, hum, roar, splash, boom, rumble, crack;
         public AudioSource musicSource, humSource, rumbleSource, fx;
@@ -24,10 +30,11 @@ namespace Spork.Menu
         /// How many times each effect has played (for checks).
         public int roars, splashes, booms, cracks, explosions;
 
-        /// Builds the music, and the cutscene's effects too if asked.
+        /// Builds the menu's music, or for the cutscene its own music and effects.
         public void Build(bool effects)
         {
-            music = Tune(TuneName);
+            music = Tune(effects ? TuneName : MenuTuneName);
+            musicBase = effects ? MusicBase : MenuMusicBase;
             musicSource = Loop("Music", music);
             fx = gameObject.AddComponent<AudioSource>();
             fx.playOnAwake = false;
@@ -73,7 +80,7 @@ namespace Spork.Menu
         public void StepVolumes()
         {
             float m = GameSettings.Music, e = GameSettings.Effects;
-            if (musicSource != null) musicSource.volume = MusicBase * Mathf.Clamp01(musicFade) * m;
+            if (musicSource != null) musicSource.volume = musicBase * Mathf.Clamp01(musicFade) * m;
             if (humSource != null) humSource.volume = HumBase * Mathf.Clamp01(humFade) * e;
             if (rumbleSource != null) rumbleSource.volume = RumbleBase * Mathf.Clamp01(rumbleFade) * e;
         }

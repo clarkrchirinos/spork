@@ -1198,15 +1198,15 @@ namespace Spork.EditorTools
             Expect("only once per call (not again while the mate is coming)", snd.mateCalls == mates0 + 1);
             game.courtship.Cancel();
 
-            // The menu music and the cutscene's effects: built with real sound in them, and scaled by their volumes.
+            // The cutscene's music and effects: built with real sound in them, and scaled by their volumes.
             var ms = new GameObject("Menu sounds").AddComponent<Spork.Menu.MenuSounds>();
             ms.Build(true);
             var fxClips = new[] { ms.hum, ms.roar, ms.splash, ms.boom, ms.rumble, ms.crack };
             Debug.Log("[Spork] cutscene effects: " + string.Join(", ", fxClips.Select(c => $"{c.name} {c.length:0.0}s loudness {Rms(c):0.000}")));
             Expect("the cutscene effects are built, with real sound in them", fxClips.All(c => c != null && Rms(c) > 0.02f));
             var tune = ms.music;
-            Debug.Log($"[Spork] menu music: {tune.name} {tune.length:0.0}s loudness {Rms(tune):0.000}");
-            Expect("the menu music is Deep space, a 16 s loop with real sound in it", tune.name == "Tune Deep space" && Rms(tune) > 0.03f && Mathf.Abs(tune.length - Spork.Menu.MenuSounds.TuneLength) < 0.01f);
+            Debug.Log($"[Spork] cutscene music: {tune.name} {tune.length:0.0}s loudness {Rms(tune):0.000}");
+            Expect("the cutscene music is Deep space, a 16 s loop with real sound in it", tune.name == "Tune Deep space" && Rms(tune) > 0.03f && Mathf.Abs(tune.length - Spork.Menu.MenuSounds.TuneLength) < 0.01f);
             var td = new float[tune.samples];
             tune.GetData(td, 0);
             Expect("it loops without a jump", Mathf.Abs(td[0] - td[td.Length - 1]) < 0.05f);

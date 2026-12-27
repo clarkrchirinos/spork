@@ -123,14 +123,14 @@ namespace Spork.ModernWarStage
             if (Maker(d.kind) == null)
             {
                 if (d.Air) return Count(CityKind.Airfield) == 0 ? "First build an airfield. It is under Buildings, and needs a lot of level ground." : "The airfield isn't finished yet.";
-                if (Count(KindOf(d.kind)) == 0) return d.Boat ? "First build a harbour on the shore. It is under Buildings." : "First build a vehicle yard. It is under Buildings.";
-                return d.Boat ? "The harbour isn't finished yet." : "The vehicle yard isn't finished yet.";
+                if (Count(KindOf(d.kind)) == 0) return d.Boat ? "First build a harbor on the shore. It is under Buildings." : "First build a vehicle yard. It is under Buildings.";
+                return d.Boat ? "The harbor isn't finished yet." : "The vehicle yard isn't finished yet.";
             }
             if (d.Missing() != null) return $"It still needs {d.Missing()}. Press Change.";
             if (d.Air && Have(2) >= MostAir) return $"You have {MostAir} aircraft, that is all the airfield can look after.";
-            if (Have(d.kind) >= (d.Boat ? MostBoats : Most)) return d.Boat ? $"You have {MostBoats} boats, that is all the harbour can look after." : $"You have {Most} vehicles, that is all the yard can look after.";
+            if (Have(d.kind) >= (d.Boat ? MostBoats : Most)) return d.Boat ? $"You have {MostBoats} boats, that is all the harbor can look after." : $"You have {Most} vehicles, that is all the yard can look after.";
             if (d.kind == 0 && Have(0) >= Crews) return "Every vehicle needs a crew. Build another home.";
-            if (Waiting(d.kind) >= MostWaiting) return d.Air ? "The airfield has enough to do for now." : d.Boat ? "The harbour has enough to do for now." : "The yard has enough to do for now.";
+            if (Waiting(d.kind) >= MostWaiting) return d.Air ? "The airfield has enough to do for now." : d.Boat ? "The harbor has enough to do for now." : "The yard has enough to do for now.";
             int price = d.Numbers().price;
             return game.Shells < price ? $"You need {price - Mathf.FloorToInt(game.Shells)} more shells." : null;
         }

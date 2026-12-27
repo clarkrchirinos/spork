@@ -364,7 +364,7 @@ namespace Spork.UI
         string Pages(int now, ref Color ink)
         {
             var fleet = game.fleet;
-            string say = kind == 2 ? $"Which one shall the airfield build?   You have {fleet.Have(2)} of {Fleet.MostAir} aircraft." : kind == 1 ? $"Which one shall the harbour build?   You have {fleet.Have(1)} of {Fleet.MostBoats} boats." : $"Which one shall the yard build?   {fleet.Have(0)} of {fleet.Crews} crews have one.";
+            string say = kind == 2 ? $"Which one shall the airfield build?   You have {fleet.Have(2)} of {Fleet.MostAir} aircraft." : kind == 1 ? $"Which one shall the harbor build?   You have {fleet.Have(1)} of {Fleet.MostBoats} boats." : $"Which one shall the yard build?   {fleet.Have(0)} of {fleet.Crews} crews have one.";
             string trouble = fleet.Maker(kind) == null ? fleet.Wrong(Book[0]) : null;
             if (trouble != null) (say, ink) = (trouble, Short);
             for (int i = 0; i < pages.Count; i++)

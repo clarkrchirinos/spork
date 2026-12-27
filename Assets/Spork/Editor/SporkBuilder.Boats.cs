@@ -133,7 +133,7 @@ namespace Spork.EditorTools
                 m.Choose(3);
                 Say(g.data.modern.boats.Count == 4 && m.Design.Boat && g.data.modern.book.Count == 3, "a new page in the book of boats");
                 g.Escape();
-                Say(!m.IsOpen && g.hud.bar.VehiclesOpen && g.hud.bar.Hint.Contains("harbour"), "back at the row of boats: " + g.hud.bar.Hint);
+                Say(!m.IsOpen && g.hud.bar.VehiclesOpen && g.hud.bar.Hint.Contains("harbor"), "back at the row of boats: " + g.hud.bar.Hint);
             }
             finally { Tidy(); }
             Debug.Log(BoatCheck + "designs check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
@@ -212,7 +212,7 @@ namespace Spork.EditorTools
                 string trouble = null;
                 g.hud.bar.OpenVehicles(1);
                 g.Step(0.05f);
-                Say(g.hud.bar.Hint.Contains("harbour"), "without a harbour the row says: " + g.hud.bar.Hint);
+                Say(g.hud.bar.Hint.Contains("harbor"), "without a harbour the row says: " + g.hud.bar.Hint);
                 g.hud.bar.CloseCards();
                 var h = WithHarbour(g);
                 g.hud.bar.OpenVehicles(1);

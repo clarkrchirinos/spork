@@ -233,7 +233,7 @@ namespace Spork.ModernWarStage
                 var along = Flat(isle.coast[(best + 4) % n] - isle.coast[(best + n - 4) % n]).normalized;
                 var land = Vector3.Cross(Vector3.up, along);
                 if (Vector3.Dot(land, Flat(isle.at - shore)) < 0f) land = -land;
-                if (Flat(shore - pointer).magnitude > 26f) return (streets.On(pointer), Quaternion.LookRotation(land).eulerAngles.y, "The harbour belongs on the shore.");
+                if (Flat(shore - pointer).magnitude > 26f) return (streets.On(pointer), Quaternion.LookRotation(land).eulerAngles.y, "The harbor belongs on the shore.");
                 var p = streets.On(shore + land * 4f);
                 float turn = Quaternion.LookRotation(land).eulerAngles.y;
                 return (p, turn, Wrong(kind, p, turn));

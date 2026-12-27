@@ -35,6 +35,9 @@ namespace Spork.EditorTools
         /// How it begins, with the first vehicle and what comes after: -speedOpening.
         const string Opening = "spork.playspeed.opening";
         static bool opening;
+        /// How it ends, with the great ship: -speedEnding.
+        const string Ending = "spork.playspeed.ending";
+        static bool ending;
         static readonly bool watch = System.Environment.GetCommandLineArgs().Contains("-speedScripts");
         static int zone;
         static double loadBegan, slowest;
@@ -73,7 +76,8 @@ namespace Spork.EditorTools
                 own = SessionState.GetBool(Own, false);
                 cell = SessionState.GetBool(Cell, false);
                 opening = SessionState.GetBool(Opening, false);
-                modern = opening || SessionState.GetBool(Modern, false);
+                ending = SessionState.GetBool(Ending, false);
+                modern = opening || ending || SessionState.GetBool(Modern, false);
                 if (modern) scenes = new[] { "MainMenu", "ModernWarStage" };
                 if (cell) scenes = new[] { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage" };
                 if (own) scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
@@ -105,6 +109,7 @@ namespace Spork.EditorTools
             SessionState.SetBool(Cell, args.Contains("-speedCell") || args.Contains("-speedLoad"));
             SessionState.SetBool(Modern, args.Contains("-speedModern"));
             SessionState.SetBool(Opening, args.Contains("-speedOpening"));
+            SessionState.SetBool(Ending, args.Contains("-speedEnding"));
             if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
             EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
@@ -126,7 +131,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : 42f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : ending ? 46f : 42f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -148,7 +153,7 @@ namespace Spork.EditorTools
                 d.war.guns[0] = GunDesign.Ready(GunType.Pistol, TribeColours.All[Mathf.Max(0, d.war.colour)]);
                 StageHandoff.StoreWar(d, true);
             }
-            if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = !opening; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
+            if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = !opening && !ending; Spork.ModernWarStage.ModernWarGame.tells = ending ? false : (bool?)null; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
             slowest = 0;
             // (Out of the pool the way a player goes: that is prepared, and has a fade.)
             if (cell && scenes[at] == "FishStage") Object.FindAnyObjectByType<CellStageGame>().SkipToFish();
@@ -200,6 +205,7 @@ namespace Spork.EditorTools
             var g = Object.FindAnyObjectByType<Spork.ModernWarStage.ModernWarGame>();
             if (g == null || g.view == null) return;
             if (opening) { Tell(g); return; }
+            if (ending) { Fly(g); return; }
             var heights = new[] { 32f, 75f, 140f, 330f, 700f, Spork.ModernWarStage.SeaCamera.MaxDistance, 40f, 41f };
             int z = Mathf.Min((int)((now - began) / 5), heights.Length - 1);
             if (z != zone)
@@ -212,6 +218,20 @@ namespace Spork.EditorTools
                 if (z < 6) g.view.Snap();
             }
             g.view.Pan(Vector2.right * 0.15f, Time.deltaTime);
+        }
+
+        /// Types the word for the ending, watches it, and plays on.
+        static void Fly(Spork.ModernWarStage.ModernWarGame g)
+        {
+            int z = !g.Flying ? 7 : g.ending.CardShowing ? 6 : (int)g.ending.shot;
+            if (z == 7 && zone < 0) { foreach (char c in Spork.ModernWarStage.ModernWarGame.LiftCode) g.Typed(c); return; }
+            if (z == 6 && zone == 6 && Now - told > 4) g.ending.goOnButton.onClick.Invoke();
+            if (z == zone) return;
+            if (zone >= 0) Report();
+            frames.Clear();
+            zone = z;
+            told = Now;
+            Debug.Log("[Spork] play: zone " + (z < 6 ? g.ending.shot.ToString() : z == 6 ? "the card" : "back in the city"));
         }
 
         /// Watches the opening, takes the first vehicle as it is after five seconds, and looks on.

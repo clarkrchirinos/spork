@@ -287,7 +287,7 @@ namespace Spork.EditorTools
                 var said = new List<string>();
                 int step = -1, longest = 0;
                 Pass(g, 1f);
-                for (int turn = 0; turn < 160 && line.At != ModernGoals.Goal.Over; turn++)
+                for (int turn = 0; turn < 260 && line.At != ModernGoals.Goal.Over; turn++)
                 {
                     g.Shells = 3000;
                     if (line.Cheering) { Pass(g, ModernGoals.Cheer + 0.5f); continue; }
@@ -330,6 +330,12 @@ namespace Spork.EditorTools
                         g.hud.bar.PageOf(0).onClick.Invoke();
                         g.hud.bar.CloseCards();
                     }
+                    else if (line.At == ModernGoals.Goal.Ship && g.hud.shipButton.gameObject.activeSelf)
+                    {
+                        g.hud.shipButton.onClick.Invoke();
+                        if (g.Making) g.maker.Finish();
+                        if (g.Flying) { g.ending.Step(0.05f, false); for (int i = 0; i < 30; i++) g.ending.Step(0.05f, true); g.ending.goOnButton.onClick.Invoke(); }
+                    }
                     else if (w.StartsWith("Look at another island")) g.view.LookAt(line.Where.Value, SeaCamera.CityDistance);
                     else if (line.At is ModernGoals.Goal.First or ModernGoals.Goal.Power or ModernGoals.Goal.Half or ModernGoals.Goal.Whole)
                     {
@@ -343,7 +349,7 @@ namespace Spork.EditorTools
                 }
                 Say(line.At == ModernGoals.Goal.Over && g.towns.all.All(t => t.Owner == 0), $"whoever follows it gets to the whole sea: {g.towns.Held.Count()} of {g.towns.all.Count} cities");
                 var steps = said.Select(s => s.Split('/')[0].Split(':')[0].Trim()).Distinct().ToList();
-                Say(steps.SequenceEqual(new[] { "A working city", "Across the water", "Win your first city", "In the air", "Four cities", "Half the sea", "The whole sea" }), "one step after the other: " + string.Join(", ", steps));
+                Say(steps.SequenceEqual(new[] { "A working city", "Across the water", "Win your first city", "In the air", "Four cities", "Half the sea", "The whole sea", "The great ship" }), "one step after the other: " + string.Join(", ", steps));
                 Say(longest < 110, $"and it is short: at most {longest} letters");
                 Pass(g, 4f);
                 Say(line.Text.StartsWith("The whole sea is yours"), line.Text + " " + line.Way);

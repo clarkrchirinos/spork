@@ -49,7 +49,7 @@ namespace Spork.ModernWarStage
             Target best = null;
             foreach (var t in game.fleet.Targets())
             {
-                if (!t.Stands || t.side == 0 != yours || yours && !(t is Vehicle)) continue;
+                if (!t.Stands || t.side == 0 != yours || yours && !(t is Vehicle) || t is Vehicle && (t.calm || t.helps) || t.helps) continue;
                 float step = t is Fort ? 2f : 9f;
                 for (float up = 0.9f; up < t.High; up += step)
                 {
@@ -89,6 +89,12 @@ namespace Spork.ModernWarStage
         public void Click(Ray ray, bool add = false)
         {
             var v = Under(ray, true) as Vehicle;
+            // (A click on somebody else's city tells about it.)
+            if (v == null && !add)
+            {
+                var town = Under(ray, false) is Fort f ? game.towns.Of(f) : game.world.Under(ray, out var hit) ? CityAt(hit) : null;
+                if (town != null && town.Owner > 0) game.hud.card.Open(town); else game.hud.card.Close();
+            }
             bool twice = v != null && v == last && clock - lastClick <= DoubleTime;
             (last, lastClick) = (v, clock);
             if (add) { if (v != null && !picked.Remove(v)) picked.Add(v); return; }
@@ -112,13 +118,28 @@ namespace Spork.ModernWarStage
         {
             if (picked.Count == 0) return false;
             var foe = Under(ray, false);
+            bool land = game.world.Under(ray, out var hit);
+            // (A city there is peace with is visited. Its houses belong to it, too.)
+            var town = foe is Fort f ? game.towns.Of(f) : foe == null && land ? CityAt(hit) : null;
+            if (town != null && town.Owner > 0 && !game.civs.War(town.Owner))
+            {
+                if (game.civs.Come(picked, town)) { Mark(town.At, false); return true; }
+                Attack(game.towns.HallOf(town));
+                return true;
+            }
             if (foe != null) { Attack(foe); return true; }
-            if (game.world.Under(ray, out var hit)) SendTo(hit);
+            if (!land) return true;
+            if (game.civs.FreeAt(hit) is PretendWorld.City free) { game.civs.Settle(picked, free); Mark(free.at, false); return true; }
+            SendTo(hit);
             return true;
         }
 
+        /// The city whose houses are there; null: none.
+        public Town CityAt(Vector3 p) => game.towns.all.Find(t => new Vector2(t.At.x - p.x, t.At.z - p.z).magnitude < (t.place.rings == 1 ? 20f : 31f));
+
         public void Attack(Target t)
         {
+            game.civs.Forget(picked);
             game.fleet.Attack(picked, t);
             if (picked.Exists(v => v.cross != null && v.aboard == null)) Over();
             Mark(t.At, true);
@@ -126,6 +147,7 @@ namespace Spork.ModernWarStage
 
         public void SendTo(Vector3 to)
         {
+            game.civs.Forget(picked);
             float off = game.fleet.Send(picked, to);
             if (picked.Exists(v => v.cross != null && v.aboard == null)) Over();
             else if (off > 12f) game.hud.events.Add("They can't get up there. They go as near as they can. Legs, tracks or a spring climb better.", 8f);
@@ -135,8 +157,8 @@ namespace Spork.ModernWarStage
 
         void Over() => game.hud.events.Add(game.fleet.Stranded ? "That is over the sea. They drive to the beach and wait there. A boat with a <b>deck</b> would fetch them by itself: build one in the harbour." : "That is over the sea. They drive to the beach, and a boat with a deck fetches them.", 9f);
 
-        public void Stop() => game.fleet.Stop(picked);
-        public void Mend() { if (picked.Count > 0) { game.fleet.Home(picked); Mark(picked[0].goal, false); } }
+        public void Stop() { game.civs.Forget(picked); game.fleet.Stop(picked); }
+        public void Mend() { if (picked.Count > 0) { game.civs.Forget(picked); game.fleet.Home(picked); Mark(picked[0].goal, false); } }
 
         void Mark(Vector3 at, bool fight)
         {
@@ -167,9 +189,11 @@ namespace Spork.ModernWarStage
         public string Words()
         {
             if (picked.Count == 0) return hover is Vehicle v ? v.design.name : "";
+            if (hover is Fort calm && calm.calm) return $"{game.towns.Of(calm)?.Name}. Right click: a boat with a deck trades, horns and baskets make friends.";
             if (hover != null && hover.side != 0) return hover is Fort f ? f.tower ? "Right click to attack the tower." : "Right click to attack the city hall." : "Right click to attack it.";
             int boats = picked.FindAll(v => v.Boat).Count;
             string many = picked.Count == 1 ? picked[0].design.name : boats == 0 ? picked.Count + " vehicles" : boats == picked.Count ? boats + " boats" : $"{boats} boat{(boats > 1 ? "s" : "")} and {picked.Count - boats} vehicle{(picked.Count - boats > 1 ? "s" : "")}";
+            if (picked.Count == 1 && game.civs.Of(picked[0]) is Civs.Errand busy) return $"{many} {game.civs.Words(busy)}.";
             return $"{many}: right click where to go, or on what to attack.";
         }
 
@@ -258,7 +282,7 @@ namespace Spork.ModernWarStage
                 (well.localPosition, well.localScale) = (new Vector3(-wide * 0.5f - 0.04f, 0f, 0.02f), new Vector3(wide + 0.08f, 0.26f, 1f));
                 float k = Mathf.Clamp01(t.strength / t.most);
                 (left.localPosition, left.localScale) = (new Vector3(-wide * 0.5f, 0f, 0f), new Vector3(wide * k, 0.18f, 1f));
-                CellAssets.Tint(left.GetComponent<Renderer>(), t.side == 0 ? Color.Lerp(new Color(1f, 0.55f, 0.2f), Fine, Mathf.InverseLerp(0.25f, 0.6f, k)) : Theirs);
+                CellAssets.Tint(left.GetComponent<Renderer>(), t.Team == 0 ? Color.Lerp(new Color(1f, 0.55f, 0.2f), Fine, Mathf.InverseLerp(0.25f, 0.6f, k)) : Theirs);
             }
             for (int i = n; i < bars.Count; i++) if (bars[i].gameObject.activeSelf) bars[i].gameObject.SetActive(false);
         }

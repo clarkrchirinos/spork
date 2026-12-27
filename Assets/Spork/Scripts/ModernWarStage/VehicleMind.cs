@@ -14,7 +14,7 @@ namespace Spork.ModernWarStage
         /// For how long a net holds, and how much of all one can take has to be moved until somebody goes home in peace.
         public const float NetTime = 4.5f, HeartShare = 0.6f;
 
-        static bool Against(Target a, Target b) => a.side != b.side && (a.side == 0 || b.side == 0);
+        static bool Against(Target a, Target b) => a.Team != b.Team && (a.Team == 0 || b.Team == 0) && !a.calm && !b.calm;
         public IEnumerable<Target> Targets() { foreach (var v in yours) yield return v; foreach (var v in others) yield return v; foreach (var f in forts) yield return f; }
 
         /// Can it do anything to that at all? (A ram has to get there: boats to boats, vehicles to what is on land.)
@@ -70,7 +70,7 @@ namespace Spork.ModernWarStage
             v.foe = Nearest(v, v.at, reach, kind);
             if (v.Moving && v.order != Vehicle.Order.None || v.n.arm == Arm.None) return;
             // (A ferry with somebody on board looks for no quarrel, and neither does one that is fetching somebody.)
-            if (v.cargo.Count > 0 || v.Boat && trips.Exists(t => t.boat == v)) return;
+            if (v.cargo.Count > 0 || v.Boat && (trips.Exists(t => t.boat == v) || game.civs.Busy(v))) return;
             // Nothing to do: it goes for whoever comes near, but not far from where it was left.
             float further = v.Boat ? 14f : 0f;
             var near = v.foe == null ? Nearest(v, v.at, (v.guard ? Sees + 7f : Sees) + further, kind) : null;
@@ -126,8 +126,7 @@ namespace Spork.ModernWarStage
                     game.sounds.War("Throw", v.at, 0.3f, 0.2f);
                     break;
                 case Arm.Horn:
-                    // Rings of sound go out.
-                    for (int i = 0; i < 9; i++) { float a = i * Mathf.PI * 2f / 9f; var side = Vector3.Cross(Vector3.up, way) * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a); puffs.Add(from + side * 0.35f, way * 7f + side * 1.6f, 0.8f, 0.09f, 0.26f, new Color(1f, 0.86f, 0.5f, 0.6f), 0f, 0.35f); }
+                    Rings(from, way);
                     v.body.Kick(0.12f);
                     game.sounds.War("Horn", v.at, 0.22f, 2.4f);
                     foreach (var o in Targets()) if (o is Vehicle u && u.Stands && Against(v, u) && u.Far(v.at) <= v.n.reach && Vector3.Angle(way, u.Middle - from) < 40f) Move(u, v.n.hit);
@@ -142,6 +141,27 @@ namespace Spork.ModernWarStage
                     break;
             }
         }
+
+        /// Music or a basket for the people of a city: nobody is hit.
+        public void Please(Vehicle v, Fort hall)
+        {
+            var from = v.body.MuzzleAt;
+            var way = (hall.Middle - from).normalized;
+            if (v.n.arm == Arm.Gifts) { shots.Fire(Arm.Gifts, from, hall, 0f, v, false, 17f); game.sounds.War("Throw", v.at, 0.3f, 0.2f); return; }
+            Rings(from, way);
+            v.body.Kick(0.12f);
+            game.sounds.War("Horn", v.at, 0.2f, 6f);
+            sparks.Glint(hall.At + Turn() * Vector3.forward * R(5f, 9f) + Vector3.up * 2.5f, 0.9f, new Color(1f, 0.8f, 0.5f));
+        }
+
+        /// Rings of sound go out.
+        void Rings(Vector3 from, Vector3 way)
+        {
+            for (int i = 0; i < 9; i++) { float a = i * Mathf.PI * 2f / 9f; var side = Vector3.Cross(Vector3.up, way) * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a); game.look.puffs.Add(from + side * 0.35f, way * 7f + side * 1.6f, 0.8f, 0.09f, 0.26f, new Color(1f, 0.86f, 0.5f, 0.6f), 0f, 0.35f); }
+        }
+
+        /// Somebody is happy.
+        public void Glad(Vehicle v) { for (int i = 0; i < 5; i++) sparks.Glint(v.Middle + Vector3.up * R(1f, 2.4f) + Turn() * Vector3.forward * R(0.5f, 2.5f), 1f, new Color(1f, 0.75f, 0.6f)); }
 
         // ---------- Hits ----------
 
@@ -187,7 +207,7 @@ namespace Spork.ModernWarStage
                 if (by is Vehicle b && v.order == Vehicle.Order.None && v.foe == null && !v.Moving && b.Stands) { v.goal = b.at; if (Vector3.ProjectOnPlane(v.at - v.post, Vector3.up).magnitude < Leash) v.wants = true; }
                 if (v.strength > 0f) return;
                 Break(v);
-                if (v.side != 0) beaten++;
+                if (v.Team != 0) beaten++;
                 game.Fell(v);
                 return;
             }

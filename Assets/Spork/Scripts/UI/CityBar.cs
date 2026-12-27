@@ -279,12 +279,12 @@ namespace Spork.UI
 
         public void Step()
         {
-            var city = game.city;
+            var city = game.Here;
             int feels = CityMoney.Feeling(city.content), now = Mathf.FloorToInt(game.Shells);
             if (feels != shownFace) { shownFace = feels; face.sprite = Pictures.Face(feels); }
-            int won = game.towns.Yours.Count();
+            int held = game.towns.Held.Count();
             Set(title, city.name);
-            Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{game.ShellsADay()} a day{(won > 0 ? $"  ·  {won + (city.owner == 0 ? 1 : 0)} {(won + (city.owner == 0 ? 1 : 0) == 1 ? "city" : "cities")}" : "")}</color></size>");
+            Set(shells, $"{now}  <size=15><color=#{ColorUtility.ToHtmlStringRGB(UiKit.Muted)}>+{game.ShellsADay()} a day{(held > 1 || held > 0 && game.city.owner != 0 ? $"  ·  {held} {(held == 1 ? "city" : "cities")}" : "")}</color></size>");
             string say = game.tools.tool == CityTools.Tool.None ? game.orders.Words() : game.tools.Words();
             // (Nothing can be built in a city that somebody else has.)
             bool mine = city.owner == 0;
@@ -327,7 +327,7 @@ namespace Spork.UI
             bool ask = overPanel.over;
             if (whyBox.gameObject.activeSelf != ask) whyBox.gameObject.SetActive(ask);
             if (!ask) return;
-            Set(why, city.owner != 0 ? $"The {game.pretend.peoples[city.owner]} have it now." : CityMoney.Why(city) + (won > 0 ? "\nThe cities you have won: " + string.Join(", ", game.towns.Yours.Select(t => $"{t.place.name} (+{t.ShellsADay} a day, {CityMoney.Feels[CityMoney.Feeling(t.content)].ToLower()})")) + "." : ""));
+            Set(why, city.owner != 0 ? $"The {game.pretend.peoples[city.owner]} have it now." : (city.old != null ? $"The {game.pretend.peoples[city.old.first]} built this city. They are {CityMoney.Feels[feels].ToLower()}. Homes and joy places make them happier." : CityMoney.Why(city)) + (held > 1 ? "\nYour cities: " + string.Join(", ", game.towns.Held.Select(t => $"{(t.First ? "the first" : t.place.called)} (+{(t.whole ? t.city.ShellsADay() : t.ShellsADay)}, {CityMoney.Feels[CityMoney.Feeling(t.whole ? t.city.content : t.content)].ToLower()})")) + "." : ""));
             why.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(12f, -200f), new Vector2(328f, -8f));
             whyBox.Place(Vector2.up, Vector2.up, new Vector2(16f, -96f - why.preferredHeight - 16f), new Vector2(356f, -96f));
         }
@@ -375,6 +375,27 @@ namespace Spork.UI
             var whole = (RectTransform)pulled.parent;
             var size = new Vector2(whole.rect.width / game.cam.pixelWidth, whole.rect.height / game.cam.pixelHeight);
             pulled.Place(Vector2.zero, Vector2.zero, Vector2.Scale(b.Value.min, size), Vector2.Scale(b.Value.max, size));
+        }
+
+        /// What somebody looks like, from the front.
+        public Sprite Portrait(Spork.Creature.CreatureDesign d)
+        {
+            var b = new GameObject("portrait").AddComponent<Spork.Creature.CreatureBody>();
+            b.transform.position = new Vector3(0f, -600f, 0f);
+            b.Build(d);
+            b.groundAt = p => -600f;
+            b.Tick(0f, 0f);
+            b.Animate(0f);
+            var all = new Bounds(b.transform.position + Vector3.up * b.Height * 0.5f, Vector3.zero);
+            foreach (var r in b.GetComponentsInChildren<Renderer>()) all.Encapsulate(r.bounds);
+            var side = new Vector3(0.75f, 0.22f, 1f).normalized;
+            // (As wide and as high as it is from there. A long neck or tail may stick out a little.)
+            var across = Vector3.Cross(Vector3.up, side).normalized;
+            float size = Mathf.Max(all.size.y, Mathf.Abs(across.x) * all.size.x + Mathf.Abs(across.z) * all.size.z);
+            var s = Shoot(all.center, side, Mathf.Max(0.6f, size) * 1.75f);
+            b.gameObject.SetActive(false);
+            CellAssets.Kill(b.gameObject);
+            return s;
         }
 
         Sprite Photo(Design d)

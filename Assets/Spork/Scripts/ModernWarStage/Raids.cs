@@ -56,7 +56,7 @@ namespace Spork.ModernWarStage
         {
             place = game.pretend.cities.Find(c => c.isle == 0 && c.empty);
             if (place == null) return;
-            owner = 1 + game.data.map % (game.pretend.peoples.Count - 1);
+            owner = game.civs.Lookout;
             lookout = place.at;
             if (M.lookout != 0) return;
             var isle = game.world.Yours;
@@ -129,14 +129,14 @@ namespace Spork.ModernWarStage
                 Fleet.forts.Remove(f);
                 (f.building.grown, f.building.hurt) = (0.02f, 0f);
                 f.building.growth?.Show(0.02f);
-                game.city.changed = true;
-                game.hud.events.Add(City.owner == 0 ? "One of your towers has fallen. It is built again when they are gone." : "A tower of your city is down.", 10f, City.owner == 0);
+                f.city.changed = true;
+                game.hud.events.Add(f.side == 0 ? "One of your towers has fallen. It is built again when they are gone." : $"A tower of {f.city.name} is down.", 10f, f.side == 0, f.at);
                 return;
             }
-            City.hall = 0f;
-            if (City.owner != 0) { game.hud.events.Add("The gate of your city is broken. Stay there: when nobody defends it any more, your flag goes up.", 14f); return; }
-            if (M.raids >= OnlyShells) { game.hud.events.Add("They have broken the gate of <b>your city hall</b>! Drive them away before their flag is up.", 16f, true); return; }
-            f.strength = f.most * (City.hall = 0.25f);
+            f.city.hall = 0f;
+            if (f.side != 0) { game.hud.events.Add("The gate of your city is broken. Stay there: when nobody defends it any more, your flag goes up.", 14f); return; }
+            if (M.raids >= OnlyShells) { game.hud.events.Add($"They have broken the gate of <b>{(f.city == City ? "your city hall" : f.city.name)}</b>! Drive them away before their flag is up.", 16f, true, f.at); return; }
+            f.strength = f.most * (f.city.hall = 0.25f);
             int loot = Mathf.FloorToInt(Mathf.Min(120f, game.Shells * 0.25f));
             game.Shells -= loot;
             game.hud.events.Add($"They broke the gate of the city hall and took {loot} shells. Now they drive home. Towers would help.", 16f, true);
@@ -148,6 +148,8 @@ namespace Spork.ModernWarStage
             if (M.lookout != 0 || place == null || towers.Exists(t => t.Stands) || guards.Exists(g => g.Stands)) return;
             M.lookout = 1;
             game.pretend.Leave(place);
+            game.civs.pennants.Lay();
+            game.civs.Did(Deed.Towers, owner);
             if (camp != null)
             {
                 for (int i = 0; i < 10; i++) game.look.puffs.Add(camp.position + Vector3.up * R(0.5f, 3f), Vector3.up * R(0.4f, 1.2f), R(1.4f, 2.4f), 0.6f, 1.9f, new Color(0.84f, 0.77f, 0.7f, 0.5f));
@@ -160,6 +162,29 @@ namespace Spork.ModernWarStage
             game.sounds.War("Cheer", lookout, 0.5f, 1f);
             game.hud.events.Add($"The lookout of the {game.pretend.peoples[owner]} is gone, and the place is free. You find {LookoutShells} shells" + (parts.Count > 0 ? $" and new parts: <b>{string.Join(", ", parts)}</b>." : "."), 24f);
             game.autoSave.Soon();
+        }
+
+        /// There is peace with them: they leave the lookout, and whoever was on the way turns round.
+        public void Peace(int side)
+        {
+            if (raiders.Exists(v => v.side == side)) retreat = true;
+            if (!LookoutStands || owner != side) return;
+            foreach (var f in towers.ToList())
+            {
+                if (!f.Stands) continue;
+                f.strength = 0f;
+                Fleet.forts.Remove(f);
+                if (shown.TryGetValue(f, out var t)) CellAssets.Kill(t.gameObject);
+                shown.Remove(f);
+            }
+            foreach (var g in guards) if (g.Alive) SendHome(g);
+            M.lookout = 1;
+            game.pretend.Leave(place);
+            if (camp != null) CellAssets.Kill(camp.gameObject);
+            camp = null;
+            game.city.changed = true;
+            game.civs.pennants.Lay();
+            game.hud.events.Add($"The {game.pretend.peoples[side]} leave their lookout on your island. The place is free.", 12f, false, lookout);
         }
 
         /// The next new parts for the maker. Gives back what they are called.
@@ -238,7 +263,8 @@ namespace Spork.ModernWarStage
         {
             if (Going) return;
             // (The nearer they live the more often it is them; and mostly it is your first city they want.)
-            var from = game.towns.all.Where(t => t.Owner != 0 && t.city == null).OrderBy(t => Far(t.At, City.at) * R(0.6f, 1.6f)).FirstOrDefault();
+            // (Only those come who are at war with you, or angry; and those who are far away seldom.)
+            var from = game.towns.all.Where(t => t.Owner != 0 && !t.First && game.civs.Hostile(t.Owner)).OrderBy(t => Far(t.At, City.at) * R(0.6f, 1.6f) * (game.civs.War(t.Owner) ? 1f : 1.7f)).FirstOrDefault();
             var held = game.towns.Held.ToList();
             if (from == null || held.Count == 0) return;
             prey = City.owner == 0 && (M.raids < OnlyShells || held.Count == 1 || dice.Next(3) > 0) ? game.towns.Home : held[dice.Next(held.Count)];
@@ -278,8 +304,10 @@ namespace Spork.ModernWarStage
                 Fleet.trips.Add(trip);
                 boats.Add(boat);
             }
+            game.civs.Declare(side, false);
+            game.civs.Raided(side, beach);
             string who = game.pretend.peoples[side], load = many == 1 ? "a vehicle" : many + " vehicles";
-            game.hud.events.Add($"{(ships == 1 ? "A boat" : ships + " boats")} of the {who} {(ships == 1 ? "is" : "are")} coming to {prey.Name}, from the <b>{Wind(beach.water - prey.At)}</b>, with {load} on board. " + (M.raids < OnlyShells ? "They want your shells." : "They want the city!"), 20f, true);
+            game.hud.events.Add($"{(ships == 1 ? "A boat" : ships + " boats")} of the {who} {(ships == 1 ? "is" : "are")} coming to {prey.Name}, from the <b>{Wind(beach.water - prey.At)}</b>, with {load} on board. " + (M.raids < OnlyShells ? "They want your shells." : "They want the city!"), 20f, true, beach.land);
             game.sounds.War("Alarm", game.cam.transform.position, 0.45f, 1f);
         }
 

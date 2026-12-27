@@ -33,6 +33,8 @@ namespace Spork.ModernWarStage
         {
             public string name = "";
             public int owner, isle;
+            /// (Its number in the sea.)
+            public int place;
             public Vector3 at;
             /// How strong its hall is, and how content the people are.
             public float hall = 1f, content = CityMoney.Uneasy + 0.02f;
@@ -56,6 +58,12 @@ namespace Spork.ModernWarStage
         public bool calm = true;
         /// Something was built up or a part of a building was finished (for dust and sounds).
         public Action<Building, bool> onPart;
+        /// A city that others have built and you have won: its houses and streets are there already, and what you build comes round them.
+        public PretendWorld.City old;
+        /// Its place in the sea.
+        public PretendWorld.City place;
+        /// What stands there besides (y: how wide it is): its houses, and its towers.
+        public readonly List<Vector3> stands = new List<Vector3>();
 
         Transform paving, planted, flames, hearth;
         Firelight fire;
@@ -66,7 +74,8 @@ namespace Spork.ModernWarStage
 
         // ---------- Beginning ----------
 
-        public static City Make(SeaWorld world, Save s, Color colour)
+        /// old: what others have built there (null: it is all your own). huts: the last ones of your village stand there, too.
+        public static City Make(SeaWorld world, Save s, Color colour, PretendWorld.City old = null, bool huts = true)
         {
             var c = new GameObject("City of " + s.name).AddComponent<City>();
             c.name = s.name;
@@ -80,8 +89,10 @@ namespace Spork.ModernWarStage
             foreach (var p in c.isle.coast) sea = Mathf.Min(sea, Flat(p - c.at).magnitude);
             c.reach = Mathf.Clamp(sea + 24f, 62f, 105f);
             c.streets = new Streets(c.at, c.isle);
-            c.Hearth();
-            if (s.buildings.Count == 0) c.Found();
+            c.old = old;
+            if (old != null) c.Around();
+            else c.Hearth();
+            if (s.buildings.Count == 0 && old == null) c.Found(huts);
             else
             {
                 foreach (var k in s.streets) c.streets.all.Add(new Streets.Street { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => c.streets.On(p + c.isle.at)) });
@@ -95,16 +106,35 @@ namespace Spork.ModernWarStage
         /// (Places are kept as seen from the middle of the island, so that they stay right if the sea is ever laid out anew.)
         public Save ToSave()
         {
-            var s = new Save { name = name, owner = owner, isle = isleNumber, at = at - isle.at, hall = hall, content = content };
-            foreach (var k in streets.all) s.streets.Add(new SavedStreet { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => p - isle.at) });
+            var s = new Save { name = name, owner = owner, isle = isleNumber, place = place != null ? place.index : 0, at = at - isle.at, hall = hall, content = content };
+            // (Those that were there before are there again by themselves.)
+            for (int i = streets.given; i < streets.all.Count; i++) { var k = streets.all[i]; s.streets.Add(new SavedStreet { from = k.from, at = k.at, way = Array.ConvertAll(k.way, p => p - isle.at) }); }
             foreach (var b in buildings) s.buildings.Add(new SavedBuilding { kind = (int)b.kind, look = b.look, at = b.at - isle.at, yaw = b.yaw, grown = b.grown, hurt = b.hurt });
             return s;
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
+        /// The streets that others have laid. (They come first, and their number never changes: the city is grown when it is won.)
+        void Around()
+        {
+            foreach (var w in old.ways) streets.all.Add(new Streets.Street { way = w });
+            streets.given = old.ways.Count;
+            Stand(null);
+        }
+
+        /// What stands there besides what you have built: the houses, and these towers.
+        public void Stand(IEnumerable<Vector3> towers)
+        {
+            stands.Clear();
+            if (old == null) return;
+            stands.Add(new Vector3(at.x, 4.6f, at.z));
+            stands.AddRange(old.houses);
+            if (towers != null) stands.AddRange(towers);
+        }
+
         /// A new city: the hall behind the fire, and the last of the old huts at both sides.
-        void Found()
+        void Found(bool huts)
         {
             float Beside(CityKind k) => Streets.Square + CityBuildings.Of(k).radius + 0.5f;
             bool Try(CityKind kind, float turn)
@@ -119,6 +149,7 @@ namespace Spork.ModernWarStage
             Near(CityKind.Hall, 0f);
             // (There is always a hall, even if a tree has to look in at the window.)
             if (Hall == null) Put(CityKind.Hall, streets.On(at + Vector3.forward * Beside(CityKind.Hall)), 180f, 0, 1f);
+            if (!huts) return;
             Near(CityKind.Hut, 72f);
             Near(CityKind.Hut, 104f);
             Near(CityKind.Hut, -78f);
@@ -206,6 +237,7 @@ namespace Spork.ModernWarStage
             if (Count(kind) >= info.most) return info.most == 1 ? "The city has one already." : $"The city has {info.most} already, that is enough.";
             if (Flat(p - at).magnitude > reach) return "That is too far from the city.";
             foreach (var b in buildings) if (Flat(b.at - p).magnitude < b.Info.radius + info.radius + 0.2f) return "Another building is too close.";
+            foreach (var h in stands) if (Flat(h - p).magnitude < h.y + info.radius + 0.2f) return "Another building is too close.";
             float road = streets.Nearest(p).far;
             if (road < Streets.Half + info.radius * 0.9f) return "The street needs that room.";
             if (kind == CityKind.Harbour)
@@ -285,12 +317,14 @@ namespace Spork.ModernWarStage
             string why = streets.Wrong(s, reach);
             if (why != null) return why;
             foreach (var b in buildings) foreach (var p in s.way) if (Flat(p - b.at).magnitude < Streets.Half + b.Info.radius * 0.9f) return "A building is in the way.";
+            foreach (var h in stands) foreach (var p in s.way) if (Flat(p - h).magnitude < Streets.Half + h.y * 0.85f) return "A building is in the way.";
             return null;
         }
 
         /// Why a street has to stay; null: it can go.
         public string Needed(int street)
         {
+            if (street < streets.given) return "This street was here before you.";
             if (streets.Carries(street)) return "Another street begins here.";
             foreach (var b in buildings)
                 if (b.kind != CityKind.Hall && b.kind != CityKind.Hut && streets.Nearest(b.at).street == street && streets.Nearest(b.at, street).far > Streets.Half + b.Info.radius + (b.kind == CityKind.Harbour ? 9f : 2f))
@@ -316,6 +350,19 @@ namespace Spork.ModernWarStage
             plantedMesh = Keep(CityGardens.Plant(this).Build("gardens"));
             planted = Show("gardens", plantedMesh);
         }
+
+        /// The same on another island than yours, where the worn earth is not kept: as much of it as there is room for, the nearest first.
+        public void Keep(LandLook look, Vector3 focus)
+        {
+            if ((at - focus).sqrMagnitude > 140f * 140f) return;
+            if (old == null) look.Keep(at, Streets.Square + 0.5f);
+            near.Clear();
+            foreach (var b in buildings) near.Add(new Vector4(b.at.x, b.at.y, b.at.z, b.Info.radius));
+            for (int s = streets.given; s < streets.all.Count; s++) for (int i = 2; i < streets.all[s].way.Length; i += 5) { var p = streets.all[s].way[i]; near.Add(new Vector4(p.x, p.y, p.z, Streets.Half + 1f)); }
+            near.Sort((p, q) => Flat((Vector3)p - focus).sqrMagnitude.CompareTo(Flat((Vector3)q - focus).sqrMagnitude));
+            for (int i = 0; i < near.Count && i < 34; i++) look.Keep(near[i], near[i].w);
+        }
+        readonly List<Vector4> near = new List<Vector4>();
 
         /// No grass and no flowers in the streets and under the houses.
         public void Wear(LandLook look)
@@ -366,20 +413,23 @@ namespace Spork.ModernWarStage
                 // (Now it gets its garden.)
                 changed |= b.Done;
             }
-            content = Mathf.MoveTowards(content, CityMoney.Wanted(this), CityMoney.Changes * dt);
+            // (Those of a city you have won have their own mind, see Towns.cs.)
+            if (old == null) content = Mathf.MoveTowards(content, CityMoney.Wanted(this), CityMoney.Changes * dt);
             return ShellsADay() * dt / day;
         }
 
-        /// Fire, lanterns and windows. focus: what the view is about.
-        public void Step(float dt, float night, LandLook look, Vector3 focus)
+        /// Fire, lanterns and windows. focus: what the view is about. near: this is the city the lanterns are lit for.
+        public void Step(float dt, float night, LandLook look, Vector3 focus, bool near = true)
         {
             clock += dt;
-            Firelight.Flicker(flames, clock, 0.95f);
-            fire.Set(hearth.position + Vector3.up * 1.6f, night, Mathf.Lerp(0.9f, 0.5f, night), clock);
-            look?.Fire(hearth.position, 0.7f, night, dt);
+            if (hearth != null)
+            {
+                Firelight.Flicker(flames, clock, 0.95f);
+                if (near) { fire.Set(hearth.position + Vector3.up * 1.6f, night, Mathf.Lerp(0.9f, 0.5f, night), clock); look?.Fire(hearth.position, 0.7f, night, dt); }
+            }
             foreach (var b in buildings) if (b.life != null) b.life.Set(night, clock);
             Smoke(dt, night, look, focus);
-            if (clock < nextLamps) return;
+            if (clock < nextLamps || !near) return;
             nextLamps = clock + 0.4f;
             // (The lanterns nearest to where you look light up what is round them.)
             shine.Clear();

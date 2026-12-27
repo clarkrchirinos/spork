@@ -26,8 +26,14 @@ namespace Spork.UI
 
         public EventList(Transform parent) => root = UiKit.Rect("Events", parent).Fill(0f);
 
-        public void Add(string words, float secs = 5f, bool bad = false)
+        /// Where the last thing was that has a place (Space goes there; null: nothing yet).
+        public Vector3? Where { get; private set; }
+        int placed;
+
+        /// at: where it happened.
+        public void Add(string words, float secs = 5f, bool bad = false, Vector3? at = null)
         {
+            if (at.HasValue) { Where = at; if (placed++ < 3) words += "  <color=#ffd27a>(<b>Space</b>: go there)</color>"; }
             float until = clock + Mathf.Max(Least, secs + 4f);
             // (The same news twice running is only said once.)
             if (lines.Count > 0 && lines[0].text.text == words) { lines[0].until = until; return; }

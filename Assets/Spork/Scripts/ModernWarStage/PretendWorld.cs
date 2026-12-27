@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace Spork.ModernWarStage
 {
-    /// Cities of plain buildings and vehicles that only go round and round: as much as there can ever be in this sea, to look at and
-    /// to measure. (It goes away, bit by bit, as the real ones come.)
+    /// What the cities of the others look like: their houses, streets and flags, how they grow, and the vehicles that go round them
+    /// (only to look at, and only seen near something of yours).
     public class PretendWorld : MonoBehaviour
     {
         public const int MostVehicles = 120, MostCities = 20;
@@ -20,8 +20,22 @@ namespace Spork.ModernWarStage
             public int owner, first, isle;
             /// (quiet: nobody drives round it for fun just now.)
             public bool empty, lookout, quiet;
-            public string name;
-            public Transform flag;
+            /// What its people are called (or yours: the city itself); and what the city is called.
+            public string name, called = "";
+            /// Its number in this sea. It was founded during the game, and by whom (first); how large it has grown.
+            public int index;
+            public bool founded;
+            public float size = 1f;
+            /// (Built of real buildings: here is only its flag.)
+            public bool real;
+            /// Somebody whose flag flies there beside the other one (-1: nobody).
+            public int with = -1;
+            public Transform flag, second, body;
+            public Mesh mesh;
+            public int Rings => size < 0.5f ? 1 : size < 0.8f ? 2 : 3;
+            public int rings;
+            /// Its streets, as they were there before anybody else built here.
+            public readonly List<Vector3[]> ways = new List<Vector3[]>();
             /// Its houses (y: how wide each is), and places along its streets (y: how wide they are).
             public readonly List<Vector3> houses = new List<Vector3>(), roads = new List<Vector3>();
             /// Whose flag flies there now, and how far down it is.
@@ -37,20 +51,30 @@ namespace Spork.ModernWarStage
         public Creature.CreatureDesign CreatureOf(int owner) => creatures[owner];
 
         public enum Way { Land, Sea, Air }
-        public class Vehicle { public City home; public Way way; public Transform body; public Vector3[] round; public float[] along; public float speed, start; }
+        public class Vehicle { public City home; public Way way; public Transform body; public Vector3[] round; public float[] along; public float speed, start, there = 1f; }
         public readonly List<Vehicle> vehicles = new List<Vehicle>();
         readonly List<Mesh> made = new List<Mesh>();
         SeaWorld world;
         string own;
         float clock;
+        /// Can you see what goes on there? (null: everywhere)
+        public System.Func<Vector3, bool> seen;
+
+        /// What has to be remembered of a place for a city.
+        [System.Serializable] public class Save { public string called = ""; public bool founded, real; public int first, with = -1; public float size = 1f; }
+        public List<Save> ToSave() => cities.ConvertAll(c => new Save { called = c.called, founded = c.founded, real = c.real, first = c.first, with = c.with, size = c.size });
+
+        /// The twelve for a sea that has none yet.
+        public static List<Civ> Deal(int map) { var dice = new System.Random(map); return CivDeal.Deal(CivLibrary.Pick(CivLibrary.PerGame, dice), dice); }
 
         /// full: all the free places have a city, too. own: the name of your city, if it is a real one (so there is only its flag here).
-        public static PretendWorld Fill(SeaWorld world, Color yours, bool full = false, string own = null)
+        /// civs: who lives here (null: whoever is dealt). saved: what it was like.
+        public static PretendWorld Fill(SeaWorld world, Color yours, bool full = false, string own = null, List<Civ> civs = null, List<Save> saved = null)
         {
             var p = new GameObject("Pretend world").AddComponent<PretendWorld>();
             p.world = world;
             p.own = own;
-            p.Settle(yours, full);
+            p.Settle(yours, full, civs ?? Deal(world.Yours.map), saved);
             p.Drive();
             p.Step(0f, null, 100f);
             return p;
@@ -58,17 +82,17 @@ namespace Spork.ModernWarStage
 
         // ---------- Cities ----------
 
-        void Settle(Color yours, bool full)
+        void Settle(Color yours, bool full, List<Civ> civs, List<Save> saved)
         {
-            var dice = new System.Random(world.Yours.map);
             int own = CivFlags.Nearest(yours);
             colours.Add(yours);
             peoples.Add(this.own ?? "Your city");
             creatures.Add(null);
-            foreach (var e in CivLibrary.Pick(CivLibrary.PerGame, dice)) { peoples.Add(e.Name); creatures.Add(e.design); }
+            foreach (var c in civs) { peoples.Add(c.Name); creatures.Add(c.creature.design); }
             for (int i = 0; i < CivFlags.Colours.Length; i++) if (i != own) colours.Add(CivFlags.Colours[i]);
+            foreach (var c in civs) c.colour = colours[c.id];
             var home = world.Yours.nest;
-            cities.Add(new City { at = home, name = peoples[0] });
+            cities.Add(new City { at = home, name = peoples[0], called = peoples[0], real = this.own != null });
             for (int i = 0, civ = 1; i < world.islands.Count; i++)
             {
                 var sites = world.islands[i].sites;
@@ -80,7 +104,46 @@ namespace Spork.ModernWarStage
                     cities.Add(new City { at = sites[k], isle = i, owner = owner, first = owner, flies = owner, empty = free && !full, name = free && !full ? "Free place" : peoples[owner] });
                 }
             }
-            foreach (var c in cities) if (!c.empty) { if (own == null || c.owner != 0 || c != cities[0]) Build(c, dice); Raise(c); }
+            var names = new System.Random(world.Yours.map * 13 + 5);
+            var taken = new HashSet<string>();
+            for (int i = 0; i < cities.Count; i++)
+            {
+                var c = cities[i];
+                c.index = i;
+                if (i > 0) taken.Add(c.called = CityNames.Make(names, taken));
+                if (saved == null || i >= saved.Count) continue;
+                var s = saved[i];
+                if (s.called.Length > 0) c.called = s.called;
+                (c.size, c.with) = (s.size, s.with);
+                if (s.founded) (c.founded, c.real, c.empty, c.owner, c.first, c.flies, c.name) = (true, s.real, false, s.first, s.first, s.first, peoples[s.first]);
+            }
+            foreach (var c in cities) if (!c.empty) { if (!c.real) Build(c); Raise(c); Beside(c); }
+        }
+
+        /// A new city on a free place. real: of real buildings (yours), so that there is only its flag here.
+        public void Found(City c, int owner, bool real, float size)
+        {
+            (c.empty, c.founded, c.real, c.owner, c.first, c.flies, c.name, c.size, c.with, c.down) = (false, true, real, owner, owner, owner, peoples[owner], size, -1, 0f);
+            if (!real) Build(c);
+            Raise(c);
+        }
+
+        /// It has grown: a few houses more, if it is time for them. True: there are.
+        public bool Grown(City c)
+        {
+            if (c.empty || c.real || c.rings == c.Rings) return false;
+            Build(c);
+            return true;
+        }
+
+        /// The flag of its own people, a little smaller, beside that of whoever has it.
+        public void Beside(City c)
+        {
+            if (c.second != null) CellAssets.Kill(c.second.gameObject);
+            c.second = null;
+            if (c.with < 0 || c.flag == null) return;
+            c.second = Put(transform, "Their own flag", Keep(CivFlags.Flag(c.with, colours[c.with])));
+            c.second.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         static Transform Put(Transform parent, string name, Mesh mesh)
@@ -94,15 +157,24 @@ namespace Spork.ModernWarStage
 
         Mesh Keep(Mesh m) { made.Add(m); return m; }
 
-        void Build(City c, System.Random dice)
+        void Build(City c)
         {
+            if (c.body != null) { made.Remove(c.mesh); CellAssets.Kill(c.mesh); CellAssets.Kill(c.body.gameObject); }
+            c.houses.Clear();
+            c.roads.Clear();
+            c.ways.Clear();
+            c.rings = c.Rings;
+            // (The same ones every time, and those that were there stay where they are.)
+            var dice = new System.Random(world.Yours.map * 31 + c.index * 7919);
             float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            float end = c.rings == 1 ? 17f : c.rings == 2 ? 24f : 29f;
             var w = new Works();
             var isle = world.islands[c.isle];
-            var main = colours[c.owner];
+            // (Its look is that of whoever built it.)
+            var main = colours[c.first];
             var walls = Color.Lerp(new Color(0.93f, 0.86f, 0.72f), main, R(0.02f, 0.12f)) * R(0.88f, 1f);
             var second = Color.Lerp(main, new Color(0.45f, 0.3f, 0.2f), 0.45f);
-            int style = c.owner % 4;
+            int style = c.first % 4;
             Vector3 From(Vector3 p) => p - c.at;
             // The square, and streets out of it, lying on the land as it is.
             w.Of(Craft.Kind.Stone, new Color(0.62f, 0.55f, 0.47f));
@@ -111,8 +183,12 @@ namespace Spork.ModernWarStage
             float turn = R(0f, 360f);
             for (int s = 0; s < streets; s++)
             {
-                Street(w, c.at, isle, turn + s * 360f / streets, 7.5f, 29f);
-                for (float d = 8f; d < 30f; d += 2f) { var p = c.at + Quaternion.Euler(0f, turn + s * 360f / streets, 0f) * Vector3.forward * d; c.roads.Add(new Vector3(p.x, 2.2f, p.z)); }
+                Street(w, c.at, isle, turn + s * 360f / streets, 7.5f, end);
+                var way = Quaternion.Euler(0f, turn + s * 360f / streets, 0f) * Vector3.forward;
+                for (float d = 8f; d < end + 1f; d += 2f) { var p = c.at + way * d; c.roads.Add(new Vector3(p.x, 2.2f, p.z)); }
+                var steps = new List<Vector3>();
+                for (float d = 8f; d <= end; d += Streets.Step) { var p = c.at + way * d; steps.Add(new Vector3(p.x, isle.Height(p.x, p.z), p.z)); }
+                c.ways.Add(steps.ToArray());
             }
             // The hall in the middle, and houses along the streets.
             House(w, c, isle, From(c.at), 0f, 3.4f, 4, main, second, walls, dice);
@@ -125,12 +201,13 @@ namespace Spork.ModernWarStage
                     // (Near the square there is only room for one between two streets.)
                     if (far < 15f && side < 0f) continue;
                     float mid = far < 15f ? Mathf.Tan(Mathf.PI / streets) * far : side;
+                    if (far > end) continue;
                     var at = c.at + out_ * (far + R(-0.5f, 0.5f)) + right * mid;
                     if (isle.Blocked(new Vector3(at.x, isle.Height(at.x, at.z), at.z), 2.6f)) continue;
                     House(w, c, isle, From(at), Quaternion.LookRotation(far < 15f ? -(at - c.at) : right * -Mathf.Sign(side)).eulerAngles.y, big * R(1.7f, 2.1f), (style + dice.Next(3)) % 4, main, second, walls, dice);
                 }
-            var t = Put(transform, "City of the " + c.name, Keep(w.Build("city")));
-            t.position = c.at;
+            c.body = Put(transform, "City of the " + c.name, c.mesh = Keep(w.Build("city")));
+            c.body.position = c.at;
         }
 
         void Raise(City c)
@@ -148,6 +225,7 @@ namespace Spork.ModernWarStage
             c.owner = owner;
             Fly(c, owner, 0f);
             c.flag.position = at;
+            Beside(c);
         }
 
         const float Pole = 8f;
@@ -228,7 +306,7 @@ namespace Spork.ModernWarStage
 
         void Drive()
         {
-            var settled = cities.FindAll(c => !c.empty && (own == null || c != cities[0]));
+            var settled = cities.FindAll(c => !c.empty && !c.founded && (own == null || c != cities[0]));
             var shapes = new Dictionary<(Way, int), Mesh>();
             for (int i = 0; i < MostVehicles; i++)
             {
@@ -372,14 +450,18 @@ namespace Spork.ModernWarStage
             foreach (var v in vehicles)
             {
                 bool out_ = v.way == Way.Air || !v.home.quiet;
-                if (v.body.gameObject.activeSelf != out_) v.body.gameObject.SetActive(out_);
-                if (!out_) continue;
+                if (!out_) { if (v.body.gameObject.activeSelf) v.body.gameObject.SetActive(false); continue; }
                 float whole = v.along[v.round.Length], d = (v.start + clock * v.speed) % whole;
                 int i = System.Array.BinarySearch(v.along, d);
                 if (i < 0) i = ~i - 1;
                 i = Mathf.Clamp(i, 0, v.round.Length - 1);
                 float t = (d - v.along[i]) / Mathf.Max(0.01f, v.along[i + 1] - v.along[i]);
                 Vector3 a = v.round[i], b = v.round[(i + 1) % v.round.Length], c = v.round[(i + 2) % v.round.Length], p = Vector3.Lerp(a, b, t);
+                // (Whoever is far from everything of yours isn't seen. They come out of the haze and are gone in it again.)
+                v.there = Mathf.MoveTowards(v.there, seen == null || seen(p) ? 1f : 0f, dt * 1.6f);
+                if (v.body.gameObject.activeSelf != v.there > 0f) v.body.gameObject.SetActive(v.there > 0f);
+                if (v.there <= 0f) continue;
+                v.body.localScale = Vector3.one * Mathf.SmoothStep(0.05f, 1f, v.there);
                 // (It turns while it drives, not all at once at the corner.)
                 var ahead = Vector3.Slerp((b - a).normalized, (c - b).normalized, t);
                 var up = Vector3.up;
@@ -411,13 +493,16 @@ namespace Spork.ModernWarStage
                 float lean = Mathf.InverseLerp(120f, 420f, distance);
                 var upright = Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f);
                 c.flag.rotation = Quaternion.Slerp(upright, cam.transform.rotation, lean);
+                if (c.second == null) continue;
+                c.second.localScale = c.flag.localScale * 0.72f;
+                c.second.SetPositionAndRotation(c.flag.position - c.flag.right * c.flag.localScale.x * 0.62f, c.flag.rotation);
             }
         }
 
         /// Nothing tall grows in the streets.
         public void Tidy(LandLook look, Vector3 focus)
         {
-            foreach (var c in cities) if (!c.empty && (own == null || c != cities[0]) && (c.at - focus).sqrMagnitude < 130f * 130f) look.Keep(c.at, 30f);
+            foreach (var c in cities) if (!c.empty && !c.real && (c.at - focus).sqrMagnitude < 130f * 130f) look.Keep(c.at, c.rings == 1 ? 19f : 30f);
         }
 
         public void Clear()

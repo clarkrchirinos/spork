@@ -31,12 +31,14 @@ namespace Spork.ModernWarStage
         {
             int n = 0;
             foreach (var b in c.buildings) if (b.kind == CityKind.Home && b.Done && Far(b, shop) < NearHome) n++;
+            // (Those who lived there before work, too.)
+            if (c.old != null) foreach (var h in c.old.houses) if (new Vector2(h.x - shop.at.x, h.z - shop.at.z).magnitude < NearHome) n++;
             return Mathf.Min(n, MostHomes);
         }
 
         public static int ShellsADay(City c)
         {
-            int all = Hall;
+            int all = c.old != null ? 0 : Hall;
             foreach (var b in c.buildings) if (b.kind == CityKind.Workshop && b.Done) all += Shop + ShopHome * Helped(c, b);
             return Feeling(c.content) == 0 ? all / 2 : all;
         }

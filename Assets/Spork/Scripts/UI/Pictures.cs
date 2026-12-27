@@ -108,6 +108,29 @@ namespace Spork.UI
                 if (feels == 3) p.Line(Dark, 50f + a * 22f, 30f + bend * (a * a - 0.5f), 2f, 50f + a * 18f, 37f, 2f);
             }
         });
+        /// What somebody thinks of you: 0 furious, 1 angry, 2 cool, 3 friendly, 4 fond, 5 delighted.
+        public static Sprite Mood(int feels) => Make("mood " + feels, p =>
+        {
+            var skin = feels == 0 ? C(0.93f, 0.33f, 0.26f) : feels == 1 ? C(0.96f, 0.58f, 0.32f) : feels == 2 ? C(0.8f, 0.78f, 0.72f) : feels == 3 ? C(1f, 0.85f, 0.4f) : feels == 4 ? C(0.8f, 0.88f, 0.4f) : C(0.55f, 0.86f, 0.42f);
+            p.Dot(Color.Lerp(skin, Dark, 0.55f), 50f, 50f, 47f).Dot(skin, 50f, 50f, 43f);
+            foreach (float x in new[] { 33f, 67f })
+            {
+                if (feels == 5) p.Line(Dark, x - 8f, 57f, 3.5f, x, 66f, 3.5f).Line(Dark, x, 66f, 3.5f, x + 8f, 57f, 3.5f);
+                else if (feels == 2) p.Line(Dark, x - 6f, 60f, 4f, x + 6f, 60f, 4f);
+                else p.Dot(Dark, x, 58f, 6f);
+                float inner = x < 50f ? 9f : -9f;
+                if (feels < 2) p.Line(Dark, x + inner, 66f, 3.4f, x - inner, feels == 0 ? 78f : 73f, 3.4f);
+            }
+            float bend = feels == 0 ? -13f : feels == 1 ? -8f : feels == 2 ? 0f : feels == 3 ? 8f : feels == 4 ? 12f : 15f;
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i / 4f - 1f, b = (i + 1) / 4f - 1f;
+                p.Line(Dark, 50f + a * 22f, 30f + bend * (a * a - 0.5f), 4f, 50f + b * 22f, 30f + bend * (b * b - 0.5f), 4f);
+                if (feels == 5) p.Line(Dark, 50f + a * 22f, 30f + bend * (a * a - 0.5f), 2f, 50f + a * 18f, 37f, 2f);
+            }
+        });
+        public static Sprite Sword => Make("sword", p => p.Line(Light, 40f, 40f, 7f, 84f, 84f, 5f).Line(Color.white, 44f, 42f, 2f, 86f, 86f, 2f).Line(Yellow, 24f, 48f, 5f, 48f, 24f, 5f).Line(Bark, 34f, 34f, 5f, 18f, 18f, 5f).Dot(Yellow, 14f, 14f, 7f));
+        public static Sprite Hand => Make("hand", p => p.Line(Pink, 50f, 26f, 21f, 50f, 42f, 21f).Line(Pink, 34f, 48f, 7f, 27f, 78f, 6.5f).Line(Pink, 46f, 52f, 7f, 44f, 88f, 6.5f).Line(Pink, 58f, 52f, 7f, 61f, 86f, 6.5f).Line(Pink, 67f, 46f, 7f, 77f, 74f, 6f).Line(Pink, 30f, 28f, 8f, 13f, 48f, 6.5f));
         public static Sprite Heart => Make("heart", p => p.Dot(Color.white, 30f, 64f, 22f).Dot(Color.white, 70f, 64f, 22f).Line(Color.white, 50f, 52f, 26f, 50f, 14f, 3f).Line(Color.white, 26f, 54f, 17f, 50f, 14f, 3f).Line(Color.white, 74f, 54f, 17f, 50f, 14f, 3f));
         public static Sprite Egg => Make("egg", p => p.Line(Bone, 50f, 40f, 32f, 50f, 64f, 22f).Dot(Color.white, 38f, 58f, 7f).Dot(Tan, 58f, 66f, 6f).Dot(Tan, 66f, 40f, 7f).Dot(Tan, 42f, 28f, 6f).Dot(Tan, 32f, 42f, 4f).Dot(Tan, 52f, 48f, 4f));
         /// A hut going up, and somebody nobody can find.

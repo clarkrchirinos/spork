@@ -88,7 +88,7 @@ namespace Spork.ModernWarStage
         }
 
         /// Is anybody of yours waiting for a boat, and is there none that could come?
-        public bool Stranded => yours.Exists(v => v.cross != null && v.aboard == null) && !yours.Exists(v => v.Boat && v.n.carries > 0);
+        public bool Stranded => yours.Exists(v => v.cross != null && v.aboard == null) && !yours.Exists(v => v.Boat && v.n.carries > 0 && !game.civs.Busy(v));
 
         void Ferries(float dt)
         {
@@ -150,7 +150,7 @@ namespace Spork.ModernWarStage
                 float least = float.MaxValue;
                 foreach (var b in yours)
                 {
-                    if (!b.Boat || b.n.carries == 0 || b.cargo.Count > 0 || b.order != Vehicle.Order.None || b.Moving || trips.Exists(t => t.boat == b)) continue;
+                    if (!b.Boat || b.n.carries == 0 || b.cargo.Count > 0 || b.order != Vehicle.Order.None || b.Moving || trips.Exists(t => t.boat == b) || game.civs.Busy(b)) continue;
                     float far = Flat(b.at - v.cross.from.water).magnitude;
                     if (far < least) (least, best) = (far, b);
                 }

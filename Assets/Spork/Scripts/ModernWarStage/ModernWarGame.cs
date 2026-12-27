@@ -11,8 +11,8 @@ using UnityEngine.InputSystem;
 
 namespace Spork.ModernWarStage
 {
-    /// Sets up and runs the modern war stage: seven islands in one sea, seen from above. You build your city, vehicles and boats, and
-    /// can win the other cities; those don't live by themselves yet, and the rest is added piece by piece (specs/modern-war-stage.md).
+    /// Sets up and runs the modern war stage: seven islands in one sea, seen from above. You build cities, vehicles and boats, and win the
+    /// cities of twelve others by force, trade or friendship, while they do the same with each other (specs/modern-war-stage.md).
     public class ModernWarGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -36,8 +36,19 @@ namespace Spork.ModernWarStage
         public ModernHud hud;
         public SeaMap map;
         public PausePanel pause;
+        /// Your first city; and all you can build in (those you have founded and won, too; some may be lost again).
         public City city;
+        public readonly System.Collections.Generic.List<City> cities = new System.Collections.Generic.List<City>();
+        City here;
+        /// The city you are looking at: what the bar at the bottom and the panel at the top left are about.
+        public City Here => here != null ? here : city;
         public Townsfolk folk;
+        /// The people of another city, while you look at it.
+        Townsfolk crowd;
+        PretendWorld.City crowded;
+        int crowdedRings;
+        public Townsfolk Crowd => crowd;
+        public Civs civs;
         public CityTools tools;
         public CitySounds sounds;
         public Fleet fleet;
@@ -96,9 +107,19 @@ namespace Spork.ModernWarStage
             waterMaterial.SetFloat("_TrueFog", 1f);
             world = SeaWorld.Make(plan, partMaterial, waterMaterial, groundMaterial);
             if (first) data.modern.cities.Add(new City.Save { name = CityName, at = Home - world.Yours.at });
+            civs = new Civs(this);
             city = City.Make(world, data.modern.cities[0], Colour);
             if (full) city.Fill(new System.Random(data.map));
-            pretend = PretendWorld.Fill(world, Colour, full, city.name);
+            pretend = PretendWorld.Fill(world, Colour, full, city.name, civs.all, data.modern.places);
+            city.place = pretend.cities[0];
+            cities.Add(city);
+            foreach (var s in data.modern.cities.GetRange(1, data.modern.cities.Count - 1))
+            {
+                var place = pretend.cities[s.place];
+                var c = City.Make(world, s, place.real ? Colour : pretend.ColourOf(place.first), place.real ? null : place, false);
+                c.place = place;
+                cities.Add(c);
+            }
             tools = new CityTools(this);
             view = cam.gameObject.AddComponent<SeaCamera>();
             view.Init(cam, world, Home);
@@ -116,13 +137,15 @@ namespace Spork.ModernWarStage
             folk = Townsfolk.Make(city, data.creature, world.Height);
             sounds = new GameObject("City sounds").AddComponent<CitySounds>();
             sounds.Init(cam);
-            city.onPart = Part;
+            foreach (var c in cities) Watch(c);
             orders = VehicleOrders.Make(this);
             fleet = Fleet.Make(this);
             towns = new Towns(this);
             towns.Settle();
             raids = new Raids(this);
             raids.Settle();
+            civs.Settle();
+            if (first) Gifts();
             mornings = new Mornings(this, first);
             shadowsBefore = TribeStageGame.SetShadows(150f);
             hud = new GameObject("Modern HUD").AddComponent<ModernHud>();
@@ -138,6 +161,17 @@ namespace Spork.ModernWarStage
         }
 
         string CityName => string.IsNullOrWhiteSpace(data.creature.name) ? "Your city" : "City of the " + data.creature.name;
+
+        /// A city can be built in from now on.
+        public void Watch(City c) => c.onPart = Part;
+
+        /// What the first war has brought you.
+        void Gifts()
+        {
+            var (vehicle, boat) = civs.Gifts;
+            if (vehicle) { var at = fleet.ways.On(city.isle).Snap(city.at + Vector3.back * 14f, 0); fleet.Add(Design.First(Colour), at, 180f, 0); }
+            if (boat) fleet.Add(Design.BoatStarters(Colour)[0], fleet.ways.Afloat(city.at), 0f, 0);
+        }
 
         /// The first few things to do, one after the other.
         void Greet(bool first)
@@ -155,7 +189,7 @@ namespace Spork.ModernWarStage
         {
             sounds.Begin(s.way[s.way.Length / 2]);
             for (int i = 0; i < s.way.Length; i += 3) look.Land(s.way[i], 1.1f, 5f);
-            if (city.streets.all.Count == 1 && city.Count(CityKind.Home) == 0) hud.events.Add("Now press <b>Buildings</b>, and put a home beside your street.", 30f);
+            if (Here == city && city.streets.all.Count == 1 && city.Count(CityKind.Home) == 0) hud.events.Add("Now press <b>Buildings</b>, and put a home beside your street.", 30f);
             autoSave.Soon();
         }
 
@@ -164,7 +198,8 @@ namespace Spork.ModernWarStage
         {
             sounds.Begin(b.at);
             look.Land(b.at, b.Info.radius * 0.8f, 8f);
-            if (b.kind == CityKind.Home && city.Count(CityKind.Home) == 1 && city.Count(CityKind.Workshop) == 0)
+            if (Here != city) { }
+            else if (b.kind == CityKind.Home && city.Count(CityKind.Home) == 1 && city.Count(CityKind.Workshop) == 0)
                 hud.events.Add("A <b>Workshop</b> makes shells, and more with homes near it. But nobody likes one right next door.", 30f);
             else if (b.kind == CityKind.Workshop && city.Count(CityKind.Workshop) == 1)
                 hud.events.Add("Workshops are noisy. A <b>Joy place</b> makes people content again. Point at your city's name to see how they feel.", 30f);
@@ -191,20 +226,52 @@ namespace Spork.ModernWarStage
         /// The land, the flag and the people learn of what was changed.
         void Tell()
         {
-            city.changed = false;
-            city.Plant();
+            foreach (var c in cities) if (c.changed) { c.changed = false; c.Plant(); }
             look.WearNone();
-            city.Wear(look);
+            foreach (var c in cities) if (c.isle == world.Yours) c.Wear(look);
             raids.Wear(look);
             towns.Wear(look);
             look.WearDone();
             folk.Lost();
+            if (crowd != null) crowd.Lost();
             fleet.Settle();
-            if (towns.Home.progress <= 0f) pretend.cities[0].flag.position = city.FlagAt;
+            foreach (var t in towns.all) if (t.whole && t.progress <= 0f) t.place.flag.position = t.city.FlagAt;
+        }
+
+        /// Which city you look at: the nearest that is yours (or your first one, also while it is lost).
+        void Look()
+        {
+            if (tools.Pulling) return;
+            City best = null;
+            float least = float.MaxValue;
+            foreach (var c in cities)
+            {
+                if (c.owner != 0 && c != city) continue;
+                float far = (c.at - view.focus).sqrMagnitude;
+                if (far < least) (least, best) = (far, c);
+            }
+            if (best == Here) return;
+            tools.Cancel();
+            here = best;
+        }
+
+        /// The people of the city in view, if it isn't your first one.
+        void Crowds(float dt, Vector3 eye)
+        {
+            Town near = null;
+            if (view.distance < 190f) foreach (var t in towns.all) if (!t.First && (t.At - view.focus).sqrMagnitude < 90f * 90f && (near == null || (t.At - view.focus).sqrMagnitude < (near.At - view.focus).sqrMagnitude)) near = t;
+            if (crowd != null && (near == null || near.place != crowded || crowdedRings != near.place.rings)) { CellAssets.Kill(crowd.gameObject); crowd = null; crowded = null; }
+            if (near == null) return;
+            if (crowd == null)
+            {
+                (crowded, crowdedRings) = (near.place, near.place.rings);
+                crowd = near.whole ? Townsfolk.Make(near.city, data.creature, world.Height) : Townsfolk.Of(near.place, near.isle, pretend.CreatureOf(near.place.first), world.Height);
+            }
+            crowd.Step(dt, eye);
         }
 
         /// Shells a day of all your cities together.
-        public int ShellsADay() => (city.owner == 0 ? city.ShellsADay() : 0) + System.Linq.Enumerable.Sum(towns.Yours, t => t.ShellsADay);
+        public int ShellsADay() { int all = 0; foreach (var c in cities) if (c.owner == 0 && c.old == null) all += c.ShellsADay(); foreach (var t in towns.Yours) all += t.ShellsADay; return all; }
 
         /// Your own city belongs to somebody else for now: nothing can be built there.
         public void Lost_() { tools.Cancel(); hud.bar.CloseCards(); }
@@ -237,6 +304,9 @@ namespace Spork.ModernWarStage
         {
             string with = v.cargo.Count == 0 ? "" : v.cargo.Count == 1 ? " with the vehicle on it" : $" with {v.cargo.Count} vehicles on it";
             if (v.side == 0) { hud.events.Add(v.Boat ? $"Your {v.design.name} has sunk{with}. Its crew swims home." : $"Your {v.design.name} is broken. Its crew runs home.", 8f, true); autoSave.Soon(); return; }
+            if (v.helps) { hud.events.Add($"A vehicle of the {pretend.peoples[v.side]}, who came to help, is broken.", 8f, true); return; }
+            // (Whoever defends a city of theirs is missed there. Whoever came to rob you should have stayed at home.)
+            if (towns.all.Exists(t => t.guards.Contains(v))) civs.Did(Deed.Vehicles, v.side);
             int found = 10 + Mathf.RoundToInt(v.n.price * 0.3f);
             Shells += found;
             hud.events.Add(v.Boat ? $"A boat of the {pretend.peoples[v.side]} has sunk{with}. You find {found} shells." : $"A vehicle of the {pretend.peoples[v.side]} is broken. You find {found} shells.", 6f);
@@ -290,8 +360,9 @@ namespace Spork.ModernWarStage
         {
             var m = data.modern;
             (m.time, m.focus, m.yaw, m.distance) = (day.time, view.wantFocus, Mathf.Repeat(view.wantYaw, 360f), view.wantDistance);
-            m.cities[0] = city.ToSave();
+            m.cities = cities.ConvertAll(c => c.ToSave());
             m.towns = towns.ToSave();
+            civs.ToSave();
             fleet.ToSave(m);
             data.stage = SceneName;
         }
@@ -305,15 +376,17 @@ namespace Spork.ModernWarStage
             hud.Step(dt);
             map.Step();
             if (Paused) return;
-            if (city.owner == 0) Shells += city.Live(dt, DayCycle.DayLength);
-            if (city.changed) Tell();
+            foreach (var c in cities) if (c.owner == 0) { float shells = c.Live(dt, DayCycle.DayLength); if (c.old == null) Shells += shells; }
+            if (cities.Exists(c => c.changed)) Tell();
             view.Step(dt);
+            Look();
             day.Step(dt, view.focus);
             pretend.Step(dt, cam, view.distance);
             fleet.Step(dt, day.Night);
             raids.Step(dt);
             towns.Step(dt);
             if (mornings.CardShowing) return;
+            civs.Step(dt);
             mornings.Step(dt);
             orders.Step(dt);
             sounds.Step(dt);
@@ -338,8 +411,14 @@ namespace Spork.ModernWarStage
             var here = world.Nearest(view.focus);
             if (here != over) look.leaves.Of((over = here).crowns);
             pretend.Tidy(look, view.focus);
-            city.Step(dt, day.Night, look, view.focus);
+            foreach (var c in cities)
+            {
+                bool near = c == Here;
+                if (near || (c.at - view.focus).sqrMagnitude < 260f * 260f) c.Step(dt, day.Night, look, view.focus, near);
+                if (c.isle != world.Yours) c.Keep(look, view.focus);
+            }
             folk.Step(dt, eye);
+            Crowds(dt, eye);
             look.Step(dt, view.focus, LandLook.GrassFrom(view.distance));
             TribeStageGame.SetShadows(Mathf.Clamp(view.distance * 1.5f, 150f, 520f));
             // The haze over the land is for looking along it: from high up there is less and less of it.
@@ -348,7 +427,9 @@ namespace Spork.ModernWarStage
 
         // ---------- Keys and mouse ----------
 
-        public void HomeKey() => view.LookAt(city.owner == 0 || !System.Linq.Enumerable.Any(towns.Yours) ? Home : System.Linq.Enumerable.First(towns.Yours).At, SeaCamera.CityDistance);
+        public void HomeKey() => view.LookAt(city.owner == 0 || !System.Linq.Enumerable.Any(towns.Held) ? Home : System.Linq.Enumerable.First(towns.Held).At, SeaCamera.CityDistance);
+        /// Space: to the last thing that happened somewhere.
+        public void EventKey() { if (hud.events.Where is Vector3 at) view.LookAt(at, Mathf.Clamp(view.wantDistance, 60f, 130f)); }
 
         float dragged;
 
@@ -361,6 +442,7 @@ namespace Spork.ModernWarStage
             {
                 if (kb.mKey.wasPressedThisFrame) { if (map.IsOpen) map.Close(); else { tools.Cancel(); hud.bar.CloseCards(); map.Open(); } }
                 if (kb.hKey.wasPressedThisFrame) { map.Close(); HomeKey(); }
+                if (kb.spaceKey.wasPressedThisFrame) { map.Close(); EventKey(); }
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) way.y += 1f;
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) way.y -= 1f;
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) way.x += 1f;
@@ -403,6 +485,7 @@ namespace Spork.ModernWarStage
             else if (Paused) pause.Escape();
             else if (hud.bar.CardsOpen) hud.bar.CloseCards();
             else if (tools.tool != CityTools.Tool.None) tools.Cancel();
+            else if (hud.card.IsOpen) hud.card.Close();
             else if (orders.picked.Count > 0) orders.picked.Clear();
             else pause.Open();
         }
@@ -420,6 +503,7 @@ namespace Spork.ModernWarStage
         {
             raids?.Clear();
             towns?.Clear();
+            civs?.Clear();
             mornings?.Clear();
             if (shadowsBefore > 0f) TribeStageGame.SetShadows(shadowsBefore);
             if (waterMaterial != null && (waterMaterial.hideFlags & HideFlags.DontSaveInEditor) != 0) CellAssets.Kill(waterMaterial);

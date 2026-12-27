@@ -22,6 +22,8 @@ namespace Spork.ModernWarStage
             public int from = -1, at;
         }
         public readonly List<Street> all = new List<Street>();
+        /// So many of them were there before (in a city you have won): they and the square are drawn already, and stay.
+        public int given;
         public readonly Vector3 mid;
         readonly IslandCopy isle;
 
@@ -253,7 +255,7 @@ namespace Spork.ModernWarStage
             const int round = 48, rings = 11;
             Vector3 P(float r, int i) { float a = i * 2f * Mathf.PI / round; return Lay(mid + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r)); }
             var on = new Vector2[3];
-            for (int j = 0; j < rings; j++)
+            for (int j = given > 0 ? rings : 0; j < rings; j++)
             {
                 float r0 = Square * j / rings, r1 = Square * (j + 1) / rings;
                 // (A whole number of stones goes round each ring.)
@@ -270,9 +272,9 @@ namespace Spork.ModernWarStage
                     Laid(P(r1, i), P(r1, i + 1), P(r0, i + 1), Out(i), Out(i + 1), In(i + 1));
                 }
             }
-            for (int s = 0; s < all.Count; s++) Draw(w, all[s], s, false);
+            for (int s = given; s < all.Count; s++) Draw(w, all[s], s, false);
             // A lantern every few steps, now on one side and now on the other.
-            for (int s = 0; s < all.Count; s++)
+            for (int s = given; s < all.Count; s++)
             {
                 var way = all[s].way;
                 for (int i = 4, k = 0; i < way.Length; i += 8, k++)
@@ -283,7 +285,7 @@ namespace Spork.ModernWarStage
                     lamps.Add(On(p) + Vector3.up * 2.4f);
                 }
             }
-            for (int k = 0; k < 6; k++)
+            for (int k = given > 0 ? 6 : 0; k < 6; k++)
             {
                 float a = (k * 60f + 30f) * Mathf.Deg2Rad;
                 var p = mid + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * (Square - 0.9f);

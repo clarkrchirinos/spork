@@ -38,6 +38,11 @@ namespace Spork.ModernWarStage
         public int raids, lookout;
         /// How many boats you have built.
         public int boatsBuilt;
+        /// The twelve others, all places for a city as they are now, how long all of it has gone on, and the day the presents of today are counted for.
+        public List<Civ.Save> civs = new List<Civ.Save>();
+        public List<PretendWorld.Save> places = new List<PretendWorld.Save>();
+        public float clock;
+        public int today;
 
         public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
     }

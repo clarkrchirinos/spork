@@ -57,7 +57,7 @@ namespace Spork.ModernWarStage
                 foreach (var t in game.towns.Held)
                 {
                     if (t.progress > 0f || !game.towns.HallOf(t).Stands) return false;
-                    foreach (var v in game.fleet.others) if (v.Alive && !game.raids.guards.Contains(v) && (v.at - t.At).magnitude < Calm) return false;
+                    foreach (var v in game.fleet.others) if (v.Alive && v.Team != 0 && !v.calm && !game.raids.guards.Contains(v) && (v.at - t.At).magnitude < Calm) return false;
                 }
                 return game.towns.Held.Any();
             }

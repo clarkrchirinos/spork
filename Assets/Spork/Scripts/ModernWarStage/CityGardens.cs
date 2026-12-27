@@ -22,7 +22,8 @@ namespace Spork.ModernWarStage
             var w = new Works();
             foreach (var b in c.buildings) if (b.Done) Yard(w, c, b);
             Along(w, c);
-            Square(w, c);
+            // (The square of a city that others have built has its hall in the middle.)
+            if (c.old == null) Square(w, c);
             return w;
         }
 
@@ -32,6 +33,7 @@ namespace Spork.ModernWarStage
             if (Flat(p - c.at).magnitude < Streets.Square + r) return false;
             if (c.streets.Nearest(p).far < Streets.Half + 0.3f + r) return false;
             foreach (var b in c.buildings) if (b != own && Flat(b.at - p).magnitude < b.Info.radius + r) return false;
+            foreach (var h in c.stands) if (Flat(h - p).magnitude < h.y + r) return false;
             return c.isle.Depth(p.x, p.z) < -0.4f && !c.isle.Blocked(p, r);
         }
 
@@ -132,7 +134,7 @@ namespace Spork.ModernWarStage
         /// Little trees and benches along the streets, where the lanterns leave room.
         static void Along(Works w, City c)
         {
-            for (int s = 0; s < c.streets.all.Count; s++)
+            for (int s = c.streets.given; s < c.streets.all.Count; s++)
             {
                 var way = c.streets.all[s].way;
                 for (int i = 8, k = 0; i < way.Length - 1; i += 8, k++)

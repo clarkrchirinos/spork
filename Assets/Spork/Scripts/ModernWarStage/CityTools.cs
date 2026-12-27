@@ -20,7 +20,7 @@ namespace Spork.ModernWarStage
         public bool Pulling { get; private set; }
 
         readonly ModernWarGame game;
-        City City => game.city;
+        City City => game.Here;
         Transform ghost;
         Mesh shape;
         bool owned;

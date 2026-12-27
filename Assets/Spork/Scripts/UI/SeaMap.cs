@@ -17,7 +17,7 @@ namespace Spork.UI
         const float Near = 24f;
         const float Dots = High * 0.5f / Shows;
 
-        class Sign { public Image face, shape; public int owner; public PretendWorld.City city; public RectTransform at; public PointerOver over; }
+        class Sign { public Image edge, face, shape; public int owner; public PretendWorld.City city; public RectTransform at; public PointerOver over; }
 
         public Canvas canvas;
         public bool IsOpen => canvas != null && canvas.enabled;
@@ -36,7 +36,7 @@ namespace Spork.UI
         }
 
         /// A civilization's sign as a small white picture.
-        static Sprite Shape(int i)
+        public static Sprite Shape(int i)
         {
             if (pictures.TryGetValue(i, out var s) && s != null) return s;
             const int n = 64;
@@ -87,15 +87,7 @@ namespace Spork.UI
             for (int i = 0; i < plan.maps.Length; i++) Plain(sea, "Island " + i, Color.white, WarMap.Picture(plan.maps[i]), Spot(plan.at[i]), Island.Extent * Dots);
             look = Plain(sea, "look", new Color(1f, 1f, 1f, 0.75f), Pictures.Wedge, Vector2.zero, 24f).rectTransform;
             look.pivot = new Vector2(0.5f, 0f);
-            foreach (var c in g.pretend.cities)
-            {
-                var at = Spot(c.at);
-                float half = c.empty ? 7f : c.owner == 0 ? 17f : 14f;
-                var edge = Plain(sea, c.name, c.empty ? new Color(1f, 1f, 1f, 0.75f) : new Color(0.06f, 0.03f, 0.06f, 0.95f), UiKit.Circle, at, half, true);
-                var face = Plain(edge.transform, "in", FaceOf(c), UiKit.Circle, Vector2.zero, half - 2f);
-                var shape = c.empty ? null : Plain(face.transform, "sign", CivFlags.SignOn(g.pretend.ColourOf(c.owner)), Shape(c.owner), Vector2.zero, half * 0.68f);
-                signs.Add(new Sign { city = c, face = face, shape = shape, owner = c.owner, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
-            }
+            Lay();
             var name = UiKit.Box(sea, "name", UiKit.Panel, UiKit.Round);
             name.raycastTarget = false;
             nameBox = name.rectTransform;
@@ -106,6 +98,26 @@ namespace Spork.UI
             canvas.enabled = false;
         }
 
+        static readonly Color Edge = new Color(0.06f, 0.03f, 0.06f, 0.95f), AtWar = new Color(0.95f, 0.25f, 0.18f);
+
+        /// The signs of all cities, and a small light one for each free place.
+        void Lay()
+        {
+            foreach (var s in signs) Cell.CellAssets.Kill(s.at.gameObject);
+            signs.Clear();
+            foreach (var c in game.pretend.cities)
+            {
+                var at = Spot(c.at);
+                bool small = c.empty;
+                float half = small ? 7f : c.owner == 0 ? 17f : 14f;
+                var edge = Plain(sea, c.name, small ? new Color(1f, 1f, 1f, 0.75f) : Edge, UiKit.Circle, at, half, true);
+                var face = Plain(edge.transform, "in", FaceOf(c), UiKit.Circle, Vector2.zero, half - 2f);
+                var shape = small ? null : Plain(face.transform, "sign", CivFlags.SignOn(game.pretend.ColourOf(c.owner)), Shape(c.owner), Vector2.zero, half * 0.68f);
+                signs.Add(new Sign { city = c, edge = edge, face = face, shape = shape, owner = c.owner, at = edge.rectTransform, over = edge.gameObject.AddComponent<PointerOver>() });
+            }
+            if (nameBox != null) nameBox.SetAsLastSibling();
+        }
+
         /// Where a place in the sea is on the map, from its middle; and the other way round.
         public static Vector2 Spot(Vector3 p) => new Vector2(p.x, p.z) * Dots;
         public static Vector3 PlaceAt(Vector2 spot) => new Vector3(spot.x, 0f, spot.y) / Dots;
@@ -114,9 +126,13 @@ namespace Spork.UI
 
         public void Open()
         {
+            // (Somebody has founded a new city.)
+            if (signs.Exists(s => s.shape == null != s.city.empty)) Lay();
             foreach (var s in signs)
             {
                 s.face.color = FaceOf(s.city);
+                // (Whoever is at war with you has a red edge.)
+                if (s.shape != null) s.edge.color = game.civs.War(s.city.owner) ? AtWar : Edge;
                 if (s.shape == null || s.owner == s.city.owner) continue;
                 // (Somebody else has it now.)
                 s.owner = s.city.owner;
@@ -137,7 +153,7 @@ namespace Spork.UI
             nameBox.gameObject.SetActive(on != null);
             if (on == null) return;
             var c = on.city;
-            nameText.text = (c.first == 0 || c.empty ? c.name : "City of the " + c.name) + (c.empty || c.owner == c.first ? "" : c.owner == 0 ? "  (yours)" : $"  (of the {game.pretend.peoples[c.owner]})");
+            nameText.text = c.empty ? c.name : c.owner == 0 ? c.called + (c.index == 0 ? "" : "  (yours)") : $"{c.called}, city of the {game.pretend.peoples[c.owner]}  ({(game.civs.War(c.owner) ? "at war with you" : Civ.Moods[game.civs.Of(c.owner).Face].ToLower())})";
             float half = Mathf.Max(120f, nameText.preferredWidth * 0.5f + 16f);
             var at = Spot(on.city.at);
             nameBox.Place(Mid, Mid, at + new Vector2(-half, 20f), at + new Vector2(half, 52f));

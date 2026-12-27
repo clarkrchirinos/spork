@@ -19,6 +19,12 @@ namespace Spork.ModernWarStage
         public virtual bool Stands => strength > 0f;
         /// How long ago it was last hit.
         public float sinceHit = 99f;
+        /// Nobody shoots at it, and it shoots at nobody: there is peace.
+        public bool calm;
+        /// Somebody else's that fights on your side for now: a friend who has come to help you, or a tower of a city you help.
+        public bool helps;
+        /// On whose side it fights (0: yours).
+        public int Team => helps ? 0 : side;
         public float Far(Vector3 p) => Mathf.Max(0f, new Vector2(At.x - p.x, At.z - p.z).magnitude - Room);
     }
 
@@ -31,6 +37,7 @@ namespace Spork.ModernWarStage
         public float cool, room, high;
         /// The building of your city it is; null: it stands somewhere else.
         public City.Building building;
+        public City city;
         /// The city of somebody else's it belongs to (see Towns.cs).
         public Town town;
         public override Vector3 At => at;
@@ -49,6 +56,8 @@ namespace Spork.ModernWarStage
             public Vector3 at;
             public float yaw, left = 1f;
             public int group;
+            /// (The number of the city it trades with, and one; 0: none.)
+            public int trade;
         }
 
         public enum Order { None, Go, Attack, Home, Leave }
@@ -72,6 +81,8 @@ namespace Spork.ModernWarStage
         /// Stays near its post and goes back there (guards).
         public bool guard;
         public int group;
+        /// The city it trades with (its number in the sea, and one; 0: none).
+        public int route;
         public bool Boat => design.Boat;
         /// On its way over the sea: the beach where it waits, the one it goes to, and what it does there (see Ferry.cs).
         public Crossing cross;
@@ -97,7 +108,7 @@ namespace Spork.ModernWarStage
         public bool Moving => way != null || wants;
         public Vector3 Ahead => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
 
-        public Save ToSave(Vector3 from) => new Save { design = design, at = at - from, yaw = yaw, left = strength / most, group = group };
+        public Save ToSave(Vector3 from) => new Save { design = design, at = at - from, yaw = yaw, left = strength / most, group = group, trade = route };
 
         public void Send(Order o, Vector3 to, Target t = null)
         {

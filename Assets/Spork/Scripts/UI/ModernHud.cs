@@ -12,6 +12,8 @@ namespace Spork.UI
         public EventList events;
         public CityBar bar;
         public Button mapButton, homeButton;
+        /// About somebody else's city, once it is clicked.
+        public CityCard card;
 
         public void Build(ModernWarGame g)
         {
@@ -26,12 +28,16 @@ namespace Spork.UI
             }
             mapButton = Low("Map", "Sea map  (M)", 16f, () => { g.tools.Cancel(); bar.CloseCards(); g.map.Open(); });
             homeButton = Low("Home", "Your city  (H)", 68f, g.HomeKey);
+            card = new CityCard(g, canvas.transform);
+            // (Space goes to the last thing that happened, and doesn't press the button that was clicked last.)
+            if (UnityEngine.EventSystems.EventSystem.current != null) UnityEngine.EventSystems.EventSystem.current.sendNavigationEvents = false;
         }
 
         public void Step(float dt)
         {
             bar.Step();
             events.Step(dt, bar.LowestY - 8f);
+            card.Step(dt);
         }
     }
 }

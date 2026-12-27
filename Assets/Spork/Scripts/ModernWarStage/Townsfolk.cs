@@ -23,7 +23,11 @@ namespace Spork.ModernWarStage
             public int next;
         }
         public readonly List<One> all = new List<One>();
+        /// The city they live in; or one that others have built: its streets, and its houses.
         City city;
+        Streets streets;
+        List<Vector3> houses;
+        Vector3 mid;
         CreatureDesign design;
         System.Func<float, float, float> ground;
         System.Random dice;
@@ -37,16 +41,37 @@ namespace Spork.ModernWarStage
             return t;
         }
 
-        int Wanted => Mathf.Min(Most, EachHome * (city.Count(CityKind.Hut) + city.Count(CityKind.Home, true)));
+        /// The people of somebody else's city.
+        public static Townsfolk Of(PretendWorld.City c, IslandCopy isle, CreatureDesign who, System.Func<float, float, float> ground)
+        {
+            var t = new GameObject("People of " + c.called).AddComponent<Townsfolk>();
+            (t.design, t.ground, t.houses, t.mid) = (who, ground, c.houses, c.at);
+            t.streets = new Streets(c.at, isle);
+            foreach (var w in c.ways) t.streets.all.Add(new Streets.Street { way = w });
+            t.dice = new System.Random(c.index);
+            return t;
+        }
+
+        const int MostThere = 9;
+        int Wanted => city == null ? Mathf.Min(MostThere, 2 + houses.Count / 3) : Mathf.Min(Most, EachHome * (city.Count(CityKind.Hut) + city.Count(CityKind.Home, true)));
+        Streets Streets_ => city != null ? city.streets : streets;
 
         float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
 
         /// Somewhere to go: the door of a building, or a place at the fire.
         Vector3 Somewhere()
         {
+            float a = R(0f, 6.283f);
+            if (city == null)
+            {
+                // (Beside the street, before one of the houses.)
+                if (houses.Count == 0 || streets.all.Count == 0 || dice.Next(4) == 0) return streets.On(mid + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * R(5.6f, 8.5f));
+                var h = houses[dice.Next(houses.Count)];
+                var near = streets.Nearest(h);
+                return streets.On(Vector3.MoveTowards(near.on, h, 1.2f));
+            }
             var b = city.buildings.Count > 0 && dice.Next(4) > 0 ? city.buildings[dice.Next(city.buildings.Count)] : null;
             if (b != null && b.Done) return city.streets.On(b.Door);
-            float a = R(0f, 6.283f);
             return city.streets.On(city.at + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * R(3.2f, 8.5f));
         }
 
@@ -80,7 +105,7 @@ namespace Spork.ModernWarStage
                 float pace = 0f;
                 if (o.way == null)
                 {
-                    if ((o.rest -= dt) <= 0f) { o.way = city.streets.Route(o.at, Somewhere()); o.next = 1; }
+                    if ((o.rest -= dt) <= 0f) { o.way = Streets_.Route(o.at, Somewhere()); o.next = 1; }
                 }
                 else
                 {

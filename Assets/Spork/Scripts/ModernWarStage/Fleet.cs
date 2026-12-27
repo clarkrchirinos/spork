@@ -32,6 +32,8 @@ namespace Spork.ModernWarStage
         public int beaten, swayed;
 
         City City => game.city;
+        /// The cities you can build in now: yours, those you have founded and those you have won.
+        IEnumerable<City> Cities => game.cities.Where(c => c.owner == 0);
         public float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
         public Quaternion Turn() => Quaternion.Euler(0f, R(0f, 360f), 0f);
         /// (A list of its own, so that somebody can fall apart while it is gone through.)
@@ -53,7 +55,7 @@ namespace Spork.ModernWarStage
                 if (!s.design.Boat && g.world.Depth(at.x, at.z) > LandWays.Wade) at = f.ways.At(at).Snap(at, s.design.Numbers().Grade);
                 var v = f.Add(s.design, at, s.yaw, 0);
                 v.strength = v.most * Mathf.Clamp(s.left, 0.05f, 1f);
-                v.group = s.group;
+                (v.group, v.route) = (s.group, s.trade);
             }
             foreach (var j in g.data.modern.jobs) f.jobs.Add(new Job { design = j.design, whole = Whole(j.design), left = Mathf.Clamp01(1f - j.left) * Whole(j.design) });
             return f;
@@ -69,8 +71,18 @@ namespace Spork.ModernWarStage
 
         // ---------- What there is ----------
 
-        public City.Building Yard => City.owner != 0 ? null : City.buildings.Find(b => b.kind == CityKind.Yard && b.Done);
-        public City.Building Harbour => City.owner != 0 ? null : City.buildings.Find(b => b.kind == CityKind.Harbour && b.Done);
+        public City.Building Yard => Works(CityKind.Yard);
+        public City.Building Harbour => Works(CityKind.Harbour);
+        /// Where vehicles are built: in the city you are looking at if it can, else in your first one, else in any.
+        City.Building Works(CityKind kind)
+        {
+            City.Building In(City c) => c.owner == 0 ? c.buildings.Find(b => b.kind == kind && b.Done) : null;
+            var b = In(game.Here) ?? In(City);
+            if (b == null) foreach (var c in Cities) if ((b = In(c)) != null) break;
+            return b;
+        }
+        int Count(CityKind kind) => Cities.Sum(c => c.Count(kind));
+        static CityKind KindOf(int kind) => kind == 1 ? CityKind.Harbour : CityKind.Yard;
         /// Where a kind of them (see Design.kind) is built and mended: where it stands while it is built, where it comes out, and which way that is.
         public class Works_ { public Vector3 at, door; public float yaw; }
         /// (While your own city is lost, one that you have won does it.)
@@ -85,7 +97,7 @@ namespace Spork.ModernWarStage
                 return new Works_ { at = ways.Afloat(b.at + out_ * 18f), door = door, yaw = b.yaw + 180f };
             }
             if (City.owner == 0) return null;
-            var town = game.towns.Yours.FirstOrDefault();
+            var town = game.towns.Held.FirstOrDefault();
             if (town == null) return null;
             if (kind == 0) { var p = ways.On(town.isle).Snap(town.At + Vector3.back * 12f, 0); return new Works_ { at = p, door = p, yaw = 180f }; }
             var q = town.Water;
@@ -93,7 +105,7 @@ namespace Spork.ModernWarStage
         }
 
         /// Every hut and home has a crew for one, and every city you have won for two more. (Boats are sailed by whoever built them.)
-        public int Crews => Mathf.Min(Most, (City.owner == 0 ? City.Count(CityKind.Hut) + City.Count(CityKind.Home, true) : 0) + 2 * game.towns.Yours.Count());
+        public int Crews => Mathf.Min(Most, Cities.Sum(c => c.Count(CityKind.Hut) + c.Count(CityKind.Home, true)) + 2 * game.towns.Yours.Count());
         /// How many of a kind there are, with those that are still being built.
         public int Have(int kind) => yours.Count(v => v.design.kind == kind) + Waiting(kind);
         int Waiting(int kind) => jobs.Count(j => j.design.kind == kind);
@@ -104,7 +116,7 @@ namespace Spork.ModernWarStage
         {
             if (Maker(d.kind) == null)
             {
-                if (City.Count(d.Boat ? CityKind.Harbour : CityKind.Yard) == 0) return d.Boat ? "First build a harbour on the shore. It is under Buildings." : "First build a vehicle yard. It is under Buildings.";
+                if (Count(KindOf(d.kind)) == 0) return d.Boat ? "First build a harbour on the shore. It is under Buildings." : "First build a vehicle yard. It is under Buildings.";
                 return d.Boat ? "The harbour isn't finished yet." : "The vehicle yard isn't finished yet.";
             }
             if (d.Missing() != null) return $"It still needs {d.Missing()}. Press Change.";
@@ -141,16 +153,19 @@ namespace Spork.ModernWarStage
         /// The city was changed: where one can drive, and which towers there are.
         public void Settle()
         {
-            foreach (var f in forts) if (f.building != null) f.side = City.owner;
-            forts.RemoveAll(f => f.building != null && !City.buildings.Contains(f.building));
-            foreach (var b in City.buildings)
-                if ((b.kind == CityKind.Tower && b.Done || b.kind == CityKind.Hall) && !forts.Exists(f => f.building == b))
-                {
-                    bool tower = b.kind == CityKind.Tower;
-                    float most = tower ? Fort.TowerStrength : Fort.HallStrength;
-                    forts.Add(new Fort { side = City.owner, building = b, tower = tower, at = b.at, room = b.Info.radius, high = tower ? 9.2f : 8f, most = most, strength = most * Mathf.Clamp(tower ? 1f - b.hurt : City.hall, 0.05f, 1f) });
-                }
-            Pave(City.isle);
+            forts.RemoveAll(f => f.building != null && !game.cities.Exists(c => c.buildings.Contains(f.building)));
+            foreach (var c in game.cities)
+            {
+                foreach (var f in forts) if (f.building != null && f.city == c) f.side = c.owner;
+                foreach (var b in c.buildings)
+                    if ((b.kind == CityKind.Tower && b.Done || b.kind == CityKind.Hall) && !forts.Exists(f => f.building == b))
+                    {
+                        bool tower = b.kind == CityKind.Tower;
+                        float most = tower ? Fort.TowerStrength : Fort.HallStrength;
+                        forts.Add(new Fort { side = c.owner, building = b, city = c, tower = tower, at = b.at, room = b.Info.radius, high = tower ? 9.2f : 8f, most = most, strength = most * Mathf.Clamp(tower ? 1f - b.hurt : c.hall, 0.05f, 1f) });
+                    }
+            }
+            foreach (var isle in game.cities.Select(c => c.isle).Distinct()) Pave(isle);
         }
 
         /// Where one can drive on an island, with everything that stands there now.
@@ -159,13 +174,15 @@ namespace Spork.ModernWarStage
             var round = new List<Vector3>();
             var roads = new List<Vector3>();
             game.towns?.Pave(isle, round, roads);
-            if (isle != City.isle) { ways.On(isle).Settle(round, roads); return; }
-            round.Add(new Vector3(City.at.x, 1.9f, City.at.z));
-            // (One drives in and out of the yard, and over the airfield.)
-            foreach (var b in City.buildings) if (b.kind != CityKind.Airfield) round.Add(new Vector3(b.at.x, b.Info.radius * 0.96f, b.at.z));
-            foreach (var f in forts) if (f.building == null && f.Stands && f.town == null) round.Add(new Vector3(f.at.x, f.room, f.at.z));
-            roads.Add(new Vector3(City.at.x, Streets.Square, City.at.z));
-            foreach (var s in City.streets.all) foreach (var p in s.way) roads.Add(new Vector3(p.x, Streets.Half + 0.5f, p.z));
+            foreach (var c in game.cities)
+            {
+                if (c.isle != isle) continue;
+                if (c.old == null) { round.Add(new Vector3(c.at.x, 1.9f, c.at.z)); roads.Add(new Vector3(c.at.x, Streets.Square, c.at.z)); }
+                // (One drives in and out of the yard, and over the airfield.)
+                foreach (var b in c.buildings) if (b.kind != CityKind.Airfield) round.Add(new Vector3(b.at.x, b.Info.radius * 0.96f, b.at.z));
+                foreach (var s in c.streets.all) foreach (var p in s.way) roads.Add(new Vector3(p.x, Streets.Half + 0.5f, p.z));
+            }
+            if (isle == City.isle) foreach (var f in forts) if (f.building == null && f.Stands && f.town == null) round.Add(new Vector3(f.at.x, f.room, f.at.z));
             ways.On(isle).Settle(round, roads);
         }
 
@@ -206,6 +223,8 @@ namespace Spork.ModernWarStage
 
         public void Attack(List<Vehicle> who, Target t)
         {
+            // (Whoever attacks a city begins a war with its people.)
+            if (t is Fort f && f.side > 0 && (f.town != null || f.building != null)) game.civs.Declare(f.side, true);
             var isle = game.world.Nearest(t.At);
             bool afloat = t is Vehicle b && b.Boat;
             int i = 0;
@@ -226,7 +245,7 @@ namespace Spork.ModernWarStage
         public void Home(List<Vehicle> who)
         {
             var yard = Maker(0);
-            Vector3 home = yard != null ? yard.door + (yard.door - yard.at).normalized * 2f : (City.owner == 0 ? City.at : game.towns.Yours.First().At) + Vector3.back * 9f;
+            Vector3 home = yard != null ? yard.door + (yard.door - yard.at).normalized * 2f : (City.owner == 0 ? City.at : game.towns.Held.First().At) + Vector3.back * 9f;
             Send(who.FindAll(v => !v.Boat), home, Vehicle.Order.Home);
             Send(who.FindAll(v => v.Boat), Haven, Vehicle.Order.Home);
         }
@@ -360,7 +379,7 @@ namespace Spork.ModernWarStage
                 var where = v.Boat ? harbour : yard;
                 bool there = where != null && (v.at - where.door).magnitude < (v.Boat ? 2f * MendNear : MendNear);
                 // (The people of the cities you have won help as well as they can.)
-                if (!there && !(v.Boat ? (v.at - Haven).magnitude < 2f * MendNear : City.owner == 0 && (v.at - City.at).magnitude < MendNear) && !game.towns.Yours.Any(t => (v.at - (v.Boat ? t.Water : t.At)).magnitude < 2f * MendNear)) continue;
+                if (!there && !(v.Boat ? (v.at - Haven).magnitude < 2f * MendNear : Cities.Any(c => (v.at - c.at).magnitude < MendNear)) && !game.towns.Yours.Any(t => (v.at - (v.Boat ? t.Water : t.At)).magnitude < 2f * MendNear)) continue;
                 v.strength = Mathf.Min(v.most, v.strength + v.most * (there ? MendYard : MendFire) * dt);
                 if (there && R(0f, 1f) < dt * 1.2f) { game.sounds.Part(v.at); sparks.Chips(v.at + Vector3.up * R(0.6f, 1.4f) + Turn() * Vector3.forward * 1.1f, Vector3.up, 3, new Color(0.8f, 0.6f, 0.35f), 2f); }
             }
@@ -369,10 +388,10 @@ namespace Spork.ModernWarStage
                 if (f.building != null && f.sinceHit > 8f) f.strength = Mathf.Min(f.most, f.strength + f.most * 0.008f * dt);
                 if (f.building == null) continue;
                 // (A broken gate is only mended when it is quiet.)
-                if (!f.tower && f.strength <= 0f) { City.hall = 0f; continue; }
-                if (f.tower) f.building.hurt = 1f - f.strength / f.most; else City.hall = f.strength / f.most;
+                if (!f.tower && f.strength <= 0f) { f.city.hall = 0f; continue; }
+                if (f.tower) f.building.hurt = 1f - f.strength / f.most; else f.city.hall = f.strength / f.most;
             }
-            City.calm = City.owner == 0 && !others.Exists(v => v.Stands && (v.at - City.at).magnitude < City.reach + 20f);
+            foreach (var c in game.cities) c.calm = c.owner == 0 && !others.Exists(v => v.Stands && v.Team != 0 && !v.calm && (v.at - c.at).magnitude < c.reach + 20f);
         }
 
         /// Smoke from the chimney, and dust from the wheels.
@@ -464,8 +483,8 @@ namespace Spork.ModernWarStage
             r.body.transform.localScale = Vector3.one * Mathf.Min(1f, Townsfolk.Tall / Mathf.Max(0.2f, r.body.Height));
             r.body.groundAt = p => game.world.Height(p.x, p.z);
             var isle = game.world.Nearest(v.at);
-            var to = City.at;
-            if (v.side != 0) foreach (var c in isle.coast) if ((c - v.at).sqrMagnitude < (to - v.at).sqrMagnitude || to == City.at) to = c;
+            var to = Cities.Select(c => c.at).OrderBy(p => (p - v.at).sqrMagnitude).DefaultIfEmpty(City.at).First();
+            if (v.side != 0 || game.world.Nearest(to) != isle) to = isle.coast.OrderBy(c => (c - v.at).sqrMagnitude).First();
             if (!ways.On(isle).Find(r.at, to, LandWays.Grades - 1, r.way)) r.way.Add(to);
             runners.Add(r);
         }

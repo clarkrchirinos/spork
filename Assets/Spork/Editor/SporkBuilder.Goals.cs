@@ -268,6 +268,61 @@ namespace Spork.EditorTools
             finally { ModernWarGame.tells = null; Tidy(); Debug.Log(GoalCheck + "lessons: " + (fails == 0 ? "PASSED" : $"FAILED ({fails} wrong)")); }
         }
 
+        /// Does what the golden line says just now, and nothing else; win: how the city under its mark is won. False: it can't be done.
+        static bool Obey(ModernWarGame g, System.Action<bool, string> Say, System.Action<ModernWarStage.Town> win)
+        {
+            var line = g.hud.goals;
+            // (Only what it says: nothing here looks at anything else of the goals.)
+            string w = line.Way;
+            int streets = g.city.streets.all.Count;
+            bool Put(CityKind k)
+            {
+                if (PutSomewhere(g, k)) return true;
+                PullAll(g, 3);
+                if (PutSomewhere(g, k)) return true;
+                // (Nothing left at the square: the streets go on at their ends.)
+                foreach (var s in g.city.streets.all.ToList())
+                {
+                    Vector3 end = s.way[s.way.Length - 1], ahead = Flat2(end - s.way[s.way.Length - 3]).normalized;
+                    foreach (float turn_ in new[] { 0f, 30f, -30f, 60f, -60f })
+                        if (PullStreet(g, end, end + Quaternion.Euler(0f, turn_, 0f) * ahead * 24f)) { if (PutSomewhere(g, k)) return true; break; }
+                }
+                foreach (var s in g.city.streets.all.ToList())
+                    foreach (var p in s.way)
+                        for (int i = 0; i < 16; i++)
+                            if (PutBuilding(g, k, p + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * (i < 8 ? 6f : 9f)) == null) return true;
+                return false;
+            }
+            if (w.StartsWith("Put down homes")) { if (!Put(CityKind.Home)) { Say(false, "no room for a home"); return false; } }
+            else if (w.StartsWith("Put down workshops")) { if (!Put(CityKind.Workshop)) { Say(false, "no room for a workshop"); return false; } }
+            else if (w.StartsWith("Put down a vehicle yard")) { if (!Put(CityKind.Yard)) { Say(false, "no room for a yard"); return false; } }
+            else if (w.StartsWith("Pull a street to the shore")) WithHarbour(g);
+            else if (w.StartsWith("Go home with H")) g.HomeKey();
+            else if (w.StartsWith("Put down an airfield")) { if (!Put(CityKind.Airfield)) { Say(false, "no room for an airfield"); return false; } }
+            else if (w.StartsWith("Press Vehicles"))
+            {
+                int kind = w.Contains("Boats") ? 1 : w.Contains("In the air") ? 2 : 0;
+                g.hud.bar.OpenVehicles(kind);
+                g.hud.bar.PageOf(0).onClick.Invoke();
+                g.hud.bar.CloseCards();
+            }
+            else if (line.At == ModernGoals.Goal.Ship && g.hud.shipButton.gameObject.activeSelf)
+            {
+                g.hud.shipButton.onClick.Invoke();
+                if (g.Making) g.maker.Finish();
+                if (g.Flying) { g.ending.Step(0.05f, false); for (int i = 0; i < 30; i++) g.ending.Step(0.05f, true); g.ending.goOnButton.onClick.Invoke(); }
+            }
+            else if (w.StartsWith("Look at another island")) g.view.LookAt(line.Where.Value, SeaCamera.CityDistance);
+            else if (line.At is ModernGoals.Goal.First or ModernGoals.Goal.Power or ModernGoals.Goal.Half or ModernGoals.Goal.Whole)
+            {
+                // The city under the mark is won, the way it is asked for.
+                var t = g.towns.all.OrderBy(x => (x.At - line.Where.Value).sqrMagnitude).First();
+                if (t.Owner == 0) { Say(false, "the mark is over a city of yours: " + t.Name); return false; }
+                win(t);
+            }
+            return true;
+        }
+
         /// Check: somebody who does nothing but what the golden line says gets from the first home to the whole sea; it says one thing at a
         /// time, never goes back, warns, and is saved.
         [MenuItem("Spork/Check Modern Goals")]
@@ -296,54 +351,8 @@ namespace Spork.EditorTools
                     longest = Mathf.Max(longest, now.Length);
                     if (g.data.modern.step < step) Say(false, "it went back");
                     step = g.data.modern.step;
-                    // (Only what it says: nothing here looks at anything else of the goals.)
                     string w = line.Way;
-                    int streets = g.city.streets.all.Count;
-                    bool Put(CityKind k)
-                    {
-                        if (PutSomewhere(g, k)) return true;
-                        PullAll(g, 3);
-                        if (PutSomewhere(g, k)) return true;
-                        // (Nothing left at the square: the streets go on at their ends.)
-                        foreach (var s in g.city.streets.all.ToList())
-                        {
-                            Vector3 end = s.way[s.way.Length - 1], ahead = Flat2(end - s.way[s.way.Length - 3]).normalized;
-                            foreach (float turn_ in new[] { 0f, 30f, -30f, 60f, -60f })
-                                if (PullStreet(g, end, end + Quaternion.Euler(0f, turn_, 0f) * ahead * 24f)) { if (PutSomewhere(g, k)) return true; break; }
-                        }
-                        foreach (var s in g.city.streets.all.ToList())
-                            foreach (var p in s.way)
-                                for (int i = 0; i < 16; i++)
-                                    if (PutBuilding(g, k, p + Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward * (i < 8 ? 6f : 9f)) == null) return true;
-                        return false;
-                    }
-                    if (w.StartsWith("Put down homes")) { if (!Put(CityKind.Home)) { Say(false, "no room for a home"); break; } }
-                    else if (w.StartsWith("Put down workshops")) { if (!Put(CityKind.Workshop)) { Say(false, "no room for a workshop"); break; } }
-                    else if (w.StartsWith("Put down a vehicle yard")) { if (!Put(CityKind.Yard)) { Say(false, "no room for a yard"); break; } }
-                    else if (w.StartsWith("Pull a street to the shore")) WithHarbour(g);
-                    else if (w.StartsWith("Go home with H")) g.HomeKey();
-                    else if (w.StartsWith("Put down an airfield")) { if (!Put(CityKind.Airfield)) { Say(false, "no room for an airfield"); break; } }
-                    else if (w.StartsWith("Press Vehicles"))
-                    {
-                        int kind = w.Contains("Boats") ? 1 : w.Contains("In the air") ? 2 : 0;
-                        g.hud.bar.OpenVehicles(kind);
-                        g.hud.bar.PageOf(0).onClick.Invoke();
-                        g.hud.bar.CloseCards();
-                    }
-                    else if (line.At == ModernGoals.Goal.Ship && g.hud.shipButton.gameObject.activeSelf)
-                    {
-                        g.hud.shipButton.onClick.Invoke();
-                        if (g.Making) g.maker.Finish();
-                        if (g.Flying) { g.ending.Step(0.05f, false); for (int i = 0; i < 30; i++) g.ending.Step(0.05f, true); g.ending.goOnButton.onClick.Invoke(); }
-                    }
-                    else if (w.StartsWith("Look at another island")) g.view.LookAt(line.Where.Value, SeaCamera.CityDistance);
-                    else if (line.At is ModernGoals.Goal.First or ModernGoals.Goal.Power or ModernGoals.Goal.Half or ModernGoals.Goal.Whole)
-                    {
-                        // The city under the mark is won, now this way, now that.
-                        var t = g.towns.all.OrderBy(x => (x.At - line.Where.Value).sqrMagnitude).First();
-                        if (t.Owner == 0) { Say(false, "the mark is over a city of yours: " + t.Name); break; }
-                        g.towns.Take(t, 0, (Way)(turn % 3));
-                    }
+                    if (!Obey(g, Say, t => g.towns.Take(t, 0, (Way)(turn % 3)))) break;
                     Finished(g);
                     Pass(g, w.Contains("being built") ? 5f : 1f);
                 }

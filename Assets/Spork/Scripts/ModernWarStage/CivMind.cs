@@ -48,6 +48,8 @@ namespace Spork.ModernWarStage
         public readonly List<Plan> plans = new List<Plan>();
         readonly System.Random dice;
         public float clock;
+        /// Only the last few are left: they stay where they are, and leave each other alone (see LastCities.cs).
+        public bool resting;
         /// How much slower everything goes (the checks leave it as it is).
         public float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
 
@@ -122,6 +124,7 @@ namespace Spork.ModernWarStage
         /// One thing at a time, each after its own character.
         void Think(Civ c, int n)
         {
+            if (resting) return;
             Quarrel(c, n);
             if (plans.Exists(p => p.civ == c.id && p.aim != Aim.Trade)) return;
             // (After each time they rest.)

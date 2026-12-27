@@ -184,6 +184,7 @@ namespace Spork.ModernWarStage
             }
             Calm();
             if (Cities(was) == 0) Out(c);
+            Falls(was);
         }
 
         /// One of yours was lost to them.
@@ -217,9 +218,7 @@ namespace Spork.ModernWarStage
         public bool Join(Civ c)
         {
             if (!WouldJoin(c)) return false;
-            var theirs = Towns.all.Where(t => t.Owner == c.id).ToList();
-            foreach (var t in theirs) Towns.Take(t, 0, Way.Friendship);
-            Feast.Hold(game, theirs[0], c.creature.design);
+            JoinAll(c);
             return true;
         }
 
@@ -266,6 +265,7 @@ namespace Spork.ModernWarStage
                     if (game.pretend.Grown(t.place)) Towns.Repave(t.isle);
                 }
                 foreach (var c in all) Asks(c);
+                LastOnes();
             }
             Errands(dt);
             Sieges(dt);

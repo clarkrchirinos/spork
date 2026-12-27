@@ -46,6 +46,11 @@ namespace Spork.ModernWarStage
         public List<PretendWorld.Save> places = new List<PretendWorld.Save>();
         public float clock;
         public int today;
+        /// How far you are with the golden line (see ModernGoals.cs), and whether you have looked at another island. The lesson it is at,
+        /// and one (0: none). The opening: 1 to be seen, 2 at the design of your first vehicle, 0 over. The last few: 1 they have banded
+        /// together, 2 it is over. (All 0 in games from before there was any of it.)
+        public int step, lesson, opening, band;
+        public bool looked;
 
         public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
     }

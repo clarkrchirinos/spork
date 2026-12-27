@@ -16,11 +16,12 @@ namespace Spork.ModernWarStage
         /// (top: how round it is above its middle, if that is another way than below.)
         struct Cut { public float wide, up, down, edge, top; }
 
-        static float Long(int body) => body >= Bumble ? PlaneLong(body) : body >= Tub ? BoatLong(body) : body switch { 0 => 3.9f, 1 => 4.3f, 2 => 4.5f, _ => 3.7f };
+        static float Long(int body) => body >= Ark ? ShipLong(body) : body >= Bumble ? PlaneLong(body) : body >= Tub ? BoatLong(body) : body switch { 0 => 3.9f, 1 => 4.3f, 2 => 4.5f, _ => 3.7f };
         static bool Flat(int body) => body != 0;
 
         static Cut At(int body, float t)
         {
+            if (body >= Ark) return ShipAt(body, t);
             if (body >= Bumble) return PlaneAt(body, t);
             if (body >= Tub) return BoatAt(body, t);
             float u = Mathf.Abs(t * 2f - 1f);
@@ -40,10 +41,11 @@ namespace Spork.ModernWarStage
             public readonly float ride, len, roll;
             public Shape(Design d)
             {
-                body = Array.IndexOf(DesignParts.BodiesOf(d.kind), d.Body) + (d.Boat ? Tub : d.Air ? Bumble : 0);
+                body = Array.IndexOf(DesignParts.BodiesOf(d.kind), d.Body) + (d.Boat ? Tub : d.Air ? Bumble : d.Ship ? Ark : 0);
                 len = Long(body);
                 if (d.Air) { (ride, roll) = (PlaneRide(body), 0f); return; }
                 if (d.Boat) { (ride, roll) = (0f, 0f); return; }
+                if (d.Ship) { (ride, roll) = (At(body, 0.5f).down + ShipClear, 0f); return; }
                 var m = d.In(PartSlot.Moves);
                 float s = m?.size ?? 1f;
                 roll = m == null ? 0f : m.id switch { "wheels" => 0.42f * s, "bigwheels" => 0.76f * Mathf.Lerp(1f, s, 0.7f), "tracks" => 0.4f * s, _ => 1.1f * Mathf.Lerp(1f, s, 0.6f) };
@@ -76,7 +78,7 @@ namespace Spork.ModernWarStage
         /// A bent plate on the hull, as thick as given, with its edges.
         static void Plate(Works w, Shape s, float t0, float t1, float a0, float a1, float thick, float from = 0f)
         {
-            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(a1 - a0) / 11f)), m = Mathf.Max(1, Mathf.CeilToInt((t1 - t0) * 14f));
+            int n = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(a1 - a0) / 11f)), m = Mathf.Max(1, Mathf.CeilToInt((t1 - t0) * (s.body >= Ark ? 72f : 14f)));
             Vector3 P(float u, float v, float off) => s.On(Mathf.Lerp(t0, t1, v), Mathf.Lerp(a0, a1, u), off);
             w.Skin(n, m, (u, v) => P(u, v, from + thick), v => s.Core(Mathf.Lerp(t0, t1, v)));
             var mid = P(0.5f, 0.5f, from);
@@ -99,6 +101,7 @@ namespace Spork.ModernWarStage
         {
             if (d.Boat) { BoatHull(w, d, s); return; }
             if (d.Air) { PlaneHull(w, d, s); return; }
+            if (d.Ship) { ShipHull(w, d, s); return; }
             int body = s.body;
             Color main = d.main, side = d.second;
             // Painted above, planks below, and a brass rail between them.
@@ -509,6 +512,7 @@ namespace Spork.ModernWarStage
 
         void Clean()
         {
+            NoFlames();
             for (int i = transform.childCount - 1; i >= 0; i--) { var c = transform.GetChild(i).gameObject; c.SetActive(false); CellAssets.Kill(c); }
             foreach (var m in made) CellAssets.Kill(m);
             made.Clear();
@@ -518,7 +522,7 @@ namespace Spork.ModernWarStage
             hull = weapon = null;
         }
 
-        void OnDestroy() { foreach (var m in made) if (m != null) CellAssets.Kill(m); }
+        void OnDestroy() { NoFlames(); foreach (var m in made) if (m != null) CellAssets.Kill(m); }
 
         static bool Pair(DesignPart p) => p.Def.slot == PartSlot.Charm && Mathf.Abs(p.turn) > 9f && Mathf.Abs(p.turn) < 171f;
         static bool Upright(string id) => id == "pennant" || id == "lantern";
@@ -529,7 +533,7 @@ namespace Spork.ModernWarStage
             Clean();
             own = apart;
             design = d;
-            transform.localScale = Vector3.one * (Scale = d.Boat ? BoatSize : d.Air ? AirSize : 1f);
+            transform.localScale = Vector3.one * (Scale = d.Boat ? BoatSize : d.Air ? AirSize : d.Ship ? ShipSize : 1f);
             // (Weapons and charms are smaller on an aircraft.)
             float fits = d.Air ? AirArms : 1f;
             var s = shape = new Shape(d);
@@ -543,7 +547,9 @@ namespace Spork.ModernWarStage
             {
                 var def = p.Def;
                 if (def == null) continue;
-                if (def.slot == PartSlot.Armour) still.Add((p, w => Armour(w, def.Model, p.size, s, d)));
+                if (d.Ship && def.slot == PartSlot.Wings) still.Add((p, w => ShipSails(w, p, s, d)));
+                else if (d.Ship && def.slot == PartSlot.Deck) still.Add((p, w => ShipTower(w, p, s, d)));
+                else if (def.slot == PartSlot.Armour) still.Add((p, w => Armour(w, def.Model, p.size, s, d)));
                 else if (def.slot == PartSlot.Wings) still.Add((p, w => Wings(w, p, s, d)));
                 else if (def.slot == PartSlot.Tail) still.Add((p, w => Tail(w, p, s, d)));
                 else if (def.slot == PartSlot.Deck) still.Add((p, w => Middle(w, p.id, p.size, s, d)));
@@ -562,7 +568,7 @@ namespace Spork.ModernWarStage
                     }));
             }
             // What the hull needs for its wheels.
-            if (moves != null) still.Add((moves, w => { if (d.Boat) Rig(w, s, moves, d); else if (d.Air) Holds(w, s, moves, d); else Axles(w, s, moves, d); }));
+            if (moves != null) still.Add((moves, w => { if (d.Boat) Rig(w, s, moves, d); else if (d.Air) Holds(w, s, moves, d); else if (d.Ship) Struts(w, s, moves, d); else Axles(w, s, moves, d); }));
             hull = Put("hull", Mesh(key + "hull", w => { Hull(w, d, s); if (!apart) foreach (var (_, draw) in still) draw(w); }), Vector3.zero);
             if (apart) foreach (var (p, draw) in still) models.Add((p, Put(p.id, Mesh("", draw), Vector3.zero, hull)));
 
@@ -577,6 +583,7 @@ namespace Spork.ModernWarStage
             engineAt = engine == null ? Vector3.zero : s.On(Mathf.Lerp(0.07f, 0.93f, engine.along), 0f) + V(-0.3f, 1.2f, -0.22f) * engine.size;
             if (moves != null && d.Boat) { Drives(key, s, moves, d, apart); engineAt = Funnel(s, moves, 1f) + Vector3.up * 0.9f; }
             else if (d.Air) Flyers(key, s, d, apart);
+            else if (d.Ship) { if (moves != null) Pods(key, s, moves, d, apart); }
             else if (moves != null) Movers(key, s, moves, d, apart);
 
             var box = new Bounds();
@@ -668,7 +675,7 @@ namespace Spork.ModernWarStage
         public void Roll(float metres)
         {
             gone += metres / Scale;
-            if (design.Air) return;
+            if (design.Air || design.Ship) return;
             if (design.Boat) Sail();
             else if (way == "tracks")
             {
@@ -697,7 +704,7 @@ namespace Spork.ModernWarStage
             kick = Mathf.MoveTowards(kick, 0f, Mathf.Max(Mathf.Abs(kick), 0.08f) * 6f * dt);
             // (How a boat goes up and down is for the waves to say.)
             if (design.Air) Whirl(dt, clock);
-            else if (hull != null && !design.Boat) hull.localPosition = Vector3.up * (Mathf.Sin(clock * 31f) * 0.006f * shake + (way == "legs" ? 0f : Mathf.Abs(Mathf.Sin(gone * 1.9f)) * 0.012f));
+            else if (hull != null && !design.Boat && !design.Ship) hull.localPosition = Vector3.up * (Mathf.Sin(clock * 31f) * 0.006f * shake + (way == "legs" ? 0f : Mathf.Abs(Mathf.Sin(gone * 1.9f)) * 0.012f));
             if (weapon == null) return;
             bool turns = design.In(PartSlot.Weapon).Def.arm != Arm.Ram;
             Aim = Mathf.MoveTowardsAngle(Aim, turns ? aim : 0f, 170f * dt);

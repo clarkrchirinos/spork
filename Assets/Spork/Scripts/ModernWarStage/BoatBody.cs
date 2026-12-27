@@ -41,9 +41,10 @@ namespace Spork.ModernWarStage
         {
             v = Mathf.Repeat(v, 1f);
             const float side = 0.46f;
-            if (v < side) return s.On(v / side, 52f, off);
+            float At(float t) => s.body == Ark ? Ends(t) : t;
+            if (v < side) return s.On(At(v / side), 52f, off);
             if (v < 0.5f) return Vector3.Lerp(s.On(1f, 52f, off), s.On(1f, -52f, off), (v - side) / (0.5f - side));
-            if (v < 0.5f + side) return s.On(1f - (v - 0.5f) / side, -52f, off);
+            if (v < 0.5f + side) return s.On(At(1f - (v - 0.5f) / side), -52f, off);
             return Vector3.Lerp(s.On(0f, -52f, off), s.On(0f, 52f, off), (v - 0.5f - side) / (0.5f - side));
         }
 
@@ -51,11 +52,13 @@ namespace Spork.ModernWarStage
 
         static void BoatHull(Works w, Design d, Shape s)
         {
-            int body = s.body;
+            // (The great ship is bigger and rounder in front: it takes finer pieces to look as smooth, the shortest ones at its ends.)
+            int body = s.body, fine = body == Ark ? 72 : 34, round = body == Ark ? 120 : 60;
+            float At(float v) => body == Ark ? Ends(v) : v;
             Color main = d.main, low = Color.Lerp(d.second, Dark, 0.12f), deck = Color.Lerp(Pale, Cream, 0.32f);
-            w.Of(Craft.Kind.Wood, deck).Skin(14, 34, (u, v) => s.On(v, Mathf.Lerp(-52f, 52f, u)), s.Core);
-            foreach (float a in new[] { 1f, -1f }) w.Of(Craft.Kind.Painted, main).Skin(10, 34, (u, v) => s.On(v, a * Mathf.Lerp(50f, 91f, u)), s.Core);
-            w.Of(Craft.Kind.Wood, low).Skin(24, 34, (u, v) => s.On(v, Mathf.Lerp(91f, 269f, u)), s.Core);
+            w.Of(Craft.Kind.Wood, deck).Skin(14, fine, (u, v) => s.On(At(v), Mathf.Lerp(-52f, 52f, u)), v => s.Core(At(v)));
+            foreach (float a in new[] { 1f, -1f }) w.Of(Craft.Kind.Painted, main).Skin(10, fine, (u, v) => s.On(At(v), a * Mathf.Lerp(50f, 91f, u)), v => s.Core(At(v)));
+            w.Of(Craft.Kind.Wood, low).Skin(24, fine, (u, v) => s.On(At(v), Mathf.Lerp(91f, 269f, u)), v => s.Core(At(v)));
             foreach (float t in new[] { 0f, 1f })
             {
                 if (!Blunt(body, t)) continue;
@@ -70,10 +73,10 @@ namespace Spork.ModernWarStage
             // The wall round the deck, with a rail of brass on it.
             var wall = body == Barge ? Color.Lerp(d.second, Pale, 0.35f) : Color.Lerp(main, Cream, 0.72f);
             Vector3 Away(float v) { var p = Rim(s, v); return p + (p - s.Core(0.5f)) * 9f; }
-            w.Of(Craft.Kind.Painted, wall).Skin(1, 60, (u, v) => Rim(s, v) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), v => s.Core(0.5f));
-            w.Skin(1, 60, (u, v) => Rim(s, v, -0.05f) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), Away);
+            w.Of(Craft.Kind.Painted, wall).Skin(1, round, (u, v) => Rim(s, v) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), v => s.Core(0.5f));
+            w.Skin(1, round, (u, v) => Rim(s, v, -0.05f) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), Away);
             w.Of(Craft.Kind.Iron, Brass);
-            const int parts = 48;
+            int parts = body == Ark ? 96 : 48;
             for (int i = 0; i < parts; i++)
             {
                 Vector3 a = Rim(s, i / (float)parts, -0.025f) + Vector3.up * Bulwark, b = Rim(s, (i + 1f) / parts, -0.025f) + Vector3.up * Bulwark;
@@ -83,10 +86,10 @@ namespace Spork.ModernWarStage
             foreach (float a in new[] { 1f, -1f })
             {
                 w.Of(Craft.Kind.Iron, body == Barge ? Iron : Brass);
-                Plate(w, s, 0.015f, 0.985f, 85f * a, 90f * a, 0.035f);
+                if (body == Ark) Line(w, 48, x => s.On(Ends(x), 91f * a), 0.05f, -1f, 7); else Plate(w, s, 0.015f, 0.985f, 85f * a, 90f * a, 0.035f);
                 foreach (float t in new[] { 0.2f, 0.5f, 0.8f }) Plate(w, s, t - 0.01f, t + 0.01f, 54f * a, 128f * a, 0.03f);
                 w.Of(Craft.Kind.Painted, Color.Lerp(main, Color.black, 0.2f));
-                Plate(w, s, 0.02f, 0.98f, 53f * a, 58f * a, 0.03f);
+                if (body == Ark) Line(w, 48, x => s.On(Ends(x), 56f * a), 0.035f, -1f, 6); else Plate(w, s, 0.02f, 0.98f, 53f * a, 58f * a, 0.03f);
             }
 
             // Round windows, that are lit at night.

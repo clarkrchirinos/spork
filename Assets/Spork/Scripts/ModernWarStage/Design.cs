@@ -23,7 +23,7 @@ namespace Spork.ModernWarStage
         public Arm arm;
         /// What a shot breaks, and the seconds between two.
         public float hit, every;
-        public bool quills, boat, air;
+        public bool quills, boat, air, ship;
         /// How many land vehicles have room on it.
         public int carries;
         public bool Kind => arm == Arm.Horn || arm == Arm.Gifts;
@@ -31,8 +31,12 @@ namespace Spork.ModernWarStage
         public float Damage => Kind || every <= 0f ? 0f : hit / every;
 
         static readonly string[] LandBars = { "Speed", "Strength", "Damage", "Reach", "Climbing", "Price" }, BoatBars = { "Speed", "Strength", "Damage", "Reach", "Carries", "Price" }, AirBars = { "Speed", "Strength", "Damage", "Reach", "Turning", "Price" };
-        public static string[] BarNames(int kind) => kind == 1 ? BoatBars : kind == 2 ? AirBars : LandBars;
-        public float Bar(int i) => Mathf.Clamp01(air ? i switch
+        static readonly string[] ShipBars = { "Speed", "Strength", "Distance", "Steering", "Room", "" };
+        public static string[] BarNames(int kind) => kind == 1 ? BoatBars : kind == 2 ? AirBars : kind == 3 ? ShipBars : LandBars;
+        public float Bar(int i) => Mathf.Clamp01(ship ? i switch
+        {
+            0 => speed / 12.5f, 1 => strength / 115f, 2 => reach / 13.5f, 3 => climb, 4 => carries / 10f, _ => 0f
+        } : air ? i switch
         {
             0 => (speed - 6f) / 21f, 1 => strength / 270f, 2 => Damage / 16f, 3 => reach / 26f, 4 => climb, _ => price / 125f
         } : boat ? i switch
@@ -46,15 +50,16 @@ namespace Spork.ModernWarStage
         public int Grade => climb < 0.36f ? 0 : climb < 0.62f ? 1 : 2;
     }
 
-    /// Something you designed: a land vehicle, a boat or an aircraft. (Its size next to others is always the same, whatever is on it.)
+    /// Something you designed: a land vehicle, a boat, an aircraft or the great ship. (Its size next to others is always the same, whatever is on it.)
     [Serializable]
     public class Design
     {
         public string name = "";
-        /// 0 a land vehicle, 1 a boat, 2 an aircraft; and which of the bodies there are for it.
+        /// 0 a land vehicle, 1 a boat, 2 an aircraft, 3 the great ship; and which of the bodies there are for it.
         public int kind, body;
         public bool Boat => kind == 1;
         public bool Air => kind == 2;
+        public bool Ship => kind == 3;
         /// Does a balloon hold it up?
         public bool Hangs => Air && Body.balloon;
         public List<DesignPart> parts = new List<DesignPart>();
@@ -109,8 +114,15 @@ namespace Spork.ModernWarStage
             kindly.Put("twowings"); kindly.Put("puller"); kindly.Put("kitetail"); kindly.Put("air-horn"); kindly.Put("air-shell", 0.62f, 70f);
             return new[] { first, slow, kindly };
         }
+        /// The great ship as it is until you change it.
+        public static Design ShipStarter(Color colour)
+        {
+            var d = new Design { kind = 3, name = "Far Wanderer", main = colour };
+            d.Put("ship-fans"); d.Put("ship-kettles"); d.Put("ship-lookout"); d.Put("ship-eyes", 0.88f, 62f);
+            return d;
+        }
         /// The same for a kind.
-        public static Design[] StartersOf(int kind, Color colour) => kind == 1 ? BoatStarters(colour) : kind == 2 ? AirStarters(colour) : Starters(colour);
+        public static Design[] StartersOf(int kind, Color colour) => kind == 3 ? new[] { ShipStarter(colour) } : kind == 1 ? BoatStarters(colour) : kind == 2 ? AirStarters(colour) : Starters(colour);
 
         /// Puts a part on, in the place of what was there. (A body is changed; charms come on top of each other, up to four.)
         public DesignPart Put(string id, float along = -1f, float turn = 30f)
@@ -121,6 +133,7 @@ namespace Spork.ModernWarStage
             bool asked = along >= 0f;
             if (!asked && kind == 1) along = def.slot == PartSlot.Weapon ? 0.9f : def.slot == PartSlot.Charm ? 0.88f : 0.5f;
             if (!asked && kind == 2) along = def.slot == PartSlot.Weapon ? 0.8f : def.slot == PartSlot.Charm ? 0.84f : 0.5f;
+            if (!asked && kind == 3) along = def.slot == PartSlot.Charm ? 0.88f : 0.5f;
             if (along < 0f) along = def.slot == PartSlot.Engine ? 0.17f : def.slot == PartSlot.Charm ? 0.8f : 0.6f;
             var p = new DesignPart { id = id, along = Mathf.Clamp01(along), turn = def.slot == PartSlot.Charm ? turn : 0f };
             if (def.slot == PartSlot.Charm) { while (parts.Count(q => q.Def?.slot == PartSlot.Charm) >= DesignParts.MostCharms) parts.Remove(In(PartSlot.Charm)); }
@@ -134,21 +147,29 @@ namespace Spork.ModernWarStage
         }
 
         /// What it needs before it can be built; null: nothing.
-        public string Missing() => kind == 2 ? Lacks() : kind == 1 ? In(PartSlot.Moves) == null ? "something that moves it" : In(PartSlot.Weapon) == null && Numbers().carries == 0 ? "a weapon or a deck" : null : In(PartSlot.Moves) == null ? In(PartSlot.Weapon) == null ? "wheels and a weapon" : "wheels" : In(PartSlot.Weapon) == null ? "a weapon" : null;
+        public string Missing() => kind >= 2 ? Lacks() : kind == 1 ? In(PartSlot.Moves) == null ? "something that moves it" : In(PartSlot.Weapon) == null && Numbers().carries == 0 ? "a weapon or a deck" : null : In(PartSlot.Moves) == null ? In(PartSlot.Weapon) == null ? "wheels and a weapon" : "wheels" : In(PartSlot.Weapon) == null ? "a weapon" : null;
 
         string Lacks()
         {
             var all = new List<string>();
+            if (Ship)
+            {
+                if (In(PartSlot.Wings) == null) all.Add("sails");
+                if (In(PartSlot.Moves) == null) all.Add("an engine");
+                if (In(PartSlot.Deck) == null) all.Add("a tower");
+                return Listed(all);
+            }
             if (!Hangs && In(PartSlot.Wings) == null) all.Add("wings");
             if (In(PartSlot.Moves) == null) all.Add("a propeller");
             if (In(PartSlot.Weapon) == null) all.Add("a weapon");
-            return all.Count == 0 ? null : all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " and " + all[all.Count - 1];
+            return Listed(all);
         }
+        static string Listed(List<string> all) => all.Count == 0 ? null : all.Count == 1 ? all[0] : string.Join(", ", all.Take(all.Count - 1)) + " and " + all[all.Count - 1];
 
         public DesignNumbers Numbers()
         {
             var b = Body;
-            var n = new DesignNumbers { speed = b.speed, strength = b.strength, climb = b.climb, every = 1f, boat = kind == 1, air = kind == 2 };
+            var n = new DesignNumbers { speed = b.speed, strength = b.strength, climb = b.climb, every = 1f, boat = kind == 1, air = kind == 2, ship = Ship, carries = b.carries };
             float price = b.price, more = 0f;
             foreach (var p in parts)
             {
@@ -165,10 +186,11 @@ namespace Spork.ModernWarStage
                 n.quills |= d.Model == "quills";
                 n.carries += d.carries;
             }
+            if (Ship) (n.reach, n.speed) = (Mathf.Max(1f, b.reach + more), Mathf.Clamp(n.speed, 1f, 12.5f));
             // (Without a weapon there is nothing that could reach further; a ram has to touch.)
             if (n.arm != Arm.None && n.arm != Arm.Ram) n.reach += more;
-            n.speed = kind == 2 ? Mathf.Clamp(n.speed, 7f, 27f) : kind == 1 ? Mathf.Clamp(n.speed, 5f, 17f) : Mathf.Clamp(n.speed, 2.4f, 13f);
-            n.strength = Mathf.Max(30f, n.strength);
+            if (!Ship) n.speed = kind == 2 ? Mathf.Clamp(n.speed, 7f, 27f) : kind == 1 ? Mathf.Clamp(n.speed, 5f, 17f) : Mathf.Clamp(n.speed, 2.4f, 13f);
+            n.strength = Mathf.Max(Ship ? 10f : 30f, n.strength);
             n.climb = Mathf.Clamp(n.climb, 0.05f, 1f);
             n.price = Mathf.RoundToInt(price);
             return n;
@@ -222,7 +244,18 @@ namespace Spork.ModernWarStage
             d.name = Name(dice);
             return d;
         }
-        public static Design SurpriseOf(int kind, System.Random dice, Func<DesignPartDef, bool> have, Color colour) => kind == 1 ? SurpriseBoat(dice, have, colour) : kind == 2 ? SurpriseAir(dice, have, colour) : Surprise(dice, have, colour);
+        /// The same for the great ship.
+        public static Design SurpriseShip(System.Random dice, Func<DesignPartDef, bool> have, Color colour)
+        {
+            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            DesignPartDef Any(PartSlot s) { var can = DesignParts.Ships.Where(p => p.slot == s && have(p)).ToList(); return can[dice.Next(can.Count)]; }
+            var d = new Design { kind = 3, main = colour, body = Array.IndexOf(DesignParts.Arks, Any(PartSlot.Body)) };
+            foreach (var s in new[] { PartSlot.Wings, PartSlot.Moves, PartSlot.Deck }) d.Put(Any(s).id).size = R(0.9f, 1.15f);
+            for (int i = dice.Next(4); i > 0; i--) d.Put(Any(PartSlot.Charm).id, dice.Next(3) > 0 ? R(0.8f, 0.94f) : R(0.04f, 0.2f), R(0f, 1f) < 0.2f ? 0f : R(40f, 75f)).size = R(0.8f, 1.3f);
+            d.name = Name(dice);
+            return d;
+        }
+        public static Design SurpriseOf(int kind, System.Random dice, Func<DesignPartDef, bool> have, Color colour) => kind == 3 ? SurpriseShip(dice, have, colour) : kind == 1 ? SurpriseBoat(dice, have, colour) : kind == 2 ? SurpriseAir(dice, have, colour) : Surprise(dice, have, colour);
 
         static readonly string[] Front = { "Rum", "Tod", "Bram", "Clat", "Wob", "Grum", "Tum", "Snor", "Hob", "Puff", "Bum", "Trot" }, Back = { "bler", "ter", "dler", "kin", "bletop", "per", "mel", "nock", "ling", "ble" };
         public static string Name(System.Random dice) => Front[dice.Next(Front.Length)] + Back[dice.Next(Back.Length)];

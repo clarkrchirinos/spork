@@ -30,7 +30,13 @@ namespace Spork.ModernWarStage
         /// yard is still building (left: how much of it is done).
         public List<Design> book = new List<Design>(), boats = new List<Design>(), aircraft = new List<Design>();
         /// The book of designs of a kind (see Design.kind).
-        public List<Design> Book(int kind) => kind == 1 ? boats : kind == 2 ? aircraft : book;
+        public List<Design> Book(int kind) => kind == 1 ? boats : kind == 2 ? aircraft : kind == 3 ? ships : book;
+        /// The great ship (one page), where its yard is (as seen from the middle of your island) and how it is turned, whether you have
+        /// put it together, how much of it is built (0..1), and whether you have seen it fly. (What has been brought is in parts.)
+        public List<Design> ships = new List<Design>();
+        public bool yard, designed, ended;
+        public Vector3 yardAt;
+        public float yardYaw, built;
         public List<string> parts = new List<string>();
         /// Your books of buildings, and which page of each is built from now on (see HouseDesign.cs).
         public List<HouseBook> houses = new List<HouseBook>();

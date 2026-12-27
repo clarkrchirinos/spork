@@ -29,7 +29,7 @@ namespace Spork.ModernWarStage
         public string Model => like ?? id;
     }
 
-    /// All the parts, of land vehicles (All), of boats (Boats) and of aircraft (Planes). The four bodies come first in each, in the order of Design.body.
+    /// All the parts, of land vehicles (All), of boats (Boats), of aircraft (Planes) and of the great ship (Ships). The four bodies come first in each, in the order of Design.body.
     public static class DesignParts
     {
         /// For the checks: everything is there.
@@ -165,17 +165,62 @@ namespace Spork.ModernWarStage
             F("air-shell", PartSlot.Charm, "Lucky shell", true, -0.05f, 5f, 0f, 0f, 2f, "It has come a long way from the beach.", like: "shell"),
         };
 
+        /// (far: how far it gets, 0..10; turn: how well it steers, 0..1; room: for how many.)
+        static DesignPartDef G(string id, PartSlot slot, string name, bool start, float speed, float strength, float far, float turn, int room, string about, string like = null)
+        {
+            var d = D(id, slot, name, start, speed, strength, far, turn, 0f, about);
+            (d.like, d.carries) = (like, room);
+            return d;
+        }
+
+        /// The great ship. What isn't there from the start is brought by the peoples of the other cities (see Shipyard).
+        public static readonly DesignPartDef[] Ships =
+        {
+            G("ship-ark", PartSlot.Body, "Ark", true, 3.4f, 55f, 3f, 0.16f, 6, "A great wooden ship with a round belly. Sturdy, with room for many."),
+            G("ship-pod", PartSlot.Body, "Seedpod", false, 5.4f, 34f, 4f, 0.3f, 4, "Smooth and pointed at both ends. The quickest one, but rather thin."),
+            G("ship-conch", PartSlot.Body, "Conch", false, 3f, 74f, 3f, 0.24f, 4, "A huge shell. Nothing breaks it, and inside you hear the sea."),
+            G("ship-glass", PartSlot.Body, "Glasshouse", false, 2.8f, 26f, 6f, 0.12f, 7, "A garden flies along, so there is always something to eat. It gets the furthest, but it is fragile."),
+
+            G("ship-fans", PartSlot.Wings, "Fan sails", true, 1.2f, 0f, 1f, 0.2f, 0, "Two big fans that open at the sides. Good for everything."),
+            G("ship-leaves", PartSlot.Wings, "Leaf sails", false, 2.6f, -4f, 1.4f, 0.04f, 0, "Three tall leaves. They catch the most light, and are the quickest."),
+            G("ship-ring", PartSlot.Wings, "Ring sail", false, 0.4f, 14f, 1f, 0.34f, 0, "A ring all round the ship. It turns on the spot."),
+            G("ship-moons", PartSlot.Wings, "Moon sails", false, 0.8f, -2f, 3f, 0.1f, 0, "Two moons of thin cloth. They pull it a very long way."),
+
+            G("ship-kettles", PartSlot.Moves, "Four kettles", true, 1.6f, 6f, 0.4f, 0.1f, 0, "Four big kettles that boil all at once. They have never let anybody down."),
+            G("ship-bells", PartSlot.Moves, "Two bells", false, 3.4f, 2f, -1f, -0.04f, 0, "They roar like nothing else. Very quick, but soon hungry."),
+            G("ship-pipes", PartSlot.Moves, "Organ pipes", false, 1.8f, -2f, 2f, 0.06f, 0, "They hum while they push, and use little."),
+            G("ship-wheels", PartSlot.Moves, "Fire wheels", false, 1f, 8f, 0.6f, 0.28f, 0, "Four turning wheels of fire. They push to every side."),
+
+            G("ship-lookout", PartSlot.Deck, "Lookout", true, 0.3f, 2f, 0.8f, 0.12f, 1, "A wooden tower with a roof. From up there you steer it."),
+            G("ship-dome", PartSlot.Deck, "Star dome", false, 0.4f, -4f, 2.2f, 0.06f, 1, "A round roof with a long glass. It finds the way to far places."),
+            G("ship-light", PartSlot.Deck, "Lighthouse", false, 0.2f, 12f, 1.2f, 0.18f, 0, "It lights the way itself. Strong, and easy to steer from."),
+            G("ship-tree", PartSlot.Deck, "Tree house", false, -0.3f, 4f, 0.8f, 0.04f, 3, "A whole tree with a house in it, and beds for three more."),
+
+            G("ship-pennant", PartSlot.Charm, "Pennant", true, 0.3f, -2f, 0f, 0f, 0, "Everybody flies a little faster under a flag.", "pennant"),
+            G("ship-horns", PartSlot.Charm, "Horns", true, -0.1f, 5f, 0f, 0f, 0, "Nobody up there has seen anything like them.", "horns"),
+            G("ship-eyes", PartSlot.Charm, "Big eyes", true, 0f, -1f, 0.4f, 0f, 0, "So that it sees where it is going.", "eyes"),
+            G("ship-lantern", PartSlot.Charm, "Lantern", true, -0.1f, 0f, 0.2f, 0.03f, 0, "One more star.", "lantern"),
+            G("ship-shell", PartSlot.Charm, "Lucky shell", true, -0.05f, 4f, 0.1f, 0f, 0, "A piece of the beach comes along.", "shell"),
+        };
+        /// What the twelve peoples bring, one after the other.
+        public static readonly string[] Brought = { "ship-leaves", "ship-bells", "ship-dome", "ship-pod", "ship-ring", "ship-pipes", "ship-light", "ship-conch", "ship-moons", "ship-wheels", "ship-tree", "ship-glass" };
+
         static readonly Dictionary<string, DesignPartDef> byId = Make();
-        static Dictionary<string, DesignPartDef> Make() { var d = new Dictionary<string, DesignPartDef>(); foreach (var all in new[] { All, Boats, Planes }) foreach (var p in all) d[p.id] = p; return d; }
+        static Dictionary<string, DesignPartDef> Make() { var d = new Dictionary<string, DesignPartDef>(); foreach (var all in new[] { All, Boats, Planes, Ships }) foreach (var p in all) d[p.id] = p; return d; }
         public static DesignPartDef Of(string id) => id != null && byId.TryGetValue(id, out var d) ? d : null;
         /// The bodies, in order.
         public static readonly DesignPartDef[] Bodies = Array.FindAll(All, d => d.slot == PartSlot.Body);
         public static readonly DesignPartDef[] Hulls = Array.FindAll(Boats, d => d.slot == PartSlot.Body);
         public static readonly DesignPartDef[] Crafts = Array.FindAll(Planes, d => d.slot == PartSlot.Body);
-        /// The same for each kind of design: 0 land vehicles, 1 boats, 2 aircraft.
-        public const int Kinds = 3;
-        public static DesignPartDef[] AllOf(int kind) => kind == 1 ? Boats : kind == 2 ? Planes : All;
-        public static DesignPartDef[] BodiesOf(int kind) => kind == 1 ? Hulls : kind == 2 ? Crafts : Bodies;
+        public static readonly DesignPartDef[] Arks = Array.FindAll(Ships, d => d.slot == PartSlot.Body);
+        /// The same for each kind of design: 0 land vehicles, 1 boats, 2 aircraft, 3 the great ship.
+        public const int Kinds = 4;
+        public static DesignPartDef[] AllOf(int kind) => kind == 1 ? Boats : kind == 2 ? Planes : kind == 3 ? Ships : All;
+        public static DesignPartDef[] BodiesOf(int kind) => kind == 1 ? Hulls : kind == 2 ? Crafts : kind == 3 ? Arks : Bodies;
+        static readonly (PartSlot slot, string name)[] ShipSlots =
+        {
+            (PartSlot.Body, "Hull"), (PartSlot.Wings, "Sails"), (PartSlot.Moves, "Engine"), (PartSlot.Deck, "Tower"), (PartSlot.Charm, "Charms")
+        };
         static readonly (PartSlot slot, string name)[] BoatSlots =
         {
             (PartSlot.Body, "Hull"), (PartSlot.Moves, "Moved by"), (PartSlot.Deck, "Middle"), (PartSlot.Weapon, "Weapon"), (PartSlot.Armour, "Armor"), (PartSlot.Charm, "Charms")
@@ -184,7 +229,7 @@ namespace Spork.ModernWarStage
         {
             (PartSlot.Body, "Body"), (PartSlot.Wings, "Wings"), (PartSlot.Moves, "Propellers"), (PartSlot.Tail, "Tail"), (PartSlot.Weapon, "Weapon"), (PartSlot.Charm, "Charms")
         };
-        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : kind == 2 ? PlaneSlots : Slots;
+        public static (PartSlot slot, string name)[] SlotsOf(int kind) => kind == 1 ? BoatSlots : kind == 2 ? PlaneSlots : kind == 3 ? ShipSlots : Slots;
         /// What has to be won to have it: itself, or the part of land vehicles it is like.
         public static string WonBy(DesignPartDef d) => d.like ?? d.id;
         /// Those that are won, one after the other.

@@ -19,13 +19,15 @@ namespace Spork.UI
         /// In the meadow, which has its own sky round it.
         public static readonly Vector3 StagePos = new Vector3(2600f, 40f, 0f);
         const float Table = 0.2f;
-        /// 0 land vehicles, 1 boats, 2 aircraft: which book is open.
+        /// 0 land vehicles, 1 boats, 2 aircraft, 3 the great ship: which book is open.
         public int kind { get; private set; }
-        float Size => kind == 2 ? 0.44f : kind == 1 ? 0.42f : 0.5f;
+        float Size => kind == 3 ? 0.36f : kind == 2 ? 0.44f : kind == 1 ? 0.42f : 0.5f;
         float Stands => kind == 1 ? Table + 0.27f : Table;
-        public const string Help = "Drag a part onto it, or click the part. Drag the background to turn it round.", OnHelp = "Scroll to change its size, drag it away to take it off.",
+        public const string Help = "Drag a part onto it, or click the part. Drag the background to turn it round.", LastHelp = "Now press Done, and it is built by the harbor.", OnHelp = "Scroll to change its size, drag it away to take it off.",
             SlideHelp = "Drag to move it, scroll to change its size, drag it away to take it off.", BodyHelp = "Pick a body. Everything else moves over to it.", HullHelp = "Pick a hull. Everything else moves over to it.",
-            PaintHelp = "Pick a color for the paint and one for the planks.", OffHelp = "Let go to take it off.", Locked = "You don't have this part yet. New parts are found in the wrecks of those who attack you, and in their lookouts.";
+            PaintHelp = "Pick a color for the paint and one for the planks.", OffHelp = "Let go to take it off.", Locked = "You don't have this part yet. New parts are found in the wrecks of those who attack you, and in their lookouts.",
+            NotHere = "This one hasn't come yet. It is on its way over the sea.";
+        string NoPart => kind == 3 ? NotHere : Locked;
 
         class Tile { public int kind; public DesignPartDef def; public GameObject go; public Image back, padlock; }
 
@@ -89,7 +91,7 @@ namespace Spork.UI
             table.transform.SetParent(stage, false);
             table.AddComponent<MeshFilter>().sharedMesh = tableMesh = w.Build("turntable");
             table.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
-            // Boats lie on two wooden blocks.
+            // Boats and the great ship lie on two wooden blocks.
             w = new Works();
             foreach (float z in new[] { -0.75f, 0.75f })
             {
@@ -226,6 +228,8 @@ namespace Spork.UI
             v.transform.position = StagePos + new Vector3(0f, 400f, 0f);
             v.Build(d, true);
             if (def.slot != PartSlot.Body) v.hull.GetComponent<MeshRenderer>().enabled = false;
+            // (Of the great ship's engine one is enough: they hang far apart.)
+            if (of == 3 && def.slot == PartSlot.Moves) for (int i = 0; i < v.models.Count - 1; i++) foreach (var r in v.models[i].model.GetComponentsInChildren<Renderer>()) r.enabled = false;
             var box = new Bounds();
             bool any = false;
             foreach (var r in v.GetComponentsInChildren<Renderer>()) { if (!r.enabled) continue; if (any) box.Encapsulate(r.bounds); else box = r.bounds; any = true; }
@@ -237,7 +241,7 @@ namespace Spork.UI
             cam.farClipPlane = 30f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.8f, 0.7f, 0.56f);
-            cam.transform.rotation = Quaternion.Euler(18f, 222f, 0f);
+            cam.transform.rotation = def.id == "ship-fans" ? Quaternion.Euler(52f, 188f, 0f) : Quaternion.Euler(18f, 222f, 0f);
             cam.transform.position = box.center - cam.transform.forward * 12f;
             var tex = new RenderTexture(size, size, 24) { name = "vehicle part " + def.id, antiAliasing = 4, hideFlags = HideFlags.DontSave };
             cam.targetTexture = tex;
@@ -255,9 +259,18 @@ namespace Spork.UI
         {
             done = whenDone;
             kind = of;
-            for (int i = 0; i < Paint; i++) folderButtons[i].GetComponentInChildren<Text>().text = Slots[i].name;
+            for (int i = 0; i < Paint; i++)
+            {
+                folderButtons[i].gameObject.SetActive(i < Slots.Length);
+                if (i < Slots.Length) folderButtons[i].GetComponentInChildren<Text>().text = Slots[i].name;
+            }
+            // (There is only one great ship, and it costs nothing.)
+            At(folderButtons[Paint], TopLeft, 14f, -14f - (Slots.Length + 1) * 52f + 6f, 134f, -14f - Slots.Length * 52f);
+            bookButtons[0].transform.parent.gameObject.SetActive(kind != 3);
             for (int i = 0; i < 6; i++) barNames[i].text = DesignNumbers.BarNames(kind)[i];
-            cradle.SetActive(kind == 1);
+            bars[5].parent.gameObject.SetActive(kind != 3);
+            cradle.SetActive(kind == 1 || kind == 3);
+            cradle.transform.localScale = kind == 3 ? new Vector3(0.9f, 0.86f, 0.62f) : Vector3.one;
             body.transform.localPosition = Vector3.up * Stands;
             stage.gameObject.SetActive(true);
             canvas.enabled = true;
@@ -418,7 +431,7 @@ namespace Spork.UI
 
             var about = pointed ?? hover?.Def ?? (folder == Paint ? null : Slots[folder].slot == PartSlot.Body ? d.Body : d.In(Slots[folder].slot)?.Def);
             partName.text = about == null ? "" : about.name;
-            partText.text = about == null ? "" : Open_(about) ? about.about : Locked;
+            partText.text = about == null ? "" : Open_(about) ? about.about : NoPart;
 
             // With the part under the cursor: how the bars would change.
             var next = n;
@@ -431,6 +444,12 @@ namespace Spork.UI
                 UiKit.SetMeter(changes[i], more || less ? Mathf.Max(a, b) : 0f, 2f);
                 // (Only of the price a longer bar is a worse one.)
                 changeImages[i].color = more != (i == 5) ? new Color(0.85f, 1f, 0.7f) : new Color(0.95f, 0.35f, 0.25f);
+            }
+            if (kind == 3)
+            {
+                string far = next.reach < 5f ? "It gets to the moon and back." : next.reach < 8f ? "It gets to the next planets." : next.reach < 11f ? "It gets to the last planet of all." : "It gets to other stars.";
+                numbers.text = $"{far}\nRoom for {next.carries} friends.";
+                return;
             }
             string goes = kind == 2 ? d.Hangs ? "It can hang still in the air." : next.climb < 0.45f ? "It goes round in wide bends." : next.climb < 0.75f ? "It turns well." : "It turns like a bird." : kind == 1 ? next.carries == 0 ? "Carries nobody." : next.carries == 1 ? "Carries one land vehicle." : $"Carries {next.carries} land vehicles." : next.Grade == 0 ? "Drives on gentle slopes only." : next.Grade == 1 ? "Gets over hills." : "Gets up almost anything.";
             string does = next.arm == Arm.None ? "It has no weapon." : next.Kind ? "Sends enemies home, breaks nothing." : next.arm == Arm.Smoke ? "Hides everybody near it." : next.arm == Arm.Net ? "Slows whoever it hits." : "";
@@ -638,8 +657,8 @@ namespace Spork.UI
             game.cam.fieldOfView = 40f;
 
             var on = grabbed ?? hover;
-            tip.text = grabbed != null && off ? OffHelp : on != null ? DesignParts.Slides(on.Def.slot) ? SlideHelp : OnHelp : pointed != null && !Open_(pointed) ? Locked
-                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : folder == 0 ? kind == 1 ? HullHelp : BodyHelp : Help;
+            tip.text = grabbed != null && off ? OffHelp : on != null ? DesignParts.Slides(on.Def.slot) ? SlideHelp : OnHelp : pointed != null && !Open_(pointed) ? NoPart
+                : Design.Missing() is string need ? $"It still needs {need}." : folder == Paint ? PaintHelp : folder == 0 ? kind == 1 || kind == 3 ? HullHelp : BodyHelp : kind == 3 ? LastHelp : Help;
             tip.color = on == null && Design.Missing() != null ? UiKit.Accent : UiKit.Ink;
         }
 

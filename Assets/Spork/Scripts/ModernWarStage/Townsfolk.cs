@@ -52,6 +52,8 @@ namespace Spork.ModernWarStage
             return t;
         }
 
+        /// They look like those who built the city (in one of yours it is your own people who walk about).
+        public bool model => city == null;
         const int MostThere = 9;
         int Wanted => city == null ? Mathf.Min(MostThere, 2 + houses.Count / 3) : Mathf.Min(Most, EachHome * (city.Count(CityKind.Hut) + city.Count(CityKind.Home, true)));
         Streets Streets_ => city != null ? city.streets : streets;

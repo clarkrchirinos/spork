@@ -150,6 +150,7 @@ namespace Spork.ModernWarStage
             if (old == null) return;
             stands.Add(new Vector3(at.x, 4.6f, at.z));
             stands.AddRange(old.houses);
+            stands.AddRange(old.things);
             if (towers != null) stands.AddRange(towers);
         }
 
@@ -371,6 +372,7 @@ namespace Spork.ModernWarStage
         {
             if (paving != null) { made.Remove(pavingMesh); CellAssets.Kill(pavingMesh); CellAssets.Kill(paving.gameObject); }
             pavingMesh = Keep(streets.DrawAll(colours, lamps).Build("streets"));
+            if (old != null) lamps.AddRange(old.lamps);
             paving = Show("streets", pavingMesh);
             nextLamps = 0f;
             changed = true;
@@ -451,6 +453,9 @@ namespace Spork.ModernWarStage
             return ShellsADay() * dt / day;
         }
 
+        /// You are looking at a city that others have built: its lamps are lit.
+        public bool elsewhere;
+
         /// Fire, lanterns and windows. focus: what the view is about. near: this is the city the lanterns are lit for.
         public void Step(float dt, float night, LandLook look, Vector3 focus, bool near = true)
         {
@@ -462,7 +467,7 @@ namespace Spork.ModernWarStage
             }
             foreach (var b in buildings) if (b.life != null) b.life.Set(night, clock);
             Smoke(dt, night, look, focus);
-            if (clock < nextLamps || !near) return;
+            if (clock < nextLamps || !near || elsewhere) return;
             nextLamps = clock + 0.4f;
             // (The lanterns nearest to where you look light up what is round them.)
             shine.Clear();

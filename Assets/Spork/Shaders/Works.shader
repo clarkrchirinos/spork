@@ -127,7 +127,10 @@ Shader "Spork/Works"
                 s.wrap = kind == 3 ? 0.25 : kind == 10 ? 0.35 : 0;
                 s.lamps = FireLight(w, n);
                 half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz));
-                o += (1 - i.color.a) * i.color.rgb * half3(1.35, 0.52, 0.1) * _SporkSunTo.w * 2.6;
+                // (Lamps shine as it gets dark; windows go on one after the other, and in some houses they are asleep.)
+                float dusk = _SporkSunTo.w, late = i.color.a * 2;
+                half glow = i.color.a > 0.7 ? 0 : late < 0.01 ? dusk : late > 0.88 ? 0 : smoothstep(late * 0.8, late * 0.8 + 0.12, dusk);
+                o += glow * i.color.rgb * half3(1.35, 0.52, 0.1) * 2.6;
                 return half4(RealAir(o, w, i.more.z), 1);
             }
             ENDHLSL

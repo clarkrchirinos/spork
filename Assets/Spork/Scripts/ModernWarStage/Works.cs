@@ -29,6 +29,8 @@ namespace Spork.ModernWarStage
         public Craft.Kind kind;
         public Color colour = Color.white;
         public bool lamp;
+        /// A window that goes on later than others as it gets dark (0: at once, up to 0.5), some of them never (see Works.shader).
+        public float late;
 
         /// (Each time a new part begins, for what grows part by part.)
         public Works Of(Craft.Kind k, Color c, bool shines = false)
@@ -39,12 +41,17 @@ namespace Spork.ModernWarStage
         }
         readonly List<(int vert, int tri)> parts = new List<(int, int)>();
 
+        static bool? linear;
+        /// Call this before works are drawn on other cores.
+        public static void Ready() => linear ??= QualitySettings.activeColorSpace == ColorSpace.Linear;
+
         int Point(Vector3 p, Vector3 n, float wave = 0f, Vector2 on = default)
         {
             verts.Add(place.MultiplyPoint3x4(p));
             normals.Add(turned.MultiplyVector(n).normalized);
-            var c = QualitySettings.activeColorSpace == ColorSpace.Linear ? colour.linear : colour;
-            c.a = lamp ? 0f : 1f;
+            linear ??= QualitySettings.activeColorSpace == ColorSpace.Linear;
+            var c = linear.Value ? colour.linear : colour;
+            c.a = lamp ? late : 1f;
             colours.Add(c);
             kinds.Add(new Vector4((float)kind, wave, on.x, on.y));
             return verts.Count - 1;
@@ -121,6 +128,32 @@ namespace Spork.ModernWarStage
             int mid = Point(foot + Vector3.up * top, Vector3.up);
             for (int i = 0; i <= sides; i++) { float a = i * 2f * Mathf.PI / sides; Point(foot + new Vector3(Mathf.Cos(a) * wide, top, Mathf.Sin(a) * wide), Vector3.up, 0f, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * wide); }
             for (int i = 1; i <= sides; i++) tris.AddRange(new[] { mid, mid + i + 1, mid + i });
+        }
+
+        /// The same, but smooth from one ring to the next, as if made on a potter's wheel; it is open above and below.
+        public void Lathe(Vector3 foot, int sides, params (float high, float wide)[] rings)
+        {
+            int k = verts.Count, n = rings.Length;
+            float girth = 0f, up = 0f;
+            foreach (var ring in rings) girth = Mathf.Max(girth, 2f * Mathf.PI * ring.wide);
+            for (int j = 0; j < n; j++)
+            {
+                var (a, b) = (rings[Mathf.Max(0, j - 1)], rings[Mathf.Min(n - 1, j + 1)]);
+                if (j > 0) up += new Vector2(rings[j].high - a.high, rings[j].wide - a.wide).magnitude;
+                for (int i = 0; i <= sides; i++)
+                {
+                    float t = i * 2f * Mathf.PI / sides;
+                    var way = new Vector3(Mathf.Cos(t), 0f, Mathf.Sin(t));
+                    var m = way * (b.high - a.high) + Vector3.up * (a.wide - b.wide);
+                    Point(foot + way * rings[j].wide + Vector3.up * rings[j].high, j == n - 1 && rings[j].wide < 0.01f ? Vector3.up : m, 0f, new Vector2(girth * i / sides, up));
+                }
+            }
+            for (int j = 0; j + 1 < n; j++)
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = k + j * (sides + 1) + i, b = a + sides + 1;
+                    tris.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+                }
         }
 
         /// A ball, as wide each way as given.
@@ -211,6 +244,15 @@ namespace Spork.ModernWarStage
                     tris.Add(k); tris.Add(turn ? k + i + 1 : k + i); tris.Add(turn ? k + i : k + i + 1);
                 }
             }
+        }
+
+        /// Something that exists already, all of one stuff: its corners and triangles as they are.
+        public void Whole(Mesh m)
+        {
+            int k = verts.Count;
+            Vector3[] p = m.vertices, n = m.normals;
+            for (int i = 0; i < p.Length; i++) Point(p[i], n[i]);
+            for (int s = 0; s < m.subMeshCount; s++) foreach (int t in m.GetTriangles(s)) tris.Add(k + t);
         }
 
         /// How many corners it has so far.

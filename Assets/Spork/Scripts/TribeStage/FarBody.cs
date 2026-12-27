@@ -28,6 +28,9 @@ namespace Spork.TribeStage
         /// Is the whole creature with all its parts being drawn (or the one piece)?
         public bool Near { get; private set; } = true;
 
+        /// How it stands, as one piece.
+        public Mesh Standing => poses?.mesh[0];
+
         /// Call when the body has just been built (before anything else is hung on it).
         public void Init(CreatureBody b)
         {

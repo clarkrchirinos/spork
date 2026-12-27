@@ -40,6 +40,12 @@ namespace Spork.ModernWarStage
             public readonly List<Vector3[]> ways = new List<Vector3[]>();
             /// Its houses (y: how wide each is), and places along its streets (y: how wide they are).
             public readonly List<Vector3> houses = new List<Vector3>(), roads = new List<Vector3>();
+            /// What stands about round the square (y: how wide), the lamps, and where smoke comes out.
+            public readonly List<Vector3> things = new List<Vector3>(), lamps = new List<Vector3>(), chimneys = new List<Vector3>();
+            /// Where the statue of their creature stands, and it.
+            public Vector3 statueAt;
+            public float statueYaw;
+            public Transform statue;
             /// Whose flag flies there now, and how far down it is.
             public int flies;
             public float down;
@@ -119,7 +125,11 @@ namespace Spork.ModernWarStage
                 (c.size, c.with, c.won) = (s.size, s.with, s.won);
                 if (s.founded) (c.founded, c.real, c.empty, c.owner, c.first, c.flies, c.name) = (true, s.real, false, s.first, s.first, s.first, peoples[s.first]);
             }
-            foreach (var c in cities) if (!c.empty) { if (!c.real) Build(c); Raise(c); Beside(c); }
+            // (Worked out on all cores at once; only the meshes have to be made here.)
+            var drawn = new Works[cities.Count];
+            Works.Ready();
+            System.Threading.Tasks.Parallel.For(0, cities.Count, i => { if (!cities[i].empty && !cities[i].real) drawn[i] = Draw(cities[i]); });
+            for (int i = 0; i < cities.Count; i++) if (!cities[i].empty) { if (drawn[i] != null) Show(cities[i], drawn[i]); Raise(cities[i]); Beside(cities[i]); }
         }
 
         /// A new city on a free place. real: of real buildings (yours), so that there is only its flag here.
@@ -159,12 +169,23 @@ namespace Spork.ModernWarStage
 
         Mesh Keep(Mesh m) { made.Add(m); return m; }
 
-        void Build(City c)
+        void Build(City c) => Show(c, Draw(c));
+
+        void Show(City c, Works w)
         {
             if (c.body != null) { made.Remove(c.mesh); CellAssets.Kill(c.mesh); CellAssets.Kill(c.body.gameObject); }
+            c.body = Put(transform, "City of the " + c.name, c.mesh = Keep(w.Build("city")));
+            c.body.position = c.at;
+        }
+
+        Works Draw(City c)
+        {
             c.houses.Clear();
             c.roads.Clear();
             c.ways.Clear();
+            c.things.Clear();
+            c.lamps.Clear();
+            c.chimneys.Clear();
             c.rings = c.Rings;
             // (The same ones every time, and those that were there stay where they are.)
             var dice = new System.Random(world.Yours.map * 31 + c.index * 7919);
@@ -178,20 +199,24 @@ namespace Spork.ModernWarStage
             var second = Color.Lerp(main, new Color(0.45f, 0.3f, 0.2f), 0.45f);
             int style = c.first % 4;
             Vector3 From(Vector3 p) => p - c.at;
+            var own = Own(main, second, walls);
             // The square, and streets out of it, lying on the land as it is.
-            w.Of(Craft.Kind.Stone, new Color(0.62f, 0.55f, 0.47f));
-            Paving(w, c.at, isle, 8.5f);
+            var laid = new Streets(c.at, isle) { rim = Rim, paved = Color.Lerp(new Color(0.76f, 0.66f, 0.55f), main, 0.05f), edge = Color.Lerp(new Color(0.7f, 0.64f, 0.58f), main, 0.22f) };
             const int streets = 5;
             float turn = R(0f, 360f);
             for (int s = 0; s < streets; s++)
             {
-                Street(w, c.at, isle, turn + s * 360f / streets, 7.5f, end);
                 var way = Quaternion.Euler(0f, turn + s * 360f / streets, 0f) * Vector3.forward;
                 for (float d = 8f; d < end + 1f; d += 2f) { var p = c.at + way * d; c.roads.Add(new Vector3(p.x, 2.2f, p.z)); }
                 var steps = new List<Vector3>();
                 for (float d = 8f; d <= end; d += Streets.Step) { var p = c.at + way * d; steps.Add(new Vector3(p.x, isle.Height(p.x, p.z), p.z)); }
                 c.ways.Add(steps.ToArray());
+                laid.all.Add(new Streets.Street { way = c.ways[s] });
             }
+            Paving(w, c, laid, own);
+            for (int s = 0; s < streets; s++) laid.Draw(w, laid.all[s], s, false);
+            Lamps(w, c, laid, own);
+            Things(w, c, isle, turn + 180f / streets, 360f / streets, own);
             // The hall in the middle, and houses along the streets.
             House(w, c, isle, From(c.at), 0f, 3.4f, 4, main, second, walls, dice);
             foreach (var (far, side, big) in new[] { (12f, 5f, 1f), (12.5f, -5f, 0.95f), (20f, 5.2f, 1.1f), (19.5f, -5.2f, 1f), (27.5f, 5f, 0.9f), (27f, -5.2f, 0.95f) })
@@ -208,8 +233,7 @@ namespace Spork.ModernWarStage
                     if (isle.Blocked(new Vector3(at.x, isle.Height(at.x, at.z), at.z), 2.6f)) continue;
                     House(w, c, isle, From(at), Quaternion.LookRotation(far < 15f ? -(at - c.at) : right * -Mathf.Sign(side)).eulerAngles.y, big * R(1.7f, 2.1f), (style + dice.Next(3)) % 4, main, second, walls, dice);
                 }
-            c.body = Put(transform, "City of the " + c.name, c.mesh = Keep(w.Build("city")));
-            c.body.position = c.at;
+            return w;
         }
 
         void Raise(City c)
@@ -257,35 +281,122 @@ namespace Spork.ModernWarStage
         /// Where the flag stands: on the roof of the hall.
         Vector3 Top(City c) => new Vector3(c.at.x, world.Height(c.at.x, c.at.z) + 11.2f, c.at.z);
 
-        void Paving(Works w, Vector3 mid, IslandCopy isle, float wide)
+        /// (Their doors stand out from their roofs, but not as loudly as yours.)
+        static CityBuildings.Colours Own(Color main, Color second, Color walls) =>
+            new CityBuildings.Colours { main = main, second = second, walls = walls, accent = Color.Lerp(CityBuildings.Colours.Against(main), new Color(0.5f, 0.33f, 0.22f), 0.42f) };
+
+        /// How far the square of such a city reaches.
+        public const float Rim = 8.5f;
+        static CivStyles.Style StyleOf(City c) => CivStyles.Of(c.first);
+
+        /// Its square: rings of laid stones with the pattern of its people, and a kerb where no street comes in. (Under the hall there is nothing.)
+        void Paving(Works w, City c, Streets laid, CityBuildings.Colours own)
         {
-            const int round = 20;
-            Vector3 On(float r, int i) { float a = i * 2f * Mathf.PI / round; return Lay(mid + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), mid, isle); }
-            for (int j = 0; j < 4; j++)
+            const int round = 40, rings = 8;
+            const float inner = 4.5f;
+            var under = Vector3.down * 500f;
+            Vector3 On(float r, float i, float up = 0.16f) { float a = i * 2f * Mathf.PI / round; return laid.Lay(c.at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), up); }
+            var on = new Vector2[3];
+            void Laid(Vector3 a, Vector3 b, Vector3 d, Vector2 p, Vector2 q, Vector2 r) { (on[0], on[1], on[2]) = (p, q, r); w.laid = on; w.Flat(under, a, b, d); w.laid = null; }
+            for (int j = 0; j < rings; j++)
+            {
+                float r0 = Mathf.Lerp(inner, Rim, j / (float)rings), r1 = Mathf.Lerp(inner, Rim, (j + 1f) / rings);
+                float each = Mathf.Round(Mathf.PI * (r0 + r1) / Works.StoneWide) * Works.StoneWide / round;
                 for (int i = 0; i < round; i++)
                 {
-                    float r0 = wide * j / 4f, r1 = wide * (j + 1) / 4f;
-                    var under = Vector3.down * 50f;
-                    if (j == 0) w.Flat(under, On(0f, 0), On(r1, i), On(r1, i + 1)); else { w.Flat(under, On(r0, i), On(r1, i), On(r1, i + 1)); w.Flat(under, On(r0, i), On(r1, i + 1), On(r0, i + 1)); }
+                    w.Of(Works.Cobbles, CivStyles.Paved(StyleOf(c), j, rings, i, round, own));
+                    Vector2 a = new Vector2(each * i, r0), b = new Vector2(each * i, r1), d = new Vector2(each * (i + 1), r1), e = new Vector2(each * (i + 1), r0);
+                    Laid(On(r0, i), On(r1, i), On(r1, i + 1), a, b, d);
+                    Laid(On(r0, i), On(r1, i + 1), On(r0, i + 1), a, d, e);
                 }
+            }
+            w.Of(Craft.Kind.Stone, laid.edge);
+            for (int i = 0; i < round; i++)
+            {
+                float a = (i + 0.5f) * 2f * Mathf.PI / round;
+                if (!laid.Free(c.at + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (Rim + 0.3f))) continue;
+                w.Flat(under, On(Rim, i, 0.27f), On(Rim + 0.26f, i, 0.27f), On(Rim + 0.26f, i + 1, 0.27f), On(Rim, i + 1, 0.27f));
+                w.Flat(On(Rim + 0.1f, i, 0f), On(Rim, i, 0.1f), On(Rim, i + 1, 0.1f), On(Rim, i + 1, 0.27f), On(Rim, i, 0.27f));
+                w.Flat(On(Rim, i, 0f), On(Rim + 0.26f, i, -0.4f), On(Rim + 0.26f, i + 1, -0.4f), On(Rim + 0.26f, i + 1, 0.27f), On(Rim + 0.26f, i, 0.27f));
+            }
         }
 
-        static Vector3 Lay(Vector3 p, Vector3 mid, IslandCopy isle) => new Vector3(p.x - mid.x, isle.Height(p.x, p.z) + 0.16f - mid.y, p.z - mid.z);
-
-        void Street(Works w, Vector3 mid, IslandCopy isle, float turn, float from, float to)
+        /// A lamp every few steps along the streets, now on one side and now on the other.
+        void Lamps(Works w, City c, Streets laid, CityBuildings.Colours own)
         {
-            var ahead = Quaternion.Euler(0f, turn, 0f) * Vector3.forward;
-            var right = Quaternion.Euler(0f, turn, 0f) * Vector3.right;
-            const float half = 1.7f;
-            for (float d = from; d < to; d += 1.25f)
-                foreach (float s in new[] { -half, 0f })
+            for (int s = 0; s < laid.all.Count; s++)
+            {
+                var way = laid.all[s].way;
+                for (int i = 2, k = s; i < way.Length; i += 6, k++)
                 {
-                    Vector3 P(float along, float across) => Lay(mid + ahead * along + right * across, mid, isle);
-                    var under = Vector3.down * 50f;
-                    w.Flat(under, P(d, s), P(d + 1.25f, s), P(d + 1.25f, s + half));
-                    w.Flat(under, P(d, s), P(d + 1.25f, s + half), P(d, s + half));
+                    var side = Streets.Side(way, i) * (k % 2 == 0 ? 1f : -1f);
+                    var p = way[i] + side * (Streets.Half + 0.5f);
+                    if (!laid.Free(p, s)) continue;
+                    float high = CivStyles.Lamp(w, StyleOf(c), laid.Lay(p, -0.1f), own, Quaternion.LookRotation(side).eulerAngles.y);
+                    c.lamps.Add(laid.On(p) + Vector3.up * high - side * 0.5f);
                 }
+            }
         }
+
+        /// In the gaps round the square: the statue of their creature first, then a stall, a tree, a well and flowers.
+        void Things(Works w, City c, IslandCopy isle, float turn, float each, CityBuildings.Colours own)
+        {
+            int which = 0;
+            for (int k = 0; k < 5; k++)
+            {
+                float yaw = turn + k * each;
+                var p = c.at + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * (Rim + 1.75f);
+                float low = 999f, high = -999f;
+                for (int i = 0; i < 6; i++) { float a = i * Mathf.PI / 3f, h = isle.Height(p.x + Mathf.Cos(a) * CivStyles.ThingRoom, p.z + Mathf.Sin(a) * CivStyles.ThingRoom); (low, high) = (Mathf.Min(low, h), Mathf.Max(high, h)); }
+                if (low < 0.5f || high - low > 1.3f || isle.Blocked(new Vector3(p.x, high, p.z), CivStyles.ThingRoom)) continue;
+                p.y = high + 0.06f;
+                w.at = Matrix4x4.TRS(p - c.at, Quaternion.Euler(0f, yaw + 180f, 0f), Vector3.one);
+                CivStyles.Thing(w, which, StyleOf(c), high - low + 0.5f, own);
+                w.at = Matrix4x4.identity;
+                c.things.Add(new Vector3(p.x, CivStyles.ThingRoom, p.z));
+                if (which++ == 0) (c.statueAt, c.statueYaw) = (p + Vector3.up * 0.9f, yaw + 180f);
+            }
+        }
+
+        /// Their creature in stone, twice as tall as they are. (Made when somebody has a look at the city: then one of them is there to be its model.)
+        public void Statue(City c, FarBody model)
+        {
+            if (c.statue != null || c.things.Count == 0 || c.body == null) return;
+            var m = model.Standing;
+            if (m == null) return;
+            var b = m.bounds;
+            float size = Mathf.Min(2.6f / Mathf.Max(0.2f, b.size.y), 2.9f / Mathf.Max(0.2f, Mathf.Max(b.size.x, b.size.z)));
+            var w = new Works();
+            w.at = Matrix4x4.TRS(new Vector3(-b.center.x, -b.min.y, -b.center.z) * size, Quaternion.identity, Vector3.one * size);
+            w.Of(Craft.Kind.Stone, Color.Lerp(new Color(0.74f, 0.7f, 0.66f), colours[c.first], 0.1f)).Whole(m);
+            c.statue = Put(c.body, "Statue of the " + peoples[c.first], Keep(w.Build("statue")));
+            c.statue.SetPositionAndRotation(c.statueAt, Quaternion.Euler(0f, c.statueYaw, 0f));
+        }
+
+        /// What only counts near by: the lamps light up what is round them, and smoke comes out of the chimneys.
+        public void Near(City c, float dt, float night, LandLook look, Vector3 focus, bool lights = true)
+        {
+            if (c.real) return;
+            if (lights && ((nextLamps -= dt) <= 0f || litFor != c))
+            {
+                (nextLamps, litFor) = (0.4f, c);
+                shine.Clear();
+                if (night > 0.02f)
+                {
+                    float Far(Vector3 p) => (p.x - focus.x) * (p.x - focus.x) + (p.z - focus.z) * (p.z - focus.z);
+                    c.lamps.Sort((p, q) => Far(p).CompareTo(Far(q)));
+                    foreach (var p in c.lamps) { if (shine.Count == Firelight.Room) break; shine.Add(new Vector4(p.x, p.y, p.z, 8.5f)); }
+                }
+                Firelight.Lamps(shine, night, Firelight.Room, 0.95f);
+            }
+            if (look == null || dt <= 0f) return;
+            foreach (var p in c.chimneys)
+                if (look.puffs.R(0f, 1f) < dt * 0.6f)
+                    look.puffs.Add(p, Vector3.up * look.puffs.R(1.1f, 1.7f) + LandLook.Wind * look.puffs.R(0.9f, 1.5f), look.puffs.R(3f, 4.4f), 0.18f, look.puffs.R(0.7f, 1.05f), Color.Lerp(new Color(0.94f, 0.9f, 0.92f, 0.2f), new Color(0.62f, 0.56f, 0.72f, 0.1f), night));
+        }
+        readonly List<Vector4> shine = new List<Vector4>();
+        float nextLamps;
+        City litFor;
 
         /// One building: footings on the slope, walls, a roof in the city's colour, a door, and windows that are lit at night.
         void House(Works w, City c, IslandCopy isle, Vector3 at, float turn, float big, int shape, Color main, Color second, Color walls, System.Random dice)
@@ -300,7 +411,23 @@ namespace Spork.ModernWarStage
             if (low < 0.5f || high - low > 3.2f) return;
             c.houses.Add(new Vector3(c.at.x + at.x, big * 1.2f, c.at.z + at.z));
             w.at = Matrix4x4.TRS(new Vector3(at.x, high + 0.15f - c.at.y, at.z), Quaternion.Euler(0f, turn, 0f), Vector3.one);
-            CityBuildings.House(w, shape, big, high - low + 0.9f, new CityBuildings.Colours { main = main, second = second, walls = walls, accent = CityBuildings.Colours.Against(main) });
+            var own = Own(main, second, walls);
+            float foot = high - low + 0.9f;
+            bool hall = shape == 4;
+            if (c.first == 0) CityBuildings.House(w, shape, big, foot, own);
+            else if (hall) CivStyles.Hall(w, StyleOf(c), foot, own);
+            else
+            {
+                // (Not every roof has quite the same colour, but one sees whose city it is.)
+                int number = c.houses.Count;
+                own.main = Color.Lerp(main, number % 3 == 1 ? new Color(0.97f, 0.92f, 0.8f) : number % 3 == 2 ? new Color(0.16f, 0.16f, 0.36f) : main, 0.17f);
+                float up = CivStyles.House(w, StyleOf(c), shape, big * 0.94f, foot, own);
+                if (number % 2 == 0 && !(StyleOf(c) is CivStyles.Style.Caps or CivStyles.Style.Shells or CivStyles.Style.Buds or CivStyles.Style.Lanterns)) c.chimneys.Add(new Vector3(c.at.x + at.x, high + 0.15f + up, c.at.z + at.z));
+                w.at = Matrix4x4.TRS(new Vector3(at.x, high + 0.15f - c.at.y, at.z), Quaternion.Euler(0f, turn, 0f) * Quaternion.Euler(0f, number % 2 == 0 ? 52f : -52f, 0f), Vector3.one) * Matrix4x4.Translate(Vector3.forward * big * 1.5f);
+                var g = w.at.GetColumn(3);
+                float ground = isle.Height(c.at.x + g.x, c.at.z + g.z) - c.at.y;
+                if (Mathf.Abs(ground - g.y) < 1f) { w.at = Matrix4x4.Translate(Vector3.up * (ground - g.y)) * w.at; CivStyles.Garden(w, number * 7 + c.index, own); }
+            }
             w.at = Matrix4x4.identity;
         }
 

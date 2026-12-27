@@ -62,10 +62,20 @@ namespace Spork.ModernWarStage
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
-        static void Window(Works w, Vector3 p, float yaw, float size = 0.55f)
+        /// When a window at this place goes on in the evening (see Works.late).
+        public static float Late(Works w, Vector3 p)
+        {
+            p = w.at.MultiplyPoint3x4(p);
+            float h = Mathf.Repeat(Mathf.Sin(Mathf.Round(p.x * 8f) * 12.9898f + Mathf.Round(p.y * 8f) * 37.719f + Mathf.Round(p.z * 8f) * 78.233f) * 4375.85f, 1f);
+            return 0.01f + h * 0.485f;
+        }
+
+        public static void Window(Works w, Vector3 p, float yaw, float size = 0.55f)
         {
             w.Of(Craft.Kind.Wood, Door_).Box(p + Quaternion.Euler(0f, yaw, 0f) * Vector3.back * 0.03f + Vector3.down * 0.07f, size + 0.16f, size * 1.25f + 0.14f, 0.12f, yaw);
+            w.late = Late(w, p);
             w.Of(Craft.Kind.Painted, Lit, true).Box(p, size, size * 1.25f, 0.12f, yaw);
+            w.late = 0f;
         }
 
         static void Door(Works w, float z, float size = 1f)
@@ -412,7 +422,7 @@ namespace Spork.ModernWarStage
         }
 
         /// A roof with two slopes of tiles over a gable, its ridge along z: boards along the edges, and round tiles on the ridge.
-        static void Saddle(Works w, Vector3 foot, float wide, float high, float deep, Color roof, Color gable, Color trim)
+        public static void Saddle(Works w, Vector3 foot, float wide, float high, float deep, Color roof, Color gable, Color trim)
         {
             float x = wide * 0.5f, z = deep * 0.5f, inner = z - 0.22f;
             var m = foot + Vector3.up * high * 0.3f;

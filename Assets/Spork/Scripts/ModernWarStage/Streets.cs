@@ -26,6 +26,9 @@ namespace Spork.ModernWarStage
         public int given;
         public readonly Vector3 mid;
         readonly IslandCopy isle;
+        /// How far the square reaches, and the colours of the stones and kerbs, where others have built.
+        public float rim = Square;
+        public Color paved = Paved, edge = Edge;
 
         public Streets(Vector3 middle, IslandCopy land) => (mid, isle) = (middle, land);
 
@@ -194,7 +197,7 @@ namespace Spork.ModernWarStage
             var way = s.way;
             // (A hair higher than the one it comes from, or the two would flicker.)
             float up = Above + (number % 5 + 1) * 0.004f;
-            w.Of(Works.Cobbles, Paved);
+            w.Of(Works.Cobbles, paved);
             void Four(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { w.Flat(under, a, b, c); w.Flat(under, a, c, d); }
             var on = new Vector2[3];
             // (Rows of stones lie across the street, wherever it goes.)
@@ -222,7 +225,7 @@ namespace Spork.ModernWarStage
             }
             if (bare) return;
             // Kerbs, where no other street comes in.
-            w.Of(Craft.Kind.Stone, Edge);
+            w.Of(Craft.Kind.Stone, edge);
             foreach (float e in new[] { -1f, 1f })
                 for (int i = 0; i + 1 < way.Length; i++)
                 {
@@ -237,7 +240,7 @@ namespace Spork.ModernWarStage
         /// No other street (nor the square) is there.
         public bool Free(Vector3 p, int but = -2)
         {
-            if (Far(p, mid) < Square) return false;
+            if (Far(p, mid) < rim) return false;
             for (int s = 0; s < all.Count; s++)
             {
                 if (s == but) continue;

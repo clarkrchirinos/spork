@@ -327,10 +327,11 @@ namespace Spork.EditorTools
                 t.trips = 3f;
                 g.Shells = 5000;
                 Say(Mathf.Abs(Winning.Traded(t, third) - 0.5f) < 0.01f && Winning.Fought(t) < 0.01f, "half way by trade");
-                var army = LandAt(g, t, 7);
+                // (The strongest of all, with aircraft among its guards: seven of them only sometimes do it.)
+                var army = LandAt(g, t, 10);
                 Say(third.war, "then you come with weapons");
                 float took = Storm(g, t, army);
-                Say(t.Owner == 0 && CityMoney.Feeling(t.content) == 0, $"and take it in {took:0} s. Its people are gloomy");
+                Say(t.Owner == 0 && CityMoney.Feeling(t.content) == 0, $"and take it in {took:0} s. Its people are {CityMoney.Feels[CityMoney.Feeling(t.content)]} ({t.content:0.00}), it is owned by {t.Owner}");
 
                 // Half war, then friends.
                 var last = cs.all.First(c => c.character == Character.Trading && !c.war && cs.Cities(c.id) > 0);

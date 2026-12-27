@@ -19,7 +19,7 @@ namespace Spork.EditorTools
         const string ModernScenePath = Root + "/Scenes/ModernWarStage.unity";
 
         /// Runs the checks of the modern war stage's sea and its pictures, in one go.
-        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernStart, CheckCityWork, CheckModernSaves, CheckDesigns, CheckVehicles, CheckVehicleFights, CheckBoatDesigns, CheckSeaWays, CheckFerries, CheckSeaTowns, CheckLosing, CheckCivDeal, CheckCivsAlone, CheckCivs, CheckThreeWays, CheckNewCities, CheckModernSpeed, RenderModernPreviews, RenderCityPreviews, RenderVehiclePreviews, RenderBoatPreviews, RenderRivalPreviews });
+        public static void CheckModern() => RunChecks(new System.Action[] { CheckSeaWorld, CheckModernStage, CheckModernStart, CheckCityWork, CheckModernSaves, CheckDesigns, CheckVehicles, CheckVehicleFights, CheckBoatDesigns, CheckSeaWays, CheckFerries, CheckSeaTowns, CheckLosing, CheckCivDeal, CheckCivsAlone, CheckCivs, CheckThreeWays, CheckNewCities, CheckAirDesigns, CheckFlying, CheckAirFights, CheckHouseDesigns, CheckHouseMaker, CheckModernSpeed, RenderModernPreviews, RenderCityPreviews, RenderVehiclePreviews, RenderBoatPreviews, RenderRivalPreviews, RenderAirPreviews, RenderHousePreviews });
 
         /// Makes the modern war stage's scene: a camera, the sun, and the stage itself (which builds everything else when it starts).
         [MenuItem("Spork/Build Modern War Stage")]
@@ -293,6 +293,14 @@ namespace Spork.EditorTools
                     v.most = v.strength = 1e6f;
                     v.Send(Vehicle.Order.Go, land.Snap(g.city.at - (spot - g.city.at) * 1.5f, 0));
                 }
+                // Six aircraft over them, and every other building somebody's own design.
+                for (int i = 0; i < Fleet.MostAir; i++)
+                {
+                    var v = g.fleet.Add(g.data.modern.aircraft[i % 3], g.city.at + Quaternion.Euler(0f, i * 60f, 0f) * Vector3.forward * 25f, 0f, 0);
+                    v.most = v.strength = 1e6f;
+                }
+                int k_ = 0;
+                foreach (var b in g.city.buildings.ToList()) if (HouseDesign.Can(b.kind) && k_++ % 2 == 0) g.city.Again(b, HouseDesign.Surprise(b.kind, new System.Random(k_), p => true, g.Colour), 1f);
                 Say(load < 6000, $"loads in {load:0} ms (at most 6000)");
                 foreach (var (name, at, far) in ModernSpots(g))
                 {

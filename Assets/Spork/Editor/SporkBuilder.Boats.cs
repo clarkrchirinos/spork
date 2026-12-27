@@ -362,7 +362,7 @@ namespace Spork.EditorTools
             return all;
         }
 
-        /// They break the towers, then the hall, and stay until the flag is up. Gives back how long it took.
+        /// They break the towers, then the hall, and stay until the flag is up. Gives back how long it took. (Whoever flies or swims is left to those that can reach it.)
         static float Storm(ModernWarGame g, ModernWarStage.Town t, List<Vehicle> who, float most = 420f)
         {
             float time = 0f;
@@ -370,7 +370,7 @@ namespace Spork.EditorTools
             while (time < most && t.Owner != 0 && who.Any(v => v.Alive))
             {
                 var us = who.FindAll(v => v.Alive);
-                Target next = t.guards.Where(v => v.Stands && !v.Boat && Flat(v.at, t.At) < 60f).OrderBy(v => Flat(v.at, us[0].at)).FirstOrDefault<Target>() ?? t.towers.Where(x => x.Stands).OrderBy(x => Flat(x.at, us[0].at)).FirstOrDefault<Target>() ?? (g.towns.HallOf(t).Stands ? g.towns.HallOf(t) : null);
+                Target next = t.guards.Where(v => v.Stands && v.Land && Flat(v.at, t.At) < 60f).OrderBy(v => Flat(v.at, us[0].at)).FirstOrDefault<Target>() ?? t.towers.Where(x => x.Stands).OrderBy(x => Flat(x.at, us[0].at)).FirstOrDefault<Target>() ?? (g.towns.HallOf(t).Stands ? g.towns.HallOf(t) : null);
                 if (next != null) { g.fleet.Attack(us, next); time += Follow(g, 60f, () => !next.Stands || !who.Any(v => v.Alive), ref trouble); }
                 else { g.fleet.Send(us, t.At + Vector3.back * 14f); time += Follow(g, 12f, () => t.Owner == 0, ref trouble); }
             }
@@ -409,7 +409,7 @@ namespace Spork.EditorTools
                 many.AddRange(LandAt(g, weak, 1, 1));
                 float took = Storm(g, weak, many);
                 Say(weak.Owner == 0 && took < 400f, $"six take it in {took:0} s, {many.Count(v => v.Alive)} are left: " + g.hud.events.Last);
-                Say(g.Shells > shells + 60f && g.data.modern.parts.Count == parts + 2 && f.Crews == Mathf.Min(Fleet.Most, crews + 2) && g.ShellsADay() > day, $"for that there are {g.Shells - shells:0} shells, 2 parts, {f.Crews} crews instead of {crews}, and {g.ShellsADay()} shells a day instead of {day}");
+                Say(g.Shells > shells + 60f && g.data.modern.parts.Count == parts + 4 && g.data.modern.parts.Skip(parts).Count(p => HouseParts.Of(p) != null) == 2 && f.Crews == Mathf.Min(Fleet.Most, crews + 2) && g.ShellsADay() > day, $"for that there are {g.Shells - shells:0} shells, 2 parts for vehicles and 2 for buildings, {f.Crews} crews instead of {crews}, and {g.ShellsADay()} shells a day instead of {day}");
                 Say(weak.place.owner == 0 && weak.place.flies == 0 && CityMoney.Feeling(weak.content) == 0 && weak.place.houses.Count > 0, "your flag is up, its houses stay, and its people are gloomy");
                 g.Step(0.1f);
                 float before = weak.content;

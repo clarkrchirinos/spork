@@ -209,6 +209,7 @@ namespace Spork.ModernWarStage
         {
             var puffs = game.look.puffs;
             at.y = 0.1f;
+            if (size > 1f) game.sounds.War(null, at, 0.4f, 0.12f, "Splash");
             for (int i = 0; i < 6; i++) puffs.Add(at + Turn() * Vector3.forward * R(0f, 0.35f) * size, Turn() * Vector3.forward * R(0.2f, 0.9f) * size + Vector3.up * R(1.6f, 3f) * Mathf.Sqrt(size), R(0.6f, 1.1f), 0.16f * size, R(0.35f, 0.6f) * size, White, 5f);
             puffs.Add(at, Vector3.zero, 1.6f, 0.4f * size, 1.7f * size, new Color(0.94f, 0.98f, 1f, 0.28f));
         }
@@ -236,6 +237,7 @@ namespace Spork.ModernWarStage
         /// A boat goes down slowly, with everything on it. (Its crew swims home.)
         void Sink(Vehicle v)
         {
+            game.sounds.War(null, v.at, 0.5f, 0.5f, "Sinking");
             foreach (var c in v.cargo.ToList())
             {
                 c.strength = 0f;

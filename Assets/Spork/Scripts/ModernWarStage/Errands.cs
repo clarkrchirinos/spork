@@ -97,6 +97,7 @@ namespace Spork.ModernWarStage
             e.stage = 3;
             int shells = Brings(e.town, e.home);
             game.Shells += shells;
+            if (e.v.Boat) game.sounds.War(null, e.v.at, 0.3f, 4f, "Bell");
             c.shells += shells * 0.5f;
             Did(Deed.Trade, c.id);
             float before = e.town.trips;
@@ -225,6 +226,7 @@ namespace Spork.ModernWarStage
             c.changed = true;
             pennants.Lay();
             game.sounds.War("Won", place.at, 0.6f, 1f);
+            game.sounds.War(null, place.at, 0.5f, 1f, "FlagUp");
             game.sounds.War("Cheer", place.at, 0.5f, 1f);
             game.hud.events.Add($"<b>{place.called}</b> is founded: your new city! Look at it, and build streets and houses as at home.", 24f, false, place.at);
             game.autoSave.Soon();

@@ -423,7 +423,7 @@ namespace Spork.ModernWarStage
             if (t > 1.2f && Puff.R(0f, 1f) < dt * Mathf.Lerp(6f, 55f, loud))
                 Puff.Add(mouth, room.root.TransformDirection(V(0.75f, 1.05f, 0.05f)) * Mathf.Lerp(0.25f, 1.7f, loud) + new Vector3(Puff.R(-0.08f, 0.08f), 0f, Puff.R(-0.08f, 0.08f)), Mathf.Lerp(0.5f, 0.95f, loud), Mathf.Lerp(0.02f, 0.035f, loud), Mathf.Lerp(0.09f, 0.3f, loud), new Color(0.97f, 0.96f, 0.95f, Mathf.Lerp(0.5f, 0.85f, loud)), 0f, 0.45f);
             if (done == 0 && t > 0.95f) { done = 1; Play("Jar", 0.2f); }
-            if (done == 1 && t >= Whistle - 0.2f) { done = 2; Play("Fizz", 0.22f, 4f); }
+            if (done == 1 && t >= Whistle - 0.2f) { done = 2; game.sounds.War("Fizz", game.cam.transform.position, 0.22f, 4f, "Kettle"); }
             float near = Smooth(t / 4.5f), wide_ = Smooth(Part(t, Whistle - 0.1f, Whistle + 0.5f));
             Look(Vector3.Lerp(V(-0.42f, 1.42f, 1.55f), V(-0.16f, 1.3f, 1.42f), near) + V(0f, 0.05f, 0.24f) * wide_ + V(shake * 0.3f, 0f, 0f), On + V(0.03f, Mathf.Lerp(0.27f, 0.36f, wide_), 0f));
             Firelight.Shine(At(On + V(0.1f, 0.55f, 0.6f)), 5f, new Color(1f, 0.66f, 0.34f) * (1.9f + 0.25f * Mathf.Sin(all * 13f) + 0.4f * loud));

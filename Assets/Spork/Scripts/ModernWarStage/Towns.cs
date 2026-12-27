@@ -233,6 +233,7 @@ namespace Spork.ModernWarStage
             {
                 if (t.isle != isle || t.whole) continue;
                 round.AddRange(t.place.houses);
+                round.AddRange(t.place.things);
                 foreach (var f in t.towers) if (f.Stands) round.Add(new Vector3(f.at.x, f.room, f.at.z));
                 roads.Add(new Vector3(t.At.x, 8f, t.At.z));
                 roads.AddRange(t.place.roads);
@@ -477,6 +478,7 @@ namespace Spork.ModernWarStage
             game.sounds.War(side == 0 ? "Won" : "Alarm", side == 0 ? t.At : game.cam.transform.position, 0.6f, 1f);
             if (side == 0)
             {
+                game.sounds.War(null, t.At, 0.5f, 1f, "FlagUp");
                 game.sounds.War("Cheer", t.At, 0.5f, 1f);
                 if (t.whole) { t.city.content = 0.35f; game.hud.events.Add($"<b>{(t.First ? "Your city" : t.Name)} is yours again!</b> Its people come out of their homes and wave.", 20f); }
                 else

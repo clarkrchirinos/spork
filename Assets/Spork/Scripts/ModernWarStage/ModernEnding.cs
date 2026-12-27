@@ -266,7 +266,7 @@ namespace Spork.ModernWarStage
             card.gameObject.SetActive(false);
             music = gameObject.AddComponent<CreatorMusic>();
             music.Build(MenuSounds.TuneName, 0.45f);
-            music.isOpen = () => !over;
+            music.isOpen = () => !over && !game.air.Has("Music/Stars");
         }
 
         void ShowCard()
@@ -425,7 +425,7 @@ namespace Spork.ModernWarStage
         {
             Ship.Burn(power, all, dt, game.cam, back);
             Firelight.Shine(Ship.transform.position + Vector3.up * -0.5f, 26f, new Color(1f, 0.6f, 0.28f) * (2.6f * power * (1f + 0.08f * Mathf.Sin(all * 21f))));
-            if (power > 0.1f && shot < Shot.Sea) Play("Volcano", game.cam.transform.position + game.cam.transform.forward * 60f, 0.3f * power, 5f);
+            if (power > 0.1f && shot < Shot.Sea) game.sounds.War("Volcano", game.cam.transform.position + game.cam.transform.forward * 60f, 0.3f * power, CityAir.find("Liftoff") != null ? 60f : 5f, "Liftoff");
         }
 
         void Fly(Vector3 at, Vector3 way, float nose, float roll)

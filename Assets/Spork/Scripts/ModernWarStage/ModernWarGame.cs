@@ -46,6 +46,8 @@ namespace Spork.ModernWarStage
         City here;
         /// The city you are looking at: what the bar at the bottom and the panel at the top left are about.
         public City Here => here != null ? here : city;
+        /// The middle of the city the camera is at, whoever it belongs to.
+        public Vector3 HereAt => crowded != null ? crowded.at : Here.at;
         public Townsfolk folk;
         /// The people of another city, while you look at it.
         Townsfolk crowd;
@@ -55,6 +57,7 @@ namespace Spork.ModernWarStage
         public Civs civs;
         public CityTools tools;
         public CitySounds sounds;
+        public CityAir air;
         public Fleet fleet;
         public Raids raids;
         public Towns towns;
@@ -157,6 +160,8 @@ namespace Spork.ModernWarStage
             folk = Townsfolk.Make(city, data.creature, world.Height);
             sounds = new GameObject("City sounds").AddComponent<CitySounds>();
             sounds.Init(cam);
+            air = new GameObject("City air").AddComponent<CityAir>();
+            air.Init(this);
             foreach (var c in cities) Watch(c);
             orders = VehicleOrders.Make(this);
             fleet = Fleet.Make(this);
@@ -401,6 +406,22 @@ namespace Spork.ModernWarStage
                 crowd = near.whole ? Townsfolk.Make(near.city, data.creature, world.Height) : Townsfolk.Of(near.place, near.isle, pretend.CreatureOf(near.place.first), world.Height);
             }
             crowd.Step(dt, eye);
+            if (crowded.statue == null && crowd.all.Count > 0)
+            {
+                if (crowd.model) pretend.Statue(crowded, crowd.all[0].far);
+                else
+                {
+                    // (Your people walk about there, but the statue is of those who built the city.)
+                    var go = new GameObject("model");
+                    var body = go.AddComponent<Creature.CreatureBody>();
+                    body.Build(crowded.first == 0 ? data.creature : pretend.CreatureOf(crowded.first));
+                    var far = go.AddComponent<FarBody>();
+                    far.Init(body);
+                    pretend.Statue(crowded, far);
+                    CellAssets.Kill(go);
+                }
+            }
+            pretend.Near(crowded, dt, day.Night, look, view.focus, Here.old != crowded);
         }
 
         /// Shells a day of all your cities together.
@@ -543,6 +564,7 @@ namespace Spork.ModernWarStage
 
         public void Step(float dt)
         {
+            air.Step(dt);
             if (Telling) { sounds.Step(dt); opening.Step(dt); return; }
             if (Flying) { sounds.Step(dt); ending.Step(dt); return; }
             if (Making) { if (maker != null && maker.IsOpen) maker.Step(dt); else houseMaker.Step(dt); sounds.Step(dt); return; }
@@ -589,6 +611,7 @@ namespace Spork.ModernWarStage
             foreach (var c in cities)
             {
                 bool near = c == Here;
+                c.elsewhere = crowd != null && crowded != null && !crowded.real && !(c.old == crowded);
                 if (near || (c.at - view.focus).sqrMagnitude < 260f * 260f) c.Step(dt, day.Night, look, view.focus, near);
                 if (c.isle != world.Yours) c.Keep(look, view.focus);
             }

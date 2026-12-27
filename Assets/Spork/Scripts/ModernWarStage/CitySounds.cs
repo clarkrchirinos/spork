@@ -49,8 +49,11 @@ namespace Spork.ModernWarStage
         readonly System.Collections.Generic.Dictionary<string, (AudioClip clip, float next)> war = new System.Collections.Generic.Dictionary<string, (AudioClip, float)>();
 
         /// One of the war stage. pause: the same one is not heard again before that.
-        public void War(string name, Vector3 at, float loud, float pause)
+        /// better: a sound made for this stage, played instead as soon as the user has picked one (Sounds/Modern).
+        public void War(string name, Vector3 at, float loud, float pause, string better = null)
         {
+            if (better != null && New(better, at, loud, pause)) return;
+            if (name == null) return;
             if (!war.TryGetValue(name, out var w)) w.clip = Resources.Load<AudioClip>(name == "Horn" ? "Sounds/GiantHorn" : "Sounds/War/" + name);
             float hear = Mathf.InverseLerp(Silent, Near, (cam.transform.position - at).magnitude);
             if (w.clip != null && hear > 0f && clock >= w.next)
@@ -64,6 +67,25 @@ namespace Spork.ModernWarStage
                 played++;
             }
             war[name] = w;
+        }
+
+        readonly System.Collections.Generic.Dictionary<string, (AudioClip clip, float next)> made = new System.Collections.Generic.Dictionary<string, (AudioClip, float)>();
+
+        /// One made for this stage. false: there is none (yet).
+        bool New(string name, Vector3 at, float loud, float pause)
+        {
+            if (!made.TryGetValue(name, out var w)) made[name] = w = (CityAir.find(name), 0f);
+            if (w.clip == null) return false;
+            float hear = Mathf.InverseLerp(Silent, Near, (cam.transform.position - at).magnitude);
+            if (hear <= 0f || clock < w.next) return true;
+            made[name] = (w.clip, clock + pause);
+            var v = voices[turn++ % voices.Length];
+            v.clip = w.clip;
+            v.volume = loud * 0.6f * hear * GameSettings.Effects;
+            v.pitch = Random.Range(0.95f, 1.05f);
+            if (Application.isPlaying) v.Play();
+            played++;
+            return true;
         }
 
         public void Begin(Vector3 at) => Play(poles, at, 1f, 0.2f);

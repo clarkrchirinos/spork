@@ -110,13 +110,13 @@ namespace Spork.ModernWarStage
                     v.body.Kick(0.32f);
                     sparks.Flash(from, way, 4f);
                     for (int i = 0; i < 4; i++) puffs.Add(from + way * 0.3f * i, way * R(0.8f, 2.4f) + Vector3.up * 0.5f, R(0.6f, 1.1f), 0.18f, R(0.45f, 0.8f), new Color(0.93f, 0.89f, 0.88f, 0.5f));
-                    game.sounds.War("Biggun", v.at, 0.5f, 0.15f);
+                    game.sounds.War("Biggun", v.at, 0.5f, 0.15f, "Thrower");
                     break;
                 case Arm.Rattler:
                     shots.Fire(Arm.Rattler, from, t, v.n.hit, v, wide || R(0f, 1f) < 0.12f, 44f);
                     v.body.Kick(0.05f);
                     sparks.Flash(from, way, 1.7f);
-                    game.sounds.War("Fast", v.at, 0.28f, 0.16f);
+                    game.sounds.War("Fast", v.at, 0.28f, 0.16f, "Rattler");
                     break;
                 case Arm.Net:
                     shots.Fire(Arm.Net, from, t, v.n.hit, v, wide, 19f);
@@ -131,7 +131,7 @@ namespace Spork.ModernWarStage
                 case Arm.Horn:
                     Rings(from, way);
                     v.body.Kick(0.12f);
-                    game.sounds.War("Horn", v.at, 0.22f, 2.4f);
+                    game.sounds.War("Horn", v.at, 0.22f, 2.4f, "Toot");
                     foreach (var o in Targets()) if (o is Vehicle u && u.Stands && Against(v, u) && u.Far(v.at) <= v.n.reach && Vector3.Angle(way, u.Middle - from) < 40f) Move(u, v.n.hit);
                     break;
                 case Arm.Smoke:
@@ -153,7 +153,7 @@ namespace Spork.ModernWarStage
             if (v.n.arm == Arm.Gifts) { shots.Fire(Arm.Gifts, from, hall, 0f, v, false, 17f); game.sounds.War("Throw", v.at, 0.3f, 0.2f); return; }
             Rings(from, way);
             v.body.Kick(0.12f);
-            game.sounds.War("Horn", v.at, 0.2f, 6f);
+            game.sounds.War("Horn", v.at, 0.2f, 6f, "Toot");
             sparks.Glint(hall.At + Turn() * Vector3.forward * R(5f, 9f) + Vector3.up * 2.5f, 0.9f, new Color(1f, 0.8f, 0.5f));
         }
 

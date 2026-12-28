@@ -483,9 +483,9 @@ namespace Spork.EditorTools
                 var logoPic = new Texture2D(2, 2);
                 logoPic.LoadImage(File.ReadAllBytes(MenuArtDir + "/Logo.png"));
                 Expect("the O in the title is empty", logoPic.GetPixel((int)Logo.Middle.x, (int)Logo.Middle.y).a < 0.3f && menu.title.transform.childCount == 0);
-                Expect("the game is called Wild Form", Application.productName == "Wild Form");
+                Expect("the game is called Odd Form", Application.productName == "Odd Form");
                 // Saves from when it was called Spork come along, once, and never over a newer one.
-                string moving = Path.GetFullPath("Logs/test-move"), was = moving + "/Spork", now = moving + "/Wild Form";
+                string moving = Path.GetFullPath("Logs/test-move"), was = moving + "/Spork", now = moving + "/Odd Form";
                 if (Directory.Exists(moving)) Directory.Delete(moving, true);
                 Directory.CreateDirectory(was);
                 File.WriteAllText(was + "/" + Spork.Gameplay.SaveGame.FileName, "old");

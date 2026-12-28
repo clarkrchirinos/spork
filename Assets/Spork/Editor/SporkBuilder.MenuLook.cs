@@ -249,7 +249,7 @@ namespace Spork.EditorTools
             }
         }
 
-        /// WILD FORM in fat, glossy letters, one word above the other, and the M has a curly tail.
+        /// ODD FORM in fat, glossy letters, one word above the other, and the M has a curly tail.
         static void PaintLogo()
         {
             const int W = Logo.Width, H = Logo.Height;
@@ -315,16 +315,16 @@ namespace Spork.EditorTools
             }
             // How far the second word is below the first, in letters.
             const float Below = 1.254f;
-            // WILD, over FORM. (Every place is seen from the middle of the O.)
-            var Wi = Letter(-0.106f, Below + 0.03f, -4f);
-            Wi.Add(Line(Fat, -0.56f, 0.46f, -0.3f, -0.47f, 0f, 0.2f, 0.3f, -0.47f, 0.56f, 0.46f));
-            Letter(0.78f, Below, 3f).Add(Stem());
-            var L = Letter(1.106f, Below + 0.03f, -2f);
-            L.Add(Stem());
-            L.Add(Line(Fat, 0f, -0.47f, 0.38f, -0.47f));
-            var D0 = Letter(1.812f, Below, 3f);
-            D0.Add(Stem());
-            D0.Add(Bowl(0.1f, 0f, 0.42f, 0.465f));
+            // ODD, over FORM. (Every place is seen from the middle of the O in FORM.)
+            Letter(-0.27f, Below + 0.03f, -4f).Add(Arc(0f, 0f, 0.46f, 0.47f, 0f, 360f));
+            void BigD(float x, float y, float turn)
+            {
+                var D = Letter(x, y, turn);
+                D.Add(Stem());
+                D.Add(Bowl(0.1f, 0f, 0.42f, 0.465f));
+            }
+            BigD(0.516f, Below, 3f);
+            BigD(1.362f, Below + 0.03f, -2f);
             var F = Letter(-1.166f, 0.03f, -4f);
             F.Add(Stem());
             F.Add(Line(Fat, 0f, 0.46f, 0.38f, 0.46f));

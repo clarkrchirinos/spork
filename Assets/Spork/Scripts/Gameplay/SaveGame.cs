@@ -55,8 +55,8 @@ namespace Spork.Gameplay
         public static string pathOverride;
         public static string FilePath => pathOverride ?? System.IO.Path.Combine(Application.persistentDataPath, FileName);
 
-        /// The game was called Spork first, and Odd Breed for a day, and Unity keeps a player's files in a folder with the game's name.
-        static readonly string[] OldNames = { "Odd Breed", "Spork" };
+        /// The game was called Spork first, then Odd Breed and Wild Form for a day each, and Unity keeps a player's files in a folder with the game's name.
+        static readonly string[] OldNames = { "Wild Form", "Odd Breed", "Spork" };
 
         /// Brings the saves (and what the player designed) along from the folder of an old name (the last one first), once. The old files stay there.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

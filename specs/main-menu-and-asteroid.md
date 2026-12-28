@@ -1,5 +1,7 @@
 # Main menu and asteroid cutscene
 
+**The game is called Odd Breed** (the user, 2026-12-27; it was Spork before). The title is "ODD BREED" in plain glossy yellow letters. The code, folders and save file keep the old name; saves from the old name are brought along at the first start.
+
 The game now opens on a main menu instead of dropping straight into the new-game screen. **New Game** plays a short cutscene: an asteroid crashes into an ocean, sinks, cracks open, and the first cell wiggles out. Then the new-game screen opens as it does today.
 
 ## Decisions (from the interview)
@@ -21,7 +23,7 @@ The game now opens on a main menu instead of dropping straight into the new-game
 
 ### Main menu
 - A solar system fills the middle-right: a boiling sun, five round, lit, turning planets of different kinds on glowing paths, a belt of rocks, a comet now and then, and stars and coloured space clouds behind. The third planet is home, with the seas and lands of the user's drawing.
-- The title logo is at the top-left: glossy letters, a K that stands on a spork, and a living cell in the O whose eyes follow the mouse and blink. The buttons are in a column below it, glossy, and swell when the mouse is over them.
+- The title logo, ODD BREED, is at the top-left in glossy letters, one word above the other. The buttons are in a column below it, glossy, and swell when the mouse is over them.
 - Calm space music plays at the chosen volume.
 - **New Game** fades to black and starts the cutscene.
 - **Continue** is greyed out, and hovering it says "Coming soon".

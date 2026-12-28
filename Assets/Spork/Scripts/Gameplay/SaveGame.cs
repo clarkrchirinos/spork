@@ -55,6 +55,43 @@ namespace Spork.Gameplay
         public static string pathOverride;
         public static string FilePath => pathOverride ?? System.IO.Path.Combine(Application.persistentDataPath, FileName);
 
+        /// The game was called Spork first, and Unity keeps a player's files in a folder with the game's name.
+        const string OldName = "Spork";
+
+        /// Brings the saves (and what the player designed) along from the folder of the old name, once. The old files stay there.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void BringOldSaves()
+        {
+            if (pathOverride != null || Application.isBatchMode) return;
+            var here = Application.persistentDataPath;
+            CopyMissing(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(here) ?? "", OldName), here);
+        }
+
+        /// Copies the game's files from one folder to another, but only when there is no saved game yet in the other. Returns how many.
+        public static int CopyMissing(string from, string to)
+        {
+            int copied = 0;
+            try
+            {
+                if (!System.IO.Directory.Exists(from) || System.IO.File.Exists(System.IO.Path.Combine(to, FileName))) return 0;
+                System.IO.Directory.CreateDirectory(to);
+                foreach (var file in System.IO.Directory.GetFiles(from))
+                {
+                    var name = System.IO.Path.GetFileName(file);
+                    var there = System.IO.Path.Combine(to, name);
+                    // (Not Unity's own log files, nor half-written ones.)
+                    if (name.EndsWith(".log") || name.EndsWith(".tmp") || System.IO.File.Exists(there)) continue;
+                    System.IO.File.Copy(file, there);
+                    copied++;
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Spork] couldn't bring the old saves along: " + e.Message);
+            }
+            return copied;
+        }
+
         /// A save the next stage to open should load (set by Continue).
         static SaveData pending;
 

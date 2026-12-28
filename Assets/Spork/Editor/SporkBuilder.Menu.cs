@@ -483,6 +483,20 @@ namespace Spork.EditorTools
                 var logoPic = new Texture2D(2, 2);
                 logoPic.LoadImage(File.ReadAllBytes(MenuArtDir + "/Logo.png"));
                 Expect("the O in the title is empty", logoPic.GetPixel((int)Logo.Middle.x, (int)Logo.Middle.y).a < 0.3f && menu.title.transform.childCount == 0);
+                Expect("the game is called Odd Breed", Application.productName == "Odd Breed");
+                // Saves from when it was called Spork come along, once, and never over a newer one.
+                string moving = Path.GetFullPath("Logs/test-move"), was = moving + "/Spork", now = moving + "/Odd Breed";
+                if (Directory.Exists(moving)) Directory.Delete(moving, true);
+                Directory.CreateDirectory(was);
+                File.WriteAllText(was + "/" + Spork.Gameplay.SaveGame.FileName, "old");
+                File.WriteAllText(was + "/" + Spork.Gameplay.SaveGame.FileName + ".bak", "older");
+                File.WriteAllText(was + "/Player.log", "log");
+                int came = Spork.Gameplay.SaveGame.CopyMissing(was, now);
+                Expect("old saves come along to the new name", came == 2 && File.ReadAllText(now + "/" + Spork.Gameplay.SaveGame.FileName) == "old"
+                    && File.Exists(was + "/" + Spork.Gameplay.SaveGame.FileName) && !File.Exists(now + "/Player.log"));
+                File.WriteAllText(now + "/" + Spork.Gameplay.SaveGame.FileName, "new");
+                Expect("but never over a newer save", Spork.Gameplay.SaveGame.CopyMissing(was, now) == 0 && File.ReadAllText(now + "/" + Spork.Gameplay.SaveGame.FileName) == "new");
+                Directory.Delete(moving, true);
                 var swayFrom = menu.title.transform.localRotation;
                 for (int i = 0; i < 30; i++) menu.title.Step(0.05f);
                 Expect("the title sways", Quaternion.Angle(swayFrom, menu.title.transform.localRotation) > 0.2f);

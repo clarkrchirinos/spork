@@ -1,6 +1,6 @@
 # Trailer
 
-A trailer for Spork, about 80 seconds, 1920x1080, 60 pictures a second, one normal `.mp4` with sound in `Logs/trailer/` (not in git).
+A trailer for the game (Odd Breed, called Spork at first), about 80 seconds, 1920x1080, 60 pictures a second, one normal `.mp4` with sound in `Logs/trailer/` (not in git).
 Everything in it is the real game: its scenes, its creatures, its own story scenes, filmed picture by picture. Nothing is drawn or made up for it.
 
 ## Idea
@@ -17,7 +17,7 @@ One creature, always the same teal, from a speck in a pool to a ship among the s
 | War | The powder blows up, a fleet by torchlight, towns with walls | |
 | Modern | Cities by day and night, vehicles, boats, planes, a city stormed | Build a world. |
 | The great ship | It lifts off, over the roofs, the island gets small, the curve of the world | Leave it. |
-| End | The Spork logo | |
+| End | The Odd Breed logo | |
 
 The exact cuts, on the beats of the music, are in `plans/trailer-cut.txt`, which the cutter reads.
 

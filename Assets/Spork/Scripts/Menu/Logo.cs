@@ -9,8 +9,8 @@ namespace Spork.Menu
         /// The logo picture: its size in pixels, how many of them one letter's height is, and where the middle of the O is.
         /// (The picture is painted from these same numbers.)
         public const int Width = 2048, Height = 1024;
-        public const float Letter = 425f;
-        public static readonly Vector2 Middle = new Vector2(1036f, 395f);
+        public const float Letter = 330f;
+        public static readonly Vector2 Middle = new Vector2(745f, 744f);
 
         RectTransform rt;
         Vector2 home;

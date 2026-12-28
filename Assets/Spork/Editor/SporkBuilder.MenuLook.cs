@@ -249,7 +249,7 @@ namespace Spork.EditorTools
             }
         }
 
-        /// SPORK in fat, glossy letters. The K stands on a spork.
+        /// ODD BREED in fat, glossy letters, one word above the other.
         static void PaintLogo()
         {
             const int W = Logo.Width, H = Logo.Height;
@@ -283,9 +283,6 @@ namespace Spork.EditorTools
                 return s;
             }
 
-            var S = Letter(-1.8f, 0f, -5f);
-            S.Add(Arc(0f, 0.235f, 0.25f, 0.235f, 28f, 270f));
-            S.Add(Arc(0f, -0.255f, 0.27f, 0.255f, 90f, -148f));
             // A bowl: from the stem out, round and back again, in one stroke.
             Stroke Bowl(float x, float y, float rx, float ry)
             {
@@ -298,26 +295,39 @@ namespace Spork.EditorTools
                 for (int i = 0; i < s.r.Length; i++) s.r[i] = Fat;
                 return s;
             }
-            var P = Letter(-1.21f, -0.02f, 3f);
-            P.Add(Line(Fat, 0f, -0.47f, 0f, 0.46f));
-            P.Add(Bowl(0.17f, 0.18f, 0.26f, 0.28f));
-            var O = Letter(0f, 0f, 0f);
-            O.Add(Arc(0f, 0f, 0.48f, 0.48f, 0f, 360f, Fat * 0.9f));
-            var R = Letter(0.81f, -0.01f, -3f);
-            R.Add(Line(Fat, 0f, -0.47f, 0f, 0.46f));
+            Stroke Stem() => Line(Fat, 0f, -0.47f, 0f, 0.46f);
+            void BigD(float x, float y, float turn)
+            {
+                var D = Letter(x, y, turn);
+                D.Add(Stem());
+                D.Add(Bowl(0.1f, 0f, 0.42f, 0.465f));
+            }
+            void BigE(float x, float y, float turn)
+            {
+                var E = Letter(x, y, turn);
+                E.Add(Stem());
+                E.Add(Line(Fat, 0f, 0.46f, 0.38f, 0.46f));
+                E.Add(Line(Fat, 0f, 0f, 0.31f, 0f));
+                E.Add(Line(Fat, 0f, -0.47f, 0.39f, -0.47f));
+            }
+            // How far the second word is below the first, in letters.
+            const float Below = 1.254f;
+            var O = Letter(0f, 0f, -4f);
+            O.Add(Arc(0f, 0f, 0.46f, 0.47f, 0f, 360f));
+            BigD(0.786f, -0.03f, 3f);
+            BigD(1.632f, 0f, -2f);
+            var B = Letter(-0.886f, -Below, -4f);
+            B.Add(Stem());
+            B.Add(Bowl(0.16f, 0.24f, 0.21f, 0.22f));
+            B.Add(Bowl(0.18f, -0.225f, 0.26f, 0.245f));
+            var R = Letter(-0.12f, -Below - 0.03f, 3f);
+            R.Add(Stem());
             R.Add(Bowl(0.17f, 0.19f, 0.25f, 0.27f));
             R.Add(Line(Fat, 0.13f, -0.05f, 0.4f, -0.47f));
-            // The K: its stem is the handle of a spork, growing up into the bowl and three points.
-            var K = Letter(1.57f, 0f, 4f);
-            K.Add(Tapered(new[] { 0.135f, 0.105f, 0.07f, 0.075f }, 0f, -0.46f, 0f, 0.1f, 0f, 0.5f, 0f, 0.58f));
-            K.Add(Line(Fat, 0.06f, -0.08f, 0.42f, 0.3f));
-            K.Add(Line(Fat, 0.17f, 0.02f, 0.45f, -0.46f));
-            K.Add(Tapered(new[] { 0.085f, 0.185f, 0.2f, 0.19f }, 0f, 0.6f, 0f, 0.74f, 0f, 0.83f, 0f, 0.9f));
-            foreach (float x in new[] { -1f, 0f, 1f })
-                K.Add(Tapered(new[] { 0.062f, 0.055f, 0.032f }, x * 0.128f, 0.92f, x * 0.136f, 1.08f, x * 0.14f, 1.23f));
+            BigE(0.626f, -Below, -2f);
+            BigE(1.342f, -Below - 0.03f, 3f);
+            BigD(2.058f, -Below, -3f);
 
-            var K0 = letters[4].at;
-            float KTurn = letters[4].turn;
             var d = new float[W * H];
             Parallel.For(0, H, y =>
             {
@@ -364,11 +374,11 @@ namespace Spork.EditorTools
                 {
                     float at = D(x, y);
                     // A warm glow behind everything.
-                    var c = new Color(1f, 0.5f, 0.2f, 0.42f * Mathf.Exp(-Mathf.Max(0f, at - 20f) / 34f) * Smooth(120f, 40f, at));
+                    var c = new Color(1f, 0.5f, 0.2f, 0.42f * Mathf.Exp(-Mathf.Max(0f, at - 20f) / 34f) * Smooth(105f, 40f, at));
                     // The letters' thick side, seen from a little above, and the dark line round it all.
                     float deep = at;
-                    for (int s = 4; s <= 30; s += 4) deep = Mathf.Min(deep, D(x, y + s));
-                    c = Over(c, outline, 0.5f - (deep - 17f) / 1.6f);
+                    for (int s = 4; s <= 24; s += 2) deep = Mathf.Min(deep, D(x, y + s));
+                    c = Over(c, outline, 0.5f - (deep - 15f) / 1.6f);
                     c = Over(c, side, 0.5f - deep / 1.6f);
                     // The front: a bevel worked out from how far each point is from the letter's edge.
                     if (at < 2f)
@@ -379,24 +389,15 @@ namespace Spork.EditorTools
                         var n = new Vector3(g.x * lean, g.y * lean, 1f);
                         n.z = Mathf.Sqrt(Mathf.Max(0.05f, 1f - lean * lean * Mathf.Min(1f, g.sqrMagnitude)));
                         n.Normalize();
-                        var face = Ramp((y - mid.y) / (U * 1.24f) + 0.5f);
+                        // Each word goes from light at the top to orange at the bottom.
+                        float row = y > mid.y - Below * 0.5f * U ? mid.y : mid.y - Below * U;
+                        var face = Ramp((y - row) / (U * 1.24f) + 0.5f);
                         float lit = Mathf.Max(0f, Vector3.Dot(n, light));
                         var front = face * Mathf.Lerp(0.8f, 1.14f, lit);
                         // Light coming through from below, and a wet shine on top.
                         front = Color.Lerp(front, Hex("#ff8f4a"), Smooth(0.2f, 0.9f, -n.y) * 0.45f);
                         float spec = Mathf.Pow(Mathf.Max(0f, Vector3.Dot(n, (light + Vector3.forward).normalized)), 46f);
                         front = Color.Lerp(front, new Color(1f, 1f, 0.94f), Mathf.Clamp01(spec * 0.95f));
-                        // The spork's bowl is scooped out: shaded where it dips away from the light, bright on the far side.
-                        var b = (new Vector2(x + 0.5f, y + 0.5f) - K0) / U;
-                        b = new Vector2(b.x * Mathf.Cos(KTurn) + b.y * Mathf.Sin(KTurn), b.y * Mathf.Cos(KTurn) - b.x * Mathf.Sin(KTurn)) - new Vector2(0f, 0.77f);
-                        var e = new Vector2(b.x / 0.125f, b.y / 0.185f);
-                        float dip = Smooth(1.04f, 0.9f, e.magnitude);
-                        if (dip > 0f)
-                        {
-                            float facing = Vector2.Dot(e, new Vector2(-0.53f, 0.85f)) * e.magnitude;
-                            var scoop = Color.Lerp(face * 1.04f, facing > 0f ? Hex("#d9791f") : new Color(1f, 1f, 0.9f), Mathf.Abs(facing) * (facing > 0f ? 0.75f : 0.8f));
-                            front = Color.Lerp(front, scoop, dip);
-                        }
                         front.a = 1f;
                         c = Over(c, front, 0.5f - at / 1.6f);
                     }

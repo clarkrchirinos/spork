@@ -50,10 +50,10 @@ cut b112 ship 30.2
 # words
 say b19.5 b23.5 120 0.5 0.84 Start as a speck.
 say b49.5 b53.5 120 0.5 0.86 You design it.
-say b68.7 b71.7 120 0.5 0.86 Build a tribe.
+say b68.7 b71.7 120 0.5 0.86 Start a tribe.
 say b92.4 b95.7 120 0.5 0.86 Build a world.
 say b113.3 b117.5 120 0.21 0.5 Leave it.
-logo b120
+logo b120 795 690
 dark 0 0.35 1 0
 dark b125 b128 0 1
 flash b8 0.35

@@ -13,7 +13,7 @@ One creature, always the same teal, from a speck in a pool to a ship among the s
 | Cell | It breaks open; a tiny cell swims off; something big comes after it | Start as a speck. |
 | Fish | A reef, a shoal, a hunter right behind, and out onto the sand | |
 | Creature | First steps, friends, a giant, stars falling, the maker putting a creature together | You design it. |
-| Tribe | The village, and everybody dancing round the fire | Build a tribe. |
+| Tribe | The village, and everybody dancing round the fire | Start a tribe. |
 | War | The powder blows up, a fleet by torchlight, towns with walls | |
 | Modern | Cities by day and night, vehicles, boats, planes, a city stormed | Build a world. |
 | The great ship | It lifts off, over the roofs, the island gets small, the curve of the world | Leave it. |

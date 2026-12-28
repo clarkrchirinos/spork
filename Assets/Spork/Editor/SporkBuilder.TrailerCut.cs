@@ -130,11 +130,11 @@ namespace Spork.EditorTools
         /// A cut list is a text file, one thing a line; times are seconds, or b12.5 for a beat of the music:
         ///   beat 120 0.05 | music 0.9 skip | end b150
         ///   cut b0 shot from speed mix | say b4 b8 size x y The words | sound b3 file gain skip length fadeIn fadeOut
-        ///   dark b140 b148 from to | flash b16 0.3 | logo b132 | duck b16 b18 0.5
+        ///   dark b140 b148 from to | flash b16 0.3 | logo b132 x y | duck b16 b18 0.5
         public static void JoinTrailer()
         {
             string shots = FilmDir, list = Asked("-cut"), to = Path.GetFullPath(Asked("-out"));
-            float bpm = 120f, first = 0f, end = 0f, musicGain = 1f, musicSkip = 0f, logoAt = -1f;
+            float bpm = 120f, first = 0f, end = 0f, musicGain = 1f, musicSkip = 0f, logoAt = -1f, logoX = 960f, logoY = 690f;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             float N(string s) => float.Parse(s, inv);
             float T(string s) => s[0] == 'b' ? first + N(s.Substring(1)) * 60f / bpm : N(s);
@@ -155,7 +155,7 @@ namespace Spork.EditorTools
                     case "sound": noises.Add(new TrailerSound { at = T(p[1]), file = p[2], gain = O(3, 1f), skip = O(4, 0f), len = O(5, 99f), fadeIn = O(6, 0f), fadeOut = O(7, 0.05f) }); break;
                     case "dark": darks.Add(new Vector4(T(p[1]), T(p[2]), N(p[3]), N(p[4]))); break;
                     case "flash": flashes.Add(new Vector2(T(p[1]), N(p[2]))); break;
-                    case "logo": logoAt = T(p[1]); break;
+                    case "logo": logoAt = T(p[1]); logoX = O(2, logoX); logoY = O(3, logoY); break;
                     case "duck": ducks.Add(new Vector3(T(p[1]), T(p[2]), N(p[3]))); break;
                     default: throw new Exception("[Film] WRONG line in the cut list: " + line);
                 }
@@ -289,7 +289,7 @@ namespace Spork.EditorTools
                     if (logoAt >= 0f && t >= logoAt)
                     {
                         float age = t - logoAt, k = Ease(age / 0.35f), w = 1150f * (1f + 0.22f * Mathf.Pow(1f - Mathf.Clamp01(age / 0.4f), 3f) + 0.008f * age);
-                        Box(logo, new Rect(960f - w * 0.5f, 690f - w * 0.25f, w, w * 0.5f), new Color(1f, 1f, 1f, k));
+                        Box(logo, new Rect(logoX - w * 0.5f, logoY - w * 0.25f, w, w * 0.5f), new Color(1f, 1f, 1f, k));
                     }
                     GL.PopMatrix();
                     got.ReadPixels(all, 0, 0);

@@ -249,7 +249,7 @@ namespace Spork.EditorTools
             }
         }
 
-        /// ODD BREED in fat, glossy letters, one word above the other.
+        /// WILD FORM in fat, glossy letters, one word above the other, and the M has a curly tail.
         static void PaintLogo()
         {
             const int W = Logo.Width, H = Logo.Height;
@@ -296,37 +296,50 @@ namespace Spork.EditorTools
                 return s;
             }
             Stroke Stem() => Line(Fat, 0f, -0.47f, 0f, 0.46f);
-            void BigD(float x, float y, float turn)
+            // A smooth curve through points, with a thickness at each.
+            Stroke Bend(float[] r, params float[] xy)
             {
-                var D = Letter(x, y, turn);
-                D.Add(Stem());
-                D.Add(Bowl(0.1f, 0f, 0.42f, 0.465f));
-            }
-            void BigE(float x, float y, float turn)
-            {
-                var E = Letter(x, y, turn);
-                E.Add(Stem());
-                E.Add(Line(Fat, 0f, 0.46f, 0.38f, 0.46f));
-                E.Add(Line(Fat, 0f, 0f, 0.31f, 0f));
-                E.Add(Line(Fat, 0f, -0.47f, 0.39f, -0.47f));
+                const int n = 10;
+                var q = V(xy);
+                int m = q.Length - 1;
+                var s = new Stroke { p = new Vector2[m * n + 1], r = new float[m * n + 1] };
+                for (int i = 0; i <= m * n; i++)
+                {
+                    int j = Mathf.Min(m - 1, i / n);
+                    float t = i / (float)n - j;
+                    Vector2 a = q[Mathf.Max(0, j - 1)], b = q[j], c = q[j + 1], e = q[Mathf.Min(m, j + 2)];
+                    s.p[i] = 0.5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - e) * t * t + (3f * b - a - 3f * c + e) * t * t * t);
+                    s.r[i] = Mathf.Lerp(r[j], r[j + 1], t);
+                }
+                return s;
             }
             // How far the second word is below the first, in letters.
             const float Below = 1.254f;
-            var O = Letter(0f, 0f, -4f);
+            // WILD, over FORM. (Every place is seen from the middle of the O.)
+            var Wi = Letter(-0.106f, Below + 0.03f, -4f);
+            Wi.Add(Line(Fat, -0.56f, 0.46f, -0.3f, -0.47f, 0f, 0.2f, 0.3f, -0.47f, 0.56f, 0.46f));
+            Letter(0.78f, Below, 3f).Add(Stem());
+            var L = Letter(1.106f, Below + 0.03f, -2f);
+            L.Add(Stem());
+            L.Add(Line(Fat, 0f, -0.47f, 0.38f, -0.47f));
+            var D0 = Letter(1.812f, Below, 3f);
+            D0.Add(Stem());
+            D0.Add(Bowl(0.1f, 0f, 0.42f, 0.465f));
+            var F = Letter(-1.166f, 0.03f, -4f);
+            F.Add(Stem());
+            F.Add(Line(Fat, 0f, 0.46f, 0.38f, 0.46f));
+            F.Add(Line(Fat, 0f, 0f, 0.31f, 0f));
+            var O = Letter(0f, 0f, 3f);
             O.Add(Arc(0f, 0f, 0.46f, 0.47f, 0f, 360f));
-            BigD(0.786f, -0.03f, 3f);
-            BigD(1.632f, 0f, -2f);
-            var B = Letter(-0.886f, -Below, -4f);
-            B.Add(Stem());
-            B.Add(Bowl(0.16f, 0.24f, 0.21f, 0.22f));
-            B.Add(Bowl(0.18f, -0.225f, 0.26f, 0.245f));
-            var R = Letter(-0.12f, -Below - 0.03f, 3f);
+            var R = Letter(0.786f, 0.03f, -2f);
             R.Add(Stem());
             R.Add(Bowl(0.17f, 0.19f, 0.25f, 0.27f));
             R.Add(Line(Fat, 0.13f, -0.05f, 0.4f, -0.47f));
-            BigE(0.626f, -Below, -2f);
-            BigE(1.342f, -Below - 0.03f, 3f);
-            BigD(2.058f, -Below, -3f);
+            // The M's last leg goes on into a curly tail.
+            var M = Letter(1.982f, 0f, 3f);
+            M.Add(Line(Fat, -0.45f, -0.47f, -0.36f, 0.46f, 0f, -0.17f, 0.36f, 0.46f, 0.45f, -0.47f));
+            M.Add(Bend(new[] { 0.112f, 0.095f, 0.082f, 0.07f, 0.06f, 0.05f, 0.04f, 0.028f },
+                0.45f, -0.46f, 0.7f, -0.49f, 0.95f, -0.37f, 1.05f, -0.12f, 0.94f, 0.11f, 0.73f, 0.11f, 0.66f, -0.06f, 0.78f, -0.15f));
 
             var d = new float[W * H];
             Parallel.For(0, H, y =>
@@ -338,7 +351,7 @@ namespace Spork.EditorTools
                     foreach (var (at, turn, size, strokes) in letters)
                     {
                         var v = (q - at) / (U * size);
-                        if (v.x < -1.1f || v.x > 1.2f || Mathf.Abs(v.y) > 1.9f) continue;
+                        if (v.x < -1.1f || v.x > 1.6f || Mathf.Abs(v.y) > 1.9f) continue;
                         float c = Mathf.Cos(-turn), s = Mathf.Sin(-turn);
                         v = new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
                         // The strokes of a letter melt softly into each other.
@@ -390,7 +403,7 @@ namespace Spork.EditorTools
                         n.z = Mathf.Sqrt(Mathf.Max(0.05f, 1f - lean * lean * Mathf.Min(1f, g.sqrMagnitude)));
                         n.Normalize();
                         // Each word goes from light at the top to orange at the bottom.
-                        float row = y > mid.y - Below * 0.5f * U ? mid.y : mid.y - Below * U;
+                        float row = y > mid.y + Below * 0.5f * U ? mid.y + Below * U : mid.y;
                         var face = Ramp((y - row) / (U * 1.24f) + 0.5f);
                         float lit = Mathf.Max(0f, Vector3.Dot(n, light));
                         var front = face * Mathf.Lerp(0.8f, 1.14f, lit);

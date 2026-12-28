@@ -10,7 +10,7 @@ namespace Spork.Menu
         /// (The picture is painted from these same numbers.)
         public const int Width = 2048, Height = 1024;
         public const float Letter = 330f;
-        public static readonly Vector2 Middle = new Vector2(745f, 744f);
+        public static readonly Vector2 Middle = new Vector2(724f, 325f);
 
         RectTransform rt;
         Vector2 home;

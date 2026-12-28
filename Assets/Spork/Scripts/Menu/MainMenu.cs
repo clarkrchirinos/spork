@@ -136,7 +136,7 @@ namespace Spork.Menu
             var logoImg = UiKit.Rect("Logo", root).gameObject.AddComponent<RawImage>();
             logoImg.texture = logo;
             logoImg.raycastTarget = false;
-            logoImg.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(-100f, -424f), new Vector2(740f, -4f));
+            logoImg.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(-62f, -424f), new Vector2(778f, -4f));
             if (logo == null) UiKit.Label(logoImg.transform, Application.productName, 110, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             logoImg.gameObject.AddComponent<CanvasGroup>();
             if (logo != null)

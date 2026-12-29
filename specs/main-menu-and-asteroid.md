@@ -1,6 +1,6 @@
 # Main menu and asteroid cutscene
 
-**The game is called Odd Form** (the user, 2026-12-28; it was Spork before, then Odd Breed and Wild Form for a day each). The title is "ODD FORM" in plain glossy yellow letters, and the M has a curly tail. The code, folders and save file keep the old name; saves from the old name are brought along at the first start.
+**The game is called Odd Breed** (the user, 2026-12-28; it was Spork before, and Wild Form and Odd Form for a short while in between). The title is "ODD BREED" in plain glossy yellow letters. The code, folders and save file keep the old name; saves from the old name are brought along at the first start.
 
 The game now opens on a main menu instead of dropping straight into the new-game screen. **New Game** plays a short cutscene: an asteroid crashes into an ocean, sinks, cracks open, and the first cell wiggles out. Then the new-game screen opens as it does today.
 
@@ -23,7 +23,7 @@ The game now opens on a main menu instead of dropping straight into the new-game
 
 ### Main menu
 - A solar system fills the middle-right: a boiling sun, five round, lit, turning planets of different kinds on glowing paths, a belt of rocks, a comet now and then, and stars and coloured space clouds behind. The third planet is home, with the seas and lands of the user's drawing.
-- The title logo, ODD FORM, is at the top-left in glossy letters, one word above the other. The buttons are in a column below it, glossy, and swell when the mouse is over them.
+- The title logo, ODD BREED, is at the top-left in glossy letters, one word above the other. The buttons are in a column below it, glossy, and swell when the mouse is over them.
 - Calm space music plays at the chosen volume.
 - **New Game** fades to black and starts the cutscene.
 - **Continue** is greyed out, and hovering it says "Coming soon".

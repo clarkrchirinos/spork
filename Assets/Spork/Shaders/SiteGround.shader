@@ -391,12 +391,12 @@ Shader "Spork/SiteGround"
                     // The Smother lies over all of it.
                     float3 fn = normalize(i.n);
                     if (dot(fn, GetWorldSpaceNormalizeViewDir(w)) < 0) fn = -fn;
-                    half3 lamp, f = Felt(w, saturate(1.2 - far / 45), fn, lamp);
+                    half3 f = Felt(w, saturate(1.2 - far / 45), fn);
                     // (Darker right at its edge, where it is thick.)
                     f *= lerp(0.55, 1, smoothstep(0.5, 1, felt));
                     c = lerp(c, f, felt);
                     n = normalize(lerp(n, fn, felt));
-                    glow = lerp(glow, lamp * _SporkFelt.w, felt);
+                    glow *= 1 - felt;
                     rough = lerp(rough, 0.92, felt);
                     thin *= 1 - felt;
                     wrap = lerp(wrap, 0.3, felt);

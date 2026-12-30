@@ -112,7 +112,7 @@ American spelling.
 - **And from the first day on, the Smother:** see the next part.
 
 ### 8b. The Smother: the main goal
-It is a thick, soft, black felt with pale lamps; grass, flowers and stones under it turn black, too. Beautiful from afar, wrong from near. **The goal of the whole stage is to wipe it out.** A small
+It is a thick, soft, black felt; grass, flowers and stones under it turn black, too. It has plants of its own: black vines that creep, arch and climb, with leaves, curls and pale bulbs. No yellow specks anywhere, and from far away the bulbs are dark. Beautiful from afar, wrong from near. **The goal of the whole stage is to wipe it out.** A small
 line under the golden line always says how many worlds it holds, and so does the star map.
 - **It begins on the other side of the stars**, as far from your home as a star can be. The world it came from holds its **heart**. When the game begins
   it holds that one and seven more round it, three of them given to it by worshippers.
@@ -123,7 +123,7 @@ line under the golden line always says how many worlds it holds, and so does the
 - **It starts small and grows and grows.** What you have to do grows with it:
   | Size | After | What you see | What it takes |
   |---|---|---|---|
-  | Sprout | 0 min | One black tuft with a lamp | Burn it: a few seconds, nobody guards it |
+  | Sprout | 0 min | One black tuft with a bulb | Burn it: a few seconds, nobody guards it |
   | Patch | 3 min | A carpet as big as a house | One root and the knot; 2 wardens |
   | Thicket | 7 min | Felt over trees and roofs; **the animals turn** | Two roots, the knot; 4 wardens |
   | Blanket | 11 min | Half the planet, its towns stop working | Three roots, the knot; 6 wardens |

@@ -472,6 +472,18 @@ namespace Spork.EditorTools
                 }
                 return best;
             }
+            // One of each sort of vine.
+            void Vines(Visit v, string own)
+            {
+                int n = 0;
+                foreach (var m in v.explore.smother.GetComponentsInChildren<MeshFilter>().Where(m => m.name == "vines").Take(5))
+                {
+                    var b = m.sharedMesh.vertices;
+                    var at = b[b.Length / 2];
+                    at.y = v.site.HeightAt(at.x, at.z);
+                    See(v, Before(v, at, 5.5f), at, $"smother-vines-{own}-{n++}", false, 2.6f, 6f);
+                }
+            }
             PlanetPlan Living(int kind, int form, int n) { PlanetPlan p = null; for (int i = 0; i < 40 && (p == null || !p.Bears); i++) p = Try(kind, form, n + i); return p; }
             {
                 var v = Taken(Living(0, 5, 6400), 1);
@@ -484,6 +496,7 @@ namespace Spork.EditorTools
                 See(v, Before(v, s.knot.at, 24f), s.knot.at, "smother-ground-3-knot", true);
                 See(v, Before(v, s.roots[0].at, 8f), s.roots[0].at, "smother-ground-3-root");
                 See(v, v.site.rampFoot + Vector3.back * 6f, s.knot.at, "smother-ground-3-ship");
+                Vines(v, "a");
                 Beasts.tame = false;
                 PutFeet(v, Before(v, s.roots[0].at, 9f));
                 Wait(v, 1.2f);
@@ -497,6 +510,7 @@ namespace Spork.EditorTools
                 var s = v.explore.smother;
                 See(v, Before(v, s.knot.at, 34f), s.knot.at, "smother-ground-5-knot", true);
                 See(v, Before(v, s.knot.at, 15f, 40f), s.knot.at, "smother-ground-5-near");
+                Vines(v, "b");
                 foreach (var r in s.roots) r.Hit(99f, v.explore.You, Weapon.Lance);
                 s.knot.Hit(99f, v.explore.You, Weapon.Lance);
                 Wait(v, 1.6f);

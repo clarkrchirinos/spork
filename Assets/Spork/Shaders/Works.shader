@@ -129,14 +129,22 @@ Shader "Spork/Works"
                 }
                 half3 shines = 0;
                 half felt = _Felt > 1.5 ? (i.color.a > 0.7 ? 1 : 0) : _Felt > 0.5 ? FeltAt(w) : 0;
-                if (_Felt > 1.5 && i.color.a <= 0.7) shines = i.color.rgb * half3(1, 0.72, 0.36) * (1.7 + 0.7 * sin(_Time.y * 1.3 + SpaceNoise(floor(i.own / _FeltSize)) * 30));
+                if (_Felt > 1.5 && i.color.a <= 0.7)
+                {
+                    // Its bulbs: pale as the moon. (Far away they are dark, or the land would be full of specks; those of its roots and its knot one sees from everywhere.)
+                    half seen = _Felt > 2.5 ? 1 : saturate(1.35 - far / 48);
+                    c *= seen;
+                    // (Brightest in their middle, so that they are round.)
+                    half mid = saturate(dot(normalize(i.normal), GetWorldSpaceNormalizeViewDir(w)));
+                    c *= 0.4;
+                    shines = seen * i.color.rgb * lerp(half3(0.13, 0.13, 0.16), half3(0.82, 0.76, 0.66), mid * mid) * (1 + 0.2 * sin(_Time.y * 1.3 + SpaceNoise(floor(i.own / _FeltSize)) * 30));
+                }
                 if (felt > 0.004)
                 {
                     float3 fn = normalize(i.normal);
-                    half3 lamp, f = Felt((_Felt > 1.5 ? i.own : w) / _FeltSize, saturate(1.2 - far / 45 / _FeltSize), fn, lamp);
+                    half3 f = Felt((_Felt > 1.5 ? i.own : w) / _FeltSize, saturate(1.2 - far / 45 / _FeltSize), fn);
                     c = lerp(c, f, felt);
                     n = normalize(lerp(n, fn, felt));
-                    shines += lamp * felt;
                     rough = lerp(rough, 0.92, felt);
                     metal *= 1 - felt;
                 }

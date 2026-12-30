@@ -15,10 +15,15 @@ Smother animals; peoples who fear it and help; worshippers who became smombies.
 - A world that is freed goes through `Visit.Renew`: mist, and everything stands there as itself.
 - Smombies and wardens are `Beast`s with a design of their own, so all weapons work on them at once.
 - Test word in a trial game: `felt` (a taken world at this star).
-- Sounds: only those the user has picked (`Smother`, `Heart`, `Felt`, `Warden`, the music). Smombies are silent until the user picks a voice.
+- Sounds: only those the user has picked (`Smother`, `Heart`, `Felt`, `Warden`, the music). Smombies are silent until the user picks (on the picker page since 2026-12-30: `smombie`, `smombiecome`, `smombiehit`, `smombiedown`, `smombiecrowd`).
 - Later: the ending with new life (piece 9).
 
 **Built 2026-12-30.** The user chose black over gray, and wanted the grass under it to turn black, too (`FeltPlant` in `Smother.hlsl`).
 - In 100 made-up games it could always be wiped out, after 3 to 46 freed worlds (9 on the average), at one world every four minutes.
 - Speed on a covered world: 4.4 ms a frame in space, 7.0 landing, 7.4 among its wardens, 6.9 while it is freed (`-speedSpace -speedFelt`).
 - Checks: `CheckSmother`, `CheckSmotherGround`, `CheckSmotherPeoples`; pictures: `SmotherPictures`, `SmotherGroundPictures`.
+
+**Vines, 2026-12-30.** The user wanted no yellow specks, vine-like plants of its own, and liked the bulbs.
+- The specks are gone from the ground, creatures, houses, globes and the map; the bulbs are pale, and dark beyond some 65 m. Only roots and the knot shine from afar.
+- `SmotherShapes.Vine` and `Shoot`, placed by `SmotherGround.Grow`: along the ground, in arches, up rocks and plants, or by themselves. They sink away with the felt, and nothing bumps into them.
+- One vine is built at a time while landing (three at once made 12 slow frames, now 1). Speed: 4.5 ms a frame in space, 8.1 landing, 7.7 among its wardens, 7.2 while it is freed.

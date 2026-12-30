@@ -21,7 +21,7 @@ Shader "Spork/MapStrand"
             half4 frag(V i) : SV_Target
             {
                 float t = _Time.y, live = i.sort.y;
-                half3 dark = half3(0.004, 0.004, 0.008), rope = half3(0.085, 0.085, 0.11), lamp = half3(1, 0.82, 0.55);
+                half3 dark = half3(0.004, 0.004, 0.008), rope = half3(0.085, 0.085, 0.11), lamp = half3(0.72, 0.75, 0.88);
                 if (i.sort.x < 0.5)
                 {
                     // Threads wound round one another, with a slow beat running along them, away from the heart.

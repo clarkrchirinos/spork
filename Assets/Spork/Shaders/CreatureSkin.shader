@@ -190,7 +190,7 @@ Shader "Spork/CreatureSkin"
                 {
                     // Felt from head to foot, and pale lamps where its eyes were.
                     half eye = i.color.a < 0.5 && i.skin.w > 0.9 ? 1 : 0;
-                    half3 lamp, f = Felt(i.rest.xyz * 2.4 + 5, 1, fine, lamp);
+                    half3 f = Felt(i.rest.xyz * 2.4 + 5, 1, fine);
                     c = lerp(f * (0.75 + 0.5 * i.color.a), half3(0.5, 0.38, 0.24), eye);
                     lamps = eye * half3(1, 0.68, 0.32) * 1.1;
                     rough = lerp(0.92, 0.4, eye);

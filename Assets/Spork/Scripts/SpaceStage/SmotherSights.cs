@@ -11,7 +11,7 @@ namespace Spork.SpaceStage
     public static class SmotherShapes
     {
         /// Paint for a lamp of it (its shader lets it shine).
-        static readonly Color Lamp = new Color(1f, 0.9f, 0.72f);
+        static readonly Color Lamp = new Color(1f, 0.97f, 0.92f);
         static Works Felt(this Works w) => w.Of(Craft.Kind.Cloth, Color.white);
         static Works Lamps(this Works w) => w.Of(Craft.Kind.Crystal, Lamp, true);
 
@@ -74,6 +74,97 @@ namespace Spork.SpaceStage
                 Rope(w, t => Vector3.Lerp(Vector3.Lerp(foot, mid, t), Vector3.Lerp(mid, top, t), t), t => thick * (1.3f - 0.6f * t), 5, 5);
                 w.Lamps().Ball(top, Vector3.one * thick * 2.4f, 8, 6);
             }
+        }
+
+        // ---------- Its vines ----------
+
+        /// A bulb that hangs or stands at the end of a stalk (way: where it points): pale and round, in a black cup with little teeth. Some are still shut, and black.
+        static void Bulb(Works w, Vector3 at, Vector3 way, float r, bool shut)
+        {
+            w.at = Matrix4x4.TRS(at, Quaternion.FromToRotation(Vector3.up, way), Vector3.one * r);
+            if (shut) w.Felt().Ball(Vector3.up * 0.75f, new Vector3(0.62f, 1.05f, 0.62f), 8, 6);
+            else w.Lamps().Ball(Vector3.up * 0.95f, new Vector3(1f, 1.12f, 1f), 12, 9);
+            w.Felt().Ball(Vector3.up * 0.12f, new Vector3(0.7f, 0.42f, 0.7f), 8, 5);
+            for (int i = 0; i < 4 && !shut; i++)
+            {
+                float a = i * Mathf.PI * 0.5f;
+                w.at = Matrix4x4.TRS(at, Quaternion.FromToRotation(Vector3.up, way) * Quaternion.Euler(0f, i * 90f, 0f) * Quaternion.Euler(0f, 0f, -24f), Vector3.one * r);
+                w.Felt().Ball(new Vector3(0.52f, 0.62f, 0f), new Vector3(0.13f, 0.6f, 0.26f), 5, 5);
+            }
+            w.at = Matrix4x4.identity;
+        }
+        /// A thick, pointed leaf.
+        static void Leaf(Works w, Vector3 at, Vector3 way, float len)
+        {
+            w.at = Matrix4x4.TRS(at + way.normalized * len * 0.46f, Quaternion.LookRotation(way, Vector3.up), new Vector3(len * 0.2f, len * 0.045f, len * 0.5f));
+            w.Felt().Ball(Vector3.zero, Vector3.one, 6, 5);
+            w.at = Matrix4x4.identity;
+        }
+        /// A thin tendril that rolls itself up.
+        static void Curl(Works w, Vector3 at, Vector3 out_, float r, float thick)
+        {
+            var x = out_.normalized;
+            Rope(w, t => { float a = -1.57f + t * 9f, k = r * (1f - 0.82f * t); return at + x * (r * 0.9f * Mathf.Min(1f, t * 3f) + Mathf.Cos(a) * k) + Vector3.up * (r + Mathf.Sin(a) * k); }, t => thick * (1f - 0.75f * t), 18, 4);
+        }
+
+        /// A vine along these points: thickest where it begins, with leaves, curls and bulbs on it. hangs: its bulbs hang down from it.
+        public static void Vine(Works w, IReadOnlyList<Vector3> on, float thick, System.Random dice, bool hangs, float bulbs)
+        {
+            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            int n = on.Count - 1;
+            Vector3 At(float t)
+            {
+                float k = Mathf.Clamp01(t) * n;
+                int i = Mathf.Min((int)k, n - 1);
+                k -= i;
+                Vector3 a = on[Mathf.Max(0, i - 1)], b = on[i], c = on[i + 1], d = on[Mathf.Min(n, i + 2)];
+                return 0.5f * (2f * b + (c - a) * k + (2f * a - 5f * b + 4f * c - d) * k * k + (3f * b - a - 3f * c + d) * k * k * k);
+            }
+            float Thick(float t) => thick * (1f - 0.72f * t) * (1f + 0.16f * Mathf.Sin(t * n * 4.1f));
+            Rope(w, At, Thick, n * 3, 7);
+            // (A second, thinner one winds round it.)
+            float turns = n * 0.7f, began = R(0f, 6f);
+            Rope(w, t =>
+            {
+                var d = At(t + 0.01f) - At(t - 0.01f);
+                var x = Vector3.Cross(d, Mathf.Abs(d.normalized.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+                float a = began + turns * 6.283f * t;
+                return At(t) + (x * Mathf.Cos(a) + Vector3.Cross(d, x).normalized * Mathf.Sin(a)) * Thick(t) * 1.15f;
+            }, t => Thick(t) * 0.42f, n * 4, 5);
+            float len = 0f;
+            for (int i = 0; i < n; i++) len += (on[i + 1] - on[i]).magnitude;
+            int leaves = Mathf.RoundToInt(len * 1.5f), many = Mathf.Max(1, Mathf.RoundToInt(len * bulbs)), curls = Mathf.RoundToInt(len * 0.35f);
+            Vector3 Side(float t, float up) { var d = At(t + 0.02f) - At(t - 0.02f); var s = Vector3.Cross(d, Vector3.up); if (s.sqrMagnitude < 1e-6f) s = Vector3.right; return (s.normalized * (dice.Next(2) == 0 ? 1f : -1f) + d.normalized * R(-0.3f, 0.8f) + Vector3.up * up).normalized; }
+            for (int i = 0; i < leaves; i++) { float t = (i + R(0.1f, 0.9f)) / leaves; Leaf(w, At(t), Side(t, R(0.25f, 0.9f)), R(0.28f, 0.55f) * (0.6f + thick * 3f)); }
+            for (int i = 0; i < curls; i++) { float t = R(0.1f, 1f); var s = Side(t, 0f); s.y = 0f; Curl(w, At(t), s, R(0.12f, 0.24f) * (0.6f + thick * 3f), thick * 0.22f); }
+            for (int i = 0; i < many; i++)
+            {
+                float t = (i + R(0.25f, 0.95f)) / many, big = R(0.075f, 0.2f) * (0.7f + thick * 2.4f), stalk = R(0.2f, 0.65f) * (hangs ? 1.5f : 0.8f);
+                var from = At(t);
+                var way = hangs ? new Vector3(R(-0.12f, 0.12f), -1f, R(-0.12f, 0.12f)).normalized : Side(t, R(1.1f, 2.4f));
+                var to = from + way * stalk;
+                var bend = Vector3.Lerp(from, to, 0.5f) + new Vector3(R(-0.12f, 0.12f), 0f, R(-0.12f, 0.12f)) * stalk;
+                Rope(w, k => Vector3.Lerp(Vector3.Lerp(from, bend, k), Vector3.Lerp(bend, to, k), k), k => thick * Mathf.Lerp(0.3f, 0.17f, k), 5, 4);
+                Bulb(w, to, (to - bend).normalized, big, R(0f, 1f) < 0.24f);
+            }
+        }
+
+        /// A shoot that stands by itself, rolls its tip up, and carries a big bulb in it.
+        public static void Shoot(Works w, Vector3 at, float high, System.Random dice)
+        {
+            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            float turn = R(0f, 6.283f), r = high * 0.2f, lean = high * R(0.1f, 0.3f), thick = 0.05f + high * 0.034f;
+            var x = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+            Vector3 Way(float t)
+            {
+                if (t < 0.6f) { float k = t / 0.6f; return at + Vector3.up * (high * k - 0.15f) + x * (lean * k * k + 0.08f * high * Mathf.Sin(k * 6.283f)); }
+                float a = Mathf.PI - (t - 0.6f) / 0.4f * 6.6f, s = r * (1f - 0.62f * (t - 0.6f) / 0.4f);
+                return at + Vector3.up * (high - 0.15f + Mathf.Sin(a) * s) + x * (lean + r + Mathf.Cos(a) * s);
+            }
+            Rope(w, Way, t => thick * (1f - 0.7f * t), 34, 7);
+            Bulb(w, Way(1f), Vector3.down, high * 0.085f, false);
+            for (int i = 0; i < 6; i++) { float t = R(0.05f, 0.5f), a = R(0f, 6.283f); Leaf(w, Way(t), new Vector3(Mathf.Cos(a), R(0.4f, 1.1f), Mathf.Sin(a)), high * R(0.16f, 0.26f)); }
+            for (int i = 0; i < 2; i++) { float a = R(0f, 6.283f); Curl(w, Way(R(0.15f, 0.45f)), new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), high * 0.07f, thick * 0.25f); }
         }
 
         /// A root: ropes that come out of the ground, wind round one another, and hold up a lamp.

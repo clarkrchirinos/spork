@@ -339,7 +339,7 @@ Shader "Spork/Globe"
                 float free = 1;
                 if (_Felt > 0.001)
                 {
-                    // The Smother: gray felt that creeps over it, with ropes in it, and lamps that one sees best where it is night.
+                    // The Smother: black felt that creeps over it, with ropes in it.
                     float v = (Fine(p * 2.3 + 9, seen * 2.3, 6) - 0.5) * 1.35 + 0.5 + (SpaceNoise(p * 13) - 0.5) * 0.12, on = smoothstep(0, 0.045, v - (1.02 - _Felt * 1.1));
                     float3 bend = float3(SpaceNoise(p * 5), SpaceNoise(p * 5 + 17), SpaceNoise(p * 5 + 31)) - 0.5;
                     float fold = SpaceBillow(p * 6.5 + bend), hair = Fine(p * float3(60, 21, 60) + bend * 6, seen * 60, 4), rope = smoothstep(0.075, 0, SpaceCracks(p * 2.7 + bend * 0.5)) * saturate(1.7 - seen * 12);
@@ -349,9 +349,6 @@ Shader "Spork/Globe"
                     bump = lerp(bump, (fold - 0.5) * 1.1 + rope * 0.3, on);
                     free = 1 - on;
                     gloss *= free; sheen *= free; glow *= free;
-                    float3 q3 = p * 26, id = floor(q3);
-                    float far3 = distance(q3 - id, Spot(id)), own = SpaceHash(id + 5), spot = smoothstep(0.2, 0.06, far3) * saturate(1.6 - seen * 26) + smoothstep(0.42, 0, far3) * 0.16;
-                    glow += half3(1, 0.68, 0.34) * on * step(0.55, own) * spot * (0.65 + 0.35 * sin(_Time.y * 0.9 + own * 50)) * lerp(1.9, 0.5, saturate(nl * 3 + 0.4));
                 }
                 // (Pale ground keeps its drawing in full sun.)
                 c /= 1 + 0.5 * max(c.r, max(c.g, c.b));

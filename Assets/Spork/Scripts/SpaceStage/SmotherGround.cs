@@ -13,7 +13,7 @@ namespace Spork.SpaceStage
     {
         /// By its size: how far it reaches (meters), roots, wardens, how much the knot takes and how big it is, and how many tufts stand about.
         static readonly float[] Reaches = { 0f, 2.6f, 14f, 80f, 180f, 720f }, Tough = { 0f, 4f, 11f, 16f, 20f, 26f }, Big = { 0f, 0.55f, 1.1f, 1.5f, 1.9f, 2.4f };
-        static readonly int[] Roots = { 0, 0, 1, 2, 3, 3 }, Guards = { 0, 0, 2, 4, 6, 8 }, Tufts = { 0, 2, 8, 34, 60, 95 };
+        static readonly int[] Roots = { 0, 0, 1, 2, 3, 3 }, Guards = { 0, 0, 2, 4, 6, 8 }, Tufts = { 0, 2, 8, 30, 50, 75 }, Vines = { 0, 1, 6, 26, 44, 66 };
         const float RootTough = 8f, HeartTough = 70f, HeartBig = 5.2f, StandsUp = 24f, Withdraws = 5f;
         public const int MostAllies = 2;
 
@@ -111,6 +111,14 @@ namespace Spork.SpaceStage
             waiting.Enqueue(() => Show(knot, 1));
             foreach (var r in roots) if (r.health > 0f) { var one = r; waiting.Enqueue(() => Show(one, 2 + roots.IndexOf(one))); }
             for (int i = 0; i < Tufts[size]; i += 8) { int n = Mathf.Min(8, Tufts[size] - i); waiting.Enqueue(() => Put(n)); }
+            // (One vine at a time, or one would feel it while landing; every three are one piece.)
+            for (int i = 0; i < Vines[size]; i += 3)
+            {
+                var w = new Works();
+                int sort = i / 3;
+                for (int k = i; k < Mathf.Min(i + 3, Vines[size]); k++) waiting.Enqueue(() => Grow(w, sort));
+                waiting.Enqueue(() => { if (w.Corners > 0) Piece("vines", w, moves); });
+            }
             if (size >= (int)Smother.Grown.Thicket) waiting.Enqueue(Up);
             if (worship && game.peoples.Of(plan) is People p)
             {
@@ -152,6 +160,76 @@ namespace Spork.SpaceStage
                 i++;
             }
             if (w.Corners > 0) Piece("tufts", w, moves);
+        }
+
+        /// A vine: along the ground, in arches, up what stands there, or shoots by themselves.
+        void Grow(Works w, int sort)
+        {
+            var l = x.site.land;
+            float far = Mathf.Min(Reaches[size] * 0.8f, 120f), big = size == 1 ? 0.45f : R(0.85f, 1.25f);
+            bool Free(Vector3 p) => Flat(p).magnitude > 24f && Flat(p).magnitude < Landforms.Walk + 15f && l.Depth(p.x, p.z) < -0.02f && !l.InTown(p.x, p.z, -8f);
+            Vector3 On(float px, float pz, float up) => new Vector3(px, l.Height(px, pz) + up, pz);
+            for (int tries = 0; tries < 16; tries++)
+            {
+                float a = R(0f, 6.283f), r = knot.r * 1.3f + 0.5f + (far - knot.r) * Mathf.Pow(R(0f, 1f), 0.8f);
+                var p = On(knot.at.x + Mathf.Cos(a) * r, knot.at.z + Mathf.Sin(a) * r, 0f);
+                if (!Free(p)) continue;
+                float turn = R(0f, 6.283f);
+                var on = new List<Vector3>();
+                switch (size == 1 ? 0 : sort % 4)
+                {
+                    case 1:
+                    {
+                        // An arch: out of the ground, over your head, and back into it.
+                        float wide = R(3.5f, 7f) * big, high = R(2.2f, 3.6f) * big;
+                        var d = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                        var q = On(p.x + d.x * wide, p.z + d.z * wide, 0f);
+                        if (!Free(q) || Mathf.Abs(q.y - p.y) > 1.6f) continue;
+                        var side = Vector3.Cross(d, Vector3.up) * R(-0.8f, 0.8f);
+                        for (int k = 0; k <= 8; k++) { float t = k / 8f; on.Add(Vector3.Lerp(p, q, t) + Vector3.up * (Mathf.Sin(t * Mathf.PI) * high - 0.25f) + side * Mathf.Sin(t * 5f)); }
+                        SmotherShapes.Vine(w, on, 0.17f * big, dice, true, 1.1f);
+                        break;
+                    }
+                    case 2:
+                    {
+                        // Up a rock or a plant, round and round.
+                        var near = l.rocks.Where(o => o.radius > 0.25f && o.radius < 3.2f && o.top - o.foot > 1.6f && Free(On(o.at.x, o.at.y, 0f)) && (o.at - new Vector2(knot.at.x, knot.at.z)).magnitude is var m && m > knot.r + 2f && m < far && !roots.Exists(q => (o.at - new Vector2(q.at.x, q.at.z)).magnitude < 2f)).ToList();
+                        if (near.Count == 0) goto default;
+                        var rock = near[dice.Next(near.Count)];
+                        float ground = l.Height(rock.at.x, rock.at.y), top = Mathf.Min(rock.top, ground + 7f), rounds = Mathf.Clamp((top - ground) / (1.1f + rock.radius), 0.8f, 3f);
+                        int steps = Mathf.CeilToInt(rounds * 8f);
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            float t = k / (float)steps, b = turn + t * rounds * 6.283f, off = rock.radius * Mathf.Lerp(1.1f, 0.58f, t) + (k == 0 ? 0.9f : 0f);
+                            var o = On(rock.at.x + Mathf.Cos(b) * off, rock.at.y + Mathf.Sin(b) * off, 0f);
+                            o.y = k == 0 ? o.y - 0.2f : Mathf.Lerp(Mathf.Min(o.y, ground + 0.3f), top, t);
+                            on.Add(o);
+                        }
+                        SmotherShapes.Vine(w, on, 0.12f * big, dice, false, 0.8f);
+                        break;
+                    }
+                    case 3:
+                        SmotherShapes.Shoot(w, p, R(1.6f, 3.4f) * big, dice);
+                        for (int k = 0; k < 2; k++) { var o = On(p.x + R(-1.6f, 1.6f), p.z + R(-1.6f, 1.6f), 0f); SmotherShapes.Shoot(w, o, R(0.7f, 1.6f) * big, dice); }
+                        break;
+                    default:
+                    {
+                        // Along the ground, in loops, now and then under it.
+                        int steps = size == 1 ? 6 : 9 + dice.Next(8);
+                        var o = p;
+                        for (int k = 0; k <= steps && Free(o); k++)
+                        {
+                            on.Add(On(o.x, o.z, k == 0 ? -0.25f : k % 3 == 0 ? -0.04f : R(0.12f, k % 3 == 1 ? 0.75f : 0.4f) * big));
+                            turn += R(-0.75f, 0.75f);
+                            o += new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * R(0.7f, 1.15f) * big;
+                        }
+                        if (on.Count < 5) continue;
+                        SmotherShapes.Vine(w, on, 0.13f * big, dice, false, 0.95f);
+                        break;
+                    }
+                }
+                return;
+            }
         }
 
         Transform Piece(string name, Works w, Material m)

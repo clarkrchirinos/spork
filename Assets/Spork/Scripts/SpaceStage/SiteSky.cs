@@ -197,6 +197,8 @@ namespace Spork.SpaceStage
             // (No snow where it is warm, no embers where the fire has gone out; and where your seeds came up, something of them floats about.)
             if (plan.kind == PlanetKind.Ice && plan.warmth > 0.3f || plan.kind == PlanetKind.Ash && plan.warmth < 0.8f) w = null;
             if (plan.green > 0.5f) w = (new Color(plan.high.r * 1.3f, plan.high.g * 1.3f, plan.high.b * 1.1f, 0.8f), 0.013f, 0.042f, 0.09f, 1.5f, 28f, 340);
+            // (Where the Smother lies thick, only black flakes of it float about.)
+            if (plan.felt > 2) w = (new Color(0.012f, 0.012f, 0.016f, 0.8f), 0.012f, 0.045f, -0.06f, 1.1f, 28f, 260);
             if (!(w is var (c, small, big, rise, drift, box, many))) return;
             weather = Sea.Specks(transform, "LandMotes", many, box, 5 + (int)plan.kind);
             specks = new Material(Sea.Look("LandMotes")) { name = "weather", hideFlags = HideFlags.DontSave };

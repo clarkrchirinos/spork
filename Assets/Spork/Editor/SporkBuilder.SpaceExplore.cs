@@ -66,6 +66,8 @@ namespace Spork.EditorTools
                 var ways = new HashSet<BeastKind.Way>();
                 var looks = new HashSet<string>();
                 int kinds = 0;
+                var stalks = new int[7];
+                var each = new int[7];
                 for (int i = 0; i < 360; i++)
                 {
                     var p = Try(i % PlanetPlan.Kinds, i / PlanetPlan.Kinds % PlanetPlan.Forms, 2000 + i);
@@ -77,11 +79,12 @@ namespace Spork.EditorTools
                     if (!all.Exists(k => k.size > 2.3f)) noBig++;
                     if (all.Select(k => k.name).Distinct().Count() < all.Count) same++;
                     if (all.Exists(k => k.fierce)) fierce++;
-                    foreach (var k in all) { ways.Add(k.way); kinds++; looks.Add(JsonUtility.ToJson(k.design)); if (k.design.parts.Exists(q => CreaturePartCatalog.Get(q.id) == null)) odd++; }
+                    foreach (var k in all) { each[(int)k.way]++; if (k.Stalks) stalks[(int)k.way]++; ways.Add(k.way); kinds++; looks.Add(JsonUtility.ToJson(k.design)); if (k.design.parts.Exists(q => CreaturePartCatalog.Get(q.id) == null)) odd++; }
                 }
                 Say(worlds > 100 && few == 0 && same == 0 && odd == 0, $"{worlds} worlds with life have two to four kinds each, {bare} without life have none");
                 Say(noSmall == 0 && noBig == 0, "each has a small kind and a big one");
                 Say(ways.Count == 7 && looks.Count == kinds, $"all seven ways to get about, and {kinds} kinds of which no two are alike");
+                Say(Enumerable.Range(0, 7).All(w => stalks[w] > each[w] / 5 && (w == (int)BeastKind.Way.Crawls || stalks[w] < each[w] * 7 / 10)), "some of every sort have their eyes on stalks: " + string.Join(", ", Enumerable.Range(0, 7).Select(w => $"{(BeastKind.Way)w} {stalks[w]} of {each[w]}")));
                 Say(fierce > worlds / 5 && fierce < worlds * 3 / 5, $"on {fierce} of them one kind is fierce");
 
                 float longest = 0f;
@@ -490,17 +493,26 @@ namespace Spork.EditorTools
         // ---------- Pictures ----------
 
         /// Every world with life: its animals from near, each kind.
-        public static void BeastPictures()
+        public static void BeastPictures() => BeastPictures("beast", p => true, k => true);
+        /// Those with their eyes on stalks, one of each sort.
+        public static void StalkPictures()
+        {
+            var had = new HashSet<BeastKind.Way> { BeastKind.Way.Crawls };
+            BeastPictures("stalk", p => BeastKinds.Of(p).Exists(k => k.Stalks && !had.Contains(k.way)), k => k.Stalks && had.Add(k.way));
+        }
+        static void BeastPictures(string name, System.Func<PlanetPlan, bool> wanted, System.Func<BeastKind, bool> shown)
         {
             Beasts.tame = true;
             int k = 0;
             foreach (int kind in new[] { 4, 1, 13, 9, 0, 12, 14, 2 })
             {
                 PlanetPlan p = null;
-                for (int n = 0; n < 40 && (p == null || !p.Bears); n++) p = Try(kind, (kind * 5 + n) % 12, 2300 + kind * 11 + n);
+                for (int n = 0; n < 40 && (p == null || !p.Bears || !wanted(p)); n++) p = Try(kind, (kind * 5 + n) % 12, 2300 + kind * 11 + n);
+                if (!p.Bears || !wanted(p)) continue;
                 var v = Outside(p);
                 foreach (var one in v.explore.beasts.kinds)
                 {
+                    if (!shown(one)) continue;
                     var b = v.explore.beasts.all.First(o => o.kind == one);
                     // Before it, a little to its side, with the light.
                     var c = v.game.cam;
@@ -511,7 +523,7 @@ namespace Spork.EditorTools
                     c.transform.SetPositionAndRotation(spot, Quaternion.LookRotation(b.Middle - spot));
                     for (int i = 0; i < 4; i++) v.explore.beasts.Step(Beat, spot, null);
                     c.transform.rotation = Quaternion.LookRotation(b.Middle - spot);
-                    Shot(v.game, $"beast-{k:00}");
+                    Shot(v.game, $"{name}-{k:00}");
                     Debug.Log($"[Spork] beast {k}: {one.name}, {one.About}, {one.size:0.0} on {p.kind}, {b.high:0.0} m high");
                     k++;
                 }

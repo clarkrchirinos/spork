@@ -18,6 +18,8 @@ namespace Spork.SpaceStage
         public bool fierce;
         public int many, number;
         public bool Giant => size > 3f;
+        /// Its eyes stand on stalks.
+        public bool Stalks => design.parts.Exists(p => p.id == "eye_stalk");
         public string About => (Giant ? "a giant that " : size < 0.8f ? "a small one that " : "it ") + way switch
         {
             Way.Grazes => "grazes in herds", Way.Hops => "hops about", Way.Strides => "strides on long legs", Way.Trundles => "trundles under its armor",
@@ -55,6 +57,7 @@ namespace Spork.SpaceStage
                 int n = all.Count;
                 var d = Design(way, size, p, n, dice);
                 bool bad = n == fierce && size < 3f && way != BeastKind.Way.Floats;
+                if (way != BeastKind.Way.Crawls) Stalk(d, new System.Random(p.Key * 613 + n * 37 + (int)(p.seed.z * 1000f)));
                 if (bad) Teeth(d);
                 string name = Name(p, way, size, dice);
                 for (int i = 0; i < 9 && all.Exists(o => o.name == name); i++) name = Name(p, way, size, dice);
@@ -89,11 +92,29 @@ namespace Spork.SpaceStage
 
         // ---------- How they are made ----------
 
+        /// Some have their eyes on stalks: two tall ones, a third in the middle, or two big and two small ones. (With dice of their own, so that
+        /// all the rest of the animal stays as it was.)
+        static void Stalk(CreatureDesign d, System.Random dice)
+        {
+            float R(float a, float b) => Mathf.Lerp(a, b, (float)dice.NextDouble());
+            if (R(0f, 1f) > 0.38f) return;
+            float size = R(1.15f, 1.75f), apart = R(20f, 38f), along = 1f;
+            foreach (var x in d.parts)
+            {
+                if (CreaturePartCatalog.Get(x.id).group != CreaturePartGroup.Eyes) continue;
+                (x.id, x.scale, x.around, along) = ("eye_stalk", size, Mathf.Sign(Mathf.DeltaAngle(0f, x.around)) * apart, x.along);
+            }
+            bool crowned = d.parts.Exists(x => x.id == "horn");
+            int more = dice.Next(3);
+            if (more == 1 && !crowned) d.Add("eye_stalk", Mathf.Max(0.05f, along - 0.05f), 0f, size * 1.2f);
+            if (more == 2) d.AddPair("eye_stalk", Mathf.Max(0.05f, along - 0.015f), apart + 38f, size * 0.62f);
+        }
+
         static void Teeth(CreatureDesign d)
         {
             var mouth = d.parts.Find(x => CreaturePartCatalog.Get(x.id).group == CreaturePartGroup.Mouth);
             if (mouth != null) mouth.id = "maw";
-            foreach (var x in d.parts) if (CreaturePartCatalog.Get(x.id).group == CreaturePartGroup.Eyes) x.id = "eye_reptile";
+            foreach (var x in d.parts) if (CreaturePartCatalog.Get(x.id).group == CreaturePartGroup.Eyes && x.id != "eye_stalk") x.id = "eye_reptile";
         }
 
         static CreatureDesign Design(BeastKind.Way way, float size, PlanetPlan p, int number, System.Random dice)

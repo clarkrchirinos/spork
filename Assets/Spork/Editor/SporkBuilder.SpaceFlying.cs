@@ -23,7 +23,7 @@ namespace Spork.EditorTools
         /// The materials only this stage has, in Resources/Look.
         static void BuildSpaceLook()
         {
-            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater") })
+            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater"), ("SpaceLeap", "SpaceLeap"), ("MapSky", "MapSky"), ("MapStars", "MapStars"), ("MapGlobe", "MapGlobe") })
             {
                 string path = Root + "/Resources/Look/" + name + ".mat";
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -225,7 +225,7 @@ namespace Spork.EditorTools
                 bool Pilot(PlanetPlan to, float secs)
                 {
                     float t = 0f;
-                    for (; t < secs && !g.space.seen.Contains(to.index); t += 0.02f)
+                    for (; t < secs && !g.space.seen.Contains(to.Key); t += 0.02f)
                     {
                         f.LetGo();
                         // (Only what is on the screen: turn to where the arrow points.)
@@ -235,7 +235,7 @@ namespace Spork.EditorTools
                         g.Step(0.02f);
                     }
                     left = t;
-                    return g.space.seen.Contains(to.index);
+                    return g.space.seen.Contains(to.Key);
                 }
                 // On foot: out of the ship, a few steps, and back.
                 Visit.atOnce = true;
@@ -263,12 +263,27 @@ namespace Spork.EditorTools
                 var arrow = g.hud.arrow;
                 while (g.hud.Target == null) g.Step(0.05f);
                 Say(g.hud.Target != g.Moon && g.hud.Target != g.Home, "then: " + g.hud.goal.text + ", " + g.hud.Target.name);
-                { var to = g.hud.Target; Say(Pilot(to, 120f) && Walk(to) && g.hud.At == SpaceHud.Goal.Planets, $"on {to.name} ({to.About}), too, and then: " + g.hud.goal.text); }
+                { var to = g.hud.Target; Say(Pilot(to, 120f) && Walk(to) && g.hud.At == SpaceHud.Goal.Leap, $"on {to.name} ({to.About}), too, and then: " + g.hud.goal.text); }
                 Visit.atOnce = false;
-                while (g.hud.Target == null) g.Step(0.05f);
-                for (int i = 0; i < 6 && g.hud.At == SpaceHud.Goal.Planets; i++) { var to = g.hud.Target; if (to == null) { g.Step(0.5f); i--; continue; } Say(Pilot(to, 120f), $"to {to.name} ({to.About}): {left:0} seconds, " + g.hud.events.Last); }
+                foreach (var to in g.system.star.planets) if (!to.home && !g.space.seen.Contains(to.Key)) Say(Pilot(to, 120f), $"to {to.name} ({to.About}): {left:0} seconds, " + g.hud.events.Last);
                 Fly(g, 3f);
-                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "all seen, and then: " + g.hud.goal.text);
+                Say(g.hud.At == SpaceHud.Goal.Leap && g.hud.Target == null && !arrow.gameObject.activeSelf, "all seen, and no arrow before a star is chosen: " + g.hud.goal.text + ", " + g.hud.goalWay.text);
+                // To the stars, five of them, each chosen on the map; Shift does the rest.
+                for (int i = 1; i < SpaceHud.StarsWanted; i++)
+                {
+                    g.map.Open();
+                    g.map.Choose(g.stars.all.First(s => g.map.InReach(s) && !g.space.stars.Contains(s.id)));
+                    g.map.go.onClick.Invoke();
+                    Fly(g, 0.1f);
+                    var to = g.Course;
+                    Say(!g.Busy && to != null && arrow.gameObject.activeSelf && g.hud.goalWay.text != "", $"a course is set: the arrow shows it, and \"{g.hud.goalWay.text}\"");
+                    float t = 0f;
+                    for (; t < 20f && (g.system.star != to || g.leap.On); t += 0.02f) { f.LetGo(); f.boost = true; g.Step(0.02f); }
+                    f.LetGo();
+                    Say(g.system.star == to && g.space.stars.Count == i + 1, $"at {to.name} after {t:0.0} seconds: " + g.hud.events.Last);
+                    Fly(g, 3f);
+                }
+                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "five suns, and then: " + g.hud.goal.text);
                 Say(!File.Exists(SaveGame.FilePath), "nothing of it was saved");
             }
             catch (System.Exception e) { fails++; Debug.LogException(e); }
@@ -431,6 +446,50 @@ namespace Spork.EditorTools
                 var half = new Design { kind = 3, name = "Half", main = Color.red };
                 Say(SpaceSave.Of(new SaveData { map = 1, war = d.war, modern = new ModernSave { version = 1, ships = { half } } }).ship.Missing() == null, "a ship that isn't finished stays at home: you fly the plain one");
                 Say(SpaceSave.Of(new SaveData()).ship.Missing() == null, "even without any game before it there is a ship");
+
+                // The real way: the ending's card, and later the pause panel; everything goes along, and is saved.
+                AutoSave.On = true;
+                SaveGame.pathOverride = TestSavePath(true);
+                modern = OpenModernStage(1, false);
+                modern.trial = false;
+                modern.data.creature.name = "Traveler";
+                own.name = "Real";
+                modern.data.modern.ships.Clear();
+                modern.data.modern.ships.Add(own);
+                Say(!Paused(modern.pause), "before you flew there is no way to space in the pause panel");
+                modern.Flown();
+                Say(Paused(modern.pause), "afterwards there is: Space");
+                bool Paused(Spork.Menu.PausePanel p) { p.Open(); bool on = p.more.Exists(b => b.name == "Space" && b.gameObject.activeSelf); p.Close(); return on; }
+                MainMenu.LastLoad = "";
+                modern.pause.Open();
+                modern.pause.more.Find(b => b.name == "Space").onClick.Invoke();
+                Say(MainMenu.LastLoad == StageHandoff.SpaceScene && StageHandoff.SpaceWaiting, "and it opens the space stage");
+                Say(SaveGame.Read()?.stage == StageHandoff.ModernScene, "the modern war is saved before");
+                var real = StartStage<SpaceStageGame>(SpaceScenePath);
+                Say(!real.trial && real.pause.saveButton.interactable && real.data.creature.name == "Traveler" && real.space.ship.name == "Real", "it is your real game, with your own ship");
+                Fly(real, AutoSave.First + 0.5f);
+                Say(real.autoSave.saves == 1 && SaveGame.Read()?.stage == StageHandoff.SpaceScene, "a few seconds later it has saved itself");
+                Fly(real, 6f, h => { h.steer = new Vector2(0.6f, 0.3f); h.gas = 1f; });
+                real.pause.Open();
+                real.pause.Save();
+                Say(real.pause.savedText.text == "Game saved!", real.pause.savedText.text);
+                var (at, way) = (real.flight.at, real.flight.Forward);
+                var again = PressContinue();
+                Say(again.scene == StageHandoff.SpaceScene && again.words.Contains("Space stage") && again.words.Contains("Traveler"), "the menu says: " + again.words.Replace("\n", " "));
+                real = StartStage<SpaceStageGame>(SpaceScenePath);
+                Say(!real.trial && (real.flight.at - at).magnitude < 5f && Vector3.Angle(real.flight.Forward, way) < 2f, $"Continue: at the same spot ({(real.flight.at - at).magnitude:0.0} m off), looking the same way");
+                MainMenu.LastLoad = "";
+                real.pause.Open();
+                real.pause.more.Find(b => b.name == "Your world").onClick.Invoke();
+                Say(MainMenu.LastLoad == StageHandoff.ModernScene && StageHandoff.ModernWaiting, "Your world opens the modern war");
+                modern = StartStage<ModernWarGame>(ModernScenePath);
+                Say(!modern.trial && modern.data.modern.ended && modern.data.creature.name == "Traveler" && modern.data.space.Begun && Paused(modern.pause), "it is the same game, and space is still there");
+                float x = modern.data.space.at.x;
+                modern.FlyOn();
+                real = StartStage<SpaceStageGame>(SpaceScenePath);
+                Say(Mathf.Abs(real.space.at.x - x) < 1f && !real.trial, "and back in space you are where you were");
+                AutoSave.On = false;
+                SaveGame.pathOverride = TestSavePath(true);
 
                 // Saved in the older stages: Continue goes there as ever.
                 foreach (var stage in new[] { StageHandoff.CreatureScene, StageHandoff.TribeScene, StageHandoff.WarScene, StageHandoff.ModernScene })

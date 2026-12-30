@@ -8,6 +8,7 @@ Shader "Spork/SpaceSky"
         _Two ("Other clouds", Color) = (0.08, 0.36, 0.5, 1)
         _Three ("Brightest", Color) = (0.95, 0.45, 0.6, 1)
         _Strength ("Clouds' strength", Range(0, 2)) = 1
+        _Shift ("Another part of the sky", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -23,14 +24,17 @@ Shader "Spork/SpaceSky"
             #include "Space.hlsl"
             half4 _Deep, _One, _Two, _Three;
             float _Strength;
+            float4 _Shift;
             struct V { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
             V vert(float4 p : POSITION) { V o; o.pos = TransformObjectToHClip(p.xyz); o.dir = p.xyz; return o; }
             half4 frag(V i) : SV_Target
             {
                 float3 d = normalize(i.dir);
+                float3 e = d;
+                d += _Shift.xyz;
                 float3 w = float3(SpaceCloud(d * 2.4 + 4, 3), SpaceCloud(d * 2.4 + 17, 3), SpaceCloud(d * 2.4 + 29, 3)) - 0.45;
                 // The band runs from low on the left to high on the right.
-                float band = dot(d, normalize(float3(-0.42, 0.9, 0.08))) - 0.03 + w.y * 0.5;
+                float band = dot(e, normalize(float3(-0.42 + frac(_Shift.x * 3.7) - frac(_Shift.x) * 0.4, 0.9, 0.08 + frac(_Shift.y * 2.3) - frac(_Shift.y)))) - 0.03 + w.y * 0.5;
                 float in_ = exp(-band * band * 11);
                 float a = SpaceCloud(d * 3.2 + w * 2.6, 5), b = SpaceCloud(d * 2.7 + 40 + w * 2.2, 5), dark = SpaceCloud(d * 5 + 70 + w * 3, 5);
                 half3 c = _Deep.rgb * (0.5 + 0.9 * in_);
@@ -45,7 +49,7 @@ Shader "Spork/SpaceSky"
                 // Faint stars, thicker in the band.
                 for (int k = 0; k < 2; k++)
                 {
-                    float3 p = d * (k == 0 ? 170 : 310), id = floor(p), f = p - id - 0.5;
+                    float3 p = e * (k == 0 ? 170 : 310), id = floor(p), f = p - id - 0.5;
                     float h = SpaceHash(id + k * 57);
                     float on = step(0.982 - in_ * 0.03, h);
                     float3 off = float3(SpaceHash(id + 3), SpaceHash(id + 5), SpaceHash(id + 9)) * 0.5 - 0.25;

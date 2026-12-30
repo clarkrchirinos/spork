@@ -181,6 +181,7 @@ namespace Spork.ModernWarStage
             pause.Build();
             pause.saveButton.interactable = !trial;
             pause.onSave = Save;
+            pause.AddMore("Space", () => data.modern.ended && !trial, FlyOn);
             Greet(first);
             if (data.modern.lesson > 0) hud.lessons.Begin(data.modern.lesson - 1);
             if (data.modern.yard) yard = Shipyard.Of(this);
@@ -247,6 +248,18 @@ namespace Spork.ModernWarStage
 
         /// No haze: this is out in space.
         public void OutOfTheAir() { if (finish != null) finish.sky.air = Vector4.zero; }
+
+        /// On to the space stage, with everything you have. (This game is kept: from there one can come back.)
+        public void FlyOn()
+        {
+            // (The ending shown by the word: then this is only to look at, too.)
+            bool look = trial || !data.modern.ended;
+            if (!look) Save();
+            Gather();
+            pause.Close();
+            StageHandoff.StoreSpace(data, look);
+            MainMenu.Load(StageHandoff.SpaceScene);
+        }
 
         string typed = "";
         public void Typed(char ch)

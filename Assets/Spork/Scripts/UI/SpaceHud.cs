@@ -8,7 +8,9 @@ namespace Spork.UI
     /// name of the planet you fly at, and how fast you go at the bottom.
     public class SpaceHud : MonoBehaviour
     {
-        public enum Goal { Moon, Walk, Another, Planets, Free }
+        public enum Goal { Moon, Walk, Another, Leap, Stars, Free }
+        /// So many suns the golden line asks for.
+        public const int StarsWanted = 5;
 
         public Canvas canvas;
         public EventList events;
@@ -29,7 +31,7 @@ namespace Spork.UI
         public Goal At => (Goal)Mathf.Clamp(game.space.step, 0, (int)Goal.Free);
         public PlanetPlan Tagged => tagShown > 0.01f ? tagged : null;
         /// Where the arrow points: the place of the golden line (null: nowhere).
-        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At == Goal.Moon ? game.Moon : At == Goal.Another ? NextLand() : At == Goal.Planets ? Next() : null;
+        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At == Goal.Moon ? game.Moon ?? NextLand() : At == Goal.Another ? NextLand() : null;
 
         public void Build(SpaceStageGame g)
         {
@@ -82,21 +84,6 @@ namespace Spork.UI
 
         // ---------- The golden line ----------
 
-        int Left() { int n = 0; foreach (var p in game.system.star.planets) if (!p.home && !game.space.seen.Contains(p.index)) n++; return n; }
-
-        /// The nearest planet you haven't seen from near.
-        PlanetPlan Next()
-        {
-            PlanetPlan best = null;
-            float least = float.MaxValue;
-            foreach (var p in game.system.star.planets)
-            {
-                if (p.home || game.space.seen.Contains(p.index)) continue;
-                float far = (p.at - game.flight.at).magnitude;
-                if (far < least) (least, best) = (far, p);
-            }
-            return best;
-        }
 
         /// The nearest planet you haven't walked on.
         PlanetPlan NextLand()
@@ -105,7 +92,7 @@ namespace Spork.UI
             float least = float.MaxValue;
             foreach (var p in game.system.star.planets)
             {
-                if (p.home || game.space.walked.Contains(p.index)) continue;
+                if (p.home || game.space.walked.Contains(p.Key)) continue;
                 float far = (p.at - game.flight.at).magnitude;
                 if (far < least) (least, best) = (far, p);
             }
@@ -116,25 +103,34 @@ namespace Spork.UI
         public void Found(PlanetPlan p)
         {
             events.Add(p == game.Moon ? "This is your own moon." : $"<b>{p.name}</b>: {Sight(p)}", 10f);
-            Look();
         }
-        void Look() { if (At == Goal.Planets && Left() == 0) Next(Goal.Free); }
+        /// Another star is there now.
+        public void Changed() { tagged = null; tagShown = 0f; }
+        /// You have come out at another star.
+        public void Leapt()
+        {
+            var s = game.system.star;
+            int n = s.planets.Count;
+            events.Add(s.id == 0 ? "<b>Home</b>. Your own sun." : $"<b>{s.name}</b>, a {s.sort} with {(n == 1 ? "one world" : n + " worlds")}.", 9f);
+            if (At == Goal.Leap) Next(Goal.Stars);
+            if (At == Goal.Stars && game.space.stars.Count >= StarsWanted) Next(Goal.Free);
+        }
         void Next(Goal to) { game.space.step = (int)to; cheer = 2.4f; }
 
         /// The ramp is down, and your creature walks out.
         public void Landed(Visit v)
         {
-            bool first = !game.space.walked.Contains(v.plan.index);
-            if (first) game.space.walked.Add(v.plan.index);
+            bool first = !game.space.walked.Contains(v.plan.Key);
+            if (first) game.space.walked.Add(v.plan.Key);
             string air = v.Helmeted ? v.plan.air < 0.05f ? "There is no air here." : "The air is too thin here." : "The air is good here.", pull = v.player.pull < 0.75f ? " Everything is light: jump!" : v.player.pull > 1.15f ? " Everything is heavy here." : "";
             events.Add($"<b>{v.plan.name}</b>. {air}{pull}", 9f);
-            if (At == Goal.Moon && v.plan == game.Moon) Next(Goal.Walk);
+            if (At == Goal.Moon) Next(Goal.Walk);
         }
         /// The ship is in space again.
         void Left(PlanetPlan p)
         {
             if (At == Goal.Walk) Next(Goal.Another);
-            else if (At == Goal.Another && p != game.Moon) { Next(Goal.Planets); Look(); }
+            else if (At == Goal.Another && game.space.walked.Count > 1) Next(Goal.Leap);
         }
 
         float farSaid = -99f, homeSaid = -99f, now;
@@ -148,20 +144,27 @@ namespace Spork.UI
             PlanetKind.Moss => "all of it soft and green.",
             PlanetKind.Storm => "nothing but clouds and storms, and a ring of ice.",
             PlanetKind.Crystal => "its ground is made of crystals.",
+            PlanetKind.Glow => "it is always evening there, and the woods shine.",
+            PlanetKind.Bloom => "covered in flowers from one end to the other.",
+            PlanetKind.Marsh => "mist, reeds and quiet water.",
+            PlanetKind.Spring => "hot lakes in every color.",
+            PlanetKind.Rust => "old iron plates, as far as one can see.",
+            PlanetKind.Marble => "smooth, pale stone with colored veins.",
             _ => p.About + ".",
         };
 
         (string goal, string way) Say()
         {
             if (cheer > 0f) return ("Well done!", "");
-            int all = game.system.star.planets.Count - 1;
             var to = game.Landable;
+            var course = game.Course;
             return At switch
             {
-                Goal.Moon => ("Land on your own moon", to == game.Moon ? "Press <b>E</b>." : "Follow the small arrow. Hold <b>Shift</b> to race there."),
+                Goal.Moon => (game.Moon != null ? "Land on your own moon" : "Land on a planet", to != null && !to.home ? "Press <b>E</b>." : "Follow the small arrow. Hold <b>Shift</b> to race there."),
                 Goal.Walk => ("Take a walk", "Then go back to your ship, and press <b>E</b> at the ramp."),
-                Goal.Another => ("Land on another planet", to != null && !to.home && to != game.Moon ? "Press <b>E</b>." : "Follow the small arrow, or choose your own."),
-                Goal.Planets => ("Look at every planet from near", $"{all - Left()} of {all}"),
+                Goal.Another => ("Land on another planet", to != null && !to.home && !game.space.walked.Contains(to.Key) ? "Press <b>E</b>." : "Follow the small arrow, or choose your own."),
+                Goal.Leap => ("Leap to another star", course != null ? $"Hold <b>Shift</b> until you leap to {course.name}." : "Press <b>M</b> for the map, and choose a star."),
+                Goal.Stars => ("See five suns", $"{game.space.stars.Count} of {StarsWanted}"),
                 _ => ("Fly wherever you like", ""),
             };
         }
@@ -212,7 +215,7 @@ namespace Spork.UI
         {
             var v = game.visit;
             var p = game.Landable;
-            string s = v != null ? v.CanBoard ? "<b>E</b>  fly on" : "" : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" : "";
+            string s = v != null ? v.CanBoard ? "<b>E</b>  fly on" : "" : game.leap.On ? "" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
             if (pressBox.gameObject.activeSelf != (s != "")) pressBox.gameObject.SetActive(s != "");
             if (s == "" || press.text == s) return;
             press.text = s;
@@ -242,18 +245,19 @@ namespace Spork.UI
         /// The small arrow: over the place in view, or on a wide ring round the middle, on that side.
         void ShowArrow()
         {
-            var to = Target;
-            bool on = to != null && !game.view.looking;
+            var star = game.visit == null && !game.leap.On ? game.Course : null;
+            var to = star != null ? null : Target;
+            bool on = (to != null || star != null) && !game.view.looking;
             if (arrow.gameObject.activeSelf != on) arrow.gameObject.SetActive(on);
             if (!on) return;
-            var (at, seen) = OnScreen(to.at - game.flight.at, 60f);
+            var (at, seen) = OnScreen(star != null ? game.cam.transform.position + Leap.Way(game.system.star, star) * 1000f : to.at - game.flight.at, 60f);
             var size = root.rect.size;
             Vector2 way;
             if (seen)
             {
                 way = Vector2.down;
                 // (Over its name.)
-                at += Vector2.up * (Tall(to) + 26f + 58f * (tagged == to ? tagShown : 0f) + 4f * Mathf.Sin(Time.unscaledTime * 3f));
+                at += Vector2.up * ((to != null ? Tall(to) + 58f * (tagged == to ? tagShown : 0f) : 0f) + 26f + 4f * Mathf.Sin(Time.unscaledTime * 3f));
                 // (Not on the words at the top.)
                 at.y = Mathf.Min(at.y, size.y * 0.5f - 104f);
             }
@@ -273,7 +277,7 @@ namespace Spork.UI
             PlanetPlan best = null;
             float least = 16f;
             var eye = game.cam.transform;
-            if (game.visit == null) foreach (var p in game.system.star.planets)
+            if (game.visit == null && !game.leap.On) foreach (var p in game.system.star.planets)
             {
                 var to = p.at - game.flight.at - eye.position;
                 float off = Vector3.Angle(eye.forward, to) - Mathf.Asin(Mathf.Min(1f, p.radius / to.magnitude)) * Mathf.Rad2Deg * 0.75f;

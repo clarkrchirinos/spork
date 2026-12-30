@@ -28,13 +28,19 @@ namespace Spork.SpaceStage
         public readonly List<Globe> globes = new List<Globe>();
         public Light sunlight;
         Transform sun;
+        Material fire;
+        void OnDestroy() { if (fire != null) CellAssets.Kill(fire); }
 
         public static StarSystem Make(Star star, Light sunlight)
         {
             var s = new GameObject("Star " + star.name).AddComponent<StarSystem>();
             s.star = star;
             s.sunlight = sunlight;
-            s.sun = MenuArt.Card("sun", s.transform, Sea.Look("SpaceSun"), null, Color.white, 0);
+            s.fire = new Material(Sea.Look("SpaceSun")) { name = "sun", hideFlags = HideFlags.DontSave };
+            s.fire.SetColor("_Hot", star.hot);
+            s.fire.SetColor("_Warm", star.warm);
+            s.fire.SetColor("_Edge", star.edge);
+            s.sun = MenuArt.Card("sun", s.transform, s.fire, null, Color.white, 0);
             s.sun.localScale = Vector3.one * star.radius * 2f / SunFill;
             s.bodies.Add(new Body(Vector3.zero, star.radius, star.radius * 0.35f, null));
             foreach (var p in star.planets)

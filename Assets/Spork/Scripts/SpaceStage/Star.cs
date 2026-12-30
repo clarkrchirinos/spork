@@ -11,6 +11,13 @@ namespace Spork.SpaceStage
         public Color light = new Color(1f, 0.95f, 0.87f);
         public float radius = 1150f;
         public readonly List<PlanetPlan> planets = new List<PlanetPlan>();
+        /// Where it is among the stars, in light years (y: a little over or under the rest); its own number; whose it is (-1: nobody's).
+        public Vector3 at;
+        public int seed, people = -1;
+        /// The ball itself: its brightest, its own and its darkest color.
+        public Color hot = new Color(1f, 0.93f, 0.62f), warm = new Color(1f, 0.55f, 0.12f), edge = new Color(0.95f, 0.2f, 0.04f);
+        /// What kind of sun it is.
+        public string sort = "golden sun";
         /// How far from the sun there is anything at all.
         public float reach = 24000f;
 
@@ -40,10 +47,63 @@ namespace Spork.SpaceStage
             return s;
         }
 
+        /// Its color: gold, white, orange, red, yellow-green, blue or violet.
+        public void Shine(int which)
+        {
+            static Color C(float r, float g, float b) => new Color(r, g, b);
+            (sort, light, hot, warm, edge) = which switch
+            {
+                1 => ("white sun", C(1f, 1f, 1f), C(1f, 1f, 1f), C(0.72f, 0.82f, 1f), C(0.35f, 0.5f, 0.95f)),
+                2 => ("orange sun", C(1f, 0.86f, 0.7f), C(1f, 0.82f, 0.5f), C(1f, 0.42f, 0.08f), C(0.8f, 0.12f, 0.03f)),
+                3 => ("red sun", C(1f, 0.76f, 0.66f), C(1f, 0.6f, 0.42f), C(0.95f, 0.2f, 0.1f), C(0.55f, 0.03f, 0.08f)),
+                4 => ("pale green sun", C(0.92f, 1f, 0.84f), C(0.96f, 1f, 0.8f), C(0.55f, 0.85f, 0.25f), C(0.1f, 0.5f, 0.2f)),
+                5 => ("blue sun", C(0.78f, 0.89f, 1f), C(0.85f, 0.95f, 1f), C(0.2f, 0.55f, 1f), C(0.12f, 0.16f, 0.85f)),
+                6 => ("violet sun", C(0.94f, 0.84f, 1f), C(1f, 0.86f, 1f), C(0.72f, 0.3f, 1f), C(0.4f, 0.06f, 0.75f)),
+                _ => ("golden sun", C(1f, 0.95f, 0.87f), C(1f, 0.93f, 0.62f), C(1f, 0.55f, 0.12f), C(0.95f, 0.2f, 0.04f)),
+            };
+        }
+
+        /// Its planets, from the inside out: these kinds and shapes, each on its own way round, so that none is near another (but the moons).
+        public void Fill(IReadOnlyList<(PlanetKind kind, Landform form, bool moon)> deal)
+        {
+            var dice = new System.Random(seed);
+            float R(float a, float b) => Mathf.Lerp(a, b, (float)dice.NextDouble());
+            radius = R(700f, 1650f);
+            float far = radius * 2.2f + R(1500f, 2600f), last = 0f;
+            for (int i = 0; i < deal.Count; i++)
+            {
+                var (kind, form, moon) = deal[i];
+                var p = PlanetPlan.Of(kind, form, seed % 100000 * 8 + i);
+                string called = Name(dice);
+                if (moon)
+                {
+                    var mother = planets[i - 1];
+                    (p.radius, p.moonOf) = (R(130f, 260f), i - 1);
+                    p.pull = Mathf.InverseLerp(100f, 900f, p.radius);
+                    // (Beyond its mother's ring.)
+                    float away = Mathf.Max(mother.ringTo, 1.5f) * mother.radius + p.radius + R(450f, 900f), a = R(0f, 6.283f);
+                    Put(p, called, 0f, 0f, 0f);
+                    p.at = mother.at + new Vector3(Mathf.Cos(a), R(0.1f, 0.4f), Mathf.Sin(a)).normalized * away;
+                    last = Mathf.Max(last, away + p.radius);
+                    continue;
+                }
+                if (kind == PlanetKind.Storm && dice.Next(100) < 65 || dice.Next(100) < 14)
+                {
+                    Color one = Color.Lerp(p.high, new Color(0.95f, 0.84f, 0.72f), 0.5f), two = Color.HSVToRGB(R(0f, 1f), 0.25f, 0.92f);
+                    p.Ring(R(1.35f, 1.6f), R(1.95f, 2.6f), one, two);
+                }
+                float room = Mathf.Max(p.radius, p.radius * p.ringTo) + (i + 1 < deal.Count && deal[i + 1].moon ? 1500f : 0f);
+                far += last + room;
+                Put(p, called, far, R(0f, 360f), R(-1f, 1f) * far * 0.06f);
+                last = room + R(700f, 2400f);
+            }
+            reach = Mathf.Max(20000f, far + 9000f);
+        }
+
         /// round: how far round its sun, in degrees; the first planet is at 0.
         void Put(PlanetPlan p, string called, float far, float round, float up)
         {
-            (p.star, p.index, p.name) = (id, planets.Count, called);
+            (p.star, p.index, p.name, p.first) = (id, planets.Count, called, called);
             p.at = Quaternion.Euler(0f, round, 0f) * Vector3.forward * far + Vector3.up * up;
             planets.Add(p);
         }

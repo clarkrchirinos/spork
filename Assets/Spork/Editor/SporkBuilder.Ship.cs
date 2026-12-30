@@ -454,7 +454,7 @@ namespace Spork.EditorTools
                 Say(Mathf.Abs(t - ModernEnding.Whole) < 1f && slow < 160f, $"the card comes by itself after {t:0.0} s, and no moment takes longer than {slow:0} ms");
                 string card = g.ending.Summary;
                 Debug.Log(ShipCheck + "ending: the card says: " + card.Replace("\n", " | "));
-                Say(card.Contains("Test Star") && card.Contains("4 joined you") && card.Contains("You designed 1 vehicle") && card.Contains("The space stage comes next."), "the card tells of the ship, the cities and what was designed");
+                Say(card.Contains("Test Star") && card.Contains("4 joined you") && card.Contains("You designed 1 vehicle") && card.Contains("Your ship waits up here: fly on to the stars."), "the card tells of the ship, the cities and what was designed");
                 var saved = JsonUtility.FromJson<SaveData>(File.ReadAllText(SaveGame.FilePath));
                 Say(saved.modern.ended && saved.modern.ships[0].name == "Test Star" && saved.stage == ModernWarGame.SceneName, "it is saved, and the space stage finds the ship there");
                 Pass(g, 2f);

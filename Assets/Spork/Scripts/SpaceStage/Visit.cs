@@ -49,7 +49,7 @@ namespace Spork.SpaceStage
         Transform coverCard, gear, ramp;
         /// The ship's lowest point under its own middle, how high the belly hangs over the ground, how long and wide the ship is.
         float low, clear, len, half;
-        Vector3 up, shipAt;
+        internal Vector3 up, shipAt;
         float rampLen, much, travel, stepped;
         bool wasInside, dustDone, walked;
         Vector3 lookFrom;

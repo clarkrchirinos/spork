@@ -31,7 +31,7 @@ namespace Spork.ModernWarStage
         public bool CardShowing { get; private set; }
         public Canvas canvas;
         public HoldToSkip skip;
-        public Button goOnButton, menuButton;
+        public Button flyOnButton, goOnButton, menuButton;
         public Text title, about;
         RectTransform card;
         Image fade;
@@ -247,23 +247,25 @@ namespace Spork.ModernWarStage
             {
                 var ways = game.towns.all.Where(t => t.place.index != 0 && !(t.place.founded && t.place.first == 0)).Select(t => t.place.won);
                 string won = Won(ways), designed = Designed();
-                return $"The <b>{Ship.design.name}</b> flies, with room for {Ship.design.Numbers().carries} friends.\n\n" + (won == "" ? "" : "How the cities became yours:\n" + won + "\n\n") + (designed == "" ? "" : designed + "\n\n") + "The space stage comes next.";
+                return $"The <b>{Ship.design.name}</b> flies, with room for {Ship.design.Numbers().carries} friends.\n\n" + (won == "" ? "" : "How the cities became yours:\n" + won + "\n\n") + (designed == "" ? "" : designed + "\n\n") + "Your ship waits up here: fly on to the stars.";
             }
         }
 
         void MakeCard()
         {
-            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -270f), new Vector2(516f, 270f));
+            card = UiKit.Box(canvas.transform, "Card", UiKit.Panel, UiKit.Round).rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(36f, -309f), new Vector2(516f, 309f));
             title = UiKit.Label(card, "To the stars!", 38, UiKit.Accent, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(14f, -92f), new Vector2(-14f, -24f));
             about = UiKit.Label(card, "", 22, UiKit.Ink, TextAnchor.UpperCenter);
             about.supportRichText = true;
-            about.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(24f, 192f), new Vector2(-24f, -104f));
-            goOnButton = UiKit.Btn(card, "keep playing", "Keep playing", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) End(); });
+            about.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(24f, 270f), new Vector2(-24f, -104f));
+            flyOnButton = UiKit.Btn(card, "fly on", "Fly on", 24, UiKit.Accent, UiKit.AccentInk, () => { if (CardShowing) game.FlyOn(); });
+            ((RectTransform)flyOnButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 184f), new Vector2(190f, 250f));
+            goOnButton = UiKit.Btn(card, "keep playing", "Keep playing", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) End(); });
             ((RectTransform)goOnButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 106f), new Vector2(190f, 172f));
             menuButton = UiKit.Btn(card, "main menu", "Main menu", 24, UiKit.ButtonBg, UiKit.Ink, () => { if (CardShowing) MainMenu.Load(MainMenu.SceneName); });
             ((RectTransform)menuButton.transform).Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 28f), new Vector2(190f, 94f));
-            foreach (var b in new[] { goOnButton, menuButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+            foreach (var b in new[] { flyOnButton, goOnButton, menuButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
             card.gameObject.SetActive(false);
             music = gameObject.AddComponent<CreatorMusic>();
             music.Build(MenuSounds.TuneName, 0.45f);

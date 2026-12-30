@@ -86,6 +86,8 @@ namespace Spork.UI
             p.Line(Color.white, 52f, 36f, 6f, 63f, 10f, 6f);
             p.Line(Yellow, 22f, 86f, 3f, 14f, 94f, 3f).Line(Yellow, 34f, 88f, 3f, 34f, 97f, 3f).Line(Yellow, 20f, 74f, 3f, 9f, 74f, 3f);
         });
+        /// Something won.
+        public static Sprite Star => Make("star", p => { for (int i = 0; i < 5; i++) { float a = (90f + i * 72f) * Mathf.Deg2Rad; p.Line(Color.white, 50f, 50f, 19f, 50f + Mathf.Cos(a) * 41f, 50f + Mathf.Sin(a) * 41f, 2.5f); } });
         public static Sprite Tick => Make("tick", p => p.Line(Color.white, 16f, 48f, 9f, 40f, 22f, 9f).Line(Color.white, 40f, 22f, 9f, 84f, 78f, 9f));
         /// How somebody feels: 0 gloomy, 1 uneasy, 2 content, 3 delighted.
         public static Sprite Face(int feels) => Make("face " + feels, p =>

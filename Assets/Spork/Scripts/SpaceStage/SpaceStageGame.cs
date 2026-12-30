@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 
 namespace Spork.SpaceStage
 {
-    /// Sets up and runs the space stage (specs/space-stage.md). By now: flying your great ship through your own sun's planets, and landing on them.
+    /// Sets up and runs the space stage (specs/space-stage.md). By now: flying your great ship from star to star, and landing on their planets.
     public class SpaceStageGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -39,6 +39,10 @@ namespace Spork.SpaceStage
         public Cockpit cockpit;
         public SpaceHud hud;
         public PausePanel pause;
+        public StarMap map;
+        public Leap leap;
+        public Stars stars;
+        public readonly AutoSave autoSave = new AutoSave();
         /// The planet you are landing on, walking on or leaving (null: you fly).
         public Visit visit;
         /// Only to look at: nothing is saved.
@@ -47,6 +51,7 @@ namespace Spork.SpaceStage
         public float shield = 1f, hull = 1f;
 
         Finish finish;
+        Material sky;
         Transform dust;
         Vector3 middle;
         /// What the mouse has asked for, and how long that still turns the ship.
@@ -56,13 +61,20 @@ namespace Spork.SpaceStage
         const float DustBox = 300f;
 
         public bool Paused => pause != null && pause.IsOpen;
-        public PlanetPlan Home => system.star.planets[0];
-        public PlanetPlan Moon => system.star.planets[1];
+        /// Your own world and its moon (null at any other star).
+        public PlanetPlan Home => system.star.planets.Find(p => p.home);
+        public PlanetPlan Moon => Home != null ? system.star.planets.Find(p => p.moonOf == Home.index) : null;
+        /// Something lies over the picture that needs the mouse.
+        public bool Busy => map != null && map.IsOpen;
+        /// The star the course is set for (null: none).
+        public Star Course => space.course > 0 && space.course - 1 != space.star && space.course <= Stars.Many ? stars.all[space.course - 1] : null;
 
         void Start()
         {
+            var saved = SaveGame.TakePending(SceneName);
             var (from, only) = StageHandoff.TakeSpace();
-            Begin(from ?? WarStageGame.OnItsOwn(Spork.CreatureStage.Island.UseNew()), from == null || only);
+            if (saved != null) Begin(saved, false);
+            else Begin(from ?? WarStageGame.OnItsOwn(Spork.CreatureStage.Island.UseNew()), from == null || only);
         }
 
         public void Begin(SaveData d, bool onlyLook)
@@ -70,15 +82,18 @@ namespace Spork.SpaceStage
             data = d;
             trial = onlyLook;
             if (data.creature == null || data.creature.sections.Count == 0) data.creature = CreatureDesign.Starter();
-            space = SpaceSave.Of(data);
+            bool first = data.space == null || !data.space.Begun;
+            data.space = space = SpaceSave.Of(data);
+            data.stage = SceneName;
+            stars = Stars.Of(space.seed);
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
             cam = Camera.main;
             var sunlight = GameObject.Find("Sun").GetComponent<Light>();
             if (Application.isPlaying) Visit.Ready(cam);
+            system = StarSystem.Make(Open(space.star), sunlight);
             Sky();
-            system = StarSystem.Make(Star.Home(space.seed, "Your world"), sunlight);
             finish = Finish.On(cam, Finish.Kind.Space);
             shadowsBefore = TribeStageGame.SetShadows(110f);
 
@@ -87,7 +102,8 @@ namespace Spork.SpaceStage
             // (It turns round its own middle.)
             middle = Vector3.up * (space.ship.Built ? ship.Size.y * 0.5f : ship.shape.ride * ship.Scale);
             flight.Use(space.ship);
-            Launch();
+            if (first || space.at == Vector3.zero) Launch(); else Back();
+            leap = Leap.Make(this);
             view = cam.gameObject.AddComponent<ShipView>();
             view.Init(cam, flight, Mathf.Max(ship.Size.z * 2f, ship.Size.x * 1.5f, ship.Size.y));
             cockpit = Cockpit.Make(transform, space.ship, data.creature);
@@ -99,7 +115,10 @@ namespace Spork.SpaceStage
             pause = new GameObject("Pause").AddComponent<PausePanel>();
             pause.Build();
             pause.saveButton.interactable = !trial;
-            pause.onSave = () => false;
+            pause.onSave = Save;
+            pause.AddMore("Your world", () => !trial && data.modern != null && data.modern.version > 0, GoHome);
+            map = new GameObject("Star map").AddComponent<StarMap>();
+            map.Build(this);
             if (trial) hud.events.Add("Only to look at: nothing is saved here.", 12f);
             Step(0f);
         }
@@ -108,6 +127,7 @@ namespace Spork.SpaceStage
         void Launch()
         {
             var home = Home;
+            if (home == null) { BeforeAWorld(); return; }
             var sun = -home.at.normalized;
             // (It is morning down there: the sun is just up over the edge of the world.)
             var side = Vector3.Cross(Vector3.up, sun).normalized;
@@ -119,15 +139,97 @@ namespace Spork.SpaceStage
             flight.speed = ShipFlight.Cruise * flight.quick * flight.throttle;
         }
 
+        /// This star with its planets, as you know them.
+        Star Open(int id)
+        {
+            var s = stars.Open(id);
+            foreach (var p in s.planets) p.name = space.NameOf(p);
+            return s;
+        }
+
+        /// Where you were when the game was saved.
+        void Back()
+        {
+            flight.at = space.at;
+            // (Never in the ground.)
+            var (near, far) = system.Nearest(flight.at);
+            if (far < near.gap + 20f) flight.at = near.at + (flight.at - near.at).normalized * (near.radius + near.gap + 60f);
+            var up = near.plan != null && far < near.radius ? (flight.at - near.at).normalized : Vector3.up;
+            var way = space.way.sqrMagnitude > 0.5f ? space.way.normalized : Vector3.forward;
+            flight.turn = Quaternion.LookRotation(way, Mathf.Abs(Vector3.Dot(way, up)) > 0.98f ? Vector3.right : up);
+            flight.throttle = 0.4f;
+            flight.speed = ShipFlight.Cruise * flight.quick * flight.throttle;
+        }
+
+        // ---------- To another star ----------
+
+        /// (While all is hidden.) The old star is put away, and the other one stands there.
+        public void ArriveAt(int id)
+        {
+            var sun = system.sunlight;
+            CellAssets.Kill(system.gameObject);
+            space.star = id;
+            space.course = 0;
+            if (!space.stars.Contains(id)) space.stars.Add(id);
+            system = StarSystem.Make(Open(id), sun);
+            BeforeAWorld();
+            Sky();
+            finish.sky.Whole();
+            hud.Changed();
+        }
+
+        /// Before this star's finest planet, with the sun on it.
+        void BeforeAWorld()
+        {
+            PlanetPlan best = null;
+            float most = -1f;
+            foreach (var p in system.star.planets) { float v = p.Moon ? 0f : p.radius / 900f + (p.ringTo > 0f ? 1f : 0f) + p.life; if (v > most) (most, best) = (v, p); }
+            var toSun = -best.at.normalized;
+            var side = Vector3.Cross(toSun, Vector3.up).normalized;
+            float far = best.radius * Mathf.Max(4.4f, best.ringTo * 2.1f);
+            for (int i = 0; i < 12; i++)
+            {
+                float s = i % 2 == 0 ? 1f : -1f;
+                flight.at = best.at + (toSun * (0.75f - i * 0.05f) + side * s * (0.7f + i * 0.05f) + Vector3.up * 0.24f).normalized * far;
+                flight.turn = Quaternion.LookRotation(best.at + side * s * best.radius * 0.8f + Vector3.up * best.radius * 0.5f - flight.at, Vector3.up);
+                bool free = true;
+                foreach (var b in system.bodies) for (float d = 0f; d < 1700f; d += 100f) free &= (flight.at - flight.Forward * d - b.at).magnitude > b.radius + b.gap + 60f;
+                if (free) break;
+            }
+            flight.throttle = 0.45f;
+            flight.speed = ShipFlight.Cruise * flight.quick * flight.throttle;
+        }
+
+        /// Out of the light: the star lies before you.
+        public void Arrived() { hud.Leapt(); Keep(); }
+
         void Sky()
         {
-            RenderSettings.skybox = Sea.Look("SpaceSky");
+            if (sky != null) CellAssets.Kill(sky);
+            sky = new Material(Sea.Look("SpaceSky")) { name = "sky", hideFlags = HideFlags.DontSave };
+            var tint = Color.white * 0.42f;
+            if (system.star.id != 0)
+            {
+                // Each star has its own part of the sky, in its own colors.
+                var dice = new System.Random(system.star.seed + 5);
+                float R(float a, float b) => Mathf.Lerp(a, b, (float)dice.NextDouble());
+                float h = R(0f, 1f), other = Mathf.Repeat(h + R(0.12f, 0.45f) * (dice.Next(2) == 0 ? 1f : -1f), 1f);
+                sky.SetColor("_Deep", Color.HSVToRGB(h, 0.6f, R(0.05f, 0.09f)));
+                sky.SetColor("_One", Color.HSVToRGB(h, R(0.65f, 0.85f), R(0.42f, 0.6f)));
+                sky.SetColor("_Two", Color.HSVToRGB(other, R(0.65f, 0.85f), R(0.36f, 0.55f)));
+                sky.SetColor("_Three", Color.HSVToRGB(Mathf.Repeat(Mathf.LerpAngle(h * 360f, other * 360f, 0.5f) / 360f, 1f), 0.5f, 0.98f));
+                sky.SetFloat("_Strength", R(0.55f, 1.35f));
+                sky.SetVector("_Shift", new Vector4(R(1f, 30f), R(1f, 30f), R(1f, 30f), 0f));
+                tint = Color.HSVToRGB(h, 0.25f, 0.5f);
+            }
+            RenderSettings.skybox = sky;
             cam.clearFlags = CameraClearFlags.Skybox;
             RenderSettings.fog = false;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.36f, 0.36f, 0.56f);
-            RenderSettings.ambientEquatorColor = new Color(0.4f, 0.32f, 0.5f);
-            RenderSettings.ambientGroundColor = new Color(0.5f, 0.36f, 0.54f);
+            bool own = system.star.id == 0;
+            RenderSettings.ambientSkyColor = own ? new Color(0.36f, 0.36f, 0.56f) : tint;
+            RenderSettings.ambientEquatorColor = own ? new Color(0.4f, 0.32f, 0.5f) : tint * 0.85f;
+            RenderSettings.ambientGroundColor = own ? new Color(0.5f, 0.36f, 0.54f) : tint * 1.05f;
             Shader.SetGlobalVector(LandId, Vector4.zero);
             Firelight.Dark();
         }
@@ -166,19 +268,53 @@ namespace Spork.SpaceStage
             return go.transform;
         }
 
+        // ---------- Saving ----------
+
+        public bool Save()
+        {
+            if (trial || !AutoSave.On) return false;
+            Gather();
+            return SaveGame.Write(data);
+        }
+
+        /// Everything as it is now goes into the data.
+        public void Gather()
+        {
+            if (visit != null) (space.at, space.way) = (visit.plan.at + visit.up * (visit.plan.radius + 160f), Vector3.ProjectOnPlane(flight.Forward, visit.up));
+            else (space.at, space.way) = (flight.at, flight.Forward);
+            data.stage = SceneName;
+        }
+
+        /// Something worth keeping has happened.
+        public void Keep() { if (!trial && AutoSave.On) Save(); }
+
+        /// Back to the modern war of this game.
+        void GoHome()
+        {
+            Save();
+            Gather();
+            pause.Close();
+            StageHandoff.StoreModern(data, false);
+            MainMenu.Load(StageHandoff.ModernScene);
+        }
+
         // ---------- Every frame ----------
 
         public void Step(float dt)
         {
             if (Paused) return;
+            if (Busy) { map.Step(dt); return; }
             clock += dt;
+            if (leap.On) { leap.Step(dt); hud.Step(dt); return; }
+            if (!trial) autoSave.Step(dt, Save);
             if (visit != null)
             {
                 visit.Step(dt);
-                if (visit.part == Visit.Part.Done) { CellAssets.Kill(visit.gameObject); visit = null; }
+                if (visit.part == Visit.Part.Done) { CellAssets.Kill(visit.gameObject); visit = null; Keep(); }
                 hud.Step(dt);
                 return;
             }
+            if (leap.Ask(dt) && leap.On) { hud.Step(dt); return; }
             // (The mouse asks for a turn, and the ship makes it.)
             flight.steer += stick;
             stick = Vector2.Lerp(stick, Vector2.zero, 1f - Mathf.Exp(-5f * dt));
@@ -218,7 +354,7 @@ namespace Spork.SpaceStage
         void Seen()
         {
             foreach (var p in system.star.planets)
-                if (!space.seen.Contains(p.index) && !p.home && (flight.at - p.at).magnitude < p.radius * (1f + SeenFrom) + 60f) { space.seen.Add(p.index); hud.Found(p); }
+                if (!space.seen.Contains(p.Key) && !p.home && (flight.at - p.at).magnitude < p.radius * (1f + SeenFrom) + 60f) { space.seen.Add(p.Key); hud.Found(p); }
         }
 
         // ---------- Landing ----------
@@ -282,6 +418,7 @@ namespace Spork.SpaceStage
             if (kb != null)
             {
                 if (kb.eKey.wasPressedThisFrame && Land()) return;
+                if (kb.mKey.wasPressedThisFrame && !leap.On) { map.Open(); return; }
                 float K(bool more, bool less) => (more ? 1f : 0f) - (less ? 1f : 0f);
                 flight.gas = K(kb.wKey.isPressed, kb.sKey.isPressed);
                 flight.steer = new Vector2(K(kb.dKey.isPressed || kb.rightArrowKey.isPressed, kb.aKey.isPressed || kb.leftArrowKey.isPressed), K(kb.upArrowKey.isPressed, kb.downArrowKey.isPressed));
@@ -301,7 +438,7 @@ namespace Spork.SpaceStage
         /// The mouse was moved by so many dots.
         public void Mouse_(Vector2 by) => stick = Vector2.ClampMagnitude(stick + by * MouseSteer, 1f);
 
-        public void Escape() { if (Paused) pause.Escape(); else pause.Open(); }
+        public void Escape() { if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
 
         void OnApplicationFocus(bool on) { if (!on) visit?.LetGo(); }
 
@@ -309,16 +446,18 @@ namespace Spork.SpaceStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            bool hold = !Paused && Application.isFocused;
+            bool hold = !Paused && !Busy && Application.isFocused;
             Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !hold;
-            if (!Paused) ReadInput();
+            if (Busy) { if (!Paused) map.ReadInput(); }
+            else if (!Paused) ReadInput();
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));
         }
 
         void OnDestroy()
         {
+            if (sky != null) CellAssets.Kill(sky);
             if (shadowsBefore > 0f) TribeStageGame.SetShadows(shadowsBefore);
             Shader.SetGlobalVector(SunToId, Vector4.zero);
             Firelight.Dark();

@@ -57,7 +57,9 @@ namespace Spork.SpaceStage
         public float R(float a, float b) => a + (float)dice.NextDouble() * (b - a);
         public Vector3 You => visit.player.transform.position + Vector3.up * visit.player.body.Height * 0.55f;
         public Vector3 Feet => visit.player.transform.position;
-        public bool CanAct => visit.part == Visit.Part.Walk && faint <= 0f;
+        public bool CanAct => visit.part == Visit.Part.Walk && faint <= 0f && !Watching;
+        /// The heart of the Smother bursts out of the ground, and you can only watch.
+        public bool Watching => smother != null && smother.boss != null && smother.boss.Scene;
         public bool Scanning => scan >= 0f;
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
         public Color Dust(Vector3 at, float thick) { var c = Color.Lerp(site.land.Ground(at.x, at.z, out _), new Color(0.95f, 0.92f, 0.9f), 0.3f); c.a = thick; return c; }
@@ -72,7 +74,7 @@ namespace Spork.SpaceStage
             foreach (var b in beasts.all) targets.Add(b);
             if (dare != null) targets.AddRange(dare.Targets);
             if (raid != null) targets.AddRange(raid.flyers);
-            if (smother != null) { targets.AddRange(smother.roots); targets.Add(smother.knot); }
+            if (smother != null) { targets.AddRange(smother.roots); targets.Add(smother.knot); if (smother.boss != null) targets.AddRange(smother.boss.arms); }
             return targets;
         }
 
@@ -161,7 +163,7 @@ namespace Spork.SpaceStage
             clock += dt;
             var eye = game.cam.transform.position;
             bool out_ = visit.part == Visit.Part.Walk || visit.part == Visit.Part.Board;
-            beasts.Step(dt, eye, out_ && faint <= 0f && !game.talk.On ? visit.player : null);
+            beasts.Step(dt, eye, out_ && faint <= 0f && !game.talk.On && !Watching ? visit.player : null);
             glow.Begin();
             if (town != null) town.Step(dt, out_ ? visit.player : null, game.talk.On);
             if (scanPressed && CanAct) Scan();
@@ -248,7 +250,7 @@ namespace Spork.SpaceStage
                 foreach (var p in smother.roots.Append(smother.knot))
                 {
                     float far = (p.at - scanAt).magnitude;
-                    if (p.There && far < Scans) Found(-1, p.root ? "A root of the Smother" : smother.heart ? "The heart of the Smother" : "The knot of the Smother", p.Shut ? "shut" : "burn it", () => p.There ? p.at + Vector3.up * (p.high + 0.8f) : (Vector3?)null, far, rose, 0);
+                    if (p.There && far < Scans) Found(-1, p.root ? "A root of the Smother" : smother.heart ? "The heart of the Smother" : "The knot of the Smother", p.Shut ? "shut" : "burn it", () => p.There ? p.head != null ? p.head + Vector3.up * 2.6f : p.at + Vector3.up * (p.high + 0.8f) : (Vector3?)null, far, rose, 0);
                 }
                 foreach (var b in smother.smombies.Concat(smother.wardens).Where(b => b.There && (b.At - scanAt).magnitude < Scans).OrderBy(b => (b.At - scanAt).sqrMagnitude).Take(3)) Found(-1, b.kind.name, "", () => b.There ? b.At + Vector3.up * (b.high + 0.5f) : (Vector3?)null, (b.At - scanAt).magnitude, rose, 0);
             }

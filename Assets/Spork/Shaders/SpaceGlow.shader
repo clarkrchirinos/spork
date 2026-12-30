@@ -65,6 +65,14 @@ Shader "Spork/SpaceGlow"
                     half3 o = c * (soft * 0.8 + cross_ * 2) + pow(cross_, 1.5) * 2.5;
                     return half4(o * a, saturate(soft * 0.2 + cross_) * a);
                 }
+                if (kind > 6.5)
+                {
+                    // A strip on the ground: two bright edges, and arrows that run along it.
+                    float x = abs(p.x), edge = smoothstep(0.76, 0.9, x) * smoothstep(1, 0.94, x), run = frac(p.y * 0.45 + x * 0.5 - t * 1.6);
+                    half strong = saturate(max(c.r, max(c.g, c.b))), in_ = 0.22 + 0.3 * smoothstep(0.55, 1, run) * smoothstep(1, 0.7, x);
+                    return half4(c * (edge * 1.3 + in_) * a, (edge * 0.7 + in_ * 0.7) * a * strong);
+                }
+                if (kind > 5.5) { float soft = saturate(1 - r); return half4(c * soft * soft * (1.5 - 0.5 * soft) * a, 0); }
                 float ring = smoothstep(0.76, 0.9, r) * smoothstep(1, 0.93, r), in_ = smoothstep(1, 0.1, r);
                 half much = saturate(max(c.r, max(c.g, c.b)));
                 return half4(c * (ring * 1.3 + in_ * 0.35) * a, (ring * 0.75 + in_ * 0.3) * a * much);

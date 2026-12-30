@@ -24,7 +24,10 @@ namespace Spork.UI
         public string Last { get; private set; } = "";
         public float LowestY => lines.Count == 0 ? top : lines[lines.Count - 1].box.offsetMin.y;
 
-        public EventList(Transform parent) => root = UiKit.Rect("Events", parent).Fill(0f);
+        public EventList(Transform parent) => all = (root = UiKit.Rect("Events", parent).Fill(0f)).gameObject.AddComponent<CanvasGroup>();
+        readonly CanvasGroup all;
+        /// 0: out of sight for a while. (They wait.)
+        public float Seen { get => all.alpha; set => all.alpha = value; }
 
         /// Where the last thing was that has a place (Space goes there; null: nothing yet).
         public Vector3? Where { get; private set; }

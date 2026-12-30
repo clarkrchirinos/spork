@@ -14,7 +14,7 @@ namespace Spork.SpaceStage
         /// By its size: how far it reaches (meters), roots, wardens, how much the knot takes and how big it is, and how many tufts stand about.
         static readonly float[] Reaches = { 0f, 2.6f, 14f, 80f, 180f, 720f }, Tough = { 0f, 4f, 11f, 16f, 20f, 26f }, Big = { 0f, 0.55f, 1.1f, 1.5f, 1.9f, 2.4f };
         static readonly int[] Roots = { 0, 0, 1, 2, 3, 3 }, Guards = { 0, 0, 2, 4, 6, 8 }, Tufts = { 0, 2, 8, 30, 50, 75 }, Vines = { 0, 1, 6, 26, 44, 66 };
-        const float RootTough = 8f, HeartTough = 70f, HeartBig = 5.2f, StandsUp = 24f, Withdraws = 5f;
+        const float RootTough = 8f, HeartTough = 60f, HeartBig = 5.2f, StandsUp = 24f, Withdraws = 5f, FallsFor = 3.4f;
         public const int MostAllies = 2;
 
         /// A root, or the knot.
@@ -25,12 +25,15 @@ namespace Spork.SpaceStage
             public Vector3 at;
             public float r, high, size, health, most, hit;
             public bool root;
-            public int guards, wave;
-            public Vector3 Middle => at + Vector3.up * high * 0.5f;
-            public float Round => r;
+            public int guards;
+            /// The heart, once it is up in the head of the giant.
+            public Vector3? head;
+            public Vector3 Middle => head ?? at + Vector3.up * high * 0.5f;
+            public float Round => head != null ? 1.9f : r;
             public bool There => health > 0f && !all.done;
             /// Nothing can hurt it yet.
-            public bool Shut => !root && (all.Left > 0 || all.Closed);
+            /// (Once it is awake, no new strand and no new root can shut it.)
+            public bool Shut => !root && (all.boss != null && all.boss.On ? !all.boss.Bare : all.Left > 0 || all.Closed);
             public void Hit(float power, Vector3 from, Weapon with) => all.Struck(this, power);
             public bool Catch(float secs) => false;
             public void Push(Vector3 by) { }
@@ -43,6 +46,8 @@ namespace Spork.SpaceStage
         int size;
         public bool heart, worship, done;
         public Part knot;
+        /// The heart's world: the giant it turns into, once its roots are burnt.
+        public SmotherBoss boss;
         public readonly List<Part> roots = new List<Part>();
         public readonly List<Beast> wardens = new List<Beast>(), smombies = new List<Beast>();
         readonly List<Ally> allies = new List<Ally>();
@@ -109,6 +114,7 @@ namespace Spork.SpaceStage
             for (int i = 0; i < burnt && i < roots.Count; i++) { roots[i].health = 0f; roots[i].guards = 0; }
 
             waiting.Enqueue(() => Show(knot, 1));
+            if (heart) boss = SmotherBoss.Make(this, waiting.Enqueue);
             foreach (var r in roots) if (r.health > 0f) { var one = r; waiting.Enqueue(() => Show(one, 2 + roots.IndexOf(one))); }
             for (int i = 0; i < Tufts[size]; i += 8) { int n = Mathf.Min(8, Tufts[size] - i); waiting.Enqueue(() => Put(n)); }
             // (One vine at a time, or one would feel it while landing; every three are one piece.)
@@ -123,7 +129,7 @@ namespace Spork.SpaceStage
             if (worship && game.peoples.Of(plan) is People p)
             {
                 var kind = BeastKinds.Smombie(p);
-                for (int i = 0; i < (size > 2 ? 11 : 7); i++) { int n = i; waiting.Enqueue(() => smombies.Add(x.beasts.Add(kind, n % 4 == 3 ? 0.72f : R(0.94f, 1.06f), Round(round ?? at, 9f, 30f)))); }
+                for (int i = 0; i < (size > 2 ? 11 : 7); i++) { int n = i; groans.Add(R(0f, 5f)); waiting.Enqueue(() => smombies.Add(x.beasts.Add(kind, n % 4 == 3 ? 0.72f : R(0.94f, 1.06f), Round(round ?? at, 9f, 30f)))); }
             }
         }
 
@@ -245,7 +251,8 @@ namespace Spork.SpaceStage
         void Up()
         {
             var w = new Works();
-            int many = heart ? Mathf.Max(1, game.smother.TiesOf(plan.Key)) : 1;
+            int many = heart ? game.smother.TiesOf(plan.Key) : 1;
+            if (many == 0) return;
             float thick = heart ? 4.2f : new[] { 0f, 0f, 0f, 1.1f, 1.6f, 2.3f }[size], from = Mathf.Atan2(knot.at.x, knot.at.z);
             for (int i = 0; i < many; i++)
             {
@@ -303,29 +310,31 @@ namespace Spork.SpaceStage
             {
                 const string burn = " Hold the <b>left mouse button</b>.";
                 if (done) return "The felt draws back.";
+                if (boss != null && boss.On) return boss.Way();
                 int ties = game.smother.TiesOf(plan.Key);
                 if (Closed) return $"{(ties == 1 ? "One strand still feeds" : ties + " strands still feed")} it. First free the worlds at their other ends.";
                 if (Left > 0) return roots.Count == 1 ? "Burn its root." + burn : $"Burn its roots: {roots.Count - Left} of {roots.Count}." + burn;
-                return heart ? "Its roots are burnt. Now the heart itself!" : size == 1 ? "It is only a sprout. Burn it." + burn : "Its roots are burnt. Now burn the knot.";
+                return heart ? "Its roots are burnt. Go to the heart itself!" : size == 1 ? "It is only a sprout. Burn it." + burn : "Its roots are burnt. Now burn the knot.";
             }
         }
 
         void Struck(Part p, float power)
         {
             if (!p.There) return;
+            // Whoever shoots at the sleeping heart wakes it.
+            if (boss != null && !p.root && Left == 0 && !Closed && boss.state == SmotherBoss.State.Sleeps) { boss.Wake(); return; }
             if (p.Shut)
             {
                 p.hit = Mathf.Max(p.hit, 0.25f);
                 if (clock - told < 7f) return;
                 told = clock;
-                game.hud.events.Add(Closed ? "Nothing burns here as long as strands feed it." : "The knot doesn't burn yet. Burn its roots first.", 6f);
+                game.hud.events.Add(boss != null && boss.On ? "Its mouth is shut. Burn the <b>bulbs at the ends of its arms</b>." : Closed ? "Nothing burns here as long as strands feed it." : $"The {(heart ? "heart" : "knot")} doesn't burn yet. Burn its roots first.", 6f);
                 return;
             }
             p.health -= power;
             p.hit = 1f;
+            if (boss != null && !p.root) { p.health = Mathf.Max(p.health, boss.Floor); if (p.health > 0f) { boss.Burnt(); return; } }
             if (p.health <= 0f) { if (p.root) Burnt(p); else Won(); return; }
-            // The heart calls more and more wardens.
-            if (heart && !p.root && p.wave < 3 && p.health < p.most * (0.75f - 0.25f * p.wave)) { p.wave++; Rise(p, 3); }
         }
 
         void Burnt(Part p)
@@ -334,16 +343,17 @@ namespace Spork.SpaceStage
             if (h != null) h.burnt += 1f;
             game.sounds.Once("Felt");
             x.look.puffs.Burst(p.at + Vector3.up, 1.6f, 34, 4f, 1.3f, 1.2f, new Color(0.12f, 0.12f, 0.14f, 0.7f));
-            game.hud.events.Add(Left > 0 ? $"A root is burnt. {(Left == 1 ? "One is" : Left + " are")} left." : heart ? "All its roots are burnt. <b>Now the heart!</b>" : "All its roots are burnt. Now the knot.", 7f);
+            game.hud.events.Add(Left > 0 ? $"A root is burnt. {(Left == 1 ? "One is" : Left + " are")} left." : heart ? "All its roots are burnt. <b>Now go to the heart!</b>" : "All its roots are burnt. Now the knot.", 7f);
         }
 
         void Won()
         {
             done = true;
-            (ends, reach) = (0f, Mathf.Min(reach, 260f));
+            (ends, reach) = (boss != null ? -FallsFor : 0f, Mathf.Min(reach, 260f));
+            if (boss != null) boss.Die();
             game.sounds.Once("Felt");
-            x.look.puffs.Burst(knot.Middle, knot.r * 1.5f, 70, 7f, 1.8f, 1.6f, new Color(0.12f, 0.12f, 0.14f, 0.75f));
-            for (int i = 0; i < 60; i++) x.look.puffs.Add(knot.Middle + new Vector3(R(-1f, 1f), R(-0.6f, 0.8f), R(-1f, 1f)) * knot.r, new Vector3(R(-4f, 4f), R(2f, 9f), R(-4f, 4f)), 2f, 0.22f, 0.04f, new Color(1f, 0.88f, 0.55f, 0.95f), 3f, 1f);
+            x.look.puffs.Burst(knot.Middle, Mathf.Min(knot.r * 1.5f, 4f), 70, 7f, 1.8f, 1.6f, new Color(0.12f, 0.12f, 0.14f, 0.75f));
+            for (int i = 0; i < 60; i++) x.look.puffs.Add(knot.Middle + new Vector3(R(-1f, 1f), R(-0.6f, 0.8f), R(-1f, 1f)) * knot.r, new Vector3(R(-4f, 4f), R(2f, 9f), R(-4f, 4f)), 2f, 0.22f, 0.04f, new Color(0.8f, 0.82f, 0.95f, 0.95f), 3f, 1f);
             x.visit.cam.Shake(heart ? 1.4f : 0.7f);
             // Whoever it held falls asleep, and wakes up as themselves.
             foreach (var b in x.beasts.all) if (b.kind.felt) b.Fall();
@@ -351,7 +361,7 @@ namespace Spork.SpaceStage
         }
 
         /// Wardens stand up round there.
-        void Rise(Part p, int many)
+        internal void Rise(Part p, int many)
         {
             if (many <= 0) return;
             game.sounds.Once("Warden", SpaceSounds.Near(Flat(p.at - x.Feet).magnitude, 60f));
@@ -376,11 +386,13 @@ namespace Spork.SpaceStage
             if (done)
             {
                 ends += dt;
+                if (boss != null) boss.Step(dt, out_);
+                Groan(dt, you, out_);
                 float k = Mathf.Clamp01(ends / Withdraws);
                 float now = reach * (1f - k) * (1f - k);
                 Shader.SetGlobalVector(FeltId, new Vector4(knot.at.x, knot.at.z, now, 1f - k));
-                if (sky != null) { sky.position += Vector3.up * (dt * 160f * ends); if (ends > 3.6f) sky.gameObject.SetActive(false); }
-                Shrink(knot, dt);
+                if (sky != null && ends > 0f) { sky.position += Vector3.up * (dt * 160f * ends); if (ends > 3.6f) sky.gameObject.SetActive(false); }
+                if (boss == null) Shrink(knot, dt);
                 foreach (var r in roots) { r.health = 0f; Shrink(r, dt); }
                 (game.sounds.smotherFar, game.sounds.heartFar) = (float.PositiveInfinity, float.PositiveInfinity);
                 // Then mist comes, and when it goes everything is itself again.
@@ -396,6 +408,8 @@ namespace Spork.SpaceStage
             game.sounds.heartFar = heart ? far : float.PositiveInfinity;
 
             Beat(knot, dt, eye);
+            if (boss != null) boss.Step(dt, out_);
+            Groan(dt, you, out_);
             foreach (var r in roots) if (r.health > 0f) Beat(r, dt, eye); else Shrink(r, dt);
             if (out_ && x.faint <= 0f && !Beasts.tame)
             {
@@ -409,15 +423,34 @@ namespace Spork.SpaceStage
         void Beat(Part p, float dt, Vector3 eye)
         {
             p.hit = Mathf.Max(0f, p.hit - dt * 3f);
-            if (p.t == null) return;
+            if (p.t == null || boss != null && !p.root && boss.state != SmotherBoss.State.Sleeps) return;
             float whole = p.health / p.most, pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(clock * (heart && !p.root ? 3.1f : 1.8f) + p.at.x), 5f), s = p.size * (0.72f + 0.28f * whole);
             p.t.localScale = new Vector3(s * (1f + 0.045f * pulse), s * (1f - 0.03f * pulse), s * (1f + 0.045f * pulse));
             p.t.position = p.at + (p.hit > 0f ? new Vector3(Mathf.Sin(clock * 61f), 0f, Mathf.Cos(clock * 53f)) * 0.05f * p.hit * p.size : Vector3.zero);
             if ((p.at - eye).sqrMagnitude > 220f * 220f) return;
-            var c = p.Shut ? new Color(0.6f, 0.36f, 0.4f) : new Color(1f, 0.66f, 0.34f);
+            var c = p.Shut ? new Color(0.6f, 0.36f, 0.4f) : new Color(0.8f, 0.82f, 0.95f);
             x.glow.Orb(p.root ? p.at + Vector3.up * 3.2f * s : p.at + Vector3.up * 0.9f * s, (p.root ? 1.5f : 2.1f) * s, c * (0.24f + 0.2f * pulse));
             if (p.hit > 0f) x.glow.Orb(p.Middle, p.r * 1.6f, new Color(1f, 0.5f, 0.2f) * 0.6f * p.hit);
         }
+        /// Every smombie groans by itself: the more of them there are near you, the more groans lie over each other.
+        void Groan(float dt, Vector3 you, bool out_)
+        {
+            for (int i = 0; i < smombies.Count; i++)
+            {
+                var b = smombies[i];
+                if (b.state == Beast.State.Down) { if (!fallen.Add(b)) continue; game.sounds.Once("SmombieDown", SpaceSounds.Near(Flat(b.At - you).magnitude, Hears), 0.2f); continue; }
+                fallen.Remove(b);
+                if (!out_ || done || !b.There || (groans[i] -= dt) > 0f) continue;
+                groans[i] = Random.Range(2.6f, 5.4f);
+                var to = Flat(b.At - you);
+                var side = Quaternion.Euler(0f, x.visit.cam.yaw, 0f) * Vector3.right;
+                game.sounds.Groan(SpaceSounds.Near(to.magnitude, Hears), Vector3.Dot(to.normalized, side) * 0.7f, b.size < 0.85f ? 1.22f : 1f);
+            }
+        }
+        const float Hears = 55f;
+        readonly List<float> groans = new List<float>();
+        readonly HashSet<Beast> fallen = new HashSet<Beast>();
+
         void Shrink(Part p, float dt)
         {
             if (p.t == null || !p.t.gameObject.activeSelf) return;
@@ -453,7 +486,7 @@ namespace Spork.SpaceStage
                 if (!done && x.faint <= 0f)
                     foreach (var o in x.Targets())
                     {
-                        if (!o.There || o is Beast b && !b.kind.fierce || o is Part q && q.Shut || !(o is Beast) && !(o is Part)) continue;
+                        if (!o.There || o is Beast b && !b.kind.fierce || o is Part q && q.Shut || !(o is Beast) && !(o is Part) && !(o is SmotherBoss.Arm)) continue;
                         // (They don't run ahead of you.)
                         float d = Flat(o.Middle - x.Feet).magnitude - o.Round;
                         if (d < least) (least, prey) = (d, o);

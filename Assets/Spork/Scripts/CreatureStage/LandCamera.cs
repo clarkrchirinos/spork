@@ -19,6 +19,9 @@ namespace Spork.CreatureStage
         float width, dip, shake, shaking;
         public float rush;
         public const float RushWidth = 7f;
+        /// 1 while something as high as a house stands before it: the view is wider, further back and higher, and one can look further up.
+        public float wide;
+        public const float GiantWidth = 14f;
         public float yaw, pitch = 16f;
         public float distance = 2.6f;
         /// The creature's size (its length or height), so the camera stands further back from a big one.
@@ -44,7 +47,7 @@ namespace Spork.CreatureStage
         public void Turn(Vector2 mouseDelta)
         {
             yaw += mouseDelta.x * MouseTurn;
-            pitch = Mathf.Clamp(pitch - mouseDelta.y * MouseTurn, MinPitch, MaxPitch);
+            pitch = Mathf.Clamp(pitch - mouseDelta.y * MouseTurn, MinPitch - 12f * wide, MaxPitch);
         }
 
         public void Zoom(float scroll)
@@ -54,12 +57,12 @@ namespace Spork.CreatureStage
             distance = Mathf.Clamp(distance * (1f - notches * ZoomPerNotch), MinDistance, MaxDistance);
         }
 
-        public Vector3 Focus => target.position + Vector3.up * lookHeight;
+        public Vector3 Focus => target.position + Vector3.up * (lookHeight + 1.3f * wide);
 
         public Vector3 Wanted()
         {
             var focus = Focus;
-            float back = creatureSize * distance + 1.2f;
+            float back = creatureSize * distance + 1.2f + 3f * wide;
             var p = focus - Look * Vector3.forward * back;
             IGround land = ground ?? island;
             if (ground == null && island == null) return p;
@@ -95,7 +98,7 @@ namespace Spork.CreatureStage
         public void Step(float dt)
         {
             if (!follow || Cam == null || target == null) return;
-            Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, width + RushWidth * rush, 1f - Mathf.Exp(-5f * dt));
+            Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, width + RushWidth * rush + GiantWidth * wide, 1f - Mathf.Exp(-5f * dt));
             var to = Wanted();
             to.y = Mathf.Max(to.y - dip, Mathf.Min(to.y, HeightAt(to.x, to.z) + 0.4f));
             dip *= Mathf.Exp(-7f * dt);

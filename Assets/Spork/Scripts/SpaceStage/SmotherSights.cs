@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace Spork.SpaceStage
 {
     /// What things of the Smother are made of: ropes wound round one another, tufts with lamps on stalks, its roots, its knot and its heart.
-    public static class SmotherShapes
+    public static partial class SmotherShapes
     {
         /// Paint for a lamp of it (its shader lets it shine).
         static readonly Color Lamp = new Color(1f, 0.97f, 0.92f);
@@ -307,7 +307,7 @@ namespace Spork.SpaceStage
             {
                 if (!p.core) continue;
                 float k = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(Time.time * 2.6f), 4f);
-                glow.Orb(p.at - ship, p.radius * (2f + 0.25f * k), new Color(1f, 0.6f, 0.42f) * (0.35f + 0.5f * k));
+                glow.Orb(p.at - ship, p.radius * (2f + 0.25f * k), new Color(0.8f, 0.82f, 0.95f) * (0.35f + 0.5f * k));
             }
             foreach (var l in lines)
             {
@@ -316,7 +316,7 @@ namespace Spork.SpaceStage
                 {
                     float t = Mathf.Repeat(Time.time * 0.045f + i * 0.25f + l.own * 0.13f, 1f), k = Mathf.Sin(t * Mathf.PI);
                     if (l.back) t = 1f - t;
-                    glow.Orb(l.way(t) - ship, l.thick(t) * 3.2f, new Color(1f, 0.72f, 0.46f) * (0.34f * k));
+                    glow.Orb(l.way(t) - ship, l.thick(t) * 3.2f, new Color(0.8f, 0.82f, 0.95f) * (0.34f * k));
                 }
             }
         }

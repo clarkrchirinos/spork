@@ -29,6 +29,11 @@ namespace Spork.UI
         RectTransform root, tag_, gas, notch, pressBox;
         Image gasFill, dark, shieldFill, hullFill, aim;
         RectTransform shield_, hull_;
+        public CanvasGroup giant_;
+        RectTransform giantBar, barTop, barFoot;
+        /// Its name over the bar, and what the stage of the fight is called under it.
+        public Text giantName, giantStage;
+        float film;
         CanvasGroup hurt;
         CanvasGroup low;
         Text pace;
@@ -52,7 +57,7 @@ namespace Spork.UI
                 if (x.dare != null) return x.dare.Arrow;
                 if (x.raid != null && x.raid.Near is Vector3 ship) return ship + Vector3.up * 5f;
                 if (cheer > 0f) return null;
-                if (x.smother != null) return x.smother.Next is SmotherGround.Part part ? part.at + Vector3.up * (part.high + 1.6f) : (Vector3?)null;
+                if (x.smother != null) return x.smother.Next is SmotherGround.Part part ? part.head != null ? (Vector3?)null : part.at + Vector3.up * (part.high + 1.6f) : (Vector3?)null;
                 return At == Goal.Dare && x.light != null && !game.space.dared.Contains(x.plan.Key) ? x.light + Vector3.up * 4f : null;
             }
         }
@@ -112,6 +117,28 @@ namespace Spork.UI
             }
             shield_ = Bar(0f, 0.6f, new Color(0.4f, 0.8f, 1f), out shieldFill);
             hull_ = Bar(0.6f, 1f, UiKit.FillColor, out hullFill);
+            // The giant of vines: how much of it is left, under what there is to do. Three parts, one for each round.
+            var giant = UiKit.Rect("The giant of vines", canvas.transform);
+            giant.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-300f, -66f), new Vector2(300f, -50f));
+            giant_ = giant.gameObject.AddComponent<CanvasGroup>();
+            giantBar = UiKit.Meter(giant, new Color(0.93f, 0.4f, 0.5f), out _);
+            var hole = (RectTransform)giantBar.parent;
+            hole.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.12f, 0.75f);
+            hole.Fill();
+            for (int i = 1; i < SmotherBoss.Rounds; i++) UiKit.Box(hole, "round", new Color(0.05f, 0.06f, 0.12f, 1f)).rectTransform.Place(new Vector2(i / (float)SmotherBoss.Rounds, 0f), new Vector2(i / (float)SmotherBoss.Rounds, 1f), new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f));
+            giantName = UiKit.Label(giant, "The Smother", 28, UiKit.Ink, TextAnchor.LowerCenter, FontStyle.Bold);
+            giantName.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, 2f), new Vector2(0f, 38f));
+            giantName.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            giantStage = UiKit.Label(giant, "", 15, new Color(1f, 0.72f, 0.76f), TextAnchor.UpperCenter);
+            giantStage.lineSpacing = 1.25f;
+            giantStage.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(0f, -56f), new Vector2(0f, -6f));
+            giantStage.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.8f);
+            giant_.alpha = 0f;
+            // (Black bars at the top and the foot, while something is only to be watched.)
+            barTop = UiKit.Box(canvas.transform, "bar at the top", Color.black).rectTransform;
+            barFoot = UiKit.Box(canvas.transform, "bar at the foot", Color.black).rectTransform;
+            foreach (var one in new[] { barTop, barFoot }) { one.GetComponent<Image>().raycastTarget = false; one.SetAsFirstSibling(); }
+            ShowFilm(0f);
             aim = UiKit.Box(canvas.transform, "where the ship points", new Color(0.6f, 0.9f, 1f, 0.85f), UiKit.Circle);
             aim.type = Image.Type.Simple;
             aim.rectTransform.anchorMin = aim.rectTransform.anchorMax = Vector2.one * 0.5f;
@@ -483,11 +510,36 @@ namespace Spork.UI
             };
         }
 
+        void ShowFilm(float k)
+        {
+            film = k;
+            barTop.gameObject.SetActive(k > 0f);
+            barFoot.gameObject.SetActive(k > 0f);
+            barTop.Place(new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -76f * k), Vector2.zero);
+            barFoot.Place(Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 76f * k));
+        }
+
+        void ShowGiant(float dt)
+        {
+            var b = game.visit != null && game.visit.explore != null && game.visit.explore.smother is SmotherGround felt ? felt.boss : null;
+            bool on = b != null && b.Shown && !lessons.On;
+            float bars = Mathf.MoveTowards(film, b != null && b.Scene ? 1f : 0f, dt * 2f);
+            if (bars != film) { ShowFilm(bars); events.Seen = 1f - bars; }
+            giant_.alpha = Mathf.MoveTowards(giant_.alpha, on ? 1f : 0f, dt * 1.6f);
+            if (!on) return;
+            // (The first time it fills up.)
+            UiKit.SetMeter(giantBar, b.Scene ? Mathf.Min(b.Health, Mathf.SmoothStep(0f, 1f, (b.clock - SmotherBoss.Named) / 1.3f)) : b.Health, 2f);
+            string stage = $"{b.round + 1} of {SmotherBoss.Rounds}: {SmotherBoss.Stages[b.round]}\n<size=17><color=#F4F0F2>{b.Way()}</color></size>";
+            if (giantStage.text != stage) giantStage.text = stage;
+        }
+
         void ShowGoal(float dt)
         {
             if (cheer > 0f) cheer = Mathf.Max(0f, cheer - dt);
-            bool shows = !lessons.On;
-            if (goalBox.gameObject.activeSelf != shows) goalBox.gameObject.SetActive(shows);
+            bool shows = !lessons.On && !(game.visit != null && game.visit.explore != null && game.visit.explore.Watching);
+            // (In the last fight its bar is there instead, with what to do under it.)
+            bool free = shows && giant_.alpha <= 0f;
+            if (goalBox.gameObject.activeSelf != free) goalBox.gameObject.SetActive(free);
             if (!shows) return;
             var (g, w) = Say();
             // (Only in space, once you know of it, and never twice.)
@@ -506,6 +558,7 @@ namespace Spork.UI
             lessons.Step(dt);
             events.Step(dt, lessons.Showing ? lessons.LowestY - 8f : -14f);
             ShowGoal(dt);
+            ShowGiant(dt);
             ShowArrow();
             ShowTag(dt);
             now += dt;

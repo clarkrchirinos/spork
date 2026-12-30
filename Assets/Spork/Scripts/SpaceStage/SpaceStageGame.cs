@@ -166,11 +166,21 @@ namespace Spork.SpaceStage
         public const string RaidCode = "raid";
         /// And this one lets the Smother take the nearest world.
         public const string FeltCode = "felt";
+        /// And this one brings its heart there, ready for the last fight.
+        public const string BossCode = "boss";
         string typed = "";
         public void Typed(char ch)
         {
             typed = (typed + char.ToLower(ch)).Substring(Mathf.Max(0, typed.Length - 7));
             if (trial && typed.EndsWith(RaidCode)) { typed = ""; raids.Try(); return; }
+            if (trial && typed.EndsWith(BossCode))
+            {
+                typed = "";
+                var h = visit == null ? smother.TryBoss() : null;
+                hud.events.Add(h != null ? $"The heart of the Smother is on <b>{worlds.Plan(h.key).name}</b> now, and its roots are burnt." : "There is no world for its heart here.", 8f);
+                skies.Again();
+                return;
+            }
             if (trial && typed.EndsWith(FeltCode))
             {
                 typed = "";

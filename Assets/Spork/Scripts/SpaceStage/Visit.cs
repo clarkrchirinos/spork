@@ -597,6 +597,7 @@ namespace Spork.SpaceStage
         public void ReadInput()
         {
             if (part != Part.Walk) return;
+            if (explore.Watching) { LetGo(); return; }
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             player.move = Vector2.zero;
@@ -657,6 +658,7 @@ namespace Spork.SpaceStage
 
         void Walk(float dt)
         {
+            if (explore.Watching) LetGo();
             if (!walked)
             {
                 // Down the ramp by itself; any key takes over.
@@ -687,7 +689,7 @@ namespace Spork.SpaceStage
             }
             else
             {
-                if (game.cam.fieldOfView > Wide + LandCamera.RushWidth) game.cam.fieldOfView = Wide;
+                if (game.cam.fieldOfView > Wide + LandCamera.RushWidth + LandCamera.GiantWidth * cam.wide + 1f) game.cam.fieldOfView = Wide;
                 cam.rush = player.Sprinting ? 1f : 0f;
                 cam.Step(dt);
                 var c = game.cam.transform;

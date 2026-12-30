@@ -59,6 +59,8 @@ namespace Spork.SpaceStage
             Four(at - x - y, at + x - y, at + x + y, at - x + y, new Vector4(-1f, -1f, kind, own), new Vector4(1f, -1f, kind, own), new Vector4(1f, 1f, kind, own), new Vector4(-1f, 1f, kind, own), c, c);
         }
         public void Orb(Vector3 at, float r, Color c, float own = 0f) => Card(at, r, c, 1f, own);
+        /// Only soft light, with nothing bright in its middle.
+        public void Haze(Vector3 at, float r, Color c) => Card(at, r, c, 6f, 0f);
         public void Bubble(Vector3 at, float r, Color c, float own = 0f) => Card(at, r, c, 2f, own);
         public void Star(Vector3 at, float r, Color c) => Card(at, r, c, 4f, 0f);
 
@@ -99,6 +101,34 @@ namespace Spork.SpaceStage
         {
             var side = Vector3.Cross(Vector3.up, foot - cam.transform.position).normalized * r;
             Four(foot - side, foot + side, foot + side + Vector3.up * high, foot - side + Vector3.up * high, new Vector4(-1f, 0f, 3f, own), new Vector4(1f, 0f, 3f, own), new Vector4(1f, 1f, 3f, own), new Vector4(-1f, 1f, 3f, own), c, c);
+        }
+
+        /// A strip that lies on the ground, along a way (from 0 to 1): with bright edges, or, if it burns, like a beam. fades: how much sooner its beginning is dark.
+        public void Lying(Site site, System.Func<float, Vector3> way, int parts, float half, Color c, bool burns = false, float fades = 0f)
+        {
+            int first = verts.Count;
+            float far = 0f;
+            var last = way(0f);
+            for (int i = 0; i <= parts; i++)
+            {
+                float q = i / (float)parts;
+                var p = way(q);
+                var on = way(Mathf.Min(1f, q + 0.01f)) - way(Mathf.Min(1f, q + 0.01f) - 0.02f);
+                var side = new Vector3(on.z, 0f, -on.x).normalized * half;
+                far += new Vector2(p.x - last.x, p.z - last.z).magnitude;
+                last = p;
+                for (int j = -1; j <= 1; j++)
+                {
+                    var o = p + side * j;
+                    o.y = site.land.Height(o.x, o.z);
+                    if (site.land.water || site.land.clouds) o.y = Mathf.Max(o.y, 0f);
+                    verts.Add(o + Vector3.up * 0.16f);
+                    cards.Add(new Vector4(j, far, burns ? 0f : 7f, 0f));
+                    colours.Add(c * (fades > 0f ? Mathf.Pow(q, fades) : 1f));
+                }
+                if (i == parts) break;
+                for (int j = 0; j < 2; j++) { int k = first + i * 3 + j; tris.Add(k); tris.Add(k + 1); tris.Add(k + 4); tris.Add(k); tris.Add(k + 4); tris.Add(k + 3); }
+            }
         }
 
         /// A soft round light on the ground, lying on it as it goes up and down.

@@ -330,7 +330,7 @@ namespace Spork.EditorTools
                     GoTo(v, s.knot.at, 90f, () => (s.knot.at - v.player.transform.position).magnitude < s.knot.r + 8f);
                     near = SpaceSounds.HeartLoud(g.sounds.heartFar);
                     x.arms.Take(Weapon.Lance);
-                    for (int i = 0; i < 6 && !s.done; i++) t += Burn(v, s.knot);
+                    for (int i = 0; i < 4 && !s.done; i++) t += Duel(v, 200f);
                     x.arms.held = false;
                     Say(s.done && g.smother.Beaten, $"its heart is out after {t:0} seconds ({Mathf.Max(0f, s.knot.health):0} of {s.knot.most:0} left); {s.wardens.Count} wardens came");
                     Say(near > 0.5f, $"near it, its beat is loud ({near:0%})");

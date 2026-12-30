@@ -6,9 +6,11 @@ Shader "Spork/Works"
     Properties
     {
         [MainColor] _BaseColor ("Tint", Color) = (1, 1, 1, 1)
-        // 0 nothing, 1 the Smother lies over it where it lies over the ground, 2 it is made of it, and sinks away with it, 3 it is made of it
+        // 0 nothing, 1 the Smother lies over it where it lies over the ground, 2 it is made of it, and sinks away with it, 3 it is made of it, 4 the same, and bent along points (SmotherBoss)
         _Felt ("The Smother", Float) = 0
         _FeltSize ("How big its folds are", Float) = 1
+        // The great flower: a pale rim, or nobody would see it against a dark sky.
+        _Rim ("Light along its edges", Float) = 0
     }
     SubShader
     {
@@ -17,15 +19,35 @@ Shader "Spork/Works"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
-            float _Felt, _FeltSize;
+            float _Felt, _FeltSize, _Rim;
         CBUFFER_END
         #include "Smother.hlsl"
+        // Arms and trunk of the giant of vines: built standing straight up (y counts the points), bent along 17 points in the world. w: how thick it is there.
+        float4 _Bones[17], _Sides[17];
+        float3 WorksBend(inout float3 p, float3 n)
+        {
+            float y = clamp(p.y, 0, 15.999);
+            int i = (int)y;
+            float k = y - i;
+            float3 b = _Bones[i].xyz, c = _Bones[i + 1].xyz, a = i > 0 ? _Bones[i - 1].xyz : 2 * b - c, d = i < 15 ? _Bones[i + 2].xyz : 2 * c - b;
+            float3 at = 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
+            float3 up = 0.5 * ((c - a) + 2 * (2 * a - 5 * b + 4 * c - d) * k + 3 * (3 * b - a - 3 * c + d) * k * k);
+            up /= max(length(up), 1e-4);
+            float3 side = lerp(_Sides[i].xyz, _Sides[i + 1].xyz, k);
+            side = normalize(side - up * dot(side, up) + 1e-5);
+            float3 other = cross(side, up);
+            float thick = lerp(_Bones[i].w, _Bones[i + 1].w, k);
+            p = at + (side * p.x + other * p.z + up * (p.y - y)) * thick;
+            return side * n.x + up * n.y + other * n.z;
+        }
+        float3 WorksNormal(float3 p, float3 n) { return _Felt > 3.5 ? WorksBend(p, n) : n; }
         // Cloth swings to and fro, as much as its scale is big.
         float3 WorksPlace(float3 p, float wave)
         {
             if (wave > 0) p.z += wave * (sin(_Time.y * 3.1 - p.x * 1.7) * 0.6 + sin(_Time.y * 4.7 - p.x * 2.9 + p.y) * 0.25);
             // (Its mounds sink into the ground where it draws back.)
             if (_Felt > 1.5 && _Felt < 2.5) p.y -= 9 * smoothstep(-1, 5, distance(p.xz, _SporkFelt.xy) - _SporkFelt.z);
+            if (_Felt > 3.5) WorksBend(p, float3(0, 1, 0));
             return p;
         }
         ENDHLSL
@@ -53,7 +75,7 @@ Shader "Spork/Works"
                 float3 p = WorksPlace(a.pos.xyz, a.kind.y);
                 o.world = TransformObjectToWorld(p);
                 o.pos = TransformWorldToHClip(o.world);
-                o.normal = TransformObjectToWorldNormal(a.normal);
+                o.normal = TransformObjectToWorldNormal(WorksNormal(a.pos.xyz, a.normal));
                 o.color = a.color;
                 o.own = a.pos.xyz;
                 o.ownNormal = a.normal;
@@ -156,6 +178,11 @@ Shader "Spork/Works"
                 half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz)) + shines;
                 // (Lamps shine as it gets dark; windows go on one after the other, and in some houses they are asleep.)
                 float dusk = _SporkSunTo.w, late = i.color.a * 2;
+                if (_Rim > 0 && felt > 0.5)
+                {
+                    half edge = 1 - saturate(dot(normalize(i.normal), GetWorldSpaceNormalizeViewDir(w)));
+                    o += _Rim * felt * half3(0.34, 0.2, 0.26) * (0.09 + edge * edge * edge) * (0.65 + 0.35 * i.normal.y);
+                }
                 half glow = i.color.a > 0.7 || _Felt > 0.5 ? 0 : late < 0.01 ? dusk : late > 0.88 ? 0 : smoothstep(late * 0.8, late * 0.8 + 0.12, dusk);
                 o += glow * i.color.rgb * half3(1.35, 0.52, 0.1) * 2.6;
                 return half4(RealAir(o, w, i.more.z), 1);
@@ -175,7 +202,7 @@ Shader "Spork/Works"
             float3 _LightDirection;
             float4 vert(float4 pos : POSITION, float3 nrm : NORMAL, float2 kind : TEXCOORD0) : SV_POSITION
             {
-                float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(WorksPlace(pos.xyz, kind.y)), TransformObjectToWorldNormal(nrm), _LightDirection));
+                float4 p = TransformWorldToHClip(ApplyShadowBias(TransformObjectToWorld(WorksPlace(pos.xyz, kind.y)), TransformObjectToWorldNormal(WorksNormal(pos.xyz, nrm)), _LightDirection));
                 #if UNITY_REVERSED_Z
                     p.z = min(p.z, UNITY_NEAR_CLIP_VALUE);
                 #else
@@ -208,7 +235,7 @@ Shader "Spork/Works"
             #pragma vertex vert
             #pragma fragment frag
             struct V { float4 pos : SV_POSITION; float3 n : TEXCOORD0; };
-            V vert(float4 pos : POSITION, float3 nrm : NORMAL, float2 kind : TEXCOORD0) { V o; o.pos = TransformObjectToHClip(WorksPlace(pos.xyz, kind.y)); o.n = TransformObjectToWorldNormal(nrm); return o; }
+            V vert(float4 pos : POSITION, float3 nrm : NORMAL, float2 kind : TEXCOORD0) { V o; o.pos = TransformObjectToHClip(WorksPlace(pos.xyz, kind.y)); o.n = TransformObjectToWorldNormal(WorksNormal(pos.xyz, nrm)); return o; }
             half4 frag(V i) : SV_Target { return half4(NormalizeNormalPerPixel(i.n), 0); }
             ENDHLSL
         }

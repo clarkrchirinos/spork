@@ -27,11 +27,11 @@ namespace Spork.EditorTools
                 var need = SpaceSounds.Tunes.Select(t => "Music/" + t).Concat(SpaceSounds.Loops).ToList();
                 foreach (var s in SpaceSounds.Singles)
                 {
-                    int many = s == "Find" || s == "VoiceSmall" || s == "VoiceBig" || s == "VoiceClick" ? 3 : s == "Part" || s == "VoiceFlute" || s == "VoiceJelly" ? 2 : 0;
+                    int many = s == "Smombie" ? 4 : s == "Find" || s == "VoiceSmall" || s == "VoiceBig" || s == "VoiceClick" ? 3 : s == "Part" || s == "VoiceFlute" || s == "VoiceJelly" ? 2 : 0;
                     if (many == 0) need.Add(s); else for (int i = 1; i <= many; i++) need.Add(s + i);
                 }
                 var gone = need.Where(n => before(n) == null).ToList();
-                Say(gone.Count == 0 && need.Count == 51, $"all {need.Count} picked takes are there{(gone.Count > 0 ? ", missing: " + string.Join(", ", gone) : "")}");
+                Say(gone.Count == 0 && need.Count == 56, $"all {need.Count} picked takes are there{(gone.Count > 0 ? ", missing: " + string.Join(", ", gone) : "")}");
 
                 SpaceSounds.find = n => null;
                 var g = OpenSpaceStage();

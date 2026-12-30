@@ -19,7 +19,7 @@ namespace Spork.SpaceStage
         {
             ["Leap"] = 0.4f, ["Landing"] = 0.4f, ["Cannon"] = 0.16f, ["Burst"] = 0.25f, ["Seeker"] = 0.25f, ["Net"] = 0.25f, ["Hurt"] = 0.35f, ["Beaten"] = 0.35f, ["Horn"] = 0.4f,
             ["Bubbles"] = 0.25f, ["Drum"] = 0.35f, ["Stars"] = 0.2f, ["Scan"] = 0.25f, ["Find"] = 0.3f, ["Part"] = 0.3f, ["Tree"] = 0.35f, ["Mirror"] = 0.35f, ["IceRock"] = 0.45f,
-            ["Felt"] = 0.3f, ["Warden"] = 0.4f,
+            ["Felt"] = 0.3f, ["Warden"] = 0.4f, ["Smombie"] = 0.24f, ["SmombieDown"] = 0.32f,
             ["VoiceSmall"] = 0.3f, ["VoiceBig"] = 0.3f, ["VoiceFlute"] = 0.3f, ["VoiceClick"] = 0.3f, ["VoiceJelly"] = 0.3f, ["VoicePirate"] = 0.3f,
         };
         public static IEnumerable<string> Singles => OnceLoud.Keys;
@@ -37,6 +37,9 @@ namespace Spork.SpaceStage
         readonly Dictionary<string, Single> singles = new Dictionary<string, Single>();
         AudioSource[] mouths;
         AudioSource speech;
+        /// The smombies have their own, so that many groans can lie over each other and nothing else is cut off.
+        AudioSource[] crowd;
+        int groaner, lastGroan;
         int turn;
         float clock, fighting;
         SpaceStageGame game;
@@ -67,12 +70,14 @@ namespace Spork.SpaceStage
                 var one = new Single();
                 void Take(string n) { var c = find(n); if (c != null) { c.LoadAudioData(); one.takes.Add(c); } }
                 Take(name);
-                for (int i = 1; i <= 3; i++) Take(name + i);
+                for (int i = 1; i <= 4; i++) Take(name + i);
                 s.singles[name] = one;
             }
             s.mouths = new AudioSource[12];
             for (int i = 0; i < s.mouths.Length; i++) s.mouths[i] = s.Source();
             s.speech = s.Source();
+            s.crowd = new AudioSource[10];
+            for (int i = 0; i < s.crowd.Length; i++) s.crowd[i] = s.Source();
             return s;
         }
 
@@ -104,6 +109,20 @@ namespace Spork.SpaceStage
             heard?.Add(s.takes.Count > 1 ? name + (take + 1) : name);
             var a = from != null ? from : mouths[turn++ % mouths.Length];
             (a.clip, a.volume, a.pitch) = (s.takes[take], OnceLoud[name] * near * GameSettings.Effects, Random.Range(0.96f, 1.04f));
+            if (Application.isPlaying) a.Play();
+        }
+
+        /// One smombie groans: any of the takes, but never the same one twice in a row, each a little higher or lower. side: -1 left, 1 right.
+        public void Groan(float near, float side, float high)
+        {
+            var s = singles["Smombie"];
+            if (s.takes.Count == 0 || near <= 0f) return;
+            int take = Random.Range(0, s.takes.Count);
+            if (take == lastGroan) take = (take + 1) % s.takes.Count;
+            lastGroan = take;
+            heard?.Add("Smombie" + (take + 1));
+            var a = crowd[groaner++ % crowd.Length];
+            (a.clip, a.volume, a.pitch, a.panStereo) = (s.takes[take], OnceLoud["Smombie"] * near * Random.Range(0.7f, 1f) * GameSettings.Effects, high * Random.Range(0.88f, 1.08f), side);
             if (Application.isPlaying) a.Play();
         }
 
@@ -156,7 +175,7 @@ namespace Spork.SpaceStage
             var visit = game.visit;
             // (Site and creature stand there from the moment the ship breaks through the clouds.)
             bool down = visit != null && visit.part != Visit.Part.Dive && visit.part != Visit.Part.Away && visit.part != Visit.Part.Done;
-            if (!game.Paused && !game.Busy) fighting = game.skies.fighting && !down || game.raids.OnFoot ? Linger : Mathf.Max(0f, fighting - dt);
+            if (!game.Paused && !game.Busy) fighting = game.skies.fighting && !down || game.raids.OnFoot || down && visit.explore.smother is SmotherGround felt && felt.boss != null && felt.boss.Near ? Linger : Mathf.Max(0f, fighting - dt);
             if (ending && endsIn > 0f && (endsIn -= dt) <= 0f) ending = false;
             string tune = ending ? "Ending" : fighting > 0f ? "Fight" : !float.IsInfinity(smotherFar) ? "Smother" : visit == null ? "Flying" : null;
             if (tune != null) Want(tune, 1f, true);

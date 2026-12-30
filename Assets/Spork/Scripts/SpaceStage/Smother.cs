@@ -385,6 +385,21 @@ namespace Spork.SpaceStage
             var p = game.system.star.planets.Where(q => !q.home && q.kind != PlanetKind.Storm && Of(q) == null).OrderBy(q => (q.at - game.flight.at).sqrMagnitude).FirstOrDefault();
             return p == null ? null : Take(p, size, p.people >= 0 && Prays(game.peoples.Of(p)));
         }
+        /// (To try out the last fight, see SpaceStageGame.BossCode.) The nearest world is the one with its heart: no strand feeds it, and its roots are burnt.
+        public Hold TryBoss()
+        {
+            var h = Try(Sizes);
+            if (h == null) return null;
+            int old = M.heart;
+            M.heart = h.key;
+            M.strands.RemoveAll(s => s.Has(h.key));
+            (h.burnt, h.worship) = (9f, false);
+            if (Of(old) is Hold o) Mark(o);
+            Link();
+            Mark(h);
+            stamp++;
+            return h;
+        }
         /// That world is taken now, with a strand from the nearest one that is.
         public Hold Take(PlanetPlan p, int size, bool worship = false)
         {

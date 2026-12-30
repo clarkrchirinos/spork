@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 
 namespace Spork.SpaceStage
 {
-    /// Sets up and runs the space stage (specs/space-stage.md). By now: flying your great ship through your own sun's planets.
+    /// Sets up and runs the space stage (specs/space-stage.md). By now: flying your great ship through your own sun's planets, and landing on them.
     public class SpaceStageGame : MonoBehaviour
     {
         [Header("Shared with the other stages")]
@@ -39,6 +39,8 @@ namespace Spork.SpaceStage
         public Cockpit cockpit;
         public SpaceHud hud;
         public PausePanel pause;
+        /// The planet you are landing on, walking on or leaving (null: you fly).
+        public Visit visit;
         /// Only to look at: nothing is saved.
         public bool trial;
         /// How whole the ship is. (Nothing can hurt it yet.)
@@ -73,8 +75,9 @@ namespace Spork.SpaceStage
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
             cam = Camera.main;
-            Sky();
             var sunlight = GameObject.Find("Sun").GetComponent<Light>();
+            if (Application.isPlaying) Visit.Ready(cam);
+            Sky();
             system = StarSystem.Make(Star.Home(space.seed, "Your world"), sunlight);
             finish = Finish.On(cam, Finish.Kind.Space);
             shadowsBefore = TribeStageGame.SetShadows(110f);
@@ -169,6 +172,13 @@ namespace Spork.SpaceStage
         {
             if (Paused) return;
             clock += dt;
+            if (visit != null)
+            {
+                visit.Step(dt);
+                if (visit.part == Visit.Part.Done) { CellAssets.Kill(visit.gameObject); visit = null; }
+                hud.Step(dt);
+                return;
+            }
             // (The mouse asks for a turn, and the ship makes it.)
             flight.steer += stick;
             stick = Vector2.Lerp(stick, Vector2.zero, 1f - Mathf.Exp(-5f * dt));
@@ -211,6 +221,56 @@ namespace Spork.SpaceStage
                 if (!space.seen.Contains(p.index) && !p.home && (flight.at - p.at).magnitude < p.radius * (1f + SeenFrom) + 60f) { space.seen.Add(p.index); hud.Found(p); }
         }
 
+        // ---------- Landing ----------
+
+        /// The planet or moon the ship is close enough to for landing (null: none).
+        public PlanetPlan Landable
+        {
+            get
+            {
+                if (visit != null) return null;
+                var (near, far) = system.Nearest(flight.at);
+                return near.plan != null && far < near.plan.radius * 0.55f + 90f ? near.plan : null;
+            }
+        }
+
+        /// E: down to the planet below. False where one can't land.
+        public bool Land()
+        {
+            var p = Landable;
+            if (p == null) return false;
+            if (p.home) { hud.HomeLater(); return false; }
+            flight.LetGo();
+            stick = Vector2.zero;
+            view.looking = false;
+            visit = Visit.Begin(this, p);
+            return true;
+        }
+
+        /// Space is put away while you are on a planet's ground, and comes back afterward.
+        public void Away(bool away)
+        {
+            system.gameObject.SetActive(!away);
+            dust.gameObject.SetActive(!away);
+            cockpit.gameObject.SetActive(false);
+            if (away) { CellAssets.Kill(finish.gameObject); Shader.SetGlobalVector(SunToId, Vector4.zero); return; }
+            Sky();
+            system.sunlight.shadowStrength = 0.85f;
+            finish = Finish.On(cam, Finish.Kind.Space);
+            TribeStageGame.SetShadows(110f);
+        }
+
+        /// Over the planet you just left, flying on.
+        public void Lift(PlanetPlan p, Vector3 up)
+        {
+            flight.at = p.at + up * (p.radius + Mathf.Max(90f, p.radius * 0.16f));
+            var along = Vector3.ProjectOnPlane(p.at.normalized, up);
+            if (along.sqrMagnitude < 0.05f) along = Vector3.ProjectOnPlane(Vector3.up, up);
+            flight.turn = Quaternion.LookRotation((along.normalized + up * 0.45f).normalized, up);
+            (flight.turning, flight.bank, flight.boosting, flight.throttle) = (Vector3.zero, 0f, 0f, 0.6f);
+            flight.speed = ShipFlight.Cruise * flight.quick * flight.throttle;
+        }
+
         // ---------- Keys and mouse ----------
 
         void ReadInput()
@@ -218,8 +278,10 @@ namespace Spork.SpaceStage
             flight.LetGo();
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+            if (visit != null) { visit.ReadInput(); return; }
             if (kb != null)
             {
+                if (kb.eKey.wasPressedThisFrame && Land()) return;
                 float K(bool more, bool less) => (more ? 1f : 0f) - (less ? 1f : 0f);
                 flight.gas = K(kb.wKey.isPressed, kb.sKey.isPressed);
                 flight.steer = new Vector2(K(kb.dKey.isPressed || kb.rightArrowKey.isPressed, kb.aKey.isPressed || kb.leftArrowKey.isPressed), K(kb.upArrowKey.isPressed, kb.downArrowKey.isPressed));
@@ -240,6 +302,8 @@ namespace Spork.SpaceStage
         public void Mouse_(Vector2 by) => stick = Vector2.ClampMagnitude(stick + by * MouseSteer, 1f);
 
         public void Escape() { if (Paused) pause.Escape(); else pause.Open(); }
+
+        void OnApplicationFocus(bool on) { if (!on) visit?.LetGo(); }
 
         void Update()
         {

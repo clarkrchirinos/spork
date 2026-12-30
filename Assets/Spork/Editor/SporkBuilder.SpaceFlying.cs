@@ -23,12 +23,14 @@ namespace Spork.EditorTools
         /// The materials only this stage has, in Resources/Look.
         static void BuildSpaceLook()
         {
-            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust") })
+            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater") })
             {
                 string path = Root + "/Resources/Look/" + name + ".mat";
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (m == null) { m = new Material(SeaShader(shader)); AssetDatabase.CreateAsset(m, path); }
                 m.shader = SeaShader(shader);
+                // (The sheet reaches far out: its haze is worked out for each spot.)
+                if (name == "SiteWater") m.SetFloat("_TrueFog", 1f);
                 EditorUtility.SetDirty(m);
             }
         }
@@ -235,8 +237,34 @@ namespace Spork.EditorTools
                     left = t;
                     return g.space.seen.Contains(to.index);
                 }
-                Say(Pilot(g.Moon, 60f) && g.hud.At == SpaceHud.Goal.Planets, $"to your own moon: {left:0} seconds");
+                // On foot: out of the ship, a few steps, and back.
+                Visit.atOnce = true;
+                bool Walk(PlanetPlan on)
+                {
+                    for (float t = 0f; t < 20f && g.Landable != on; t += 0.02f)
+                    {
+                        f.LetGo();
+                        var way = Quaternion.Inverse(f.turn) * (on.at - f.at).normalized;
+                        f.steer = way.z < 0f ? Vector2.right : new Vector2(way.x, way.y) * 3f;
+                        g.Step(0.02f);
+                    }
+                    f.LetGo();
+                    Say(g.Landable == on && g.hud.press.text.Contains("land on"), "so near it says: " + g.hud.press.text);
+                    if (!g.Land()) return false;
+                    var v = g.visit;
+                    for (float t = 0f; t < 12f && !v.CanBoard; t += 0.02f) g.Step(0.02f);
+                    Say(v.CanBoard && g.hud.goal.text != "" && g.hud.Target == null, "down there: " + g.hud.goal.text + ". " + g.hud.goalWay.text + " " + g.hud.events.Last);
+                    v.usePressed = true;
+                    for (float t = 0f; t < 12f && g.visit != null; t += 0.02f) g.Step(0.02f);
+                    return g.visit == null;
+                }
+                Say(Pilot(g.Moon, 60f) && g.hud.At == SpaceHud.Goal.Moon, $"to your own moon: {left:0} seconds");
+                Say(Walk(g.Moon) && g.hud.At == SpaceHud.Goal.Another, "on it, and back again");
                 var arrow = g.hud.arrow;
+                while (g.hud.Target == null) g.Step(0.05f);
+                Say(g.hud.Target != g.Moon && g.hud.Target != g.Home, "then: " + g.hud.goal.text + ", " + g.hud.Target.name);
+                { var to = g.hud.Target; Say(Pilot(to, 120f) && Walk(to) && g.hud.At == SpaceHud.Goal.Planets, $"on {to.name} ({to.About}), too, and then: " + g.hud.goal.text); }
+                Visit.atOnce = false;
                 while (g.hud.Target == null) g.Step(0.05f);
                 for (int i = 0; i < 6 && g.hud.At == SpaceHud.Goal.Planets; i++) { var to = g.hud.Target; if (to == null) { g.Step(0.5f); i--; continue; } Say(Pilot(to, 120f), $"to {to.name} ({to.About}): {left:0} seconds, " + g.hud.events.Last); }
                 Fly(g, 3f);
@@ -429,7 +457,7 @@ namespace Spork.EditorTools
             // (The screen has another size now.)
             if (hud) { UiKit.CaptureWith(g.hud.canvas, g.cam); Canvas.ForceUpdateCanvases(); g.hud.Step(0f); }
             Object.FindAnyObjectByType<Finish>().sky.Whole();
-            g.StepLook(0f);
+            if (g.visit == null) g.StepLook(0f);
             for (int i = 0; i < 2; i++) Render(g.cam, Path.Combine(outDir, name + ".png"), 1920, 1080);
         }
 

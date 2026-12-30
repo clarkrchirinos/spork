@@ -137,7 +137,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : ending ? 46f : 42f }[at] : space ? new[] { 1f, SpacePart * 9f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : ending ? 46f : 42f }[at] : space ? new[] { 1f, SpacePart * SpaceParts }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -176,15 +176,42 @@ namespace Spork.EditorTools
 
         static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
 
-        const float SpacePart = 4.5f;
+        const float SpacePart = 4.5f, SpaceParts = 18f;
+        /// Landing on a planet, walking about on it, and leaving it again, one after the other.
+        static void VisitSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
+        {
+            var p = g.system.star.planets[new[] { 3, 5, 1 }[(z - 9) / 3]];
+            int part = (z - 9) % 3;
+            var v = g.visit;
+            if (first)
+            {
+                Debug.Log($"[Spork] play: zone {z}: {(part == 0 ? "landing on" : part == 1 ? "walking on" : "leaving")} {p.About}");
+                g.view.wantInside = false;
+                if (part == 0)
+                {
+                    g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius + 60f);
+                    g.Land();
+                }
+                else if (part == 1 && v != null) v.player.walkTo = new Vector3(60f, 0f, -120f);
+                else if (part == 2 && v != null) { v.player.walkTo = null; v.player.transform.position = v.site.rampFoot; v.usePressed = true; }
+            }
+            if (part == 1 && v != null) v.cam.yaw += Time.deltaTime * 30f;
+        }
         /// Close over the ground of one planet after the other, then racing, then in the cockpit; each part is told by itself.
         static void FlySpace(double now)
         {
             var g = Object.FindAnyObjectByType<Spork.SpaceStage.SpaceStageGame>();
             if (g == null || g.view == null) return;
             var all = g.system.star.planets;
-            int z = Mathf.Min((int)((now - began) / SpacePart), 8);
+            int z = Mathf.Min((int)((now - began) / SpacePart), (int)SpaceParts - 1);
             var f = g.flight;
+            if (z > 8)
+            {
+                bool first = z != zone;
+                if (first) { Report(); frames.Clear(); zone = z; }
+                VisitSpace(g, z, first);
+                return;
+            }
             if (z != zone)
             {
                 if (zone >= 0) Report();

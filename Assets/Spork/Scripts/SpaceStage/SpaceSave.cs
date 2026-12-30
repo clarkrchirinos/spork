@@ -20,6 +20,8 @@ namespace Spork.SpaceStage
         public Design ship;
         /// Which planets you have looked at from near.
         public List<int> seen = new List<int>();
+        /// Which ones you have walked on.
+        public List<int> walked = new List<int>();
 
         public static Color ColourOf(SaveData d) => TribeColours.All[Mathf.Clamp(d.war != null && d.war.version > 0 ? d.war.colour : 0, 0, TribeColours.All.Length - 1)];
 

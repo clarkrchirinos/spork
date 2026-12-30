@@ -95,8 +95,19 @@ namespace Spork.SpaceStage
             p.life = kind == PlanetKind.Moss || kind == PlanetKind.Reef ? 0.8f : kind == PlanetKind.Sea ? 0.6f : 0f;
             // Each its own shade: the whole of it a little further round the color wheel, and its high ground further still.
             float turn = R(-0.045f, 0.045f), more = R(-0.07f, 0.07f), rich = R(0.85f, 1.15f);
+            // Crystal, storms and fire come in quite different colors.
+            float[] families = kind switch
+            {
+                PlanetKind.Crystal => new[] { 0f, 0.14f, -0.24f, -0.38f },
+                PlanetKind.Storm => new[] { 0f, -0.12f, 0.44f, 0.62f, 0.27f },
+                PlanetKind.Ash => new[] { 0f, 0f, 0.53f, 0.7f, 0.32f },
+                PlanetKind.Ice => new[] { 0f, 0f, 0.17f, -0.14f },
+                _ => null,
+            };
+            if (families != null) turn += families[dice.Next(families.Length)];
             Color Dye(Color c, float by) { Color.RGBToHSV(c, out float h, out float s, out float v); var o = Color.HSVToRGB(Mathf.Repeat(h + by, 1f), Mathf.Clamp01(s * rich), v, true); o.a = c.a; return o; }
             (p.low, p.mid, p.high, p.sea, p.sky) = (Dye(p.low, turn), Dye(p.mid, turn), Dye(p.high, turn + more), Dye(p.sea, turn * 0.6f), Dye(p.sky, turn));
+            if (families != null) p.glow = Dye(p.glow, turn);
             return p;
         }
 

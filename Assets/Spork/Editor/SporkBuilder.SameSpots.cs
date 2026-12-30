@@ -139,7 +139,7 @@ namespace Spork.EditorTools
             });
             Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
             War("50-war-village", g => (g.startAt, g.Ground(g.fireAt) + Vector3.up * 1.2f), 0.05f);
-            War("51-war-hut", g => { var h = Object.FindObjectsByType<HutLife>(FindObjectsSortMode.None).OrderBy(x => (x.transform.position - g.fireAt).sqrMagnitude).First().transform; return (g.Ground(h.position + h.forward * 6f + h.right * 1.5f), h.position + Vector3.up * 1.4f); }, 0.05f);
+            War("51-war-hut", g => { var h = Object.FindObjectsByType<HutLife>().OrderBy(x => (x.transform.position - g.fireAt).sqrMagnitude).First().transform; return (g.Ground(h.position + h.forward * 6f + h.right * 1.5f), h.position + Vector3.up * 1.4f); }, 0.05f);
             War("52-war-town", g => { var t = g.camps.town.at; return (g.Ground(t + Flat(g.startAt - t).normalized * 26f), t + Vector3.up * 2f); }, 0.05f);
             War("53-war-sea", g => (g.Ground(g.boat.beach), new Vector3(g.boat.beach.x * 2f, 1f, g.boat.beach.z * 2f)), 0.05f);
             War("54-war-evening", g => (g.startAt, g.Ground(g.fireAt) + Vector3.up * 1.2f), DayCycle.SunsetAt);

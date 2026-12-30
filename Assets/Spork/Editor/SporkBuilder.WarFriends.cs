@@ -134,7 +134,6 @@ namespace Spork.EditorTools
             {
                 int n = 0;
                 WarStageGame war = null;
-                void Run(float secs) { for (float t = 0f; t < secs; t += dt) { war.player.health = 100f; war.Step(dt); } }
                 void Shoot(string what)
                 {
                     UiKit.CaptureWith(war.hud.canvas, war.cam);

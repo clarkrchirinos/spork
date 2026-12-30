@@ -427,7 +427,7 @@ namespace Spork.EditorTools
             // Four of a village next to each other, in the sun.
             void Row(Village v, string file)
             {
-                var sun = -Object.FindObjectsByType<Light>(FindObjectsSortMode.None).First(l => l.type == LightType.Directional).transform.forward;
+                var sun = -Object.FindObjectsByType<Light>().First(l => l.type == LightType.Directional).transform.forward;
                 sun.y = 0f;
                 sun = Quaternion.Euler(0f, 35f, 0f) * sun.normalized;
                 // (The strangers stand on the way up from the shore, where no huts are.)

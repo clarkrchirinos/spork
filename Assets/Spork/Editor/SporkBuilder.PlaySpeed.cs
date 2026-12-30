@@ -181,7 +181,7 @@ namespace Spork.EditorTools
                 frames.Clear();
                 zone = z;
                 if (z > 0) g.LoadSave(Swimmer(z));
-                Debug.Log($"[Spork] play: zone {z}: {g.mode}, {g.creatures.creatures.Count} creatures, {g.food.items.Count} food, {g.obstacles.obstacles.Count} obstacles, {Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Length} things to draw");
+                Debug.Log($"[Spork] play: zone {z}: {g.mode}, {g.creatures.creatures.Count} creatures, {g.food.items.Count} food, {g.obstacles.obstacles.Count} obstacles, {Object.FindObjectsByType<Renderer>().Length} things to draw");
             }
             float t = (float)(now - began), a = t * 0.35f, r = 40f + 30f * Mathf.Sin(t * 0.5f);
             g.player.transform.position = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);

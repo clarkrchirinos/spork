@@ -62,7 +62,7 @@ namespace Spork.TribeStage
         {
             huts.RemoveAll(h => h == null);
             int now = 17;
-            foreach (var h in huts) now = now * 31 + h.GetInstanceID();
+            foreach (var h in huts) now = now * 31 + h.GetEntityId().GetHashCode();
             if (done.TryGetValue(v, out int was) && was == now) return;
             done[v] = now;
             foreach (var l in lines.FindAll(l => l.of == v)) Drop(l);

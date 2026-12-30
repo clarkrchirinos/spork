@@ -39,7 +39,7 @@ namespace Spork.CreatureStage
         {
             cam = c;
             // (There may be fires already: only the sun shines from one side on everything.)
-            sun = System.Array.Find(FindObjectsByType<Light>(FindObjectsSortMode.None), l => l.type == LightType.Directional);
+            sun = System.Array.Find(FindObjectsByType<Light>(), l => l.type == LightType.Directional);
             if (sun != null) sun.shadowStrength = 0.9f;
             // A strong warm sun that isn't too high, and blue light from the sky in the shade.
             var noon = new Look

@@ -563,7 +563,7 @@ namespace Spork.WarStage
             if (hutsIn <= 0f)
             {
                 hutsIn = 2f;
-                huts = FindObjectsByType<HutLife>(FindObjectsSortMode.None);
+                huts = FindObjectsByType<HutLife>();
             }
             foreach (var h in huts) if (h != null && (h.transform.position - cam.transform.position).sqrMagnitude < 90f * 90f) h.Set(day.Night, camps != null ? camps.clock : 0f);
         }

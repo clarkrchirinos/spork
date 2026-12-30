@@ -67,7 +67,7 @@ namespace Spork.EditorTools
             void Stage(string what, System.Action build, Finish.Kind kind)
             {
                 build();
-                var all = Object.FindObjectsByType<Finish>(FindObjectsSortMode.None);
+                var all = Object.FindObjectsByType<Finish>();
                 Say(all.Length == 1 && all[0].kind == kind, what + ": one finish, of the right kind");
                 if (all.Length == 0) return;
                 var data = Camera.main.GetUniversalAdditionalCameraData();

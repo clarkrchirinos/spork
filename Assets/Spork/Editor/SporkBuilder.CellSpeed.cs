@@ -20,7 +20,7 @@ namespace Spork.EditorTools
         {
             var m = kind.GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null);
             if (m == null) return 0;
-            var all = Object.FindObjectsByType(kind, FindObjectsSortMode.None).OfType<Behaviour>().Where(b => b.isActiveAndEnabled)
+            var all = Object.FindObjectsByType(kind).OfType<Behaviour>().Where(b => b.isActiveAndEnabled)
                 .Select(b => (Action)Delegate.CreateDelegate(typeof(Action), b, m)).ToArray();
             var sw = Stopwatch.StartNew();
             foreach (var a in all) a();
@@ -60,9 +60,9 @@ namespace Spork.EditorTools
                         }
                     bytes = Math.Max(bytes, UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() - was);
                 }
-                var shown = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Where(r => r.enabled).ToList();
+                var shown = Object.FindObjectsByType<Renderer>().Where(r => r.enabled).ToList();
                 Debug.Log($"[Spork] cell speed, zone {z}: {times.Values.Sum():0.0} ms a frame: " + string.Join(", ", times.OrderByDescending(p => p.Value).Where(p => p.Value > 0.02).Select(p => $"{p.Key} {p.Value:0.00}")));
-                Debug.Log($"[Spork] cell speed, zone {z}: {shown.Count} things drawn of {Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length}; creatures {shown.Count(r => r.GetComponentInParent<CreatureCell>() != null)}, food {shown.Count(r => r.GetComponentInParent<FoodItem>() != null)}, obstacles {shown.Count(r => r.GetComponentInParent<Obstacle>() != null)}, water {shown.Count(r => r.GetComponentInParent<Decor>() != null)}, currents {shown.Count(r => r.GetComponentInParent<CurrentField>() != null)}; "
+                Debug.Log($"[Spork] cell speed, zone {z}: {shown.Count} things drawn of {Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include).Length}; creatures {shown.Count(r => r.GetComponentInParent<CreatureCell>() != null)}, food {shown.Count(r => r.GetComponentInParent<FoodItem>() != null)}, obstacles {shown.Count(r => r.GetComponentInParent<Obstacle>() != null)}, water {shown.Count(r => r.GetComponentInParent<Decor>() != null)}, currents {shown.Count(r => r.GetComponentInParent<CurrentField>() != null)}; "
                     + "most in one creature: " + game.creatures.creatures.Max(c => c.GetComponentsInChildren<Renderer>().Length));
             }
             }

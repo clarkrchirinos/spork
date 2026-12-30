@@ -194,7 +194,7 @@ namespace Spork.EditorTools
                     LookAt(war, one.Middle);
                     if (war.shooting.since > 0.7f) p.shootPressed = true;
                     war.Step(dt);
-                    if (shots == 0 && war.shooting.hits > 0) { shots = 1; Expect($"a hit takes {full - one.health:0} of its {full:0}, and now it knows", one.health < full && one.mood == Soldier.Mood.Fight && war.shooting.lastHit == one); }
+                    if (shots == 0 && war.shooting.hits > 0) { shots = 1; Expect($"a hit takes {full - one.health:0} of its {full:0}, and now it knows", one.health < full && one.mood == Soldier.Mood.Fight && ReferenceEquals(war.shooting.lastHit, one)); }
                 }
                 p.LetGo();
                 Expect("badly hurt it runs away", one.mood == Soldier.Mood.Flee);

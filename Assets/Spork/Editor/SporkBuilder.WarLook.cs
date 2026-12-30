@@ -120,7 +120,7 @@ namespace Spork.EditorTools
                 war.day.time = 0.56f; war.day.Apply();
                 Shoot("evening", Eye(tree.at + new Vector2(-6f, -13f)), Eye(tree.at, 3f));
                 war.day.time = 0.76f; war.day.Apply();
-                foreach (var h in Object.FindObjectsByType<Spork.TribeStage.HutLife>(FindObjectsSortMode.None)) h.Set(war.day.Night, 1f);
+                foreach (var h in Object.FindObjectsByType<Spork.TribeStage.HutLife>()) h.Set(war.day.Night, 1f);
                 Shoot("night", war.Ground(camp + to * 14f) + Vector3.up * 2.2f, camp + Vector3.up * 1.6f);
                 Shoot("night hut", hut.position + hut.forward * 5f + hut.right * 0.8f + Vector3.up * 1.8f, hut.position + Vector3.up * 1.2f);
                 Debug.Log($"[Spork] look: {n} pictures of island {k}, leaves on {war.look.leaves.Count} bunches");

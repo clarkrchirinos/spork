@@ -492,7 +492,7 @@ namespace Spork.EditorTools
                 g.hud.card.Close();
                 g.LookAt(t.At + Vector3.back * 5f, 34f);
                 Pass(g, 4f, 0.05f);
-                foreach (var x in Object.FindObjectsByType<Feast>(FindObjectsSortMode.None)) for (int i = 0; i < 60; i++) x.Step(0.05f);
+                foreach (var x in Object.FindObjectsByType<Feast>()) for (int i = 0; i < 60; i++) x.Step(0.05f);
                 Shot("feast", g.hud.canvas);
                 var angry = cs.Of(cs.Lookout);
                 g.hud.card.Open(TownOf(g, angry));

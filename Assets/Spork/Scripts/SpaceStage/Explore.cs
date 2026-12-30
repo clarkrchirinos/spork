@@ -21,6 +21,8 @@ namespace Spork.SpaceStage
         public Site site;
         public PlanetPlan plan;
         public Beasts beasts;
+        /// The town of those who live here (null: nobody does).
+        public Village town;
         public Arms arms;
         public Glow glow;
         public Sparks sparks;
@@ -75,7 +77,7 @@ namespace Spork.SpaceStage
                 float from = Flat(p).magnitude;
                 if (from > Landforms.Walk - 4f || from < 21f) continue;
                 int c = Landforms.CellOf(p.x, p.z);
-                if (!l.reached[c] || l.easy[c] || l.Depth(p.x, p.z) > -0.12f || l.Normal(p.x, p.z, 1.2f).y < 0.78f) continue;
+                if (!l.reached[c] || l.easy[c] || l.InTown(p.x, p.z, 3f + clear) || l.Depth(p.x, p.z) > -0.12f || l.Normal(p.x, p.z, 1.2f).y < 0.78f) continue;
                 bool free = true;
                 foreach (int k in l.Near(p.x, p.z)) { float room = l.rocks[k].radius + clear; free &= (l.rocks[k].at - new Vector2(p.x, p.z)).sqrMagnitude > room * room; }
                 if (!free) continue;
@@ -103,9 +105,10 @@ namespace Spork.SpaceStage
                 if (at != null && !v.game.space.finds.Contains(Finds.Key(x.plan, 10 + i))) x.treasures.Add(new Treasure { at = at.Value, number = i, name = name });
             }
             x.beasts = Beasts.Begin(x.site, x.transform);
+            if (x.site.land.hasTown && v.game.peoples != null) x.town = Village.Begin(x, v.game.peoples.Of(x.plan));
             return x;
         }
-        public bool Raise(float ms) => beasts.Raise(ms);
+        public bool Raise(float ms) => beasts.Raise(ms) && (town == null || town.Raise(ms));
 
         public void Arrive(LandLook l)
         {
@@ -141,8 +144,9 @@ namespace Spork.SpaceStage
             clock += dt;
             var eye = game.cam.transform.position;
             bool out_ = visit.part == Visit.Part.Walk || visit.part == Visit.Part.Board;
-            beasts.Step(dt, eye, out_ && faint <= 0f ? visit.player : null);
+            beasts.Step(dt, eye, out_ && faint <= 0f && !game.talk.On ? visit.player : null);
             glow.Begin();
+            if (town != null) town.Step(dt, out_ ? visit.player : null, game.talk.On);
             if (scanPressed && CanAct) Scan();
             scanPressed = false;
             StepScan(dt);

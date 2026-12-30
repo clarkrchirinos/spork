@@ -43,7 +43,7 @@ namespace Spork.UI
         public Stars stars;
         public Star chosen;
         public Button go, close;
-        public Text title, about, goText, note;
+        public Text title, about, goText, note, folk;
         public readonly List<InputField> names = new List<InputField>();
         SpaceStageGame game;
         RectTransform root, card, hand;
@@ -118,6 +118,8 @@ namespace Spork.UI
             about = Words(card, 17, TextAnchor.UpperLeft);
             about.color = new Color(0.78f, 0.84f, 0.95f);
             about.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(24f, -84f), new Vector2(-20f, -56f));
+            folk = Words(card, 16, TextAnchor.UpperLeft);
+            folk.supportRichText = true;
             for (int i = 0; i < Rows; i++)
             {
                 var box = UiKit.Rect("Planet " + i, card).Place(Vector2.up, Vector2.one, new Vector2(12f, -162f - i * 66f), new Vector2(-12f, -96f - i * 66f));
@@ -166,7 +168,15 @@ namespace Spork.UI
             bool won = game.space.dared.Exists(k => k / 8 == s.id);
             var c = Color.Lerp(s.warm, Color.white, 0.12f);
             c.a = near ? 1f : been ? 0.62f : 0.34f;
-            return (Spot(s), (near ? 23f : 17f) * zoom * own * (s == over || s == chosen ? 1.3f : 1f), new Vector2(here ? 2f : been ? 1f : 0f, won ? 1f : 0f), c);
+            return (Spot(s), (near ? 23f : 17f) * zoom * own * (s == over || s == chosen ? 1.3f : 1f), new Vector2(here ? 2f : been ? 1f : 0f, (won ? 1f : 0f) + 2f * Folk(s)), c);
+        }
+        /// Who lives there, as far as you know (0 nobody, 1 friendly, 2 careful, 3 proud, 4 pirates or angry with you, 5 somebody, nobody knows who).
+        public int Folk(Star s)
+        {
+            var p = game.peoples.Of(s);
+            if (p == null) return 0;
+            if (!game.space.heard.Contains(s.id) && !game.space.stars.Contains(s.id)) return InReach(s) ? 5 : 0;
+            return game.space.Foe(p) ? 4 : game.space.Mood(p) >= SpaceSave.Friend ? 1 : p.temper == Temper.Pirates ? 2 : (int)p.temper + 1;
         }
 
         public void Open()
@@ -231,7 +241,13 @@ namespace Spork.UI
                 r.look.SetColor("_Glow", p.glow);
                 r.look.SetVector("_Seed", p.seed);
             }
-            float tall = 96f + n * 66f + 88f;
+            var who = Folk(s) == 5 ? null : Folk(s) == 0 ? null : game.peoples.Of(s);
+            string w = Folk(s) == 5 ? "Somebody lives here. Nobody knows who." : who == null ? "" : $"<b>{who.Big}</b> live here: {(game.space.Foe(who) && who.temper != Temper.Pirates ? "angry with you" : game.space.Mood(who) >= SpaceSave.Friend ? "your friends" : who.temper == Temper.Pirates && !game.space.Foe(who) ? "no longer pirates" : People.Word(who.temper))}" + (game.space.With(who).met ? $"\nThey make {Trade.Name(who.makes)}, and want {Trade.Name(who.wants)}." : "");
+            if (folk.text != w) folk.text = w;
+            folk.color = Folk(s) == 5 || who == null ? new Color(0.78f, 0.84f, 0.95f) : Color.Lerp(People.Light(Folk(s) == 4 ? Temper.Pirates : (Temper)(Folk(s) - 1)), Color.white, 0.45f);
+            float more = w == "" ? 0f : w.Contains("\n") ? 52f : 30f;
+            float tall = 96f + n * 66f + 88f + more;
+            folk.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(24f, 82f), new Vector2(-16f, 82f + more));
             card.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-410f, -tall * 0.5f), new Vector2(-30f, tall * 0.5f));
             bool set = game.Course == s;
             go.interactable = !here && InReach(s);

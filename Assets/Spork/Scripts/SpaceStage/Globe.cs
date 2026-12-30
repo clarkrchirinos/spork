@@ -29,7 +29,7 @@ namespace Spork.SpaceStage
             var m = g.Own("Globe");
             if (p.home) m.SetTexture("_BaseMap", Sea.Look("HomePlanet").GetTexture("_BaseMap"));
             m.SetFloat("_Home", p.home ? 1f : 0f);
-            m.SetFloat("_Lights", p.home ? 1f : 0f);
+            m.SetFloat("_Lights", p.home ? 1f : p.people >= 0 ? 0.6f : 0f);
             m.SetFloat("_Form", (int)p.form);
             m.SetFloat("_Style", p.Style);
             foreach (var (name, c) in new[] { ("_A", p.low), ("_B", p.mid), ("_C", p.high), ("_Sea", p.sea), ("_Air", p.sky), ("_Glow", p.glow), ("_Cloud", p.cloud), ("_Sunlight", sunlight) }) m.SetColor(name, c);

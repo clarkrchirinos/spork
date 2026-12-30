@@ -8,7 +8,7 @@ namespace Spork.UI
     /// name of the planet you fly at, and how fast you go at the bottom.
     public class SpaceHud : MonoBehaviour
     {
-        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Stars, Free }
+        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Meet, Wish, Band, Stars, Free }
         /// So many suns, and so many finds, the golden line asks for.
         public const int StarsWanted = 5, FindsWanted = 3;
 
@@ -18,11 +18,15 @@ namespace Spork.UI
         public WalkHud walk;
         public Text goal, goalWay, tagName, tagFar;
         public Image goalBox;
+        Image arrowColour;
+        OtherShip ahead;
         public RectTransform arrow;
         /// What E does here, at the bottom.
         public Text press;
         RectTransform root, tag_, gas, notch, pressBox;
-        Image gasFill, dark;
+        Image gasFill, dark, shieldFill, hullFill, aim;
+        RectTransform shield_, hull_;
+        CanvasGroup hurt;
         CanvasGroup low;
         Text pace;
         SpaceStageGame game;
@@ -32,7 +36,9 @@ namespace Spork.UI
         public Goal At => (Goal)Mathf.Clamp(game.space.step, 0, (int)Goal.Free);
         public PlanetPlan Tagged => tagShown > 0.01f ? tagged : null;
         /// Where the arrow points: the place of the golden line (null: nowhere).
-        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), _ => null };
+        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), _ => null };
+        /// The world of those who live here, as long as you haven't met them.
+        PlanetPlan Theirs() => game.skies.here != null && !game.space.With(game.skies.here).met ? game.system.star.planets.Find(p => p.people >= 0) : null;
         /// The same on foot: the challenge, or where it sends you.
         public Vector3? Foot
         {
@@ -65,6 +71,7 @@ namespace Spork.UI
             var a = UiKit.Box(canvas.transform, "Arrow", UiKit.Accent, Pictures.Pointer);
             a.type = Image.Type.Simple;
             arrow = a.rectTransform;
+            arrowColour = a;
             arrow.anchorMin = arrow.anchorMax = Vector2.one * 0.5f;
             arrow.sizeDelta = Vector2.one * 30f;
 
@@ -85,6 +92,24 @@ namespace Spork.UI
             notch = UiKit.Box(well, "wanted", UiKit.Ink).rectTransform;
             pace = UiKit.Label(canvas.transform, "", 15, UiKit.Ink, TextAnchor.MiddleCenter);
             pace.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-160f, 36f), new Vector2(160f, 60f));
+            // The shield and the hull: over the speed, only while it matters.
+            var both = UiKit.Rect("Shield and hull", canvas.transform);
+            both.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-190f, 104f), new Vector2(190f, 116f));
+            hurt = both.gameObject.AddComponent<CanvasGroup>();
+            RectTransform Bar(float from, float to, Color c, out Image fill)
+            {
+                var bar = UiKit.Meter(both, c, out fill);
+                var around = (RectTransform)bar.parent;
+                around.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.12f, 0.75f);
+                around.Place(new Vector2(from, 0f), new Vector2(to, 1f), new Vector2(from > 0f ? 4f : 0f, 0f), new Vector2(from > 0f ? 0f : -4f, 0f));
+                return bar;
+            }
+            shield_ = Bar(0f, 0.6f, new Color(0.4f, 0.8f, 1f), out shieldFill);
+            hull_ = Bar(0.6f, 1f, UiKit.FillColor, out hullFill);
+            aim = UiKit.Box(canvas.transform, "where the ship points", new Color(0.6f, 0.9f, 1f, 0.85f), UiKit.Circle);
+            aim.type = Image.Type.Simple;
+            aim.rectTransform.anchorMin = aim.rectTransform.anchorMax = Vector2.one * 0.5f;
+            aim.rectTransform.sizeDelta = Vector2.one * 9f;
             var b = UiKit.Box(canvas.transform, "What E does", new Color(0.05f, 0.06f, 0.12f, 0.6f), UiKit.Round);
             pressBox = b.rectTransform;
             press = UiKit.Label(b.transform, "", 18, UiKit.Ink, TextAnchor.MiddleCenter);
@@ -109,7 +134,7 @@ namespace Spork.UI
             float least = float.MaxValue;
             foreach (var p in game.system.star.planets)
             {
-                if (p.home || !fits(p)) continue;
+                if (p.home || !game.MayLand(p) || !fits(p)) continue;
                 float far = (p.at - game.flight.at).magnitude;
                 if (far < least) (least, best) = (far, p);
             }
@@ -129,10 +154,90 @@ namespace Spork.UI
             var s = game.system.star;
             int n = s.planets.Count;
             events.Add(s.id == 0 ? "<b>Home</b>. Your own sun." : $"<b>{s.name}</b>, a {s.sort} with {(n == 1 ? "one world" : n + " worlds")}.", 9f);
-            if (At == Goal.Leap) Next(Goal.Stars);
+            if (At == Goal.Leap) Next(Goal.Meet);
             if (At == Goal.Stars && game.space.stars.Count >= StarsWanted) Next(Goal.Free);
         }
-        void Next(Goal to) { game.space.step = (int)to; cheer = 2.4f; }
+        void Next(Goal to)
+        {
+            game.space.step = (int)to;
+            cheer = 2.4f;
+            // (Whoever has done the next one already goes on.)
+            if (to == Goal.Meet && game.space.bonds.Exists(b => b.met)) Next(Goal.Wish);
+            else if (to == Goal.Wish && game.space.bonds.Exists(b => b.helped > 0)) Next(Goal.Band);
+            else if (to == Goal.Band && game.space.bands > 0) Next(Goal.Stars);
+            else if (to == Goal.Stars && game.space.stars.Count >= StarsWanted) Next(Goal.Free);
+        }
+
+        /// You have talked with a people; granted a wish; beaten a band.
+        public void Met(People p) { if (At == Goal.Meet) Next(Goal.Wish); }
+        public void Granted() { if (At == Goal.Wish) Next(Goal.Band); }
+        public void Banded() { if (At == Goal.Band) Next(Goal.Stars); }
+        float notSaid = -99f;
+        /// They don't want you to land there yet.
+        public void NotYet(People p)
+        {
+            if (now - notSaid < 6f) return;
+            notSaid = now;
+            var s = game.space;
+            events.Add(s.Foe(p) ? p.temper == Temper.Pirates ? $"{p.Big} live here. Beat their ships first." : $"{p.Big} are angry with you. Say sorry to one of their ships first." : !s.With(p).met ? $"{p.Big} live here. Talk to one of their ships first." : p.temper == Temper.Proud ? $"{p.Big} let only those land whom they respect. Win a duel, or grant them a wish." : $"{p.Big} don't know you well enough yet. A gift helps, or a wish.", 9f);
+        }
+
+        /// The nearest star with somebody to meet, or with pirates (from here, leap by leap).
+        Star Somebody(bool pirates)
+        {
+            if (sought != null && soughtFrom == game.system.star && soughtBand == pirates && now - soughtAt < 5f) return sought;
+            Star best = null;
+            float least = float.MaxValue;
+            var open = game.stars.Group(game.system.star.id, game.space.Reach);
+            foreach (var s in game.stars.all)
+            {
+                var p = game.peoples.Of(s);
+                if (p == null || s == game.system.star || !open.Contains(s.id)) continue;
+                if (pirates ? p.temper != Temper.Pirates || !game.space.Foe(p) : p.temper == Temper.Pirates || p.temper == Temper.Proud || game.space.Foe(p)) continue;
+                float far = (s.at - game.system.star.at).sqrMagnitude;
+                if (far < least) (least, best) = (far, s);
+            }
+            (sought, soughtFrom, soughtBand, soughtAt) = (best, game.system.star, pirates, now);
+            if (best != null) game.space.Hear(best.id);
+            return best;
+        }
+        Star sought, soughtFrom;
+        bool soughtBand;
+        float soughtAt = -99f;
+
+        /// How to get to that star, in words.
+        string WayTo(Star to)
+        {
+            if (to == null || to == game.system.star) return "";
+            if (game.Course != null) return $"Hold <b>Shift</b> to leap to {game.Course.name}.";
+            if ((to.at - game.system.star.at).magnitude <= game.space.Reach) return $"Press <b>M</b>, and choose {to.name}.";
+            var next = game.stars.NextOn(game.system.star, to, game.space.Reach);
+            return next != null ? $"Press <b>M</b>. {next.name} lies on the way to {to.name}." : "It is too far for your engine.";
+        }
+
+        (string, string) SayMeet()
+        {
+            const string goal = "Meet another people";
+            if (game.talk.On) return (goal, "Choose what you answer.");
+            if (Theirs() != null) return (goal, game.Speaker != null ? "Press <b>E</b> to talk." : "They live here! One of their ships is on its way to you.");
+            var s = Somebody(false);
+            return (goal, s != null ? $"Somebody lives at {s.name}. {WayTo(s)}" : "Look for a star with a colored ring on the map.");
+        }
+        (string, string) SayWish()
+        {
+            var all = game.space.wishes;
+            if (all.Count == 0) return ("Grant a wish", game.skies.here != null && !game.space.Foe(game.skies.here) ? "Talk to them, and ask what they wish for." : $"Ask a people what they wish for. {WayTo(Somebody(false))}");
+            var (g, w, star) = Wishes.Say(game, all[0]);
+            return (g, star >= 0 && star != game.system.star.id ? $"{w} {WayTo(game.stars.all[star])}" : star == game.system.star.id && Wishes.Done(game, all[0]) ? "They live here. Talk to them." : w);
+        }
+        (string, string) SayBand()
+        {
+            const string goal = "Beat a band of pirates";
+
+            if (game.skies.here != null && game.skies.here.temper == Temper.Pirates && game.space.Foe(game.skies.here)) return (goal, "This is their star. Fly toward their world.");
+            var s = Somebody(true);
+            return (goal, s != null ? $"They live at {s.name}. {WayTo(s)}" : "Ask others where they are.");
+        }
 
         /// The ramp is down, and your creature walks out.
         public void Landed(Visit v)
@@ -179,8 +284,18 @@ namespace Spork.UI
             var course = game.Course;
             var x = game.visit != null ? game.visit.explore : null;
             bool there = game.visit != null;
+            if (!there && game.skies.fighting)
+            {
+                bool duel = game.skies.ships.Exists(s => s.duel);
+                return (duel ? "Win the duel" : game.skies.against.temper == Temper.Pirates ? "Beat the pirates" : "They are angry with you", duel || game.skies.against.temper == Temper.Pirates ? "Hold the <b>left mouse button</b> to shoot." : "Press <b>E</b> near them to say sorry, or fly away.");
+            }
+            // (What you have promised comes first.)
+            if (At >= Goal.Wish && game.space.wishes.Count > 0) return SayWish();
             return At switch
             {
+                Goal.Meet => SayMeet(),
+                Goal.Wish => SayWish(),
+                Goal.Band => SayBand(),
                 Goal.Moon => (game.Moon != null ? "Land on your own moon" : "Land on a planet", to != null && !to.home ? "Press <b>E</b>." : "Follow the small arrow. Hold <b>Shift</b> to race there."),
                 Goal.Walk => ("Take a walk", "<b>W</b> to go, <b>Shift</b> to run, <b>Space</b> to jump."),
                 Goal.Scan => ($"Scan the ground: {Mathf.Min(game.space.finds.Count, FindsWanted)} of {FindsWanted} finds", there ? "Press <b>F</b>. Walk on, and scan again." : to != null && !to.home ? "Press <b>E</b> to land." : "Land somewhere, then press <b>F</b>."),
@@ -223,7 +338,9 @@ namespace Spork.UI
             was = visit != null ? visit.plan : null;
             ShowPress();
             var f = game.flight;
-            if (gas.parent.gameObject.activeSelf != (visit == null)) gas.parent.gameObject.SetActive(visit == null);
+            ShowHurt(dt);
+            bool flies = visit == null && !game.talk.On;
+            if (gas.parent.gameObject.activeSelf != flies) gas.parent.gameObject.SetActive(flies);
             if (visit != null)
             {
                 if (pace.text != "") pace.text = "";
@@ -238,17 +355,34 @@ namespace Spork.UI
             notch.Place(new Vector2(f.throttle, 0f), new Vector2(f.throttle, 1f), new Vector2(-1.5f, -3f), new Vector2(1.5f, 3f));
             string p = f.atTheEnd ? "Nothing out here. Your ship turns back." : "";
             if (pace.text != p) pace.text = p;
-            float k = game.view.Dark;
+            float k = Mathf.Max(game.view.Dark, game.skies.Dark);
             dark.color = new Color(0.03f, 0.02f, 0.03f, k * k);
             if (dark.enabled != k > 0f) dark.enabled = k > 0f;
         }
+
+        /// The shield and the hull, and the dot where your shots go.
+        void ShowHurt(float dt)
+        {
+            bool flies = game.visit == null && !game.leap.On && game.skies.tow <= 0f, fights = flies && (game.skies.fighting || game.skies.held);
+            hurt.alpha = Mathf.MoveTowards(hurt.alpha, flies && (fights || game.shield < 0.995f || game.hull < 0.995f) ? 1f : 0f, dt * 3f);
+            UiKit.SetMeter(shield_, game.shield, 2f);
+            UiKit.SetMeter(hull_, game.hull, 2f);
+            hullFill.color = Color.Lerp(new Color(1f, 0.36f, 0.28f), UiKit.FillColor, Mathf.InverseLerp(0.25f, 0.7f, game.hull));
+            var (at, seen) = OnScreen(game.flight.Forward * 900f, 10f);
+            bool on = fights && seen && !game.talk.On;
+            if (aim.gameObject.activeSelf != on) aim.gameObject.SetActive(on);
+            if (!on) return;
+            aim.rectTransform.anchoredPosition = at;
+            aim.color = game.skies.target != null ? UiKit.Accent : new Color(0.6f, 0.9f, 1f, 0.85f);
+        }
+        public bool HurtShows => hurt.alpha > 0.5f;
 
         PlanetPlan was;
         void ShowPress()
         {
             var v = game.visit;
             var p = game.Landable;
-            string s = v != null ? v.CanBoard ? "<b>E</b>  fly on" : "" : game.leap.On ? "" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
+            string s = game.talk.On || game.skies.tow > 0f ? "" : v != null ? v.Someone != null ? "<b>E</b>  talk" : v.CanBoard ? "<b>E</b>  fly on" : "" : game.leap.On ? "" : game.leap.charge <= 0f && game.Speaker is OtherShip o ? $"<b>E</b>  talk to {o.who.Those}" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
             if (pressBox.gameObject.activeSelf != (s != "")) pressBox.gameObject.SetActive(s != "");
             if (s == "" || press.text == s) return;
             press.text = s;
@@ -281,10 +415,16 @@ namespace Spork.UI
             var star = game.visit == null && !game.leap.On ? game.Course : null;
             var to = star != null ? null : Target;
             var foot = Foot;
-            bool on = foot != null || (to != null || star != null) && !game.view.looking;
+            // (In a fight it shows where the nearest of them is.)
+            var foe = game.visit == null && !game.leap.On && game.skies.fighting ? game.skies.Next(s => s.foe) : null;
+            // (Not over its name.)
+            if (foe != null && ahead == foe && tagShown > 0.3f) { if (arrow.gameObject.activeSelf) arrow.gameObject.SetActive(false); return; }
+            bool on = !game.talk.On && (foot != null || (to != null || star != null || foe != null) && !game.view.looking);
             if (arrow.gameObject.activeSelf != on) arrow.gameObject.SetActive(on);
             if (!on) return;
-            var (at, seen) = OnScreen(foot != null ? foot.Value : star != null ? game.cam.transform.position + Leap.Way(game.system.star, star) * 1000f : to.at - game.flight.at, 60f);
+            arrowColour.color = foe != null ? new Color(1f, 0.4f, 0.3f) : UiKit.Accent;
+            if (foe != null) to = null;
+            var (at, seen) = OnScreen(foe != null ? foe.at - game.flight.at + game.cam.transform.up * foe.size * 1.5f : foot != null ? foot.Value : star != null ? game.cam.transform.position + Leap.Way(game.system.star, star) * 1000f : to.at - game.flight.at, 60f);
             var size = root.rect.size;
             Vector2 way;
             if (seen)
@@ -317,6 +457,29 @@ namespace Spork.UI
                 float off = Vector3.Angle(eye.forward, to) - Mathf.Asin(Mathf.Min(1f, p.radius / to.magnitude)) * Mathf.Rad2Deg * 0.75f;
                 // (The one before the other.)
                 if (off < least && (best == null || off < least - 3f || to.magnitude < (best.at - game.flight.at).magnitude)) (least, best) = (off, p);
+            }
+            // The nearest ship you look at, instead of the world behind it.
+            OtherShip ship = null;
+            float close = 1100f;
+            if (game.visit == null && !game.leap.On && !game.talk.On) foreach (var s_ in game.skies.ships)
+            {
+                var to = s_.at - game.flight.at - eye.position;
+                if (s_.There && to.magnitude < close && Vector3.Angle(eye.forward, to) < 13f) (close, ship) = (to.magnitude, s_);
+            }
+            if (ship != null) { ahead = ship; best = null; }
+            else if (ahead != null && (tagShown <= 0f || !ahead.There)) { ahead = null; tagShown = 0f; }
+            if (ahead != null)
+            {
+                bool there = ship == ahead;
+                tagShown = Mathf.MoveTowards(tagShown, there ? 1f : 0f, dt * 4f);
+                low.alpha = tagShown;
+                tagged = null;
+                var (spot, _) = OnScreen(ahead.at - game.flight.at + eye.up * ahead.size * 1.3f, 0f);
+                tag_.anchoredPosition = new Vector2(spot.x, Mathf.Min(spot.y + 42f, root.rect.height * 0.5f - 154f));
+                string name = ahead.who.yours ? ahead.who.name : ahead.who.Big, what = ahead.helper ? "here to help you" : ahead.duel ? "in a duel with you" : ahead.foe ? ahead.who.temper == Temper.Pirates ? "pirates" : "angry with you" : !game.space.With(ahead.who).met ? "strangers" : game.space.Mood(ahead.who) >= SpaceSave.Friend ? "your friends" : People.Word(ahead.who.temper == Temper.Pirates ? Temper.Careful : ahead.who.temper);
+                if (tagName.text != name) tagName.text = name;
+                if (tagFar.text != what) tagFar.text = what;
+                return;
             }
             // (Not when it fills the picture anyway.)
             if (best != null && (best.at - game.flight.at).magnitude < best.radius * 4.2f) best = null;

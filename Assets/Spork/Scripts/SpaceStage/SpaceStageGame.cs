@@ -48,8 +48,13 @@ namespace Spork.SpaceStage
         public Visit visit;
         /// Only to look at: nothing is saved.
         public bool trial;
-        /// How whole the ship is. (Nothing can hurt it yet.)
+        /// How whole the ship is. The shield mends itself; the hull only on the ground, or among friends.
         public float shield = 1f, hull = 1f;
+        /// Who lives out there, their ships round this star, and whom you talk with.
+        public Peoples peoples;
+        public Skies skies;
+        public Talk talk;
+        public TalkPanel panel;
 
         Finish finish;
         Material sky;
@@ -87,10 +92,13 @@ namespace Spork.SpaceStage
             data.space = space = SpaceSave.Of(data);
             data.stage = SceneName;
             stars = Stars.Of(space.seed);
+            peoples = new Peoples(stars, space.own);
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
             cam = Camera.main;
+            // (What is being pictured is not for these eyes.)
+            cam.cullingMask &= ~(1 << Photos.Layer);
             var sunlight = GameObject.Find("Sun").GetComponent<Light>();
             if (Application.isPlaying) Visit.Ready(cam);
             system = StarSystem.Make(Open(space.star), sunlight);
@@ -110,7 +118,8 @@ namespace Spork.SpaceStage
             cockpit = Cockpit.Make(transform, space.ship, data.creature);
             cockpit.gameObject.SetActive(false);
             dust = Dust();
-
+            talk = new Talk(this);
+            skies = Skies.Make(this);
             hud = new GameObject("Space HUD").AddComponent<SpaceHud>();
             hud.Build(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
@@ -122,6 +131,9 @@ namespace Spork.SpaceStage
             map.Build(this);
             book = new GameObject("Book of finds").AddComponent<FindsBook>();
             book.Build(this);
+            panel = new GameObject("Talk").AddComponent<TalkPanel>();
+            panel.Build(this);
+            skies.Arrive();
             if (trial) hud.events.Add("Only to look at: nothing is saved here.", 12f);
             Step(0f);
         }
@@ -179,6 +191,20 @@ namespace Spork.SpaceStage
             Sky();
             finish.sky.Whole();
             hud.Changed();
+            skies.Arrive();
+        }
+
+        /// Close over this world, with the sun on it (null: before the finest one here).
+        public void Over(PlanetPlan p)
+        {
+            if (p == null) { BeforeAWorld(); view.Snap(); return; }
+            var toSun = -p.at.normalized;
+            var side = Vector3.Cross(toSun, Vector3.up).normalized;
+            flight.at = p.at + (toSun * 0.8f + side * 0.5f + Vector3.up * 0.35f).normalized * (p.radius * 2.1f + 80f);
+            flight.turn = Quaternion.LookRotation(p.at + side * p.radius * 0.7f + Vector3.up * p.radius * 0.6f - flight.at, Vector3.up);
+            (flight.turning, flight.bank, flight.boosting, flight.throttle) = (Vector3.zero, 0f, 0f, 0.3f);
+            flight.speed = ShipFlight.Cruise * flight.quick * flight.throttle;
+            view.Snap();
         }
 
         /// Before this star's finest planet, with the sun on it.
@@ -310,6 +336,8 @@ namespace Spork.SpaceStage
             clock += dt;
             if (leap.On) { leap.Step(dt); hud.Step(dt); return; }
             if (!trial) autoSave.Step(dt, Save);
+            if (talk.On) { talk.Step(dt); if (visit != null) visit.LetGo(); }
+            panel.Step(dt);
             if (visit != null)
             {
                 visit.Step(dt);
@@ -317,13 +345,17 @@ namespace Spork.SpaceStage
                 hud.Step(dt);
                 return;
             }
+            // (While you talk the ships drift on slowly.)
+            float slow = talk.On ? 0.3f : 1f;
+            if (talk.On || skies.tow > 0f) { flight.LetGo(); stick = Vector2.zero; }
             if (leap.Ask(dt) && leap.On) { hud.Step(dt); return; }
             // (The mouse asks for a turn, and the ship makes it.)
             flight.steer += stick;
             stick = Vector2.Lerp(stick, Vector2.zero, 1f - Mathf.Exp(-5f * dt));
-            flight.Step(dt, system);
+            flight.Step(dt * slow, system);
+            StepLook(dt * slow);
+            skies.Step(dt * slow);
             space.at = flight.at;
-            StepLook(dt);
             Seen();
             hud.Step(dt);
         }
@@ -357,7 +389,29 @@ namespace Spork.SpaceStage
         void Seen()
         {
             foreach (var p in system.star.planets)
-                if (!space.seen.Contains(p.Key) && !p.home && (flight.at - p.at).magnitude < p.radius * (1f + SeenFrom) + 60f) { space.seen.Add(p.Key); hud.Found(p); }
+                if ((flight.at - p.at).magnitude < p.radius * (1f + SeenFrom) + 60f)
+                {
+                    if (!space.seen.Contains(p.Key) && !p.home) { space.seen.Add(p.Key); hud.Found(p); }
+                    if (space.wishes.Count > 0) Wishes.Look(this, p);
+                }
+        }
+
+        // ---------- Those who live here ----------
+
+        /// May you land there? (Those who live there may not want it yet.)
+        public bool MayLand(PlanetPlan p) => p.people < 0 || space.Welcome(peoples.Of(p));
+
+        /// The ship you could talk to now with E (null: none, or E lands).
+        public OtherShip Speaker
+        {
+            get
+            {
+                if (visit != null || leap.On || talk.On) return null;
+                var s = skies.Near;
+                if (s == null) return null;
+                var p = Landable;
+                return p == null || p.home || !MayLand(p) || !space.With(s.who).met ? s : null;
+            }
         }
 
         // ---------- Landing ----------
@@ -379,6 +433,8 @@ namespace Spork.SpaceStage
             var p = Landable;
             if (p == null) return false;
             if (p.home) { hud.HomeLater(); return false; }
+            if (!MayLand(p)) { hud.NotYet(peoples.Of(p)); return false; }
+            if (skies.fighting && skies.Foes > 0) { hud.events.Add("Not while they are after you.", 5f); return false; }
             flight.LetGo();
             stick = Vector2.zero;
             view.looking = false;
@@ -390,6 +446,7 @@ namespace Spork.SpaceStage
         public void Away(bool away)
         {
             system.gameObject.SetActive(!away);
+            skies.gameObject.SetActive(!away);
             dust.gameObject.SetActive(!away);
             cockpit.gameObject.SetActive(false);
             if (away) { CellAssets.Kill(finish.gameObject); Shader.SetGlobalVector(SunToId, Vector4.zero); return; }
@@ -421,7 +478,11 @@ namespace Spork.SpaceStage
             if (visit != null) { visit.ReadInput(); return; }
             if (kb != null)
             {
-                if (kb.eKey.wasPressedThisFrame && Land()) return;
+                if (kb.eKey.wasPressedThisFrame && skies.tow <= 0f)
+                {
+                    if (Speaker is OtherShip s) { talk.Open(s.who, false); return; }
+                    if (Land()) return;
+                }
                 if (kb.mKey.wasPressedThisFrame && !leap.On) { map.Open(); return; }
                 float K(bool more, bool less) => (more ? 1f : 0f) - (less ? 1f : 0f);
                 flight.gas = K(kb.wKey.isPressed, kb.sKey.isPressed);
@@ -430,8 +491,10 @@ namespace Spork.SpaceStage
                 flight.boost = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
             }
             view.looking = false;
+            skies.held = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
             view.looking = mouse.rightButton.isPressed;
+            skies.held = mouse.leftButton.isPressed && !leap.On;
             var by = mouse.delta.ReadValue();
             if (view.looking) view.Look(by * MouseLook); else Mouse_(by);
             float scroll = mouse.scroll.ReadValue().y;
@@ -442,7 +505,7 @@ namespace Spork.SpaceStage
         /// The mouse was moved by so many dots.
         public void Mouse_(Vector2 by) => stick = Vector2.ClampMagnitude(stick + by * MouseSteer, 1f);
 
-        public void Escape() { if (book.IsOpen) book.Close(); else if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
+        public void Escape() { if (talk.On && !Paused) talk.Leave(); else if (book.IsOpen) book.Close(); else if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
 
         void OnApplicationFocus(bool on) { if (!on) visit?.LetGo(); }
 
@@ -450,11 +513,12 @@ namespace Spork.SpaceStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            bool hold = !Paused && !Busy && Application.isFocused;
+            bool hold = !Paused && !Busy && !talk.On && Application.isFocused;
             Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !hold;
             if (book.IsOpen) { if (Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame) book.Close(); }
             else if (Busy) { if (!Paused) map.ReadInput(); }
+            else if (talk.On) { if (!Paused) panel.ReadInput(); }
             else if (!Paused) ReadInput();
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));

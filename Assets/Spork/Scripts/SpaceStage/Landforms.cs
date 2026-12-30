@@ -36,6 +36,11 @@ namespace Spork.SpaceStage
         public float share;
         Vector2 shift;
         float level, land;
+        /// The middle of the town of those who live here, on flat ground of its own, with an easy way there from the ship.
+        public readonly bool hasTown;
+        public readonly Vector2 town;
+        float townLevel;
+        const float TownFlat = 28f, TownEased = 43f;
         List<int>[] near;
         const float NearCell = 9f;
         readonly int nears = Mathf.CeilToInt(Extent * 2f / NearCell);
@@ -45,6 +50,25 @@ namespace Spork.SpaceStage
             plan = p;
             clouds = p.kind == PlanetKind.Storm;
             water = !clouds && p.sea.a > 0.05f;
+            hasTown = p.people >= 0 && !clouds;
+            // (Behind the ship: that is where one walks out.)
+            float a = (Mathf.Repeat(p.seed.x * 7.31f + p.index * 0.37f, 1f) - 0.5f) * 0.9f;
+            if (hasTown) town = new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * Village.Far;
+        }
+
+        /// How far from the way between the ship and the town, and how far along it (0..1).
+        float OffWay(float x, float z, out float along)
+        {
+            along = Mathf.Clamp01((x * town.x + z * town.y) / town.sqrMagnitude);
+            float dx = x - town.x * along, dz = z - town.y * along;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+        /// Nothing grows or lies about in the town, or on the way there.
+        public bool InTown(float x, float z, float clear)
+        {
+            if (!hasTown) return false;
+            float dx = x - town.x, dz = z - town.y, r = TownFlat + 1f + clear;
+            return dx * dx + dz * dz < r * r || OffWay(x, z, out _) < 2.6f + clear * 0.7f;
         }
 
         // ---------- Noise ----------
@@ -206,6 +230,13 @@ namespace Spork.SpaceStage
             float h = Raw(x, z) - level, r = Mathf.Sqrt(x * x + z * z);
             // (At the bottom of canyons are shallow rivers that one can wade through: they are the ways there.)
             if (water && plan.form == Landform.Canyons && h < 0f) h = -0.6f * (1f - Mathf.Exp(h / 0.6f));
+            if (hasTown)
+            {
+                float off = OffWay(x, z, out float along);
+                if (off < 16f) h = Mathf.Lerp(Mathf.Lerp(land, townLevel, Smooth(0.25f, 0.65f, along)), h, Smooth(4f, 16f, off));
+                float d = Mathf.Sqrt((x - town.x) * (x - town.x) + (z - town.y) * (z - town.y));
+                if (d < TownEased) h = Mathf.Lerp(townLevel, h, Smooth(TownFlat, TownEased, d));
+            }
             return r > Eased ? h : Mathf.Lerp(land, h, Smooth(Flat, Eased, r));
         }
 
@@ -243,6 +274,10 @@ namespace Spork.SpaceStage
             float mean = 0f;
             for (int i = 0; i < 12; i++) mean += Raw(Mathf.Cos(i * 0.5236f) * Flat, Mathf.Sin(i * 0.5236f) * Flat) / 12f;
             land = Mathf.Max(mean - level, under > 0f ? (clouds ? 6f : 1.7f) : 0.5f);
+            if (!hasTown) return;
+            mean = 0f;
+            for (int i = 0; i < 12; i++) mean += Raw(town.x + Mathf.Cos(i * 0.5236f) * 20f, town.y + Mathf.Sin(i * 0.5236f) * 20f) / 12f;
+            townLevel = Mathf.Max(Mathf.Clamp(mean - level, land - 6f, land + 6f), under > 0f ? 1.7f : 0.5f);
         }
 
         void Heights()
@@ -379,6 +414,14 @@ namespace Spork.SpaceStage
         }
         float low, high;
 
+        /// How much the ground is trodden down: between the houses, and on the way to the town.
+        public float Trod(float x, float z)
+        {
+            if (!hasTown) return 0f;
+            float d = Mathf.Sqrt((x - town.x) * (x - town.x) + (z - town.y) * (z - town.y)), off = OffWay(x, z, out _), s = plan.seed.y;
+            return Mathf.Max(Smooth(30f, 20f, d + 3f * N(x * 0.12f, z * 0.12f, s + 81f)), Smooth(2.4f, 1.1f, off + 0.7f * N(x * 0.2f, z * 0.2f, s + 82f)) * Smooth(13f, 20f, Mathf.Sqrt(x * x + z * z)));
+        }
+
         /// How much grass (or moss) a planet's soft ground has.
         float Grown => plan.kind switch { PlanetKind.Moss => 1f, PlanetKind.Sea => 0.95f, PlanetKind.Reef => 0.3f, PlanetKind.Glow => 0.75f, PlanetKind.Bloom => 1f, PlanetKind.Marsh => 1f, PlanetKind.Spring => 0.55f, _ => 0f };
 
@@ -413,6 +456,13 @@ namespace Spork.SpaceStage
             float grass = Grown * (1f - rocky) * Smooth(0.7f, 2.2f, water ? h : 9f) * (plan.kind == PlanetKind.Reef ? Smooth(0f, 0.3f, N(x * 0.04f, z * 0.04f, s + 12f)) : 1f);
             if (plan.kind == PlanetKind.Spring) grass *= Smooth(3f, 4.6f, h);
             else if (water) c = Color.Lerp(c, Color.Lerp(plan.low, plan.sea, 0.2f), Smooth(0.7f, -0.2f, h) * 0.6f);
+            if (hasTown)
+            {
+                // Trodden ground between the houses, and on the way there.
+                float trod = Trod(x, z);
+                c = Color.Lerp(c, Color.Lerp(Color.Lerp(plan.mid, plan.high, 0.6f), new Color(0.85f, 0.76f, 0.62f), 0.55f) * (0.93f + 0.07f * N(x * 0.5f, z * 0.5f, s + 83f)), trod * 0.85f);
+                grass *= 1f - trod;
+            }
             c.a = grass;
             kind = new Vector2(grass, rocky);
             return c;

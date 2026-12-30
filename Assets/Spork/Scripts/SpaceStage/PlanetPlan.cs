@@ -16,6 +16,8 @@ namespace Spork.SpaceStage
         public const int Kinds = 18, Forms = 12, Wonders = 7;
 
         public int star, index;
+        /// Who lives there (-1: nobody).
+        public int people = -1;
         /// Its number in the saved game.
         public int Key => star * 8 + index;
         /// (first: its name before anybody gave it another.)

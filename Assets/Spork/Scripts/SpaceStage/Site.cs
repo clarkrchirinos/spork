@@ -72,7 +72,7 @@ namespace Spork.SpaceStage
                         float dx = h[z * n + Mathf.Min(n - 1, x + 1)] - h[z * n + Mathf.Max(0, x - 1)], dz = h[Mathf.Min(n - 1, z + 1) * n + x] - h[Mathf.Max(0, z - 1) * n + x];
                         m.normals[v] = new Vector3(-dx, Landforms.Step * 2f, -dz).normalized;
                         m.colours[v] = land.colour[k].linear;
-                        m.kinds[v] = new Vector4(land.kind[k].x, land.kind[k].y, 0f, 0f);
+                        m.kinds[v] = new Vector4(land.kind[k].x, land.kind[k].y, land.Trod(m.verts[v].x, m.verts[v].z), 0f);
                     }
                 Weave(m.tris, Patch, null);
                 all[c] = m;

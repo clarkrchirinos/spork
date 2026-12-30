@@ -24,6 +24,8 @@ namespace Spork.SpaceStage
         /// Looking round it: degrees to the right and up, while the button is held.
         public Vector2 orbit;
         public bool looking;
+        /// Something has just hit the ship (it shakes for a moment).
+        public float jolt;
         Quaternion lag = Quaternion.identity;
         float clock;
 
@@ -60,6 +62,7 @@ namespace Spork.SpaceStage
         public void Step(float dt, Quaternion deck, Vector3 eye, StarSystem system)
         {
             clock += dt;
+            jolt = Mathf.Max(0f, jolt - dt * 3f);
             distance = Mathf.Lerp(distance, want, 1f - Mathf.Exp(-7f * dt));
             inside = Mathf.MoveTowards(inside, wantInside ? 1f : 0f, dt / InsideTakes);
             if (!looking) orbit = Vector2.Lerp(orbit, Vector2.zero, 1f - Mathf.Exp(-3.5f * dt));
@@ -85,7 +88,7 @@ namespace Spork.SpaceStage
             // (Through the door at the back of the room, and forward to the seat.)
             if (Inside) (k, eye) = (1f, eye + deck * Vector3.back * (1.3f * (1f - Mathf.SmoothStep(0f, 1f, (inside - Through) / (1f - Through)))));
             // (Fast, it trembles a little.)
-            var shake = new Vector3(Mathf.PerlinNoise(clock * 13f, 0f) - 0.5f, Mathf.PerlinNoise(0f, clock * 13f) - 0.5f, 0f) * (boost * Mathf.Lerp(0.5f, 0.012f, k));
+            var shake = new Vector3(Mathf.PerlinNoise(clock * 13f, 0f) - 0.5f, Mathf.PerlinNoise(0f, clock * 13f) - 0.5f, 0f) * (Mathf.Max(boost, jolt * 1.6f) * Mathf.Lerp(0.5f, 0.012f, k));
             transform.SetPositionAndRotation(Vector3.Lerp(at, eye, k) + turn * shake, Quaternion.Slerp(turn, head, k));
             cam.fieldOfView = Mathf.Lerp(Wide + 16f * boost, WideInside + 6f * boost, k);
             cam.nearClipPlane = Inside ? 0.05f : 0.4f;

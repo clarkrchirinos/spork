@@ -176,7 +176,38 @@ namespace Spork.EditorTools
 
         static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
 
-        const float SpacePart = 4.5f, SpaceParts = 18f;
+        const float SpacePart = 4.5f, SpaceParts = 21f;
+        /// A fight with twelve ships, landing at a town, and walking about in it.
+        static void OthersSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
+        {
+            var p = g.system.star.planets[1];
+            if (first)
+            {
+                Debug.Log($"[Spork] play: zone {z}: {(z == 18 ? "a fight with twelve ships" : z == 19 ? "landing at a town" : "walking in the town")}");
+                if (z == 18)
+                {
+                    g.flight.at = new Vector3(3000f, 2600f, 9000f);
+                    g.view.Snap();
+                    var band = g.peoples.all.Find(q => q.temper == Spork.SpaceStage.Temper.Pirates);
+                    for (int i = 0; i < 2; i++) g.skies.Attack(band, 6);
+                }
+                else if (z == 19)
+                {
+                    foreach (var s in g.skies.ships) s.foe = false;
+                    p.people = 3;
+                    g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius + 60f);
+                    g.Land();
+                }
+                else if (g.visit != null)
+                {
+                    var t = g.visit.site.land.town;
+                    var at = t - t.normalized * 17f;
+                    g.visit.player.transform.position = new Vector3(at.x, g.visit.site.HeightAt(at.x, at.y), at.y);
+                }
+            }
+            if (z == 18) { g.shield = 1f; g.skies.held = true; }
+            if (z == 20 && g.visit != null) g.visit.cam.yaw += Time.deltaTime * 30f;
+        }
         /// Landing on a planet, walking about on it, and leaving it again, one after the other.
         static void VisitSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
         {
@@ -209,7 +240,7 @@ namespace Spork.EditorTools
             {
                 bool first = z != zone;
                 if (first) { Report(); frames.Clear(); zone = z; }
-                VisitSpace(g, z, first);
+                if (z > 17) OthersSpace(g, z, first); else VisitSpace(g, z, first);
                 return;
             }
             if (z != zone)

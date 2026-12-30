@@ -231,12 +231,19 @@ namespace Spork.EditorTools
                 int found = Finds.Key(p0, 4);
                 g.space.finds.Add(found);
                 g.space.dared.Add(p0.Key);
+                var kin = g.peoples.all[2];
+                g.space.With(kin).met = true;
+                g.space.With(kin).mood = 33f;
+                g.space.hold[(int)Good.Tea] = 4;
+                g.space.wishes.Add(Wishes.Next(g, kin));
+                string wished = JsonUtility.ToJson(g.space.wishes[0]);
                 g.pause.Save();
                 var before = (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step);
                 g = Again();
                 Say(g.system.star.id == to.id && g.system.star.name == to.name, "Continue: at the same star, " + to.name);
                 Say(g.system.star.planets[p0.index].name == "Marble Run" && g.space.walked.Contains(p0.Key), "the name you gave is still there, and that you walked on it");
                 Say(g.space.finds.Contains(found) && g.space.dared.Contains(p0.Key), "what you found is still in the book, and the challenge is won");
+                Say(g.peoples.all[2].name == kin.name && g.space.With(kin).met && g.space.Mood(kin) == 33f && g.space.hold[(int)Good.Tea] == 4 && g.space.wishes.Count == 1 && JsonUtility.ToJson(g.space.wishes[0]) == wished, "whom you know, what is in your hold and what you promised");
                 Say(before == (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step), "and all the rest");
                 float over = (g.flight.at - g.system.star.planets[p0.index].at).magnitude - p0.radius;
                 Say(over > 60f && over < 600f, $"saved on foot, you are over that world again ({over:0} m)");
@@ -259,10 +266,15 @@ namespace Spork.EditorTools
                 Fly(g, 1f);
                 Say(g.system.star.planets.Count > 0 && g.space.ship.Missing() == null && g.Course == null && g.hud.At == SpaceHud.Goal.Free, "a game with nonsense in it still opens");
                 // A game from before the scanner: it goes on at the same place of the golden line.
-                var steps = new[] { SpaceHud.Goal.Moon, SpaceHud.Goal.Walk, SpaceHud.Goal.Another, SpaceHud.Goal.Leap, SpaceHud.Goal.Stars, SpaceHud.Goal.Free };
+                var steps = new[] { SpaceHud.Goal.Moon, SpaceHud.Goal.Walk, SpaceHud.Goal.Another, SpaceHud.Goal.Leap, SpaceHud.Goal.Meet, SpaceHud.Goal.Meet };
                 bool same = true;
                 for (int i = 0; i < steps.Length; i++) same &= SpaceSave.Of(new SaveData { space = new SpaceSave { version = 1, step = i } }).step == (int)steps[i];
                 Say(same, "older games go on where they were");
+                // One from before the peoples: whoever had leapt already meets them next.
+                var last = new[] { 0, 1, 2, 3, 4, 5, 6, 6, 6 };
+                same = true;
+                for (int i = 0; i < last.Length; i++) { var o = SpaceSave.Of(new SaveData { space = new SpaceSave { version = 2, step = i, stars = { 5 }, shells = 70f } }); same &= o.step == last[i] && o.version == SpaceSave.Version && o.shells == 70f && o.stars.Contains(5) && o.bonds.Count == 0 && o.wishes.Count == 0 && Trade.Load(o) == 0; }
+                Say(same, "and those from before the peoples, with all they had");
                 odd.space.star = 0;
                 odd.space.at = g.stars.Open(0).planets[0].at;
                 SaveGame.Write(odd);

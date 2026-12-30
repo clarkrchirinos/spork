@@ -371,6 +371,8 @@ namespace Spork.SpaceStage
                     cam.pitch = 14f;
                     Go(Part.Walk);
                     game.hud.Landed(this);
+                    if (game.hull < 1f) game.hud.events.Add("While you are here your ship gets mended.", 7f);
+                    (game.shield, game.hull) = (1f, 1f);
                     break;
                 case Part.Walk: Walk(dt); break;
                 case Part.Board: Board(dt); break;
@@ -588,9 +590,13 @@ namespace Spork.SpaceStage
             look.Tread(player.transform.position, player.Radius);
             look.Keep(shipAt, 3f);
             if (site.AtTheEdge && player.velocity.sqrMagnitude > 0.5f) game.hud.TooFar();
+            if (usePressed && Someone is Village.Local l) { usePressed = false; Eyes(false); LetGo(); explore.town.with = l; game.talk.Open(explore.town.who, true); return; }
             if (usePressed && CanBoard && explore.faint <= 0f) { Eyes(false); player.walkTo = null; Go(Part.Board); }
             usePressed = false;
         }
+
+        /// Whoever stands before you and would talk (null: nobody).
+        public Village.Local Someone => part == Part.Walk && walked && explore.town != null && explore.faint <= 0f && !game.talk.On ? explore.town.Near(player.transform.position) : null;
 
         Vector3 aside;
         float shoulder;

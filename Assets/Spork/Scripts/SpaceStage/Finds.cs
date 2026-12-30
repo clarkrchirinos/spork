@@ -86,7 +86,9 @@ namespace Spork.SpaceStage
     /// Takes the pictures for the book of finds, once each: the thing itself, on its own, in good light.
     public class Photos
     {
-        const int Dots = 384, High = 192, Layer = 31;
+        const int Dots = 384, High = 192;
+        /// Only the cameras of the pictures see this layer.
+        public const int Layer = 31;
         public const float Wide = Dots / (float)High;
         static readonly Vector3 Room = new Vector3(0f, -900f, 0f);
         readonly Dictionary<int, Texture2D> known = new Dictionary<int, Texture2D>();
@@ -174,16 +176,8 @@ namespace Spork.SpaceStage
             (c.nearClipPlane, c.farClipPlane) = (Mathf.Max(0.02f, far * 0.02f), far * 3f);
             c.transform.position = room.center + side * far;
             c.transform.LookAt(room.center);
-            // Its own light, whatever the day is like outside.
-            var (fog, mode, sky, mid, low) = (RenderSettings.fog, RenderSettings.ambientMode, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor);
-            var (turn, light, strong, shade) = (sun.transform.rotation, sun.color, sun.intensity, sun.shadowStrength);
-            RenderSettings.fog = false;
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (new Color(0.62f, 0.68f, 0.82f), new Color(0.5f, 0.52f, 0.6f), new Color(0.36f, 0.34f, 0.38f));
-            sun.transform.rotation = Quaternion.LookRotation(-(side + Vector3.up * 0.9f - across * 0.7f));
-            (sun.color, sun.intensity, sun.shadowStrength) = (new Color(1f, 0.96f, 0.88f), 2.1f, 0f);
             var rt = new RenderTexture(Dots, High, 24, RenderTextureFormat.ARGB32);
-            RenderPipeline.SubmitRenderRequest(c, new RenderPipeline.StandardRequest { destination = rt });
+            Light(sun, side, () => Render(c, rt));
             var was = RenderTexture.active;
             RenderTexture.active = rt;
             var t = new Texture2D(Dots, High, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
@@ -192,11 +186,27 @@ namespace Spork.SpaceStage
             RenderTexture.active = was;
             rt.Release();
             CellAssets.Kill(rt);
+            CellAssets.Kill(c.gameObject);
+            return t;
+        }
+
+        public static void Render(Camera c, RenderTexture to) => RenderPipeline.SubmitRenderRequest(c, new RenderPipeline.StandardRequest { destination = to });
+
+        /// Does this in the good light of the pictures, whatever the day is like outside. (side: from the thing to the camera.)
+        public static void Light(Light sun, Vector3 side, System.Action shoot)
+        {
+            var across = Vector3.Cross(Vector3.up, side).normalized;
+            var (fog, mode, sky, mid, low) = (RenderSettings.fog, RenderSettings.ambientMode, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor);
+            var (turn, light, strong, shade) = (sun.transform.rotation, sun.color, sun.intensity, sun.shadowStrength);
+            RenderSettings.fog = false;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (new Color(0.62f, 0.68f, 0.82f), new Color(0.5f, 0.52f, 0.6f), new Color(0.36f, 0.34f, 0.38f));
+            sun.transform.rotation = Quaternion.LookRotation(-(side + Vector3.up * 0.9f - across * 0.7f));
+            (sun.color, sun.intensity, sun.shadowStrength) = (new Color(1f, 0.96f, 0.88f), 2.1f, 0f);
+            shoot();
             (RenderSettings.fog, RenderSettings.ambientMode, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (fog, mode, sky, mid, low);
             sun.transform.rotation = turn;
             (sun.color, sun.intensity, sun.shadowStrength) = (light, strong, shade);
-            CellAssets.Kill(c.gameObject);
-            return t;
         }
 
         public void Forget() { foreach (var t in known.Values) if (t != null) CellAssets.Kill(t); known.Clear(); }

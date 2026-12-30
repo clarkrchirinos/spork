@@ -296,21 +296,70 @@ namespace Spork.EditorTools
                 foreach (var to in g.system.star.planets) if (!to.home && !g.space.seen.Contains(to.Key)) Say(Pilot(to, 120f), $"to {to.name} ({to.About}): {left:0} seconds, " + g.hud.events.Last);
                 Fly(g, 3f);
                 Say(g.hud.At == SpaceHud.Goal.Leap && g.hud.Target == null && !arrow.gameObject.activeSelf, "all seen, and no arrow before a star is chosen: " + g.hud.goal.text + ", " + g.hud.goalWay.text);
-                // To the stars, five of them, each chosen on the map; Shift does the rest.
-                for (int i = 1; i < SpaceHud.StarsWanted; i++)
+                // To other stars, each chosen on the map; Shift does the rest.
+                void Leap(Star far)
                 {
-                    g.map.Open();
-                    g.map.Choose(g.stars.all.First(s => g.map.InReach(s) && !g.space.stars.Contains(s.id)));
-                    g.map.go.onClick.Invoke();
-                    Fly(g, 0.1f);
-                    var to = g.Course;
-                    Say(!g.Busy && to != null && arrow.gameObject.activeSelf && g.hud.goalWay.text != "", $"a course is set: the arrow shows it, and \"{g.hud.goalWay.text}\"");
-                    float t = 0f;
-                    for (; t < 20f && (g.system.star != to || g.leap.On); t += 0.02f) { f.LetGo(); f.boost = true; g.Step(0.02f); }
-                    f.LetGo();
-                    Say(g.system.star == to && g.space.stars.Count == i + 1, $"at {to.name} after {t:0.0} seconds: " + g.hud.events.Last);
-                    Fly(g, 3f);
+                    for (int hops = 0; hops < 12 && g.system.star != far; hops++)
+                    {
+                        g.map.Open();
+                        var next = g.map.InReach(far) ? far : g.stars.NextOn(g.system.star, far, g.space.Reach);
+                        g.map.Choose(next);
+                        g.map.go.onClick.Invoke();
+                        Fly(g, 0.1f);
+                        var to = g.Course;
+                        Say(!g.Busy && to == next && arrow.gameObject.activeSelf && g.hud.goalWay.text != "", $"a course is set: the arrow shows it, and \"{g.hud.goalWay.text}\"");
+                        int known = g.space.stars.Count + (g.space.stars.Contains(next.id) ? 0 : 1);
+                        float t = 0f;
+                        for (; t < 20f && (g.system.star != next || g.leap.On); t += 0.02f) { f.LetGo(); f.boost = true; g.Step(0.02f); }
+                        f.LetGo();
+                        Say(g.system.star == next && g.space.stars.Count == known, $"at {next.name} after {t:0.0} seconds: " + g.hud.events.Last);
+                        if (g.system.star != next) return;
+                    }
                 }
+                void Talk(string with) { Answer(g, with); Fly(g, 0.1f); }
+                // The first leap, to those who live nearest.
+                var friend = g.peoples.all.Where(q => q.temper == Temper.Friendly).OrderBy(q => (g.peoples.Nearest(q, g.system.star).at - g.system.star.at).magnitude).First();
+                var theirs = g.peoples.Nearest(friend, g.system.star);
+                Leap(theirs);
+                Fly(g, 3f);
+                Say(g.hud.At == SpaceHud.Goal.Meet && g.hud.Target?.people == friend.number, $"then: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                Wait(g, 60f, () => g.Speaker != null && g.Speaker.who == friend);
+                if (g.Speaker is OtherShip near) g.talk.Open(near.who, false);
+                Fly(g, 0.1f);
+                Say(g.talk.On && g.talk.who == friend, $"E, and they talk: \"{g.talk.words}\"");
+                Talk("Greet them");
+                Say(g.hud.At == SpaceHud.Goal.Wish, $"greeted, and then: {g.hud.goal.text}");
+                // (Of all they could wish for: to know how a world looks.)
+                for (int i = 0; i < 40; i++) { g.space.With(friend).helped = i; if (Wishes.Next(g, friend).kind == Wish.Kind.Look) break; }
+                Talk("wish for");
+                Talk("I will do it");
+                g.talk.Close();
+                Fly(g, 3f);
+                var wish = g.space.wishes[0];
+                Say(g.hud.goal.text.Contains("Look at"), $"promised: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                Leap(g.stars.all[wish.star]);
+                Pilot(g.system.star.planets[wish.planet], 120f);
+                Say(wish.done, "one looks at it: " + g.hud.events.Last);
+                Leap(theirs);
+                Wait(g, 60f, () => g.Speaker != null && g.Speaker.who == friend);
+                if (g.Speaker is OtherShip other) g.talk.Open(other.who, false);
+                Fly(g, 0.1f);
+                Talk("It is done");
+                Say(g.talk.On && g.space.wishes.Count == 0 && g.hud.At == SpaceHud.Goal.Band, $"told: \"{g.talk.words}\", and then: {g.hud.goal.text}");
+                g.talk.Close();
+                Fly(g, 3f);
+                // To the pirates, as the screen says, and there a fight.
+                Say(g.hud.goalWay.text.Contains("They live at"), g.hud.goalWay.text);
+                var bandits = g.peoples.all.Where(q => q.temper == Temper.Pirates).SelectMany(q => g.peoples.StarsOf(q)).First(s => g.hud.goalWay.text.Contains("They live at " + s.name + "."));
+                Leap(bandits);
+                Wait(g, 60f, () => g.skies.fighting);
+                Say(g.skies.fighting, "they come: " + g.hud.events.Last);
+                { float t = 0f; for (; t < 240f && g.space.bands == 0 && g.skies.tow <= 0f; t += 0.025f) { f.LetGo(); Chase(g); g.Step(0.025f); }
+                f.LetGo();
+                g.skies.held = false;
+                Say(g.space.bands > 0 && g.hud.At >= SpaceHud.Goal.Stars, $"beaten in {t:0} seconds, shield {g.shield:0%}, hull {g.hull:0%}: {g.hud.goal.text}"); }
+                Fly(g, 3f);
+                while (g.space.stars.Count < SpaceHud.StarsWanted && fails == 0) { Leap(g.stars.all.First(s => g.map.InReach(s) && !g.space.stars.Contains(s.id))); Fly(g, 3f); }
                 Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "five suns, and then: " + g.hud.goal.text);
                 Say(!File.Exists(SaveGame.FilePath), "nothing of it was saved");
             }

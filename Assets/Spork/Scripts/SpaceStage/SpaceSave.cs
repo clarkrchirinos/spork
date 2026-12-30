@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Spork.Creature;
 using Spork.Gameplay;
 using Spork.ModernWarStage;
 using Spork.TribeStage;
@@ -12,8 +13,10 @@ namespace Spork.SpaceStage
     {
         /// Nobody brings more shells along than this, so that all begin about the same.
         public const float MostShells = 10000f;
-        /// 2: with the scanner and the challenges on the golden line.
-        public const int Version = 2;
+        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples.
+        public const int Version = 3;
+        /// From here on a people is your friend, trusts you a little, or is wronged.
+        public const float Friend = 50f, Fine = 10f, Wronged = -25f;
 
         public int version, seed, step, lesson;
         public float shells;
@@ -35,6 +38,63 @@ namespace Spork.SpaceStage
         /// The names you gave.
         public List<Named> names = new List<Named>();
         [System.Serializable] public class Named { public int key; public string name; }
+
+        // ---------- The peoples ----------
+
+        /// Your own creatures from earlier games, who live out there in this one.
+        public List<CreatureDesign> own = new List<CreatureDesign>();
+        /// How each people feels about you.
+        public List<Bond> bonds = new List<Bond>();
+        [System.Serializable]
+        public class Bond
+        {
+            public int people;
+            /// -100 to 100.
+            public float mood;
+            /// You have talked; how many wishes you granted; how much they have told you; how often you hit them; pirates who gave up.
+            public bool met, tamed;
+            public int helped, told, struck;
+        }
+        /// What is in your hold: so many of each good.
+        public List<int> hold = new List<int>();
+        /// The wishes you have promised to grant.
+        public List<Wish> wishes = new List<Wish>();
+        /// Stars somebody has told you of (they have their sign on the map).
+        public List<int> heard = new List<int>();
+        /// How many bands you have beaten, and how long the next one waits at least (seconds).
+        public int bands;
+        public float raidIn;
+
+        public Bond With(People p)
+        {
+            var b = bonds.Find(x => x.people == p.number);
+            if (b == null) bonds.Add(b = new Bond { people = p.number, mood = p.temper switch { Temper.Friendly => 15f, Temper.Pirates => -60f, _ => 0f } });
+            return b;
+        }
+        public float Mood(People p) => With(p).mood;
+        public void Hear(int star) { if (!heard.Contains(star)) heard.Add(star); }
+        public void Please(People p, float by) { var b = With(p); b.mood = Mathf.Clamp(b.mood + by, -100f, 100f); }
+        /// They shoot at you when they see you.
+        public bool Foe(People p) => p.temper == Temper.Pirates ? !With(p).tamed : With(p).mood <= Wronged;
+        /// May you land on their world?
+        public bool Welcome(People p) => !Foe(p) && (p.temper == Temper.Friendly || p.temper == Temper.Pirates || With(p).mood >= (p.temper == Temper.Proud ? 20f : Fine));
+
+        /// (What is missing in older games, or odd.)
+        void Mend(SaveData d)
+        {
+            while (hold.Count < Trade.Goods) hold.Add(0);
+            for (int i = 0; i < hold.Count; i++) hold[i] = Mathf.Clamp(hold[i], 0, Trade.Room);
+            bonds.RemoveAll(b => b == null || b.people < 0 || b.people >= PeopleDesigns.Many);
+            wishes.RemoveAll(w => w == null || !w.Whole);
+            heard.RemoveAll(s => s < 0 || s >= Stars.Many);
+            own.RemoveAll(c => c == null || c.sections.Count == 0);
+        }
+        static List<CreatureDesign> Yours(SaveData d)
+        {
+            var l = new List<CreatureDesign>();
+            foreach (var c in CreatureHall.Others(d.creature)) if (l.Count < Peoples.MostYours) l.Add(c.Clone());
+            return l;
+        }
 
         public string NameOf(PlanetPlan p) { var n = names.Find(x => x.key == p.Key); return n != null ? n.name : p.first; }
         /// An empty name takes yours away again.
@@ -61,12 +121,17 @@ namespace Spork.SpaceStage
                 s.star = Mathf.Clamp(s.star, 0, Stars.Many - 1);
                 // (Older ones: two steps have come between.)
                 if (s.version < 2) s.step = s.step switch { 0 => 0, 1 => 1, 2 => 3, 3 => 5, 4 => 6, _ => 7 };
+                // (Then came the peoples: whoever has leapt goes to meet one.)
+                if (s.version < 3) { s.step = Mathf.Clamp(s.step, 0, 6); s.own = Yours(d); }
                 s.version = Version;
+                s.Mend(d);
                 return s;
             }
             var ships = d.modern != null && d.modern.version > 0 ? d.modern.ships : null;
             var ship = ships != null && ships.Count > 0 && ships[0].Ship && ships[0].Missing() == null ? ships[0].Clone() : Design.ShipStarter(ColourOf(d));
-            return new SpaceSave { version = Version, seed = d.map * 7 + 3, ship = ship, lesson = 1, stars = { 0 }, shells = Mathf.Min(MostShells, d.modern != null ? d.modern.shells : 0f) };
+            var fresh = new SpaceSave { version = Version, seed = d.map * 7 + 3, ship = ship, lesson = 1, stars = { 0 }, shells = Mathf.Min(MostShells, d.modern != null ? d.modern.shells : 0f), own = Yours(d) };
+            fresh.Mend(d);
+            return fresh;
         }
     }
 }

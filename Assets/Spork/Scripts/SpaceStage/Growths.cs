@@ -823,6 +823,8 @@ namespace Spork.SpaceStage
             heaps.Clear();
             var all = new List<Landforms.Rock>();
             Begin();
+            // (The houses of a town come later, but nobody walks through them.)
+            if (land.hasTown) foreach (var s in Village.Lay(plan, land.town)) { var at = land.town + s.at; float foot = land.Height(at.x, at.y); all.Add(new Landforms.Rock { at = at, radius = s.room, top = foot + (s.sort == Village.Sort.Hall ? 14f : s.sort == Village.Sort.House ? s.big * 2.4f : 2.4f), foot = foot - 3f }); }
             Vector3? Spot(float least, float most, float clear, float dry = 0.5f, float steep = 0.7f)
             {
                 for (int i = 0; i < 12; i++)
@@ -830,7 +832,7 @@ namespace Spork.SpaceStage
                     float a = R(0f, 6.283f), r = Mathf.Sqrt(Mathf.Lerp(least * least, most * most, R(0f, 1f)));
                     var p = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                     p.y = land.Height(p.x, p.z);
-                    if ((land.water || land.clouds) && p.y < dry || land.Normal(p.x, p.z, 1.2f).y < steep) continue;
+                    if ((land.water || land.clouds) && p.y < dry || land.Normal(p.x, p.z, 1.2f).y < steep || land.InTown(p.x, p.z, clear > 5f ? clear + 10f : clear)) continue;
                     if (clear > 0f && all.Exists(o => (o.at - new Vector2(p.x, p.z)).sqrMagnitude < (o.radius + clear) * (o.radius + clear))) continue;
                     return p;
                 }
@@ -867,7 +869,7 @@ namespace Spork.SpaceStage
                     var p = mid + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                     p.y = land.Height(p.x, p.z);
                     float thick = which == 0 ? sorts[0].size * size * 0.1f : 0f, flat = new Vector2(p.x, p.z).magnitude;
-                    if (flat < 21f || flat > Landforms.Extent - 4f || (land.water || land.clouds) && p.y < dry || land.Normal(p.x, p.z, 1.2f).y < 0.72f) continue;
+                    if (flat < 21f || flat > Landforms.Extent - 4f || (land.water || land.clouds) && p.y < dry || land.Normal(p.x, p.z, 1.2f).y < 0.72f || land.InTown(p.x, p.z, 1f)) continue;
                     if (all.Exists(o => (o.at - new Vector2(p.x, p.z)).sqrMagnitude < (o.radius + thick + 0.8f) * (o.radius + thick + 0.8f))) continue;
                     Grow(sorts[which], p, size);
                     plants.Add((which, p, sorts[which].size * size));

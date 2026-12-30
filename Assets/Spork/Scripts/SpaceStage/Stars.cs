@@ -39,7 +39,8 @@ namespace Spork.SpaceStage
 
         /// How many stars one can get to from home, leap by leap.
         public int Reached(float reach) => Group(0, reach).Count;
-        HashSet<int> Group(int from, float reach)
+        /// Those one gets to from here with an engine that reaches so far, leap by leap.
+        public HashSet<int> Group(int from, float reach)
         {
             var got = new HashSet<int> { from };
             var todo = new Stack<int>();
@@ -118,9 +119,67 @@ namespace Spork.SpaceStage
                         break;
                     }
                 }
-                // About one in five has a people. (Who it is, piece 6 tells.)
-                s.people = dice.Next(100) < 20 && mine.Exists(o => o.Item1 != PlanetKind.Storm) ? dice.Next(24) : -1;
+                // About one in five has a people. (Who it is, comes last.)
+                s.people = dice.Next(100) < 20 && mine.Exists(o => o.Item1 != PlanetKind.Storm) ? dice.Next(PeopleDesigns.Many) : -1;
             }
+            Settle(new System.Random(seed * 2851 + 43));
+        }
+
+        /// Near home there is always somebody, and then all the peoples are dealt out, so that each has a few stars and no neighbors are the same.
+        void Settle(System.Random dice)
+        {
+            bool Fits(Star s) => s.id > 0 && deal[s.id].Exists(o => o.kind != PlanetKind.Storm);
+            float Far(Star s) => (s.at - stars[0].at).sqrMagnitude;
+            var near = Group(0, Engines[0]);
+            var first = stars.FindAll(s => near.Contains(s.id) && Fits(s));
+            first.Sort((a, b) => Far(a).CompareTo(Far(b)));
+            // (Not at the very first star, but one or two leaps away.)
+            if (first.Count > 1 && !first.GetRange(0, System.Math.Min(4, first.Count)).Exists(s => s.people >= 0)) first[1].people = 0;
+            for (int i = 3, many = first.FindAll(s => s.people >= 0).Count; i < first.Count && many < 7; i += 2) if (first[i].people < 0) { first[i].people = 0; many++; }
+            var all = stars.FindAll(s => s.people >= 0);
+            for (int i = 0; all.Count < PeopleDesigns.Many + 6 && i < stars.Count; i++) if (stars[i].people < 0 && Fits(stars[i])) { stars[i].people = 0; all.Add(stars[i]); }
+            all.Sort((a, b) => Far(a).CompareTo(Far(b)));
+            foreach (var s in all) s.people = -1;
+            var deck = new List<int>();
+            foreach (var s in all)
+            {
+                if (deck.Count == 0) { for (int i = 0; i < PeopleDesigns.Many; i++) deck.Add(i); for (int i = deck.Count - 1; i > 0; i--) { int j = dice.Next(i + 1); (deck[i], deck[j]) = (deck[j], deck[i]); } }
+                int at = deck.FindIndex(p => { foreach (var o in Within(s, 14f)) if (o.people == p) return false; return true; });
+                if (at < 0) at = 0;
+                s.people = deck[at];
+                deck.RemoveAt(at);
+            }
+        }
+
+        /// The next star on the shortest way there with leaps that long (null: there is none).
+        public Star NextOn(Star from, Star to, float reach)
+        {
+            if (from == to) return null;
+            var after = new Dictionary<int, int> { [to.id] = to.id };
+            var todo = new Queue<Star>();
+            todo.Enqueue(to);
+            while (todo.Count > 0)
+            {
+                var s = todo.Dequeue();
+                foreach (var o in Within(s, reach))
+                {
+                    if (after.ContainsKey(o.id)) continue;
+                    after[o.id] = s.id;
+                    if (o == from) return s;
+                    todo.Enqueue(o);
+                }
+            }
+            return null;
+        }
+
+        /// Which of a star's worlds its people live on: the one with the most life, never one of clouds.
+        public PlanetPlan WorldOf(Star s)
+        {
+            if (s.people < 0) return null;
+            PlanetPlan best = null;
+            float most = -1f;
+            foreach (var p in Open(s.id).planets) { float v = p.kind == PlanetKind.Storm ? -2f : p.life * 2f + p.air + p.radius / 1000f - (p.Moon ? 0.5f : 0f); if (v > most) (most, best) = (v, p); }
+            return best;
         }
 
         public int CountOf(Star s) => deal[s.id].Count;
@@ -133,6 +192,7 @@ namespace Spork.SpaceStage
             if (s.planets.Count > 0) return s;
             if (id == 0) { var h = Star.Home(seed, home); s.planets.AddRange(h.planets); s.reach = h.reach; s.radius = h.radius; s.light = h.light; return s; }
             s.Fill(deal[id]);
+            if (s.people >= 0) WorldOf(s).people = s.people;
             return s;
         }
     }

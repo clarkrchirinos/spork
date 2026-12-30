@@ -326,7 +326,7 @@ namespace Spork.EditorTools
                     g.Step(Beat);
                     v.usePressed = true;
                     for (float t = 0f; t < 14f && g.visit != null; t += 0.03f) g.Step(0.03f);
-                    Say(g.visit == null && Object.FindAnyObjectByType<Explore>() == null && Object.FindAnyObjectByType<Glow>() == null, "away again, and nothing is left behind");
+                    Say(g.visit == null && Object.FindAnyObjectByType<Explore>() == null && Object.FindObjectsByType<Glow>().All(x => x == g.skies.glow), "away again, and nothing is left behind");
                 }
             }
             catch (System.Exception e) { fails++; Debug.LogException(e); }

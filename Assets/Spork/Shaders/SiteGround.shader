@@ -1,6 +1,6 @@
 // A place on a planet: its ground, and the rocks, crystals and growths that stand on it (see Site.cs and Growths.cs). The colors come from each
 // corner of the mesh; what the ground is like from near is told by the planet's kind.
-//   _Things 0: the ground. TEXCOORD0 x = how much grass, y = how much bare rock.
+//   _Things 0: the ground. TEXCOORD0 x = how much grass, y = how much bare rock, z = how trodden (round the houses of those who live there).
 //   _Things 1: what stands on it. TEXCOORD0 x = how far the wind moves it, y = 0 stone, 1 glass, 2 plant, 3 shines, z = its own number, w = how high over its foot.
 Shader "Spork/SiteGround"
 {
@@ -323,7 +323,14 @@ Shader "Spork/SiteGround"
                 half3 c = i.color.rgb, glow = 0;
                 half rough = 0.85, thin = 0, wrap = 0;
                 float far = distance(w, _WorldSpaceCameraPos), mid = saturate(1.3 - far / 90);
-                if (_Things < 0.5) c = Ground(c, w, i.kind.xy, n, rough, glow);
+                if (_Things < 0.5)
+                {
+                    c = Ground(c, w, i.kind.xy, n, rough, glow);
+                    // (No fire where people walk, and all of it a little duller.)
+                    glow *= 1 - i.kind.z * 0.93;
+                    c = lerp(c, i.color.rgb * (0.86 + 0.28 * SeaNoise(w.xz * 1.7)), i.kind.z * 0.6);
+                    rough = lerp(rough, 0.9, i.kind.z);
+                }
                 else
                 {
                     float3 facing = n, v = GetWorldSpaceNormalizeViewDir(w);

@@ -175,7 +175,7 @@ namespace Spork.SpaceStage
             {
                 var m = Own(new Material(Sea.Look("SiteGround")) { name = plan.name + (isThings > 0f ? " things" : " ground") });
                 m.SetFloat("_Things", isThings);
-                m.SetFloat("_Kind", (int)plan.kind);
+                m.SetFloat("_Kind", plan.Ground);
                 m.SetColor("_A", plan.low);
                 m.SetColor("_B", plan.mid);
                 m.SetColor("_C", plan.high);

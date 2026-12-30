@@ -32,7 +32,7 @@ namespace Spork.UI
         List<(DesignPart part, int number, int side)> PanelsAt(Vector2 screen)
         {
             var all = new List<(DesignPart, int, int)>();
-            var ray = Local(game.cam.ScreenPointToRay(screen));
+            var ray = Local(game.Eye.ScreenPointToRay(screen));
             if (!body.PanelAt(ray, out var part, out int number, out int side, out var at)) return all;
             all.Add((part, number, mirror ? 0 : side));
             if (!mirror || side != 0) return all;
@@ -84,7 +84,7 @@ namespace Spork.UI
             foreach (var (part, number, side) in which) part.Fill(number, side, c);
             previewed = "";
             Shape_();
-            game.sounds.War("Part", game.cam.transform.position, 0.35f, 0.05f);
+            game.Sound("Part", 0.35f, 0.05f);
             Refresh();
         }
         static bool Has(DesignPart p, int number, int side, Color? c)

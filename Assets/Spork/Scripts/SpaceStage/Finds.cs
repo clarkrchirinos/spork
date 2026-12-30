@@ -36,7 +36,8 @@ namespace Spork.SpaceStage
         static readonly Dictionary<int, int[]> shapes = new Dictionary<int, int[]>();
         public static string PlantName(PlanetPlan p, int sort)
         {
-            int key = p.Key * 1000 + (int)(p.seed.z * 90f);
+            // (Where life has come other things grow than before.)
+            int key = (p.Key * 1000 + (int)(p.seed.z * 90f)) * 2 + (p.life > 0.3f ? 1 : 0);
             if (!shapes.TryGetValue(key, out var s)) shapes[key] = s = Growths.ShapesOf(p);
             var d = new System.Random(p.Key * 19 + 5);
             int a = d.Next(First.Length);

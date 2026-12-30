@@ -32,7 +32,7 @@ namespace Spork.UI
         static Vector3 Side(Vector3 v, bool left) => left ? new Vector3(-v.x, v.y, v.z) : v;
 
         /// What the cursor is on: where, which way is out, and what it is.
-        bool On(Vector2 screen, ICollection<DesignPart> not, out Vector3 at, out Vector3 n, out DesignPart what) => body.Touch(Local(game.cam.ScreenPointToRay(screen)), not, out at, out n, out what);
+        bool On(Vector2 screen, ICollection<DesignPart> not, out Vector3 at, out Vector3 n, out DesignPart what) => body.Touch(Local(game.Eye.ScreenPointToRay(screen)), not, out at, out n, out what);
 
         public void Pick(DesignPartDef d)
         {
@@ -104,7 +104,7 @@ namespace Spork.UI
             Split(Grabbed, left);
             // It keeps its distance from the cursor, if the place where it sits can be seen.
             var foot = Side(Grabbed.foot, left);
-            Vector2 at = game.cam.WorldToScreenPoint(World(foot));
+            Vector2 at = game.Eye.WorldToScreenPoint(World(foot));
             var with = VehicleBody.On(Design, Grabbed, true);
             grip = On(at, with, out var seen, out _, out _) && (seen - foot).magnitude < 0.3f ? pressedAt - at : Vector2.zero;
             sat = World(foot);
@@ -118,7 +118,7 @@ namespace Spork.UI
             if (Held != null) { Carry(at, overUi, down, dt); return; }
             if (Grabbed != null) { Drag(at, overUi, down); if (Grabbed != null || !down) return; }
             if (handling >= 0) { Pull(at, down); return; }
-            handles.hot = overUi || orbiting ? DesignHandles.None : handles.Under(at, game.cam);
+            handles.hot = overUi || orbiting ? DesignHandles.None : handles.Under(at, game.Eye);
             DesignPart under = null;
             if (!overUi && !orbiting && handles.hot < 0) On(at, null, out _, out _, out under);
             if (under != Hover) { Hover = under; Refresh(); }
@@ -195,7 +195,7 @@ namespace Spork.UI
                 (moving, fresh) = (true, true);
                 sat = World(spot);
                 folder = shelf_ = Array.FindIndex(Slots, x => x.slot == def.slot);
-                game.sounds.War("Part", game.cam.transform.position, 0.6f, 0.05f);
+                game.Sound("Part", 0.6f, 0.05f);
                 Shape_(ride, it);
                 Refresh();
                 Hover = it;
@@ -214,7 +214,7 @@ namespace Spork.UI
             {
                 ghost = new GameObject("held").transform;
                 ghost.SetParent(stage, false);
-                ghost.gameObject.AddComponent<VehicleBody>().Build(Alone(kind, def, Design.main, Design.second, game.cam.transform.position - body.transform.position), true, 0f);
+                ghost.gameObject.AddComponent<VehicleBody>().Build(Alone(kind, def, Design.main, Design.second, game.Eye.transform.position - body.transform.position), true, 0f);
                 ghost.localScale = Vector3.one * Size;
             }
             ghost.gameObject.SetActive(!overUi);
@@ -222,8 +222,8 @@ namespace Spork.UI
             var middle = Vector3.zero;
             int many = 0;
             foreach (var r in ghost.GetComponentsInChildren<Renderer>()) if (r.bounds.size.sqrMagnitude > 0f) { middle += r.bounds.center; many++; }
-            var ray = game.cam.ScreenPointToRay(at);
-            var ahead = game.cam.transform.forward;
+            var ray = game.Eye.ScreenPointToRay(at);
+            var ahead = game.Eye.transform.forward;
             if (many > 0) ghost.position += ray.GetPoint(Vector3.Dot(World(Vector3.zero) - ray.origin, ahead) / Vector3.Dot(ray.direction, ahead)) - middle / many;
         }
 
@@ -282,8 +282,8 @@ namespace Spork.UI
             if (off)
             {
                 // It hangs on the cursor.
-                var ray = game.cam.ScreenPointToRay(at - grip);
-                var ahead = game.cam.transform.forward;
+                var ray = game.Eye.ScreenPointToRay(at - grip);
+                var ahead = game.Eye.transform.forward;
                 var by = ray.GetPoint(Vector3.Dot(sat - ray.origin, ahead) / Vector3.Dot(ray.direction, ahead)) - sat;
                 foreach (var (part, model) in body.models) if (with.Contains(part)) model.position += by;
             }
@@ -312,7 +312,7 @@ namespace Spork.UI
             var half = body.HalfOf(Picked);
             float wide = Mathf.Max(half.x, Mathf.Max(half.y, half.z)) * 1.12f * Size;
             Vector3 Way(Vector3 v) => Side(turn * v, left);
-            handles.Show(game.cam, World(Side(body.Pivot(Picked), left)), Way(Vector3.right), Way(Vector3.up), Way(Vector3.forward), handling >= 0 ? handles.radius : wide, Flat(Picked), handling >= 0, Picked.on == 0 ? Vector3.zero : body.transform.rotation * Side(Picked.n, left));
+            handles.Show(game.Eye, World(Side(body.Pivot(Picked), left)), Way(Vector3.right), Way(Vector3.up), Way(Vector3.forward), handling >= 0 ? handles.radius : wide, Flat(Picked), handling >= 0, Picked.on == 0 ? Vector3.zero : body.transform.rotation * Side(Picked.n, left));
             handles.hot = handling >= 0 ? handling : handles.hot;
         }
         static bool Flat(DesignPart p) => p.Def.slot == PartSlot.Window || p.Def.slot == PartSlot.Armour;
@@ -323,7 +323,7 @@ namespace Spork.UI
             handling = handles.hot;
             (pulledFrom, turned, whole, applied) = (at, false, 0f, 0f);
             ride = body.shape.ride;
-            var cam = game.cam;
+            var cam = game.Eye;
             pivot = handles.middle;
             if (handling < DesignHandles.Arrows)
             {
@@ -352,7 +352,7 @@ namespace Spork.UI
         /// Which way from the middle the mouse is, on the flat that the ring lies in.
         Vector3 Hand(Vector2 at)
         {
-            var ray = game.cam.ScreenPointToRay(at);
+            var ray = game.Eye.ScreenPointToRay(at);
             float down = Vector3.Dot(ray.direction, turning);
             return Mathf.Abs(down) < 1e-4f ? lastWay : ray.GetPoint(Vector3.Dot(pivot - ray.origin, turning) / down) - pivot;
         }

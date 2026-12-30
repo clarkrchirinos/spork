@@ -824,7 +824,14 @@ namespace Spork.SpaceStage
             var all = new List<Landforms.Rock>();
             Begin();
             // (The houses of a town come later, but nobody walks through them.)
-            if (land.hasTown) foreach (var s in Village.Lay(plan, land.town)) { var at = land.town + s.at; float foot = land.Height(at.x, at.y); all.Add(new Landforms.Rock { at = at, radius = s.room, top = foot + (s.sort == Village.Sort.Hall ? 14f : s.sort == Village.Sort.House ? s.big * 2.4f : 2.4f), foot = foot - 3f }); }
+            if (plan.treeAt is Vector2 tree) { float foot = land.Height(tree.x, tree.y); all.Add(new Landforms.Rock { at = tree, radius = 0.55f, top = foot + 9f, foot = foot - 1f }); }
+            if (land.hasTown && plan.Yours)
+            {
+                var own = Village.LayOwn(plan);
+                float level = land.Height(land.town.x, land.town.y);
+                for (int i = 0; i < plan.houses && i < own.Count; i++) all.Add(Village.RockOf(own[i].spot, land.town, level));
+            }
+            if (land.hasTown && !plan.Yours) foreach (var s in Village.Lay(plan, land.town)) { var at = land.town + s.at; float foot = land.Height(at.x, at.y); all.Add(new Landforms.Rock { at = at, radius = s.room, top = foot + (s.sort == Village.Sort.Hall ? 14f : s.sort == Village.Sort.House ? s.big * 2.4f : 2.4f), foot = foot - 3f }); }
             Vector3? Spot(float least, float most, float clear, float dry = 0.5f, float steep = 0.7f)
             {
                 for (int i = 0; i < 12; i++)

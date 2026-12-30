@@ -9,7 +9,7 @@ namespace Spork.SpaceStage
     public static class Trade
     {
         public const int Goods = 8;
-        /// So much fits into your hold.
+        /// So much fits into your hold at first (see Harbor.Room).
         public const int Room = 20;
         public static string Name(Good g) => g switch { Good.Silk => "cloud silk", Good.Glass => "singing glass", Good.Tea => "moss tea", Good.Amber => "warm amber", Good.Salt => "fire salt", Good.Wax => "star wax", Good.Bells => "bell metal", _ => "frost plums" };
         static readonly int[] worth = { 26, 32, 18, 34, 20, 24, 30, 16 };
@@ -25,7 +25,7 @@ namespace Spork.SpaceStage
         /// You buy so many of what they make, as far as shells and room go. Says how many it were.
         public static int Buy(People p, SpaceSave s, int many)
         {
-            int each = Buys(p, s), n = Mathf.Min(many, Room - Load(s), Mathf.FloorToInt(s.shells / each));
+            int each = Buys(p, s), n = Mathf.Min(many, Harbor.Room(s) - Load(s), Mathf.FloorToInt(s.shells / each));
             if (n <= 0) return 0;
             s.shells -= n * each;
             s.hold[(int)p.makes] += n;

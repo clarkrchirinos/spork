@@ -176,7 +176,9 @@ namespace Spork.SpaceStage
         public PlanetPlan WorldOf(Star s)
         {
             if (s.people < 0) return null;
-            PlanetPlan best = null;
+            // (They stay where they are, whatever you make of the others.)
+            var best = Open(s.id).planets.Find(p => p.people >= 0);
+            if (best != null) return best;
             float most = -1f;
             foreach (var p in Open(s.id).planets) { float v = p.kind == PlanetKind.Storm ? -2f : p.life * 2f + p.air + p.radius / 1000f - (p.Moon ? 0.5f : 0f); if (v > most) (most, best) = (v, p); }
             return best;

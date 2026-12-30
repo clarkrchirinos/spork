@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Spork.SpaceStage
@@ -44,6 +45,33 @@ namespace Spork.SpaceStage
         public Wonder wonder;
         /// How low the sun stands where you come down (0: a bright day, 1: just before night), and how much mist there is.
         public float dusk, mist;
+        /// How it was before you changed anything (null: it is as it was), and how often it has been changed since.
+        public PlanetPlan born;
+        public int stamp;
+        /// How green your seeds have made it (0..1), and how far your mirror or shade sail is up (0: there is none).
+        public float green, sail;
+        /// Animals that came along with you.
+        public List<BeastKind> guests;
+        /// Your town there: how many houses (0: none), and where.
+        public int houses;
+        public Vector2 townAt;
+        /// Which piece of its land it is, and where your air tree stands (null: not settled yet, none).
+        public Vector2? landing, treeAt;
+        /// As it is right now, for good. (Other cores work with it, while the planet goes on changing.)
+        public PlanetPlan Copy() => (PlanetPlan)MemberwiseClone();
+        /// Looks and is again like that one.
+        public void Take(PlanetPlan b)
+        {
+            (air, warmth, water, life, caps) = (b.air, b.warmth, b.water, b.life, b.caps);
+            (low, mid, high, sea, sky, cloud, glow) = (b.low, b.mid, b.high, b.sea, b.sky, b.cloud, b.glow);
+            (green, sail, guests, houses, landing, treeAt) = (0f, 0f, null, 0, null, null);
+        }
+        /// Is the town there yours?
+        public bool Yours => people < 0 && houses > 0;
+        /// What its ground is like from near (see SiteGround.shader): under your green it gets soft, and thawed ice is only ground.
+        public int Ground => green > 0.5f && (kind == PlanetKind.Desert || kind == PlanetKind.Ice || kind == PlanetKind.Ash || kind == PlanetKind.Salt || kind == PlanetKind.Hollow || kind == PlanetKind.Rock || kind == PlanetKind.Rust) ? (int)PlanetKind.Moss
+            : kind == PlanetKind.Ice && warmth > 0.3f ? (int)PlanetKind.Rock : (int)kind;
+
         /// Can anything live there?
         public bool Bears => life > 0.2f;
 

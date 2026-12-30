@@ -55,6 +55,11 @@ namespace Spork.SpaceStage
         public Skies skies;
         public Talk talk;
         public TalkPanel panel;
+        /// What you make of the worlds, the panel for it (T), and the harbor (H) with the place where your ship's looks are changed.
+        public Worlds worlds;
+        public WakePanel wake;
+        public HarborPanel harbor;
+        public ShipYardStage yard;
 
         Finish finish;
         Material sky;
@@ -71,7 +76,7 @@ namespace Spork.SpaceStage
         public PlanetPlan Home => system.star.planets.Find(p => p.home);
         public PlanetPlan Moon => Home != null ? system.star.planets.Find(p => p.moonOf == Home.index) : null;
         /// Something lies over the picture that needs the mouse.
-        public bool Busy => map != null && map.IsOpen || book != null && book.IsOpen;
+        public bool Busy => map != null && map.IsOpen || book != null && book.IsOpen || harbor != null && harbor.IsOpen || yard != null && yard.IsOpen;
         /// The star the course is set for (null: none).
         public Star Course => space.course > 0 && space.course - 1 != space.star && space.course <= Stars.Many ? stars.all[space.course - 1] : null;
 
@@ -93,6 +98,8 @@ namespace Spork.SpaceStage
             data.stage = SceneName;
             stars = Stars.Of(space.seed);
             peoples = new Peoples(stars, space.own);
+            worlds = new Worlds(this);
+            worlds.Begin();
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
@@ -109,8 +116,7 @@ namespace Spork.SpaceStage
             ship = new GameObject("Your ship").AddComponent<VehicleBody>();
             ship.Build(space.ship);
             // (It turns round its own middle.)
-            middle = Vector3.up * (space.ship.Built ? ship.Size.y * 0.5f : ship.shape.ride * ship.Scale);
-            flight.Use(space.ship);
+            Refit();
             if (first || space.at == Vector3.zero) Launch(); else Back();
             leap = Leap.Make(this);
             view = cam.gameObject.AddComponent<ShipView>();
@@ -133,9 +139,68 @@ namespace Spork.SpaceStage
             book.Build(this);
             panel = new GameObject("Talk").AddComponent<TalkPanel>();
             panel.Build(this);
+            wake = new GameObject("Waking").AddComponent<WakePanel>();
+            wake.Build(this);
+            harbor = new GameObject("Harbor").AddComponent<HarborPanel>();
+            harbor.Build(this);
             skies.Arrive();
             if (trial) hud.events.Add("Only to look at: nothing is saved here.", 12f);
+            if (trial && Keyboard.current != null) Keyboard.current.onTextInput += Typed;
             Step(0f);
+        }
+
+        /// Typing this when you are only looking (see Code) brings shells, to try things out. In a real game it does nothing.
+        public const string GoldCode = "gold";
+        string typed = "";
+        public void Typed(char ch)
+        {
+            typed = (typed + char.ToLower(ch)).Substring(Mathf.Max(0, typed.Length - 7));
+            if (!trial || !typed.EndsWith(GoldCode)) return;
+            typed = "";
+            space.shells += 5000f;
+            hud.events.Add("5,000 shells, to try things out.", 6f);
+        }
+
+        /// How it flies, with this body and this engine.
+        public void Refit()
+        {
+            middle = Vector3.up * (space.ship.Built ? ship.Size.y * 0.5f : ship.shape.ride * ship.Scale);
+            flight.Use(space.ship);
+            flight.quick *= Harbor.Quick(space);
+        }
+
+        /// Your ship looks like this from now on.
+        public void Rebuild(Design d)
+        {
+            space.ship = d;
+            ship.Build(d);
+            Refit();
+            var (inside, far) = (view.wantInside, view.want / view.len);
+            view.Init(cam, flight, Mathf.Max(ship.Size.z * 2f, ship.Size.x * 1.5f, ship.Size.y));
+            view.want = Mathf.Clamp(view.len * far, view.Least, view.Most);
+            view.wantInside = inside;
+            view.Snap();
+            CellAssets.Kill(cockpit.gameObject);
+            cockpit = Cockpit.Make(transform, d, data.creature);
+            cockpit.gameObject.SetActive(false);
+        }
+
+        /// The harbor you are at (null: none). Over your own world or a world with a town of yours, or in such a town.
+        public PlanetPlan HarborHere
+        {
+            get
+            {
+                if (leap.On || talk.On || skies.tow > 0f) return null;
+                if (visit != null)
+                {
+                    var t = visit.part == Visit.Part.Walk && !visit.Renewing ? visit.explore.town : null;
+                    if (t == null || !t.Yours || visit.explore.faint > 0f) return null;
+                    var d = visit.player.transform.position - t.middle;
+                    return d.x * d.x + d.z * d.z < 40f * 40f ? visit.plan : null;
+                }
+                var p = Landable;
+                return p != null && (p.home || p.houses > 0) && !(skies.fighting && skies.Foes > 0) ? p : null;
+            }
         }
 
         /// Over the curve of your own world, where the ending of the modern war left it: the sun stands before you.
@@ -332,8 +397,11 @@ namespace Spork.SpaceStage
         public void Step(float dt)
         {
             if (Paused) return;
-            if (Busy) { if (book.IsOpen) book.Step(); else map.Step(dt); return; }
+            if (Busy) { if (yard != null && yard.IsOpen) yard.Step(dt); else if (harbor.IsOpen) harbor.Step(); else if (book.IsOpen) book.Step(); else map.Step(dt); return; }
             clock += dt;
+            worlds.Step(dt);
+            wake.Step(dt);
+            if (wake.IsOpen && visit != null) visit.LetGo();
             if (leap.On) { leap.Step(dt); hud.Step(dt); return; }
             if (!trial) autoSave.Step(dt, Save);
             if (talk.On) { talk.Step(dt); if (visit != null) visit.LetGo(); }
@@ -442,6 +510,8 @@ namespace Spork.SpaceStage
             return true;
         }
 
+        public void DustShows(bool on) => dust.gameObject.SetActive(on);
+
         /// Space is put away while you are on a planet's ground, and comes back afterward.
         public void Away(bool away)
         {
@@ -475,9 +545,17 @@ namespace Spork.SpaceStage
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             if (kb != null && kb.bKey.wasPressedThisFrame && !leap.On && (visit == null || visit.part == Visit.Part.Walk)) { visit?.LetGo(); book.Open(); return; }
-            if (visit != null) { visit.ReadInput(); return; }
+            if (kb != null && kb.hKey.wasPressedThisFrame && HarborHere != null) { visit?.LetGo(); harbor.Open(); return; }
+            if (visit != null)
+            {
+                if (kb != null && kb.tKey.wasPressedThisFrame && WakePanel.May(this)) { visit.LetGo(); wake.Open(); return; }
+                visit.ReadInput();
+                return;
+            }
             if (kb != null)
             {
+                var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key };
+                for (int i = 0; i < digits.Length; i++) if (digits[i].wasPressedThisFrame && !leap.On) skies.Take(i);
                 if (kb.eKey.wasPressedThisFrame && skies.tow <= 0f)
                 {
                     if (Speaker is OtherShip s) { talk.Open(s.who, false); return; }
@@ -505,7 +583,7 @@ namespace Spork.SpaceStage
         /// The mouse was moved by so many dots.
         public void Mouse_(Vector2 by) => stick = Vector2.ClampMagnitude(stick + by * MouseSteer, 1f);
 
-        public void Escape() { if (talk.On && !Paused) talk.Leave(); else if (book.IsOpen) book.Close(); else if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
+        public void Escape() { if (yard != null && yard.IsOpen) yard.Close(); else if (harbor.IsOpen) harbor.Close(); else if (wake.IsOpen && !Paused) wake.Close(); else if (talk.On && !Paused) talk.Leave(); else if (book.IsOpen) book.Close(); else if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
 
         void OnApplicationFocus(bool on) { if (!on) visit?.LetGo(); }
 
@@ -513,11 +591,14 @@ namespace Spork.SpaceStage
         {
             if (view == null) return;
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Escape();
-            bool hold = !Paused && !Busy && !talk.On && Application.isFocused;
+            bool hold = !Paused && !Busy && !talk.On && !wake.IsOpen && Application.isFocused;
             Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !hold;
             if (book.IsOpen) { if (Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame) book.Close(); }
+            else if (harbor.IsOpen) harbor.ReadInput();
+            else if (yard != null && yard.IsOpen) { }
             else if (Busy) { if (!Paused) map.ReadInput(); }
+            else if (wake.IsOpen) { if (!Paused) wake.ReadInput(); }
             else if (talk.On) { if (!Paused) panel.ReadInput(); }
             else if (!Paused) ReadInput();
             // (After a hitch nothing makes a big jump.)
@@ -526,6 +607,7 @@ namespace Spork.SpaceStage
 
         void OnDestroy()
         {
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= Typed;
             if (sky != null) CellAssets.Kill(sky);
             if (shadowsBefore > 0f) TribeStageGame.SetShadows(shadowsBefore);
             Shader.SetGlobalVector(SunToId, Vector4.zero);

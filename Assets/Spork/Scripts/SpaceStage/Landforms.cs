@@ -35,12 +35,15 @@ namespace Spork.SpaceStage
         public byte[] ways;
         public float share;
         Vector2 shift;
-        float level, land;
+        /// Which piece of the planet's land this is.
+        public Vector2 Shift => shift;
+        float level, land, wet = 1f;
         /// The middle of the town of those who live here, on flat ground of its own, with an easy way there from the ship.
         public readonly bool hasTown;
         public readonly Vector2 town;
         float townLevel;
-        const float TownFlat = 28f, TownEased = 43f;
+        /// (Your own towns grow, so they have more room.)
+        readonly float TownFlat = 28f, TownEased = 43f;
         List<int>[] near;
         const float NearCell = 9f;
         readonly int nears = Mathf.CeilToInt(Extent * 2f / NearCell);
@@ -50,10 +53,11 @@ namespace Spork.SpaceStage
             plan = p;
             clouds = p.kind == PlanetKind.Storm;
             water = !clouds && p.sea.a > 0.05f;
-            hasTown = p.people >= 0 && !clouds;
+            hasTown = (p.people >= 0 || p.houses > 0) && !clouds;
             // (Behind the ship: that is where one walks out.)
             float a = (Mathf.Repeat(p.seed.x * 7.31f + p.index * 0.37f, 1f) - 0.5f) * 0.9f;
             if (hasTown) town = new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * Village.Far;
+            if (p.Yours) (town, TownFlat, TownEased) = (p.townAt, Village.OwnWide, Village.OwnWide + 15f);
         }
 
         /// How far from the way between the ship and the town, and how far along it (0..1).
@@ -248,12 +252,14 @@ namespace Spork.SpaceStage
             Vector2 where = default;
             for (int turn = 0; ; turn++)
             {
-                bool last = turn == 10;
-                shift = last ? where : new Vector2((float)dice.NextDouble() - 0.5f, (float)dice.NextDouble() - 0.5f) * 2600f;
+                // (Once you have changed something there, it stays that piece of land; the water only comes as high as leaves you ways to go.)
+                bool settled = plan.landing != null, last = turn == (settled ? 4 : 10);
+                if (settled) (shift, wet) = (plan.landing.Value, 1f - turn * 0.2f);
+                else shift = last ? where : new Vector2((float)dice.NextDouble() - 0.5f, (float)dice.NextDouble() - 0.5f) * 2600f;
                 Level();
                 Heights();
                 Ways();
-                if (last || share > 0.6f) break;
+                if (last || share > (settled ? 0.5f : 0.6f)) break;
                 if (share > best) (best, where) = (share, shift);
             }
             // (Things leave room to get by, so the ways stay nearly the same.)
@@ -269,7 +275,7 @@ namespace Spork.SpaceStage
             var all = new List<float>();
             for (float x = -Extent; x <= Extent; x += 27f) for (float z = -Extent; z <= Extent; z += 27f) all.Add(Raw(x, z));
             all.Sort();
-            float under = clouds ? 0.42f : water ? Mathf.Clamp(plan.sea.a * 0.82f, 0.08f, 0.46f) : 0f;
+            float under = clouds ? 0.42f : water ? Mathf.Clamp(plan.sea.a * 0.82f, 0.08f, 0.46f) * wet : 0f;
             level = under > 0f ? all[(int)(under * (all.Count - 1))] + (clouds ? 5f : 0f) : all[0] - 2f;
             float mean = 0f;
             for (int i = 0; i < 12; i++) mean += Raw(Mathf.Cos(i * 0.5236f) * Flat, Mathf.Sin(i * 0.5236f) * Flat) / 12f;
@@ -419,11 +425,12 @@ namespace Spork.SpaceStage
         {
             if (!hasTown) return 0f;
             float d = Mathf.Sqrt((x - town.x) * (x - town.x) + (z - town.y) * (z - town.y)), off = OffWay(x, z, out _), s = plan.seed.y;
-            return Mathf.Max(Smooth(30f, 20f, d + 3f * N(x * 0.12f, z * 0.12f, s + 81f)), Smooth(2.4f, 1.1f, off + 0.7f * N(x * 0.2f, z * 0.2f, s + 82f)) * Smooth(13f, 20f, Mathf.Sqrt(x * x + z * z)));
+            return Mathf.Max(Smooth(TownFlat + 2f, TownFlat - 8f, d + 3f * N(x * 0.12f, z * 0.12f, s + 81f)), Smooth(2.4f, 1.1f, off + 0.7f * N(x * 0.2f, z * 0.2f, s + 82f)) * Smooth(13f, 20f, Mathf.Sqrt(x * x + z * z)));
         }
 
         /// How much grass (or moss) a planet's soft ground has.
-        float Grown => plan.kind switch { PlanetKind.Moss => 1f, PlanetKind.Sea => 0.95f, PlanetKind.Reef => 0.3f, PlanetKind.Glow => 0.75f, PlanetKind.Bloom => 1f, PlanetKind.Marsh => 1f, PlanetKind.Spring => 0.55f, _ => 0f };
+        float Grown => Mathf.Max(plan.green * 0.9f, Own);
+        float Own => plan.kind switch { PlanetKind.Moss => 1f, PlanetKind.Sea => 0.95f, PlanetKind.Reef => 0.3f, PlanetKind.Glow => 0.75f, PlanetKind.Bloom => 1f, PlanetKind.Marsh => 1f, PlanetKind.Spring => 0.55f, _ => 0f };
 
         public Color Ground(float x, float z, out Vector2 kind)
         {

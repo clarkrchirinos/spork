@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Spork.Cell;
 using Spork.Creature;
 using Spork.CreatureStage;
@@ -13,7 +14,7 @@ namespace Spork.ModernWarStage
 {
     /// Sets up and runs the modern war stage: seven islands in one sea, seen from above. You build cities, vehicles and boats, and win the
     /// cities of twelve others by force, trade or friendship, while they do the same with each other (specs/modern-war-stage.md).
-    public class ModernWarGame : MonoBehaviour
+    public class ModernWarGame : MonoBehaviour, IMakerHost
     {
         [Header("Shared with the other stages")]
         public Material partMaterial;
@@ -93,6 +94,12 @@ namespace Spork.ModernWarStage
         /// Do you have this part?
         public bool Has(DesignPartDef d) => d.start || DesignParts.AllOpen || data.modern.parts.Contains(DesignParts.WonBy(d));
         public Color Colour => TribeColours.All[Mathf.Clamp(data.war != null && data.war.version > 0 ? data.war.colour : 0, 0, TribeColours.All.Length - 1)];
+        // (What the vehicle maker needs of this stage.)
+        Camera IMakerHost.Eye => cam;
+        int IMakerHost.Number => data.map;
+        Light IMakerHost.Sun => day != null ? day.sun : null;
+        List<Design> IMakerHost.Book(int kind) => data.modern.Book(kind);
+        void IMakerHost.Sound(string name, float loud, float pause) => sounds.War(name, cam.transform.position, loud, pause);
         public Vector3 Home => world.Yours.nest;
         /// The shells you have. (Parts of one count, too, but aren't shown.)
         public float Shells { get => data.modern.shells; set => data.modern.shells = value; }

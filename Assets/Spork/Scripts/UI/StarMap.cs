@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Spork.Cell;
 using Spork.SpaceStage;
 using UnityEngine;
@@ -174,6 +175,8 @@ namespace Spork.UI
         public int Folk(Star s)
         {
             var p = game.peoples.Of(s);
+            // (Where you have a town, you are among friends.)
+            if (game.worlds.Towns.Any(c => c.key / 8 == s.id)) return 6;
             if (p == null) return 0;
             if (!game.space.heard.Contains(s.id) && !game.space.stars.Contains(s.id)) return InReach(s) ? 5 : 0;
             return game.space.Foe(p) ? 4 : game.space.Mood(p) >= SpaceSave.Friend ? 1 : p.temper == Temper.Pirates ? 2 : (int)p.temper + 1;
@@ -231,7 +234,9 @@ namespace Spork.UI
                 if (p == null) { r.about.text = deal[i].moon ? "A moon nobody has seen" : "A world nobody has seen"; continue; }
                 names[i].SetTextWithoutNotify(game.space.NameOf(p));
                 names[i].interactable = !p.home;
-                r.about.text = p.home ? "home" : p.About;
+                var change = game.worlds.Of(p);
+                int left = Waking.Can(p) ? Waking.Missing(p, change) : 9;
+                r.about.text = p.home ? "home" : p.houses > 0 ? $"your town, {p.houses} houses" : left == 0 ? "awake, room for a town" : change != null ? $"wakes: {4 - left} of 4" : p.About;
                 r.look.SetColor("_A", p.low);
                 r.look.SetColor("_B", p.mid);
                 r.look.SetColor("_C", p.high);
@@ -241,10 +246,10 @@ namespace Spork.UI
                 r.look.SetColor("_Glow", p.glow);
                 r.look.SetVector("_Seed", p.seed);
             }
-            var who = Folk(s) == 5 ? null : Folk(s) == 0 ? null : game.peoples.Of(s);
+            var who = Folk(s) >= 5 ? null : Folk(s) == 0 ? null : game.peoples.Of(s);
             string w = Folk(s) == 5 ? "Somebody lives here. Nobody knows who." : who == null ? "" : $"<b>{who.Big}</b> live here: {(game.space.Foe(who) && who.temper != Temper.Pirates ? "angry with you" : game.space.Mood(who) >= SpaceSave.Friend ? "your friends" : who.temper == Temper.Pirates && !game.space.Foe(who) ? "no longer pirates" : People.Word(who.temper))}" + (game.space.With(who).met ? $"\nThey make {Trade.Name(who.makes)}, and want {Trade.Name(who.wants)}." : "");
             if (folk.text != w) folk.text = w;
-            folk.color = Folk(s) == 5 || who == null ? new Color(0.78f, 0.84f, 0.95f) : Color.Lerp(People.Light(Folk(s) == 4 ? Temper.Pirates : (Temper)(Folk(s) - 1)), Color.white, 0.45f);
+            folk.color = Folk(s) == 5 || who == null ? new Color(0.78f, 0.84f, 0.95f) : Color.Lerp(People.Light(Folk(s) == 6 ? Temper.Friendly : Folk(s) == 4 ? Temper.Pirates : (Temper)(Folk(s) - 1)), Color.white, 0.45f);
             float more = w == "" ? 0f : w.Contains("\n") ? 52f : 30f;
             float tall = 96f + n * 66f + 88f + more;
             folk.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(24f, 82f), new Vector2(-16f, 82f + more));

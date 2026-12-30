@@ -345,9 +345,29 @@ namespace Spork.EditorTools
                 if (g.Speaker is OtherShip other) g.talk.Open(other.who, false);
                 Fly(g, 0.1f);
                 Talk("It is done");
-                Say(g.talk.On && g.space.wishes.Count == 0 && g.hud.At == SpaceHud.Goal.Band, $"told: \"{g.talk.words}\", and then: {g.hud.goal.text}");
+                Say(g.talk.On && g.space.wishes.Count == 0 && g.hud.At == SpaceHud.Goal.Wake, $"told: \"{g.talk.words}\", and then: {g.hud.goal.text}");
                 g.talk.Close();
                 Fly(g, 3f);
+                // A world to wake, as the screen says; then a town, and an engine. (The shells for all of it are there.)
+                g.space.shells = 4000f;
+                for (int i = 0; i < 6 && g.hud.Target == null; i++) { Leap(g.stars.all.Where(s => g.map.InReach(s) && s != g.system.star && g.stars.Open(s.id).planets.Any(Waking.Can)).OrderBy(s => s.id * 37 % 101).First()); Fly(g, 3f); }
+                var asleep = g.hud.Target;
+                Say(asleep != null && Waking.Can(asleep), $"{g.hud.goal.text}: {g.hud.goalWay.text}");
+                Down(g, asleep);
+                g.Step(0.02f);
+                Say(g.hud.goalWay.text.Contains("<b>T</b>"), $"landed: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                WakeUp(g, asleep);
+                Say(g.hud.At == SpaceHud.Goal.Town, $"awake, and then: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                Say(g.worlds.Build(asleep) && Settle(g) && g.hud.At == SpaceHud.Goal.Engine, $"a town, and then: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                Off(g);
+                Visit.atOnce = false;
+                Fly(g, 0.1f);
+                Say(g.HarborHere == asleep && g.hud.goalWay.text.Contains("<b>H</b>"), g.hud.goalWay.text);
+                g.harbor.Open();
+                g.harbor.Buy(Fitting.Engine);
+                g.harbor.Close();
+                Fly(g, 3f);
+                Say(g.hud.At == SpaceHud.Goal.Band, $"the engine is better, and then: {g.hud.goal.text}");
                 // To the pirates, as the screen says, and there a fight.
                 Say(g.hud.goalWay.text.Contains("They live at"), g.hud.goalWay.text);
                 var bandits = g.peoples.all.Where(q => q.temper == Temper.Pirates).SelectMany(q => g.peoples.StarsOf(q)).First(s => g.hud.goalWay.text.Contains("They live at " + s.name + "."));
@@ -357,10 +377,13 @@ namespace Spork.EditorTools
                 { float t = 0f; for (; t < 240f && g.space.bands == 0 && g.skies.tow <= 0f; t += 0.025f) { f.LetGo(); Chase(g); g.Step(0.025f); }
                 f.LetGo();
                 g.skies.held = false;
-                Say(g.space.bands > 0 && g.hud.At >= SpaceHud.Goal.Stars, $"beaten in {t:0} seconds, shield {g.shield:0%}, hull {g.hull:0%}: {g.hud.goal.text}"); }
+                Say(g.space.bands > 0 && g.hud.At >= SpaceHud.Goal.Towns, $"beaten in {t:0} seconds, shield {g.shield:0%}, hull {g.hull:0%}: {g.hud.goal.text}"); }
                 Fly(g, 3f);
-                while (g.space.stars.Count < SpaceHud.StarsWanted && fails == 0) { Leap(g.stars.all.First(s => g.map.InReach(s) && !g.space.stars.Contains(s.id))); Fly(g, 3f); }
-                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "five suns, and then: " + g.hud.goal.text);
+                Say(g.hud.goal.text.Contains("1 of 3") && g.hud.goalWay.text != "", $"{g.hud.goal.text}: {g.hud.goalWay.text}");
+                // (Two more towns, as if they had been built.)
+                foreach (var q in g.stars.all.Skip(20).SelectMany(s => g.stars.Open(s.id).planets).Where(Waking.Can).Take(2)) { g.space.changed.Add(new Change { key = q.Key, air = 1f, warmth = 1f, water = 1f, life = 1f, houses = 5, grows = 30f, landed = true, town = new Vector2(0f, -90f) }); g.hud.Settled(); }
+                Fly(g, 0.5f);
+                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "three towns, and then: " + g.hud.goal.text);
                 Say(!File.Exists(SaveGame.FilePath), "nothing of it was saved");
             }
             catch (System.Exception e) { fails++; Debug.LogException(e); }

@@ -321,7 +321,7 @@ namespace Spork.SpaceStage
 
         void Market(string first)
         {
-            int buy = Trade.Buys(who, S), pays = Trade.Pays(who, who.wants, S), have = Trade.Has(S, who.wants), room = Trade.Room - Trade.Load(S), can = Mathf.Min(room, Mathf.FloorToInt(S.shells / buy));
+            int buy = Trade.Buys(who, S), pays = Trade.Pays(who, who.wants, S), have = Trade.Has(S, who.wants), room = Harbor.Room(S) - Trade.Load(S), can = Mathf.Min(room, Mathf.FloorToInt(S.shells / buy));
             Tell(first ?? $"We make {Trade.Name(who.makes)}. We would love some {Trade.Name(who.wants)}.", $"In your hold: {Trade.Hold(S)}  ·  room for {room} more  ·  {Mathf.FloorToInt(S.shells):#,0} shells");
             (leave, back) = ("Back", () => Main(null));
             void Buy(int n) => May($"Buy {(n == 1 ? "one" : "five")}: {buy * n} shells", () => { int got = Trade.Buy(who, S, n); if (got > 0 && B.mood < SpaceSave.Fine) S.Please(who, 1f); Market(got > 0 ? "Handle it with care." : "You can't carry any more."); }, can >= n);

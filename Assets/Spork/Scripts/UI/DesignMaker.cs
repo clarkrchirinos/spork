@@ -30,7 +30,7 @@ namespace Spork.UI
             NotHere = "This one hasn't come yet. It is on its way over the sea.", FullBlocks = "Sixteen blocks are all it can carry. Take one off first.", FullParts = "Forty parts are all it can carry. Take one off first.", TooBig = "That is as big as it can be.", OneStays = "One block has to stay. Put another one on first.";
         string NoPart => kind == 3 ? NotHere : Locked;
 
-        ModernWarGame game;
+        IMakerHost game;
         public Canvas canvas;
         public VehicleBody body;
         /// Which design of the book it is, and the kind of parts that is open at the left (the last: paint).
@@ -53,7 +53,7 @@ namespace Spork.UI
         public int Steps => undo.Count;
 
         public bool IsOpen { get; private set; }
-        List<Design> Book => game.data.modern.Book(kind);
+        List<Design> Book => game.Book(kind);
         public Design Design => Book[slot];
         Design blocky;
         /// What stands on the table: the design; or, as long as nothing was moved by hand in an older one, the same made of blocks.
@@ -67,7 +67,7 @@ namespace Spork.UI
 
         // ---------- The place ----------
 
-        public void Init(ModernWarGame g)
+        public void Init(IMakerHost g)
         {
             game = g;
             stage = new GameObject("Vehicle maker stage").transform;
@@ -204,7 +204,7 @@ namespace Spork.UI
         {
             LetGo();
             Picked = null;
-            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.Plain(kind, game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.data.map)); }
+            if (i >= Book.Count) { i = Book.Count; Book.Add(Design.Plain(kind, game.Colour)); Book[i].name = Design.Name(new System.Random(i * 31 + game.Number)); }
             slot = i;
             undo.Clear();
             redo.Clear();
@@ -261,7 +261,7 @@ namespace Spork.UI
                 Remember();
                 Design.Join(d.id);
             }
-            game.sounds.War("Part", game.cam.transform.position, 0.6f, 0.05f);
+            game.Sound("Part", 0.6f, 0.05f);
             Rebuild();
             return true;
         }
@@ -485,7 +485,7 @@ namespace Spork.UI
             Shine();
 
             // The vehicle is in the middle of what is free beside the shelf, and about half as high as the screen.
-            float half = Mathf.Tan(15f * Mathf.Deg2Rad), shape = Mathf.Max(0.5f, game.cam.aspect), wide = Mathf.Max(900f, ((RectTransform)canvas.transform).rect.width);
+            float half = Mathf.Tan(15f * Mathf.Deg2Rad), shape = Mathf.Max(0.5f, game.Eye.aspect), wide = Mathf.Max(900f, ((RectTransform)canvas.transform).rect.width);
             float left = ShelfEnds / wide, right = 1f - 130f / wide;
             // (How far it reaches to each side, and how high it is.)
             var whole = Vector3.Scale(body.Size / body.Scale * Size, new Vector3(2f, 1f, 2f));
@@ -511,10 +511,10 @@ namespace Spork.UI
             var middle = StagePos + Vector3.up * (Stands + high) - turn * Vector3.right * (left + right - 1f) * half * shape * back;
             var eye = middle - turn * Vector3.forward * back;
             eye.y = Mathf.Max(eye.y, StagePos.y + 0.35f);
-            game.cam.transform.SetPositionAndRotation(eye, turn);
-            game.cam.fieldOfView = 30f;
+            game.Eye.transform.SetPositionAndRotation(eye, turn);
+            game.Eye.fieldOfView = 30f;
             // The light always comes from behind you, from the upper left: it is the table that is turned.
-            if (game.day != null && game.day.sun != null) game.day.sun.transform.rotation = Quaternion.Euler(48f, yaw + 38f, 0f);
+            if (game.Sun != null) game.Sun.transform.rotation = Quaternion.Euler(48f, yaw + 38f, 0f);
 
             ShowHandles();
             RestBrush();

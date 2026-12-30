@@ -1,3 +1,4 @@
+using System.Linq;
 using Spork.SpaceStage;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,9 +9,9 @@ namespace Spork.UI
     /// name of the planet you fly at, and how fast you go at the bottom.
     public class SpaceHud : MonoBehaviour
     {
-        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Meet, Wish, Band, Stars, Free }
-        /// So many suns, and so many finds, the golden line asks for.
-        public const int StarsWanted = 5, FindsWanted = 3;
+        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Meet, Wish, Wake, Town, Engine, Band, Towns, Free }
+        /// So many finds, and so many towns, the golden line asks for.
+        public const int FindsWanted = 3, TownsWanted = 3;
 
         public Canvas canvas;
         public EventList events;
@@ -36,7 +37,7 @@ namespace Spork.UI
         public Goal At => (Goal)Mathf.Clamp(game.space.step, 0, (int)Goal.Free);
         public PlanetPlan Tagged => tagShown > 0.01f ? tagged : null;
         /// Where the arrow points: the place of the golden line (null: nowhere).
-        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), _ => null };
+        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), Goal.Wake => ToWake(false), Goal.Town => ToWake(true), Goal.Towns => ToWake(true), Goal.Engine => game.HarborHere == null ? HarborWorld() : null, _ => null };
         /// The world of those who live here, as long as you haven't met them.
         PlanetPlan Theirs() => game.skies.here != null && !game.space.With(game.skies.here).met ? game.system.star.planets.Find(p => p.people >= 0) : null;
         /// The same on foot: the challenge, or where it sends you.
@@ -155,7 +156,6 @@ namespace Spork.UI
             int n = s.planets.Count;
             events.Add(s.id == 0 ? "<b>Home</b>. Your own sun." : $"<b>{s.name}</b>, a {s.sort} with {(n == 1 ? "one world" : n + " worlds")}.", 9f);
             if (At == Goal.Leap) Next(Goal.Meet);
-            if (At == Goal.Stars && game.space.stars.Count >= StarsWanted) Next(Goal.Free);
         }
         void Next(Goal to)
         {
@@ -163,15 +163,117 @@ namespace Spork.UI
             cheer = 2.4f;
             // (Whoever has done the next one already goes on.)
             if (to == Goal.Meet && game.space.bonds.Exists(b => b.met)) Next(Goal.Wish);
-            else if (to == Goal.Wish && game.space.bonds.Exists(b => b.helped > 0)) Next(Goal.Band);
-            else if (to == Goal.Band && game.space.bands > 0) Next(Goal.Stars);
-            else if (to == Goal.Stars && game.space.stars.Count >= StarsWanted) Next(Goal.Free);
+            else if (to == Goal.Wish && game.space.bonds.Exists(b => b.helped > 0)) Next(Goal.Wake);
+            else if (to == Goal.Wake && game.space.woken.Count > 0) Next(Goal.Town);
+            else if (to == Goal.Town && game.worlds.Towns.Any()) Next(Goal.Engine);
+            else if (to == Goal.Engine && game.space.engine > 0) Next(Goal.Band);
+            else if (to == Goal.Band && game.space.bands > 0) Next(Goal.Towns);
+            else if (to == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Free);
         }
 
         /// You have talked with a people; granted a wish; beaten a band.
         public void Met(People p) { if (At == Goal.Meet) Next(Goal.Wish); }
-        public void Granted() { if (At == Goal.Wish) Next(Goal.Band); }
-        public void Banded() { if (At == Goal.Band) Next(Goal.Stars); }
+        public void Granted() { if (At == Goal.Wish) Next(Goal.Wake); }
+        public void Banded() { if (At == Goal.Band) Next(Goal.Towns); }
+        /// A world is awake; a town stands; the engine is a better one.
+        public void Woke() { if (At == Goal.Wake) Next(Goal.Town); }
+        public void Settled() { if (At == Goal.Town) Next(Goal.Engine); else if (At == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Free); }
+        public void Fitted() { if (At == Goal.Engine && game.space.engine > 0) Next(Goal.Band); }
+
+        // ---------- Waking planets, and towns ----------
+
+        /// The best world here to wake (or to build on): one that is on its way, else the one that needs the fewest things.
+        PlanetPlan ToWake(bool town)
+        {
+            PlanetPlan best = null;
+            float least = float.MaxValue;
+            foreach (var p in game.system.star.planets)
+            {
+                if (!Waking.Can(p) || p.houses > 0) continue;
+                var c = game.worlds.Of(p);
+                int left = Waking.Missing(p, c);
+                if (left == 0 && !town) continue;
+                float v = left * 1000f + (p.at - game.flight.at).magnitude * 0.02f - (c != null ? 6000f : 0f);
+                if (v < least) (least, best) = (v, p);
+            }
+            return best;
+        }
+        /// Where the nearest harbor is.
+        Star HarborStar()
+        {
+            var here = game.system.star;
+            var best = game.stars.all[0];
+            foreach (var c in game.worlds.Towns) { var s = game.stars.all[c.key / 8]; if ((s.at - here.at).sqrMagnitude < (best.at - here.at).sqrMagnitude) best = s; }
+            return best;
+        }
+        PlanetPlan HarborWorld() => game.system.star.planets.Find(p => p.houses > 0) ?? game.Home;
+
+        static string Shells(float have, int price) => $"You need {Mathf.CeilToInt(price - have):#,0} more shells: win challenges, scan, trade, grant wishes.";
+        (string, string) SayWake(bool town)
+        {
+            string goal = !town ? "Wake a planet" : At == Goal.Towns ? $"Build towns: {game.worlds.Towns.Count()} of {TownsWanted}" : "Build a town";
+            var v = game.visit;
+            var p = v != null ? v.plan : ToWake(town);
+            float have = game.space.shells;
+            if (p == null) return (goal, game.Course != null ? $"Hold <b>Shift</b> to leap to {game.Course.name}." : "None is left at this star. Press <b>M</b>, and choose another one.");
+            if (v != null && (!Waking.Can(p) || p.houses > 0)) return (goal, p.houses > 0 ? "Here is one already. Fly to another world." : p.people >= 0 ? "Somebody lives here already. Fly to another world." : "Nothing can grow here. Fly to another world.");
+            var c = game.worlds.Of(p);
+            int left = Waking.Missing(p, c);
+            if (!town || left > 0 && At != Goal.Towns) goal = $"Wake {p.name}: {4 - left} of 4";
+            if (c != null && c.doing >= 0) return (goal, $"{Waking.Name((Waking.Step)c.doing)}: {c[(Waking.Step)c.doing] * 100f:0}%. It goes on wherever you are.");
+            if (left > 0)
+            {
+                var s = Waking.Next(p, c).Value;
+                int price = Waking.Prices[(int)s];
+                if (have < price) return (goal, Shells(have, price));
+                return (goal, v != null ? $"Press <b>T</b>. It needs {Waking.Name(s).ToLower()}." : game.Landable == p ? "Press <b>E</b> to land." : $"{(At == Goal.Towns ? p.name : "It")} needs {Waking.Name(s).ToLower()}. Follow the small arrow.");
+            }
+            if (have < Worlds.TownPrice) return (goal, Shells(have, Worlds.TownPrice));
+            return (goal, v != null ? "Walk to a fine place, and press <b>T</b>." : game.Landable == p ? "Press <b>E</b> to land." : $"There is room on {p.name}. Follow the small arrow.");
+        }
+        (string, string) SayEngine()
+        {
+            const string goal = "Buy a better engine";
+            int price = Harbor.Price(game.space, Fitting.Engine);
+            if (game.space.shells < price) return (goal, Shells(game.space.shells, price) + (game.worlds.Towns.Any() ? " Your town earns some, too." : ""));
+            if (game.HarborHere != null) return (goal, "Press <b>H</b> for the harbor.");
+            var s = HarborStar();
+            return (goal, s == game.system.star ? $"Fly to {HarborWorld().name}. There is a harbor." : $"The nearest harbor is at {(s.id == 0 ? "home" : s.name)}. {WayTo(s)}");
+        }
+
+        RectTransform gunBox;
+        Text guns;
+        CanvasGroup gunGroup;
+        float gunTold;
+        /// Another weapon of the ship is in use: shows for a moment which ones there are.
+        public void TellGuns()
+        {
+            if (guns == null)
+            {
+                var b = UiKit.Box(canvas.transform, "Ship weapons", new Color(0.05f, 0.06f, 0.12f, 0.6f), UiKit.Round);
+                b.raycastTarget = false;
+                gunBox = b.rectTransform;
+                gunGroup = b.gameObject.AddComponent<CanvasGroup>();
+                guns = UiKit.Label(b.transform, "", 18, UiKit.Ink, TextAnchor.MiddleCenter);
+                guns.supportRichText = true;
+                guns.raycastTarget = false;
+                guns.rectTransform.Fill();
+            }
+            gunTold = 4f;
+            var all = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < Harbor.Guns.Length; i++)
+                if (Harbor.Has(game.space, i)) { string n = Harbor.Name(Harbor.Guns[i]); all.Add($"<b>{i + 1}</b>  " + (game.skies.gun == i ? $"<color=#FFB52E><b>{n}</b></color>" : n)); }
+            guns.text = string.Join("       ", all);
+            float half = guns.preferredWidth * 0.5f + 22f;
+            gunBox.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-half, 124f), new Vector2(half, 158f));
+        }
+        public string Guns => guns != null && gunGroup.alpha > 0.1f ? guns.text : "";
+        void ShowGuns(float dt)
+        {
+            if (guns == null) return;
+            gunTold = game.visit != null ? 0f : Mathf.Max(0f, gunTold - dt);
+            gunGroup.alpha = Mathf.Clamp01(gunTold * 2f);
+        }
         float notSaid = -99f;
         /// They don't want you to land there yet.
         public void NotYet(People p)
@@ -302,7 +404,10 @@ namespace Spork.UI
                 Goal.Dare => ("Win a challenge", there ? x != null && x.light != null && !game.space.dared.Contains(game.visit.plan.Key) ? "Walk into the tall light." : "There is none here. Fly to another world." : to != null && !to.home && Dares.Of(to) != null ? "Press <b>E</b>." : NextDare() != null ? "A tall light shows where one begins. Follow the arrow." : "Look for a tall light on another star's worlds."),
                 Goal.Another => there ? ("Land on another planet", "Go back to your ship, and press <b>E</b> at the ramp.") : ("Land on another planet", to != null && !to.home && !game.space.walked.Contains(to.Key) ? "Press <b>E</b>." : "Follow the small arrow, or choose your own."),
                 Goal.Leap => ("Leap to another star", course != null ? $"Hold <b>Shift</b> until you leap to {course.name}." : "Press <b>M</b> for the map, and choose a star."),
-                Goal.Stars => ("See five suns", $"{game.space.stars.Count} of {StarsWanted}"),
+                Goal.Wake => SayWake(false),
+                Goal.Town => SayWake(true),
+                Goal.Towns => SayWake(true),
+                Goal.Engine => SayEngine(),
                 _ => ("Fly wherever you like", ""),
             };
         }
@@ -337,6 +442,7 @@ namespace Spork.UI
             if (visit == null && was != null) Left(was);
             was = visit != null ? visit.plan : null;
             ShowPress();
+            ShowGuns(dt);
             var f = game.flight;
             ShowHurt(dt);
             bool flies = visit == null && !game.talk.On;
@@ -382,7 +488,7 @@ namespace Spork.UI
         {
             var v = game.visit;
             var p = game.Landable;
-            string s = game.talk.On || game.skies.tow > 0f ? "" : v != null ? v.Someone != null ? "<b>E</b>  talk" : v.CanBoard ? "<b>E</b>  fly on" : "" : game.leap.On ? "" : game.leap.charge <= 0f && game.Speaker is OtherShip o ? $"<b>E</b>  talk to {o.who.Those}" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
+            string s = game.talk.On || game.skies.tow > 0f ? "" : v != null ? v.Someone != null ? v.explore.town.Yours ? "<b>E</b>  harbor" : "<b>E</b>  talk" : v.CanBoard ? "<b>E</b>  fly on" : game.HarborHere != null ? "<b>H</b>  harbor" : "" : game.leap.On ? "" : game.leap.charge <= 0f && game.Speaker is OtherShip o ? $"<b>E</b>  talk to {o.who.Those}" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && p.home && game.HarborHere != null ? "<b>H</b>  harbor" : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" + (p.houses > 0 ? "       <b>H</b>  harbor" : "") : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
             if (pressBox.gameObject.activeSelf != (s != "")) pressBox.gameObject.SetActive(s != "");
             if (s == "" || press.text == s) return;
             press.text = s;

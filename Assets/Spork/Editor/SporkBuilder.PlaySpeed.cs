@@ -176,7 +176,38 @@ namespace Spork.EditorTools
 
         static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
 
-        const float SpacePart = 4.5f, SpaceParts = 21f;
+        const float SpacePart = 4.5f;
+        const int WakesFrom = 21;
+        /// (-speedWake: only the waking planets and your own town. They take long enough by themselves.)
+        static readonly bool wakes = System.Environment.GetCommandLineArgs().Contains("-speedWake");
+        static float SpaceParts => wakes ? 5f : WakesFrom;
+        /// Landing on a planet that is about to wake, the long rain, the land that becomes another one, a big town that is built, and walking about in it.
+        static void WakeSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
+        {
+            var p = g.system.star.planets.FindLast(Spork.SpaceStage.Waking.Can);
+            var c = g.worlds.Of(p);
+            if (first)
+            {
+                Debug.Log($"[Spork] play: zone {z}: {new[] { "landing to wake", "the long rain on", "new land on", "a town on", "walking in the town on" }[z - WakesFrom]} {p.About}");
+                g.space.shells = 9000f;
+                if (z == WakesFrom)
+                {
+                    g.hud.lessons.End();
+                    g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius + 60f);
+                    g.Land();
+                }
+                else if (z == WakesFrom + 1)
+                {
+                    if (c == null) g.space.changed.Add(c = new Spork.SpaceStage.Change { key = p.Key });
+                    (c.landed, c.landing, c.air, c.warmth, c.life, c.doing, c.water) = (true, g.visit.site.land.Shift, 1f, 1f, 0f, 2, 0.4f);
+                    g.worlds.Apply(p);
+                }
+                else if (z == WakesFrom + 2) { c.doing = 3; (c.water, c.life) = (1f, 0.999f); }
+                else if (z == WakesFrom + 3) { (c.houses, c.grows, c.town) = (30, 40f, new Vector2(0f, -90f)); g.worlds.Apply(p); g.visit.Renew(); }
+                else { var at = new Vector3(0f, 0f, -70f); at.y = g.visit.site.HeightAt(at.x, at.z); g.visit.player.transform.position = at; }
+            }
+            if (z != WakesFrom && z != WakesFrom + 3 && g.visit != null) g.visit.cam.yaw += Time.deltaTime * 30f;
+        }
         /// A fight with twelve ships, landing at a town, and walking about in it.
         static void OthersSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
         {
@@ -234,13 +265,13 @@ namespace Spork.EditorTools
             var g = Object.FindAnyObjectByType<Spork.SpaceStage.SpaceStageGame>();
             if (g == null || g.view == null) return;
             var all = g.system.star.planets;
-            int z = Mathf.Min((int)((now - began) / SpacePart), (int)SpaceParts - 1);
+            int z = Mathf.Min((int)((now - began) / SpacePart), (int)SpaceParts - 1) + (wakes ? WakesFrom : 0);
             var f = g.flight;
             if (z > 8)
             {
                 bool first = z != zone;
                 if (first) { Report(); frames.Clear(); zone = z; }
-                if (z > 17) OthersSpace(g, z, first); else VisitSpace(g, z, first);
+                if (z >= WakesFrom) WakeSpace(g, z, first); else if (z > 17) OthersSpace(g, z, first); else VisitSpace(g, z, first);
                 return;
             }
             if (z != zone)

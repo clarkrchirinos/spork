@@ -224,6 +224,9 @@ namespace Spork.EditorTools
                 var to = g.stars.all.First(s => s.id > 0 && g.map.InReach(s) && g.stars.DealOf(s).Any(p => p.kind != PlanetKind.Storm));
                 g.space.course = to.id + 1;
                 for (float t = 0f; t < 12f && (g.system.star != to || g.leap.On); t += 0.02f) { g.flight.LetGo(); g.flight.boost = true; g.Step(0.02f); }
+                float own = g.space.shells;
+                foreach (char ch in SpaceStageGame.GoldCode) g.Typed(ch);
+                Say(!g.trial && g.space.shells == own, "in a real game no word brings shells");
                 Say(SaveGame.Read()?.space.star == to.id, "arriving saves");
                 var p0 = g.system.star.planets.First(p => p.kind != PlanetKind.Storm);
                 g.space.Call(p0, "Marble Run");
@@ -236,6 +239,14 @@ namespace Spork.EditorTools
                 g.space.With(kin).mood = 33f;
                 g.space.hold[(int)Good.Tea] = 4;
                 g.space.wishes.Add(Wishes.Next(g, kin));
+                // A world on its way, one with a town, and a ship that can do more.
+                var half = g.stars.Open(to.id).planets.First(Waking.Can);
+                g.space.shells = 900f;
+                g.space.changed.Add(new Change { key = half.Key, air = 0.5f, doing = 0, landed = true, landing = new Vector2(3f, 4f), tree = new Vector2(20f, -20f) });
+                var lived = g.stars.all.Skip(9).SelectMany(s => g.stars.Open(s.id).planets).First(q => Waking.Can(q) && q.star != to.id);
+                g.space.changed.Add(new Change { key = lived.Key, air = 1f, warmth = 1f, water = 1f, life = 1f, houses = 9, grows = 30f, landed = true, town = new Vector2(0f, -90f) });
+                g.space.woken.Add(lived.Key);
+                (g.space.engine, g.space.fittings[(int)Fitting.Net], g.space.fittings[(int)Fitting.Hold]) = (2, 1, 3);
                 string wished = JsonUtility.ToJson(g.space.wishes[0]);
                 g.pause.Save();
                 var before = (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step);
@@ -244,6 +255,8 @@ namespace Spork.EditorTools
                 Say(g.system.star.planets[p0.index].name == "Marble Run" && g.space.walked.Contains(p0.Key), "the name you gave is still there, and that you walked on it");
                 Say(g.space.finds.Contains(found) && g.space.dared.Contains(p0.Key), "what you found is still in the book, and the challenge is won");
                 Say(g.peoples.all[2].name == kin.name && g.space.With(kin).met && g.space.Mood(kin) == 33f && g.space.hold[(int)Good.Tea] == 4 && g.space.wishes.Count == 1 && JsonUtility.ToJson(g.space.wishes[0]) == wished, "whom you know, what is in your hold and what you promised");
+                Say(g.worlds.Of(half)?.air == 0.5f && g.worlds.Of(half).doing == 0 && g.worlds.Plan(lived.Key).houses == 9 && g.worlds.Awake(g.worlds.Plan(lived.Key)) && g.space.woken.Contains(lived.Key), "the world that is on its way goes on from there, and the town stands");
+                Say(g.space.engine == 2 && Harbor.Level(g.space, Fitting.Net) == 1 && Harbor.Room(g.space) > 20, "and the ship can still do what you bought");
                 Say(before == (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step), "and all the rest");
                 float over = (g.flight.at - g.system.star.planets[p0.index].at).magnitude - p0.radius;
                 Say(over > 60f && over < 600f, $"saved on foot, you are over that world again ({over:0} m)");
@@ -275,6 +288,11 @@ namespace Spork.EditorTools
                 same = true;
                 for (int i = 0; i < last.Length; i++) { var o = SpaceSave.Of(new SaveData { space = new SpaceSave { version = 2, step = i, stars = { 5 }, shells = 70f } }); same &= o.step == last[i] && o.version == SpaceSave.Version && o.shells == 70f && o.stars.Contains(5) && o.bonds.Count == 0 && o.wishes.Count == 0 && Trade.Load(o) == 0; }
                 Say(same, "and those from before the peoples, with all they had");
+                // One from before the waking planets: whoever looked for five suns goes on with them.
+                last = new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8 };
+                same = true;
+                for (int i = 0; i < last.Length; i++) { var o = SpaceSave.Of(new SaveData { space = new SpaceSave { version = 3, step = i, shells = 70f, engine = 1 } }); same &= o.step == last[i] && o.version == SpaceSave.Version && o.shells == 70f && o.engine == 1 && o.fittings.Count == Harbor.Many && o.changed.Count == 0; }
+                Say(same, "and those from before the waking planets");
                 odd.space.star = 0;
                 odd.space.at = g.stars.Open(0).planets[0].at;
                 SaveGame.Write(odd);

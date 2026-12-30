@@ -40,6 +40,9 @@ namespace Spork.SpaceStage
         /// How far the houses reach from the hall, how far off the ship it lies, and how near one has to be to talk.
         public const float Wide = 26f, Far = 72f, TalkFrom = 3.6f, HallRoom = 7.4f;
         public const int Folk = 10;
+        /// Your own towns: how far they reach, and how far off the ship they lie at least.
+        public const float OwnWide = 43f, OwnFar = 86f;
+        public bool Yours => who.number < 0;
 
         public enum Sort { Hall, House, Thing, Lamp }
         public struct Spot { public Sort sort; public Vector2 at; public float turn, big, room; public int look; }
@@ -61,6 +64,32 @@ namespace Spork.SpaceStage
             for (int i = 0; i < 6; i++) { float a = open + 22f + i * 60f; all.Add(new Spot { sort = Sort.Lamp, at = On(a, 13.6f), turn = a, room = 0.3f }); }
             return all;
         }
+
+        /// Your own town: the hall, and then house after house, from the middle outward. No house stands on the way in.
+        public static List<(Spot spot, CityKind kind)> LayOwn(PlanetPlan p)
+        {
+            var dice = new System.Random(p.Key * 29 + 5);
+            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            var town = p.townAt;
+            float open = Mathf.Atan2(-town.x, -town.y) * Mathf.Rad2Deg;
+            var all = new List<(Spot, CityKind)> { (new Spot { sort = Sort.Hall, turn = open, big = OwnBig, room = CityBuildings.Of(CityKind.Hall).radius * OwnBig }, CityKind.Hall) };
+            var kinds = new[] { CityKind.Home, CityKind.Workshop, CityKind.Home, CityKind.Joy, CityKind.Home, CityKind.Tower, CityKind.Home, CityKind.Home };
+            foreach (var (r, n, gap) in new[] { (18.5f, 7, 38f), (28.5f, 9, 26f), (38.2f, 13, 19f) })
+                for (int i = 0; i < n; i++)
+                {
+                    // (Not one beside the other, but here and there.)
+                    int k = i * (n == 9 ? 4 : 5) % n;
+                    float a = open + gap + k * (360f - 2f * gap) / (n - 1) + R(-1.5f, 1.5f);
+                    var kind = kinds[all.Count % kinds.Length];
+                    var at = new Vector2(Mathf.Sin(a * Mathf.Deg2Rad), Mathf.Cos(a * Mathf.Deg2Rad)) * (r + R(-0.6f, 0.6f));
+                    // (Nor on your air tree.)
+                    if (p.treeAt is Vector2 t && (town + at - t).magnitude < 5.5f) at *= 1f - 5f / r;
+                    all.Add((new Spot { sort = Sort.House, at = at, turn = a + 180f + R(-7f, 7f), big = OwnBig, room = CityBuildings.Of(kind).radius * OwnBig, look = all.Count % 4 }, kind));
+                }
+            return all;
+        }
+        /// A little bigger than in your cities, for here one walks between them.
+        const float OwnBig = 1.12f;
 
         /// Somebody who lives here.
         public class Local
@@ -94,6 +123,14 @@ namespace Spork.SpaceStage
             v.middle = new Vector3(t.x, x.site.land.Height(t.x, t.y), t.y);
             v.transform.position = v.middle;
             var c = CityBuildings.Colours.Of(p.colour);
+            if (v.Yours)
+            {
+                v.own = LayOwn(x.plan);
+                for (int i = 0; i < x.plan.houses; i++) { int n = i; v.waiting.Enqueue(() => v.House(n)); }
+                v.waiting.Enqueue(() => v.Square(c));
+                for (int i = 0; i < 6 + x.plan.houses / 5; i++) { int n = i; v.waiting.Enqueue(() => v.Settle(n)); }
+                return v;
+            }
             var spots = Lay(x.plan, t);
             // (A few of them in one go, so that the picture never stands still, and all in few meshes.)
             for (int i = 0; i < spots.Count; i += 4)
@@ -103,6 +140,101 @@ namespace Spork.SpaceStage
             }
             for (int i = 0; i < Folk; i++) { int n = i; v.waiting.Enqueue(() => v.Settle(n)); }
             return v;
+        }
+
+        // ---------- Your own town ----------
+
+        List<(Spot spot, CityKind kind)> own;
+        class Built { public Transform t; public float grown = 1f; }
+        readonly List<Built> houses = new List<Built>();
+        readonly Dictionary<(CityKind, int), Mesh> models = new Dictionary<(CityKind, int), Mesh>();
+        /// How many houses stand, and how many should.
+        public int Houses => houses.Count;
+        int wanted;
+        public void Grow(int to) => wanted = to;
+
+        /// The next house, made as you have designed them.
+        void House(int n)
+        {
+            var (s, kind) = own[n];
+            int look = kind == CityKind.Home ? s.look : 0;
+            if (!models.TryGetValue((kind, look), out var m))
+            {
+                var modern = x.game.data.modern;
+                var book = modern != null && modern.version > 0 ? modern.House(kind) : null;
+                var d = book?.Chosen ?? HouseDesign.Starter(kind, who.colour);
+                models[(kind, look)] = m = CityBuildings.Model(d, look).Build("own " + kind);
+                made.Add(m);
+            }
+            var t = x.Thing("house " + n, m, transform);
+            t.localPosition = new Vector3(s.at.x, 0.03f, s.at.y);
+            t.localRotation = Quaternion.Euler(0f, s.turn, 0f);
+            t.localScale = Vector3.one * s.big;
+            houses.Add(new Built { t = t });
+            wanted = Mathf.Max(wanted, houses.Count);
+            // (Those that stood already when the ground was made are in it.)
+            var rock = RockOf(s, site.land.town, middle.y);
+            if (!site.land.rocks.Exists(r => (r.at - rock.at).sqrMagnitude < 0.01f)) site.land.Add(rock);
+        }
+        public static Landforms.Rock RockOf(Spot s, Vector2 town, float level) => new Landforms.Rock { at = town + s.at, radius = s.room * 0.86f, top = level + 6f, foot = level - 1f };
+
+        /// Between the houses: lamps, a well, a tree, stalls, and your flag.
+        void Square(CityBuildings.Colours c)
+        {
+            var w = new Works();
+            float open = own[0].spot.turn;
+            Vector3 On(float a, float r) => new Vector3(Mathf.Sin(a * Mathf.Deg2Rad) * r, 0.03f, Mathf.Cos(a * Mathf.Deg2Rad) * r);
+            for (int i = 0; i < 12; i++)
+            {
+                float a = open + (i < 5 ? 36f + i * 72f : 24f + (i - 5) * 52f);
+                var at = On(a, i < 5 ? 11.6f : 23.4f);
+                w.at = Matrix4x4.identity;
+                lamps.Add(middle + at + Vector3.up * CivStyles.Lamp(w, who.plan.style, at, c, a));
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float a = open + 62f + i * 78f;
+                var at = On(a, 11.8f);
+                w.at = Matrix4x4.TRS(at, Quaternion.Euler(0f, a, 0f), Vector3.one * 1.1f);
+                CivStyles.Thing(w, 1 + i, who.plan.style, 0.4f, c);
+                site.land.Add(new Landforms.Rock { at = site.land.town + new Vector2(at.x, at.z), radius = 1.3f, top = middle.y + 2.5f, foot = middle.y - 1f });
+            }
+            // The flag on its pole, where you come in.
+            var pole = On(open + 13f, 13.5f);
+            w.at = Matrix4x4.Translate(pole);
+            w.Of(Craft.Kind.Wood, new Color(0.62f, 0.42f, 0.26f)).Rod(Vector3.down * 0.3f, Vector3.up * 7.2f, 0.11f, 0.07f, 12);
+            for (int k = 0; k < 3; k++)
+            {
+                float y = 7f - k * 0.5f;
+                w.Of(Craft.Kind.Cloth, k == 1 ? new Color(0.97f, 0.93f, 0.82f) : k == 0 ? c.main : c.accent).Cloth(8, t => (new Vector3(0.08f + t * 2.4f, y - 0.5f - 0.1f * t, 0.16f * Mathf.Sin(t * 6f)), new Vector3(0.08f + t * 2.4f, y - 0.1f * t, 0.16f * Mathf.Sin(t * 6f))), 0.12f);
+            }
+            w.at = Matrix4x4.identity;
+            var m = w.Build("square");
+            made.Add(m);
+            x.Thing("square", m, transform);
+        }
+
+        /// House after house comes up out of the ground.
+        void Rise(float dt)
+        {
+            foreach (var h in houses)
+            {
+                if (h.grown >= 1f) continue;
+                h.grown = Mathf.Min(1f, h.grown + dt / 2.6f);
+                float k = 1f - Mathf.Pow(1f - h.grown, 3f), wide = Mathf.Lerp(0.72f, 1f, k);
+                h.t.localScale = Vector3.Scale(Vector3.one * own[0].spot.big, new Vector3(wide, k * (1f + 0.12f * Mathf.Sin(h.grown * Mathf.PI)), wide));
+            }
+            if (houses.Count >= wanted || houses.Count >= own.Count) return;
+            // (Not on top of anybody.)
+            var s = own[houses.Count].spot;
+            var at = middle + new Vector3(s.at.x, 0f, s.at.y);
+            bool free = Flat(x.Feet - at).magnitude > s.room + 1.5f;
+            foreach (var l in folk) free &= Flat(l.at - at).magnitude > s.room + 0.6f;
+            if (!free) return;
+            House(houses.Count);
+            houses[houses.Count - 1].grown = 0.001f;
+            houses[houses.Count - 1].t.localScale = new Vector3(0.7f, 0.001f, 0.7f);
+            if (x.look != null) x.look.puffs.Burst(at, s.room * 0.7f, 26, 3.5f, 1.2f, 1.3f, x.Dust(at, 0.5f));
         }
 
         public bool Raise(float ms)
@@ -158,10 +290,10 @@ namespace Spork.SpaceStage
             var b = new GameObject("one of " + who.Those).AddComponent<CreatureBody>();
             b.transform.SetParent(transform, false);
             b.Build(who.body);
-            var l = new Local { body = b, clock = R(0f, 40f), size = who.plan.tall / Mathf.Max(0.3f, b.Height) * (n % 4 == 3 ? R(0.55f, 0.7f) : R(0.92f, 1.08f)) };
+            var l = new Local { body = b, clock = R(0f, 40f), size = (who.plan.tall > 0f ? who.plan.tall / Mathf.Max(0.3f, b.Height) : 1f) * (n % 4 == 3 ? R(0.55f, 0.7f) : R(0.92f, 1.08f)) };
             b.transform.localScale = Vector3.one * l.size;
             // (Two of them stand where you come in.)
-            l.at = n < 2 ? In(n == 0 ? -2.2f : 2.4f, 21f - n) : Somewhere() ?? middle;
+            l.at = n < 2 ? In(n == 0 ? -2.2f : 2.4f, (Yours ? 26f : 21f) - n) : Somewhere() ?? middle;
             l.goal = l.at;
             l.wait = n < 2 ? 25f : R(0f, 7f);
             l.turn = n < 2 ? Quaternion.LookRotation(Flat(-l.at)).eulerAngles.y : R(0f, 360f);
@@ -182,7 +314,7 @@ namespace Spork.SpaceStage
         {
             for (int i = 0; i < 14; i++)
             {
-                float a = R(0f, 6.283f), r = R(9f, 23f);
+                float a = R(0f, 6.283f), r = R(9f, Yours ? 34f : 23f);
                 var p = middle + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                 p.y = site.HeightAt(p.x, p.z);
                 if (!site.Blocked(p + Vector3.up * 0.8f, 0.7f) && site.land.reached[Landforms.CellOf(p.x, p.z)]) return p;
@@ -204,6 +336,7 @@ namespace Spork.SpaceStage
         public void Step(float dt, LandPlayer player, bool talks)
         {
             if (!talks) with = null;
+            if (own != null) Rise(dt);
             var you = player != null ? player.transform.position : Vector3.one * 9999f;
             var eye = x.game.cam.transform.position;
             foreach (var l in folk)
@@ -244,13 +377,16 @@ namespace Spork.SpaceStage
                 l.body.Animate(l.clock);
                 if (l == with && x.game.talk.said < 1.6f) l.body.MouthVisual?.Act(l.clock);
             }
-            // Nobody walks through them.
+            // Nobody walks through them; but they step aside when one comes that way.
             if (player != null && !talks)
                 foreach (var l in folk)
                 {
                     var d = Flat(you - l.at);
                     float room = 0.55f + player.Radius * 0.6f;
-                    if (d.magnitude < room && d.sqrMagnitude > 1e-4f) player.transform.position = site.Move(you, you + d.normalized * (room - d.magnitude), player.Radius, false);
+                    if (d.magnitude >= room || d.sqrMagnitude <= 1e-4f) continue;
+                    player.transform.position = site.Move(you, you + d.normalized * (room - d.magnitude), player.Radius, false);
+                    var aside = Vector3.Cross(Vector3.up, d.normalized) * (folk.IndexOf(l) % 2 == 0 ? 1f : -1f);
+                    l.at = site.Move(l.at, l.at + (aside - d.normalized * 0.5f) * 2.4f * dt, 0.6f, false);
                 }
             var c = new Color(1f, 0.72f, 0.36f);
             foreach (var l in lamps) if ((l - eye).sqrMagnitude < 150f * 150f) x.glow.Orb(l, 0.75f, c * 0.55f);

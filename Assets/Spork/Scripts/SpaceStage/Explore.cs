@@ -23,6 +23,10 @@ namespace Spork.SpaceStage
         public Beasts beasts;
         /// The town of those who live here (null: nobody does).
         public Village town;
+        /// What one sees of a world that wakes.
+        public WakeSights sights;
+        /// How far your scanner reaches.
+        float Scans => ScanFar * Harbor.Scan(game.space);
         public Arms arms;
         public Glow glow;
         public Sparks sparks;
@@ -44,7 +48,7 @@ namespace Spork.SpaceStage
         Vector3 scanAt;
         bool pays;
         readonly List<ITarget> targets = new List<ITarget>();
-        static readonly int ScanId = Shader.PropertyToID("_SporkScan");
+        static readonly int ScanId = Shader.PropertyToID("_SporkScan"), ScanFarId = Shader.PropertyToID("_SporkScanFar");
 
         public float R(float a, float b) => a + (float)dice.NextDouble() * (b - a);
         public Vector3 You => visit.player.transform.position + Vector3.up * visit.player.body.Height * 0.55f;
@@ -90,12 +94,13 @@ namespace Spork.SpaceStage
         // ---------- Getting ready ----------
 
         /// (While the ship still dives.)
-        public static Explore Begin(Visit v)
+        public static Explore Begin(Visit v, Site site)
         {
             var x = new GameObject("Things to do").AddComponent<Explore>();
             x.transform.SetParent(v.transform, false);
             x.gameObject.SetActive(false);
-            (x.visit, x.game, x.site, x.plan) = (v, v.game, v.site, v.plan);
+            // (The planet as it was when its ground was made.)
+            (x.visit, x.game, x.site, x.plan) = (v, v.game, site, site.plan);
             x.dice = new System.Random(v.plan.Key * 131 + (int)(v.plan.seed.y * 100f));
             if (Dares.Of(x.plan) != null) x.light = Spot(x.site, x.dice, 32f, 60f, 3f) ?? Spot(x.site, x.dice, 24f, 150f, 1f);
             for (int i = 0; i < Treasures; i++)
@@ -105,7 +110,7 @@ namespace Spork.SpaceStage
                 if (at != null && !v.game.space.finds.Contains(Finds.Key(x.plan, 10 + i))) x.treasures.Add(new Treasure { at = at.Value, number = i, name = name });
             }
             x.beasts = Beasts.Begin(x.site, x.transform);
-            if (x.site.land.hasTown && v.game.peoples != null) x.town = Village.Begin(x, v.game.peoples.Of(x.plan));
+            if (x.site.land.hasTown && v.game.peoples != null) x.town = Village.Begin(x, x.plan.Yours ? v.game.worlds.Mine : v.game.peoples.Of(x.plan));
             return x;
         }
         public bool Raise(float ms) => beasts.Raise(ms) && (town == null || town.Raise(ms));
@@ -120,6 +125,7 @@ namespace Spork.SpaceStage
             sparks.transform.SetParent(transform, false);
             sparks.ground = site.HeightAt;
             arms = Arms.Make(this);
+            sights = WakeSights.Make(this);
             foreach (var t in treasures)
             {
                 t.t = Thing("treasure", Finds.TreasureModel(t.number));
@@ -151,6 +157,7 @@ namespace Spork.SpaceStage
             scanPressed = false;
             StepScan(dt);
             StepThings(dt, eye);
+            sights.Step(dt, eye);
             StepDare(dt);
             if (out_) arms.Step(dt);
             glow.Done();
@@ -195,6 +202,7 @@ namespace Spork.SpaceStage
         {
             if (scan >= 0f) return;
             (scan, scanAt) = (0f, Feet);
+            Shader.SetGlobalFloat(ScanFarId, Harbor.Scan(game.space));
             marks.Clear();
             var fresh = new List<(int n, string name, int shells)>();
             void Found(int n, string name, string about, System.Func<Vector3?> at, float far, Color c, int shells)
@@ -206,21 +214,21 @@ namespace Spork.SpaceStage
             foreach (var k in beasts.kinds)
             {
                 Beast best = null;
-                float least = ScanFar;
+                float least = Scans;
                 foreach (var b in beasts.all) if (b.There && b.kind == k && (b.At - scanAt).magnitude - b.radius < least) (least, best) = ((b.At - scanAt).magnitude - b.radius, b);
                 if (best != null) Found(k.number, k.name, k.fierce ? "fierce" : "", () => best.There ? best.At + Vector3.up * (best.high + 0.5f) : (Vector3?)null, least, k.fierce ? new Color(1f, 0.55f, 0.42f) : new Color(0.72f, 1f, 0.76f), BeastShells);
             }
             for (int s = 0; s < 3; s++)
             {
-                float least = ScanFar;
+                float least = Scans;
                 (int sort, Vector3 at, float high)? best = null;
                 foreach (var g in site.growths.plants) if (g.sort == s && (g.at - scanAt).magnitude < least) (least, best) = ((g.at - scanAt).magnitude, g);
                 if (best != null) { var top = best.Value.at + Vector3.up * Mathf.Min(best.Value.high + 0.6f, 9f); Found(4 + s, Finds.PlantName(plan, s), "", () => top, least, new Color(0.7f, 0.9f, 1f), PlantShells); }
             }
             var w = site.growths.wonderAt;
-            if (plan.wonder != Wonder.None && w != Vector3.zero && (w - scanAt).magnitude < ScanFar + site.growths.wonderSize) Found(8, PlanetPlan.Called(plan.wonder), "", () => w + Vector3.up * 8f, Mathf.Min(ScanFar, (w - scanAt).magnitude), new Color(1f, 0.86f, 0.55f), WonderShells);
-            foreach (var t in treasures) if ((t.at - scanAt).magnitude < ScanFar) Found(10 + t.number, t.name, "", () => treasures.Contains(t) ? t.at + Vector3.up * 1.7f : (Vector3?)null, (t.at - scanAt).magnitude, new Color(1f, 0.82f, 0.35f), 0);
-            if (light is Vector3 l && dare == null && !game.space.dared.Contains(plan.Key) && (l - scanAt).magnitude < ScanFar) Found(-1, "A challenge", "", () => dare == null ? l + Vector3.up * 3.4f : (Vector3?)null, (l - scanAt).magnitude, Spork.UI.UiKit.Accent, 0);
+            if (plan.wonder != Wonder.None && w != Vector3.zero && (w - scanAt).magnitude < Scans + site.growths.wonderSize) Found(8, PlanetPlan.Called(plan.wonder), "", () => w + Vector3.up * 8f, Mathf.Min(Scans, (w - scanAt).magnitude), new Color(1f, 0.86f, 0.55f), WonderShells);
+            foreach (var t in treasures) if ((t.at - scanAt).magnitude < Scans) Found(10 + t.number, t.name, "", () => treasures.Contains(t) ? t.at + Vector3.up * 1.7f : (Vector3?)null, (t.at - scanAt).magnitude, new Color(1f, 0.82f, 0.35f), 0);
+            if (light is Vector3 l && dare == null && !game.space.dared.Contains(plan.Key) && (l - scanAt).magnitude < Scans) Found(-1, "A challenge", "", () => dare == null ? l + Vector3.up * 3.4f : (Vector3?)null, (l - scanAt).magnitude, Spork.UI.UiKit.Accent, 0);
             if (fresh.Count > 0)
             {
                 int shells = fresh.Sum(f => f.shells);
@@ -236,7 +244,7 @@ namespace Spork.SpaceStage
 
         /// The ring starts slowly at your feet, and gets faster. When it has come that far:
         const float Eases = 1.7f;
-        static float When(float far) => ScanTakes * 1.12f * Mathf.Pow(Mathf.Clamp01(far / (ScanFar * 1.12f)), 1f / Eases);
+        float When(float far) => ScanTakes * 1.12f * Mathf.Pow(Mathf.Clamp01(far / (Scans * 1.12f)), 1f / Eases);
 
         void StepScan(float dt)
         {
@@ -244,7 +252,7 @@ namespace Spork.SpaceStage
             {
                 scan += dt;
                 float k = scan / (ScanTakes * 1.12f);
-                Shader.SetGlobalVector(ScanId, new Vector4(scanAt.x, scanAt.y, scanAt.z, k >= 1f ? 0f : Mathf.Pow(k, Eases) * ScanFar * 1.12f));
+                Shader.SetGlobalVector(ScanId, new Vector4(scanAt.x, scanAt.y, scanAt.z, k >= 1f ? 0f : Mathf.Pow(k, Eases) * Scans * 1.12f));
                 if (k >= 1f) { scan = -1f; if (pays) { pays = false; game.Keep(); } }
             }
             marks.RemoveAll(m => clock > m.until);

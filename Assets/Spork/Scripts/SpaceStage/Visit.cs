@@ -71,7 +71,7 @@ namespace Spork.SpaceStage
         {
             var v = new GameObject("Visit to " + p.name).AddComponent<Visit>();
             (v.game, v.plan) = (g, p);
-            v.site = Site.Begin(p, atOnce);
+            v.site = Site.Begin(p.Copy(), atOnce);
             v.site.gameObject.SetActive(false);
             v.up = SiteSky.Up(p, g.flight.at);
             v.wasInside = g.view.wantInside;
@@ -187,6 +187,12 @@ namespace Spork.SpaceStage
         void Arrive()
         {
             game.Away(true);
+            Set();
+        }
+
+        /// The place, the ship and your creature.
+        void Set()
+        {
             var c = game.cam;
             c.nearClipPlane = 0.12f;
             c.farClipPlane = 2600f;
@@ -212,6 +218,111 @@ namespace Spork.SpaceStage
             lookFrom.y = Mathf.Max(site.HeightAt(lookFrom.x, lookFrom.z) + 1.8f, shipAt.y + 3.6f);
             look.Step(0f, player.transform.position, 1f);
             explore.Arrive(look);
+        }
+
+        // ---------- The land changes while you are there ----------
+
+        Site next;
+        Explore nextThings;
+        bool renew;
+        /// How far the clouds are that hide it (0: none).
+        float veil;
+        /// The ground is about to be another one.
+        public bool Renewing => renew || next != null || veil > 0f;
+        /// The land has changed (water has come, it is green, a town stands): mist rises, and when it goes everything is as it is now.
+        public void Renew()
+        {
+            renew = true;
+            if (nextThings != null) CellAssets.Kill(nextThings.gameObject);
+            if (next != null) CellAssets.Kill(next.gameObject);
+            (next, nextThings) = (null, null);
+        }
+
+        void Renewal(float dt)
+        {
+            // (Not in the middle of a challenge, a talk, or before you are down.)
+            bool may = walked && explore.dare == null && explore.faint <= 0f && !game.talk.On && !game.wake.IsOpen;
+            if (renew && may) { renew = false; next = Site.Begin(plan.Copy(), atOnce); next.gameObject.SetActive(false); }
+            if (next == null) { if (veil > 0f && !swapped) veil = 0f; if (veil > 0f) { veil = Mathf.Max(0f, veil - dt / 1.1f); ShowCover(Ease(veil), dt, -0.4f); } return; }
+            bool ready = next.Raise(veil >= 1f ? 14f : 3f);
+            if (veil < 1f)
+            {
+                if (!ready || !may && veil <= 0f) return;
+                swapped = false;
+                veil = Mathf.Min(1f, veil + dt / 0.7f);
+                ShowCover(Ease(veil), dt, -0.4f);
+                return;
+            }
+            ShowCover(1f, dt, -0.4f);
+            if (!ready) return;
+            if (nextThings == null) nextThings = Explore.Begin(this, next);
+            if (!nextThings.Raise(14f)) return;
+            // Nobody sees it: the old land goes, the new one stands there.
+            var (was, turn, yaw, tilt, near, health, inEyes, gun) = (player.transform.position, player.transform.rotation, cam.yaw, cam.pitch, cam.distance, player.health, eyes, explore.arms.now);
+            Eyes(false);
+            var (s, x) = (next, nextThings);
+            (next, nextThings) = (null, null);
+            Tidy();
+            (site, explore) = (s, x);
+            Set();
+            PutShip(0f, 0f);
+            PutRamp(1f);
+            player.gameObject.SetActive(true);
+            player.transform.SetPositionAndRotation(Standing(was), turn);
+            player.health = health;
+            (cam.yaw, cam.pitch, cam.distance, cam.follow) = (yaw, tilt, near, true);
+            cam.Snap();
+            (aside, shoulder) = (Vector3.zero, 0f);
+            Eyes(inEyes);
+            explore.arms.now = gun;
+            swapped = true;
+        }
+        bool swapped;
+
+        /// The free spot nearest to where you stood.
+        Vector3 Standing(Vector3 was)
+        {
+            for (int i = 0; i < 160; i++)
+            {
+                float r = i * 0.45f, a = i * 2.4f;
+                var p = new Vector3(was.x + Mathf.Cos(a) * r, 0f, was.z + Mathf.Sin(a) * r);
+                int c = Landforms.CellOf(p.x, p.z);
+                if (Flat(p).magnitude > Landforms.Walk - 3f || !site.land.reached[c] || site.land.easy[c] || site.land.Depth(p.x, p.z) > 0.3f) continue;
+                p.y = site.HeightAt(p.x, p.z);
+                if (!site.Blocked(p + Vector3.up, 0.9f)) return p;
+            }
+            return Outside + Vector3.up * site.HeightAt(Outside.x, Outside.z);
+        }
+
+        /// A dry, even, free spot about so far from you, before you if that can be.
+        public Vector2 FreeSpot(float far)
+        {
+            var you = player.transform.position;
+            for (int i = 0; i < 90; i++)
+            {
+                float a = (cam.yaw + (i % 2 == 0 ? 1f : -1f) * i * 7f) * Mathf.Deg2Rad, r = far + i * 0.16f;
+                var p = you + new Vector3(Mathf.Sin(a) * r, 0f, Mathf.Cos(a) * r);
+                float off = Flat(p).magnitude;
+                if (off < 21f || off > Landforms.Walk - 6f || site.land.Depth(p.x, p.z) > -0.3f || site.land.Normal(p.x, p.z, 1.2f).y < 0.8f) continue;
+                p.y = site.land.Height(p.x, p.z);
+                if (!site.Blocked(p + Vector3.up * 1.4f, 1.3f)) return new Vector2(p.x, p.z);
+            }
+            return new Vector2(24f, -12f);
+        }
+
+        /// The light and the air as they are now.
+        public void Resky()
+        {
+            if (sky == null) return;
+            sky.Again();
+            finish.sky.air = sky.Haze;
+            finish.sky.sunlight = sky.Sunlight;
+            if (helmet == null || Helmeted) return;
+            // Nobody needs it any more.
+            bodies.RemoveAll(b => b.r == null || b.r.transform.IsChildOf(helmet));
+            CellAssets.Kill(helmet.gameObject);
+            helmet = null;
+            look.puffs.Burst(Eye, 0.3f, 14, 1.4f, 0.9f, 0.4f, new Color(1f, 1f, 1f, 0.5f));
         }
 
         /// The ship on its legs, with its ramp.
@@ -374,7 +485,11 @@ namespace Spork.SpaceStage
                     if (game.hull < 1f) game.hud.events.Add("While you are here your ship gets mended.", 7f);
                     (game.shield, game.hull) = (1f, 1f);
                     break;
-                case Part.Walk: Walk(dt); break;
+                case Part.Walk:
+                    if (veil >= 1f) LetGo();
+                    Walk(dt);
+                    if (part == Part.Walk) Renewal(dt); else if (veil > 0f && next == null) { veil = 0f; ShowCover(0f, 0f, 1f); }
+                    break;
                 case Part.Board: Board(dt); break;
                 case Part.Close:
                     PutRamp(1f - Ease(clock / CloseTakes));
@@ -424,7 +539,7 @@ namespace Spork.SpaceStage
             game.StepLook(dt);
             // (While nothing else is to be seen there is time for it.)
             bool ready = site.Raise(clock > 1f ? 14f : 3f);
-            if (ready && explore == null) explore = Explore.Begin(this);
+            if (ready && explore == null) explore = Explore.Begin(this, site);
             ready = ready && explore.Raise(atOnce || clock < 1f ? 6f : 14f);
             if (clock < DiveLeast || !ready) return;
             Arrive();
@@ -590,8 +705,17 @@ namespace Spork.SpaceStage
             look.Tread(player.transform.position, player.Radius);
             look.Keep(shipAt, 3f);
             if (site.AtTheEdge && player.velocity.sqrMagnitude > 0.5f) game.hud.TooFar();
-            if (usePressed && Someone is Village.Local l) { usePressed = false; Eyes(false); LetGo(); explore.town.with = l; game.talk.Open(explore.town.who, true); return; }
-            if (usePressed && CanBoard && explore.faint <= 0f) { Eyes(false); player.walkTo = null; Go(Part.Board); }
+            if (usePressed && Someone is Village.Local l)
+            {
+                usePressed = false;
+                LetGo();
+                if (explore.town.Yours) { game.harbor.Open(); return; }
+                Eyes(false);
+                explore.town.with = l;
+                game.talk.Open(explore.town.who, true);
+                return;
+            }
+            if (usePressed && CanBoard && explore.faint <= 0f && veil <= 0f) { Eyes(false); player.walkTo = null; Go(Part.Board); }
             usePressed = false;
         }
 
@@ -650,6 +774,10 @@ namespace Spork.SpaceStage
         /// Puts away all that belongs to the ground.
         void Tidy()
         {
+            if (nextThings != null) CellAssets.Kill(nextThings.gameObject);
+            if (next != null) CellAssets.Kill(next.gameObject);
+            (next, nextThings) = (null, null);
+            bodies.Clear();
             if (cam != null) CellAssets.Kill(cam);
             if (explore != null) CellAssets.Kill(explore.gameObject);
             explore = null;

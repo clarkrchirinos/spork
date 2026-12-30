@@ -28,8 +28,12 @@ Shader "Spork/SiteGround"
             float4 _Glow, _Seed;
             float _Things, _Kind, _Water;
         CBUFFER_END
+        // The first green of a waking world (rgb), and how much of the ground it covers (w).
+        float4 _SporkGreen;
         // The scanner's ring: where it began (xyz) and how far it has come (w; 0: none).
         float4 _SporkScan;
+        // How much farther a better scanner reaches (0 or 1: as at first).
+        float _SporkScanFar;
         half3 SiteScan(half3 o, float3 w)
         {
             if (_SporkScan.w < 0.01) return o;
@@ -37,7 +41,7 @@ Shader "Spork/SiteGround"
             float edge = smoothstep(-0.4, 0, d) * smoothstep(0.7 + _SporkScan.w * 0.07, 0.1, d), after = step(0, d) * smoothstep(22, 0, d);
             float2 g = abs(frac(w.xz * 0.5) - 0.5);
             float net = smoothstep(0.46, 0.5, max(g.x, g.y));
-            float fade = 1 - smoothstep(65, 95, _SporkScan.w);
+            float fade = 1 - smoothstep(65, 95, _SporkScan.w / max(1, _SporkScanFar));
             // (It covers the ground a little, so that one sees it on bright ground, too.)
             half much = saturate(edge * 0.85 + after * (0.22 + net * 0.45)) * fade;
             return lerp(o, half3(0.08, 0.62, 0.95), much) + half3(0.25, 0.85, 1) * (edge * 1.1 + after * net * 0.3) * fade;
@@ -326,6 +330,15 @@ Shader "Spork/SiteGround"
                 if (_Things < 0.5)
                 {
                     c = Ground(c, w, i.kind.xy, n, rough, glow);
+                    if (_SporkGreen.w > 0.01)
+                    {
+                        // It comes up in patches that grow into one another.
+                        float2 q = w.xz + _Seed.zx;
+                        float bed = SeaCloud(q * 0.045) * 0.62 + SeaCloud(q * 0.33 + 7) * 0.38, up = smoothstep(0.0, 0.16, _SporkGreen.w * 1.15 - 0.12 - bed) * (1 - saturate(i.kind.y) * 0.8);
+                        c = lerp(c, _SporkGreen.rgb * (0.7 + 0.6 * SeaNoise(q * 3.1)), up * 0.85);
+                        rough = lerp(rough, 0.9, up);
+                        glow *= 1 - up;
+                    }
                     // (No fire where people walk, and all of it a little duller.)
                     glow *= 1 - i.kind.z * 0.93;
                     c = lerp(c, i.color.rgb * (0.86 + 0.28 * SeaNoise(w.xz * 1.7)), i.kind.z * 0.6);

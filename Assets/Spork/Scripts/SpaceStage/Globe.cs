@@ -12,7 +12,9 @@ namespace Spork.SpaceStage
         const float Room = 0.42f;
 
         public PlanetPlan plan;
-        Transform ball;
+        Transform ball, sail;
+        Material ground, sky;
+        Vector3 light;
         readonly List<Material> stuff = new List<Material>();
         float turned;
 
@@ -22,33 +24,23 @@ namespace Spork.SpaceStage
             g.transform.SetParent(parent, false);
             g.transform.localPosition = p.at;
             g.plan = p;
-            var light = -p.at.normalized;
+            var light = g.light = -p.at.normalized;
             var up = Quaternion.Euler(p.lean, 0f, p.lean * 0.6f);
             g.transform.localRotation = up;
 
-            var m = g.Own("Globe");
+            var m = g.ground = g.Own("Globe");
             if (p.home) m.SetTexture("_BaseMap", Sea.Look("HomePlanet").GetTexture("_BaseMap"));
             m.SetFloat("_Home", p.home ? 1f : 0f);
-            m.SetFloat("_Lights", p.home ? 1f : p.people >= 0 ? 0.6f : 0f);
             m.SetFloat("_Form", (int)p.form);
             m.SetFloat("_Style", p.Style);
-            foreach (var (name, c) in new[] { ("_A", p.low), ("_B", p.mid), ("_C", p.high), ("_Sea", p.sea), ("_Air", p.sky), ("_Glow", p.glow), ("_Cloud", p.cloud), ("_Sunlight", sunlight) }) m.SetColor(name, c);
-            m.SetFloat("_Caps", p.caps);
+            m.SetColor("_Sunlight", sunlight);
             m.SetFloat("_Big", p.radius);
             m.SetVector("_Seed", p.home ? Vector3.zero : p.seed);
             m.SetVector("_Light", light);
             // (The mesh is only where the shader looks for the ball: a little bigger, for it has corners.)
             g.ball = g.Part("ball", Mesh, m, p.radius * 1.03f);
 
-            if (p.sky.a > 0.02f)
-            {
-                var a = g.Own("GlobeAir");
-                a.SetColor("_Air", p.sky);
-                a.SetFloat("_Big", p.radius);
-                a.SetFloat("_Room", Room);
-                a.SetVector("_Light", light);
-                g.Part("air", Mesh, a, p.radius * (1f + Room) * 1.03f);
-            }
+            g.Paint();
             if (p.ringTo > 0f)
             {
                 var n = up * Vector3.up;
@@ -65,6 +57,40 @@ namespace Spork.SpaceStage
             }
             return g;
         }
+
+        /// Everything that can change on it, as it is now.
+        public void Paint()
+        {
+            var p = plan;
+            foreach (var (name, c) in new[] { ("_A", p.low), ("_B", p.mid), ("_C", p.high), ("_Sea", p.sea), ("_Air", p.sky), ("_Glow", p.glow), ("_Cloud", p.cloud) }) ground.SetColor(name, c);
+            ground.SetFloat("_Caps", p.caps);
+            ground.SetFloat("_Lights", p.home ? 1f : p.people >= 0 ? 0.6f : p.houses > 0 ? 0.25f + 0.4f * p.houses / Worlds.Full : 0f);
+            if (p.sky.a > 0.02f)
+            {
+                if (sky == null)
+                {
+                    sky = Own("GlobeAir");
+                    sky.SetFloat("_Big", p.radius);
+                    sky.SetFloat("_Room", Room);
+                    sky.SetVector("_Light", light);
+                    Part("air", Mesh, sky, p.radius * (1f + Room) * 1.03f);
+                }
+                sky.SetColor("_Air", p.sky);
+            }
+            if (p.sail <= 0f) { if (sail != null) sail.gameObject.SetActive(false); return; }
+            // The mirror (or the sail) hangs beside it, toward the sun.
+            bool shade = Waking.TooHot(p);
+            if (sail == null) { sail = Part(shade ? "shade sail" : "sun mirror", Waking.Sail(shade), Sea.Look("Works"), 1f); sail.SetParent(transform.parent, false); }
+            sail.gameObject.SetActive(true);
+            var side = Vector3.Cross(light, Vector3.up).normalized;
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p.sail * 1.4f));
+            sail.localPosition = p.at + (light * 0.75f + Vector3.up * 0.9f - side * 0.55f).normalized * p.radius * Mathf.Lerp(1.15f, 1.75f, k);
+            sail.localScale = Vector3.one * p.radius * Mathf.Lerp(0.05f, 0.3f, k);
+            var face = shade ? light : (light + (p.at - sail.localPosition).normalized).normalized;
+            sail.localRotation = Quaternion.FromToRotation(Vector3.up, face);
+        }
+        /// Where the mirror is now, seen from your ship.
+        public Vector3 SailAt => sail != null ? sail.position : transform.position;
 
         Material Own(string look)
         {

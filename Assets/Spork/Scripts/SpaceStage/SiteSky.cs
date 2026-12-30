@@ -20,6 +20,9 @@ namespace Spork.SpaceStage
         Material sky, specks;
         Transform weather;
         Camera cam;
+        Star star;
+        Light sun;
+        Vector3 toSun;
 
         /// The spot under the ship, or the nearest one where the sun stands well.
         public static Vector3 Up(PlanetPlan p, Vector3 ship)
@@ -41,11 +44,32 @@ namespace Spork.SpaceStage
             var flat = Vector3.ProjectOnPlane(toSun, up).normalized;
             if (flat.sqrMagnitude > 0.5f) ahead = Quaternion.AngleAxis(-165f, up) * flat;
             s.toSite = Quaternion.Inverse(Quaternion.LookRotation(ahead, up));
-            s.Lights(star, s.toSite * toSun, sun);
-            s.Paint(star);
+            (s.star, s.sun, s.toSun) = (star, sun, s.toSite * toSun);
+            s.sky = new Material(Sea.Look("SiteSky")) { name = "sky of " + p.name, hideFlags = HideFlags.DontSave };
+            s.Again();
             s.Weather();
             return s;
         }
+
+        /// The planet has changed: its light and its air are as they are now.
+        public void Again()
+        {
+            Lights(star, toSun, sun);
+            Paint(star);
+            if (gloom <= 0f) return;
+            // Rain: hardly any sun, and gray air that comes near.
+            sun.intensity *= 1f - 0.62f * gloom;
+            float dim = 1f - 0.3f * gloom;
+            (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (RenderSettings.ambientSkyColor * dim, RenderSettings.ambientEquatorColor * dim, RenderSettings.ambientGroundColor * dim);
+            var gray = Color.Lerp(plan.sky, new Color(0.62f, 0.68f, 0.76f), 0.65f) * 0.72f;
+            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, gray, gloom);
+            RenderSettings.fogEndDistance = Mathf.Lerp(RenderSettings.fogEndDistance, 420f, gloom);
+            RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, 25f, gloom);
+            LandLook.Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.9f, gloom), gray * 0.7f, sun, 0f);
+            sky.SetColor("_Cloud", new Color(gray.r, gray.g, gray.b, Mathf.Lerp(plan.cloud.a, 0.95f, gloom)));
+        }
+        /// How much the clouds hang over the land (0..1), while it rains.
+        public float gloom;
 
         void Lights(Star star, Vector3 to, Light sun)
         {
@@ -88,7 +112,6 @@ namespace Spork.SpaceStage
 
         void Paint(Star star)
         {
-            sky = new Material(Sea.Look("SiteSky")) { name = "sky of " + plan.name, hideFlags = HideFlags.DontSave };
             sky.SetFloat("_Air", plan.air);
             sky.SetColor("_Cloud", new Color(plan.cloud.r, plan.cloud.g, plan.cloud.b, plan.kind == PlanetKind.Storm ? 0.75f : plan.cloud.a));
             sky.SetFloat("_Late", plan.dusk);
@@ -155,6 +178,9 @@ namespace Spork.SpaceStage
                 PlanetKind.Marble => (new Color(1f, 0.98f, 0.92f, 0.5f), 0.006f, 0.018f, 0.03f, 0.8f, 24f, 260),
                 _ => null,
             };
+            // (No snow where it is warm, no embers where the fire has gone out; and where your seeds came up, something of them floats about.)
+            if (plan.kind == PlanetKind.Ice && plan.warmth > 0.3f || plan.kind == PlanetKind.Ash && plan.warmth < 0.8f) w = null;
+            if (plan.green > 0.5f) w = (new Color(plan.high.r * 1.3f, plan.high.g * 1.3f, plan.high.b * 1.1f, 0.8f), 0.013f, 0.042f, 0.09f, 1.5f, 28f, 340);
             if (!(w is var (c, small, big, rise, drift, box, many))) return;
             weather = Sea.Specks(transform, "LandMotes", many, box, 5 + (int)plan.kind);
             specks = new Material(Sea.Look("LandMotes")) { name = "weather", hideFlags = HideFlags.DontSave };

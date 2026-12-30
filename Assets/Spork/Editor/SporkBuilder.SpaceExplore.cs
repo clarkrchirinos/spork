@@ -228,7 +228,7 @@ namespace Spork.EditorTools
                 g.Escape();
                 Say(!g.Busy && !g.Paused, "Esc closes it");
                 // Not found again after another landing.
-                var again = Explore.Begin(v);
+                var again = Explore.Begin(v, v.site);
                 Say(again.treasures.Count == 0, "taken treasures don't come back");
                 Object.DestroyImmediate(again.gameObject);
                 // Every world has something for everybody.

@@ -13,8 +13,8 @@ namespace Spork.SpaceStage
     {
         /// Nobody brings more shells along than this, so that all begin about the same.
         public const float MostShells = 10000f;
-        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples.
-        public const int Version = 3;
+        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples. 4: with waking planets, towns and ship parts.
+        public const int Version = 4;
         /// From here on a people is your friend, trusts you a little, or is wronged.
         public const float Friend = 50f, Fine = 10f, Wronged = -25f;
 
@@ -65,6 +65,14 @@ namespace Spork.SpaceStage
         public int bands;
         public float raidIn;
 
+        // ---------- Your worlds, and what your ship can do ----------
+
+        /// What you have made of each world; and the worlds that are awake through you.
+        public List<Change> changed = new List<Change>();
+        public List<int> woken = new List<int>();
+        /// How strong each thing in your ship is, 0 to 3 (see Harbor; the engine has its own number).
+        public List<int> fittings = new List<int>();
+
         public Bond With(People p)
         {
             var b = bonds.Find(x => x.people == p.number);
@@ -83,7 +91,17 @@ namespace Spork.SpaceStage
         void Mend(SaveData d)
         {
             while (hold.Count < Trade.Goods) hold.Add(0);
-            for (int i = 0; i < hold.Count; i++) hold[i] = Mathf.Clamp(hold[i], 0, Trade.Room);
+            while (fittings.Count < Harbor.Many) fittings.Add(0);
+            for (int i = 0; i < fittings.Count; i++) fittings[i] = Mathf.Clamp(fittings[i], 0, Harbor.Best);
+            engine = Mathf.Clamp(engine, 0, Harbor.Best);
+            for (int i = 0; i < hold.Count; i++) hold[i] = Mathf.Clamp(hold[i], 0, Harbor.Room(this));
+            changed.RemoveAll(c => c == null || !c.Whole);
+            foreach (var c in changed)
+            {
+                for (int i = 0; i < 4; i++) c[(Waking.Step)i] = Mathf.Clamp01(c[(Waking.Step)i]);
+                c.houses = Mathf.Clamp(c.houses, 0, Worlds.Full);
+            }
+            woken.RemoveAll(k => !changed.Exists(c => c.key == k));
             bonds.RemoveAll(b => b == null || b.people < 0 || b.people >= PeopleDesigns.Many);
             wishes.RemoveAll(w => w == null || !w.Whole);
             heard.RemoveAll(s => s < 0 || s >= Stars.Many);
@@ -123,6 +141,8 @@ namespace Spork.SpaceStage
                 if (s.version < 2) s.step = s.step switch { 0 => 0, 1 => 1, 2 => 3, 3 => 5, 4 => 6, _ => 7 };
                 // (Then came the peoples: whoever has leapt goes to meet one.)
                 if (s.version < 3) { s.step = Mathf.Clamp(s.step, 0, 6); s.own = Yours(d); }
+                // (Then waking planets came before the pirates. What you have done already is skipped, see SpaceHud.)
+                if (s.version < 4) s.step = Mathf.Clamp(s.step, 0, 8);
                 s.version = Version;
                 s.Mend(d);
                 return s;

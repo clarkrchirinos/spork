@@ -35,8 +35,8 @@ Shader "Spork/MapStars"
                 float folk = floor(i.sign.y * 0.5 + 0.01);
                 if (folk > 0.5)
                 {
-                    half3 fc = folk < 1.5 ? half3(0.3, 1, 0.5) : folk < 2.5 ? half3(1, 0.88, 0.25) : folk < 3.5 ? half3(1, 0.52, 0.1) : folk < 4.5 ? half3(1, 0.22, 0.16) : half3(0.7, 0.75, 0.9);
-                    float bow = smoothstep(e * 2.6, e * 1.2, abs(r - 0.64)) * smoothstep(0.25, 0.4, abs(i.uv.x) / max(r, 1e-3)) * (folk > 4.5 ? 0.6 : 1);
+                    half3 fc = folk < 1.5 ? half3(0.3, 1, 0.5) : folk < 2.5 ? half3(1, 0.88, 0.25) : folk < 3.5 ? half3(1, 0.52, 0.1) : folk < 4.5 ? half3(1, 0.22, 0.16) : folk < 5.5 ? half3(0.7, 0.75, 0.9) : half3(0.3, 1, 0.5);
+                    float bow = smoothstep(e * 2.6, e * 1.2, abs(r - 0.64)) * smoothstep(0.25, 0.4, abs(i.uv.x) / max(r, 1e-3)) * (folk > 4.5 && folk < 5.5 ? 0.6 : 1);
                     c = lerp(c, fc, bow);
                     a = max(a, bow);
                 }

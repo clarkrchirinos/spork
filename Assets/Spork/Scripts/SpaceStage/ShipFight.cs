@@ -26,6 +26,8 @@ namespace Spork.SpaceStage
         public bool foe, helper, duel;
         /// It has just been hit (goes out quickly).
         public float hit;
+        /// Caught in your net for so long.
+        public float caught;
         float left, rest, side, bank;
         Vector3 past, spin;
         readonly Vector3 middle;
@@ -130,6 +132,17 @@ namespace Spork.SpaceStage
             var g = all.game;
             var you = g.flight.at;
             float far = (at - you).magnitude;
+            if (caught > 0f && There)
+            {
+                // It drifts, and pulls at the net.
+                caught -= dt;
+                left += dt;
+                speed *= Mathf.Exp(-3f * dt);
+                at += Way * speed * dt;
+                bank = 14f * Mathf.Sin(clock * 9f);
+                Show(far);
+                return;
+            }
             switch (doing)
             {
                 case Do.Round:
@@ -269,7 +282,13 @@ namespace Spork.SpaceStage
         public float Dark => tow <= 0f ? 0f : Mathf.Clamp01(tow < 1.4f ? (tow - 0.5f) / 0.8f : (2.8f - tow) / 1.2f);
         public int beaten;
 
-        class Bolt { public Vector3 at, way; public float age, power; public OtherShip from; public bool yours; public Color c; }
+        /// (What it is of yours, how long it flies, and whom it follows.)
+        class Bolt { public Vector3 at, way; public float age, power, life = 1.6f; public OtherShip from, to; public bool yours; public Color c; public Fitting kind; }
+        /// Which of your ship's weapons is in use (see Harbor.Guns).
+        public int gun;
+        readonly float[] rests = new float[4];
+        /// Another weapon of the ship. False when you don't have it.
+        public bool Take(int n) { if (!Harbor.Has(game.space, n)) return false; gun = n; game.hud.TellGuns(); return true; }
         readonly List<Bolt> bolts = new List<Bolt>();
         class Bit { public Vector3 at, way; public float age, life, r; public Color c; public int kind; public OtherShip who; }
         readonly List<Bit> bits = new List<Bit>();
@@ -483,9 +502,13 @@ namespace Spork.SpaceStage
         void Fire(float dt)
         {
             rest -= dt;
+            for (int i = 0; i < rests.Length; i++) rests[i] -= dt;
             Aim();
-            if (!held || rest > 0f || Holds || tow > 0f) return;
+            if (!Harbor.Has(game.space, gun)) gun = 0;
+            if (!held || rest > 0f || rests[gun] > 0f || Holds || tow > 0f) return;
+            var kind = Harbor.Guns[gun];
             rest = 0.13f;
+            rests[gun] = kind switch { Fitting.Burst => 0.75f, Fitting.Seeker => 2.2f, Fitting.Net => 5f, _ => 0f };
             var f = game.flight;
             hand = -hand == 0 ? 1 : -hand;
             var deck = game.Deck;
@@ -496,7 +519,33 @@ namespace Spork.SpaceStage
                 float t = (target.at - from).magnitude / YourSpeed;
                 way = (target.at + target.Velocity * t - from).normalized;
             }
-            bolts.Add(new Bolt { at = from, way = way * YourSpeed, yours = true, power = 1f, c = new Color(0.35f, 0.8f, 1f) });
+            float power = Harbor.Cannon(game.space);
+            switch (kind)
+            {
+                case Fitting.Burst:
+                    var turn = Quaternion.LookRotation(way, f.Up);
+                    for (int i = 0, n = Harbor.Burst(game.space); i < n; i++)
+                    {
+                        float a = i * 6.283f / n;
+                        var off = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.034f;
+                        bolts.Add(new Bolt { at = from, way = turn * (Vector3.forward + off).normalized * YourSpeed, yours = true, power = 1.1f, life = 0.55f, c = new Color(1f, 0.72f, 0.3f), kind = kind });
+                    }
+                    break;
+                case Fitting.Seeker: bolts.Add(new Bolt { at = from, way = f.Forward * 380f, yours = true, power = Harbor.Seeker(game.space), life = 6f, to = target, c = new Color(1f, 0.45f, 0.8f), kind = kind }); break;
+                case Fitting.Net: bolts.Add(new Bolt { at = from, way = way * 620f, yours = true, power = 0f, life = 1.7f, c = new Color(0.45f, 1f, 0.75f), kind = kind }); break;
+                default: bolts.Add(new Bolt { at = from, way = way * YourSpeed, yours = true, power = power, c = new Color(0.35f, 0.8f, 1f) }); break;
+            }
+        }
+
+        /// It goes after whoever it was sent after (or whoever is nearest by then), in a curve.
+        void Seek(Bolt b, float dt)
+        {
+            if (b.to == null || !b.to.There || !b.to.foe) b.to = Next(s => s.foe);
+            if (b.to == null) return;
+            float pace = Mathf.Min(b.way.magnitude + 260f * dt, 620f);
+            var to = b.to.at + b.to.Velocity * ((b.to.at - b.at).magnitude / pace) - b.at;
+            b.way = Vector3.RotateTowards(b.way, to, 3.4f * dt, 0f).normalized * pace;
+            Puff(b.at, Any() * 3f, 1.4f, b.c * 0.5f, 0.45f);
         }
 
         void StepBolts(float dt)
@@ -506,10 +555,11 @@ namespace Spork.SpaceStage
             for (int i = bolts.Count - 1; i >= 0; i--)
             {
                 var b = bolts[i];
+                if (b.kind == Fitting.Seeker) Seek(b, dt);
                 var from = b.at;
                 b.at += b.way * dt;
                 b.age += dt;
-                bool gone = b.age > 1.6f;
+                bool gone = b.age > b.life;
                 foreach (var y in game.system.bodies) gone |= (b.at - y.at).sqrMagnitude < y.radius * y.radius;
                 foreach (var s in ships)
                 {
@@ -519,6 +569,8 @@ namespace Spork.SpaceStage
                     gone = true;
                     Spark(b.at, b.c);
                     if (b.yours && !s.foe) { Struck(s); continue; }
+                    if (b.kind == Fitting.Net && b.yours) { s.caught = Harbor.Net(game.space); s.hit = 1f; Puff(s.at, Vector3.zero, s.size * 3f, b.c * 0.8f, 0.6f, 1); continue; }
+                    if (b.kind == Fitting.Seeker && b.yours) { Puff(b.at, Vector3.zero, 16f, b.c, 0.4f); Puff(b.at, Vector3.zero, 26f, b.c * 0.8f, 0.5f, 1); }
                     // (In a duel one stops in time.)
                     if (s.duel && s.hull - b.power <= OtherShip.Hull * 0.3f) { Won(s); continue; }
                     if (s.Hurt(b.power)) Beat(s);
@@ -534,8 +586,8 @@ namespace Spork.SpaceStage
         {
             (quiet, shine) = (0f, 1f);
             game.view.jolt = 1f;
-            if (game.shield > 0f) { game.shield = Mathf.Max(0f, game.shield - much); if (game.shield > 0f) return; if (ships.Exists(s => s.duel)) Lose(); else game.hud.events.Add("Your shield is gone. Get away, or finish it.", 6f, true); return; }
-            game.hull = Mathf.Max(0f, game.hull - much);
+            if (game.shield > 0f) { game.shield = Mathf.Max(0f, game.shield - much / Harbor.Shield(game.space)); if (game.shield > 0f) return; if (ships.Exists(s => s.duel)) Lose(); else game.hud.events.Add("Your shield is gone. Get away, or finish it.", 6f, true); return; }
+            game.hull = Mathf.Max(0f, game.hull - much / Harbor.Hull(game.space));
             if (game.hull <= 0f) Down();
         }
 
@@ -634,14 +686,22 @@ namespace Spork.SpaceStage
                     float d = (s.at - from.at).sqrMagnitude;
                     if (d < least) (least, to) = (d, s);
                 }
-                var who = game.peoples.Of(to);
+                // (Your own towns are places like that, too.)
+                PlanetPlan town = null;
+                foreach (var c in game.worlds.Towns)
+                {
+                    var s = game.stars.all[c.key / 8];
+                    float d = (s.at - from.at).sqrMagnitude;
+                    if (d < least || d <= least && town == null) (least, to, town) = (d, s, game.worlds.Plan(c.key));
+                }
+                var who = town == null ? game.peoples.Of(to) : null;
                 int pays = Mathf.Min(Repair, Mathf.FloorToInt(game.space.shells));
                 game.space.shells -= pays;
                 (game.shield, game.hull, quiet) = (1f, 1f, 99f);
                 game.space.raidIn = Quiet;
                 if (to != from) game.ArriveAt(to.id); else Arrive();
-                game.Over(who != null ? game.stars.WorldOf(to) : game.Home);
-                game.hud.events.Add($"{(who != null ? who.Big + " towed you to their world" : "You were towed home")}, and mended your ship.  -{pays} shells", 12f);
+                game.Over(town ?? (who != null ? game.stars.WorldOf(to) : game.Home));
+                game.hud.events.Add($"{(who != null ? who.Big + " towed you to their world" : town != null ? $"Your people towed you to <b>{town.name}</b>" : "You were towed home")}, and mended your ship.  -{pays} shells", 12f);
                 game.Keep();
             }
             if (tow > 2.8f) tow = 0f;
@@ -769,12 +829,20 @@ namespace Spork.SpaceStage
                     }
                 }
                 if (s.hit > 0f && s.foe) glow.Bubble(p, s.size * 1.25f, c * s.hit * 0.6f);
+                if (s.caught > 0f)
+                {
+                    var net = new Color(0.4f, 1f, 0.72f) * Mathf.Clamp01(s.caught * 2f);
+                    glow.Bubble(p, s.size * 1.35f, net * 0.4f);
+                    for (int i = 0; i < 5; i++) glow.Ring(p, Quaternion.Euler(i * 36f, i * 71f + clock * 20f, 0f) * Vector3.up, s.size * 1.35f, Mathf.Max(0.18f, far * 0.0011f), net * 0.7f, 36);
+                }
             }
             foreach (var b in bolts)
             {
                 var p = b.at - here_;
                 var way = b.way.normalized;
                 float far = (p - eye).magnitude, wide = Mathf.Max(0.6f, far * 0.0032f);
+                if (b.kind == Fitting.Net) { float open = 3f + b.age * 9f; for (int i = 0; i < 3; i++) glow.Ring(p, Quaternion.AngleAxis(60f * i + clock * 200f, way) * (way + Vector3.Cross(way, Vector3.up) * 0.5f).normalized, open, 0.35f, b.c, 28); glow.Orb(p, 3f, b.c); continue; }
+                if (b.kind == Fitting.Seeker) { glow.Orb(p, 3.4f, b.c); glow.Star(p, 6f + Mathf.Sin(clock * 30f), b.c * 0.8f); glow.Beam(p - way * 16f, p, 1.6f, Color.black, b.c); continue; }
                 glow.Beam(p - way * 24f, p, wide, b.c * 0.15f, b.c * 1.6f);
                 glow.Orb(p, wide * 2.4f, b.c);
             }
@@ -798,6 +866,7 @@ namespace Spork.SpaceStage
             }
             // Your shield, for a moment, where it was hit. (Not over your own eyes.)
             if (shine > 0f && !game.view.Inside && game.shield > 0f) glow.Bubble(Vector3.zero, game.view.len * 0.62f, new Color(0.3f, 0.65f, 1f) * (shine * 0.32f));
+            game.worlds.Draw(glow);
             // A mark round the one your shots go to.
             if (target != null && fighting) { var p = target.at - here_; glow.Ring(p, (p - eye).normalized, target.size * 1.7f, Mathf.Max(0.25f, (p - eye).magnitude * 0.0016f), new Color(0.5f, 0.85f, 1f), 36); }
             glow.Done();

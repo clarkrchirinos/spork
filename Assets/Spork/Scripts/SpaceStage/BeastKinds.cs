@@ -30,11 +30,23 @@ namespace Spork.SpaceStage
     /// The animals of every planet that can bear life, designed out of the planet's own number: the same planet always has the same ones.
     public static class BeastKinds
     {
-        static readonly Dictionary<PlanetPlan, List<BeastKind>> known = new Dictionary<PlanetPlan, List<BeastKind>>();
+        static readonly Dictionary<(int, Vector3, PlanetKind, float), List<BeastKind>> known = new Dictionary<(int, Vector3, PlanetKind, float), List<BeastKind>>();
 
+        /// All that live there: its own, and those that came along with you.
         public static List<BeastKind> Of(PlanetPlan p)
         {
-            if (!known.TryGetValue(p, out var l)) { if (known.Count > 60) known.Clear(); known[p] = l = Make(p); }
+            var own = Native(p);
+            if (p.guests == null || p.guests.Count == 0) return own;
+            var all = new List<BeastKind>(own);
+            all.AddRange(p.guests);
+            return all;
+        }
+        /// Those that have always lived there.
+        public static List<BeastKind> Native(PlanetPlan p)
+        {
+            p = p.born ?? p;
+            var key = (p.Key, p.seed, p.kind, p.life);
+            if (!known.TryGetValue(key, out var l)) { if (known.Count > 60) known.Clear(); known[key] = l = Make(p); }
             return l;
         }
 

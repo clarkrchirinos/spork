@@ -10,11 +10,11 @@ namespace Spork.ModernWarStage
     {
         /// A boat is made as big as a land vehicle, and then this much bigger. What it carries is packed close: this much smaller.
         public const float BoatSize = 2.1f, Packed = 0.56f;
-        const int Tub = 4, Cutter = 5, Longboat = 6, Barge = 7;
+        const int Tub = 20, Cutter = 21, Longboat = 22, Barge = 23;
 
         static float BoatLong(int body) => body switch { Tub => 5.1f, Cutter => 5.9f, Longboat => 6.5f, _ => 5.4f };
         /// Whether its end is cut off flat there (t: 0 behind, 1 in front).
-        static bool Blunt(int body, float t) => body == Barge || body == Cutter && t < 0.5f;
+        static bool Blunt(int body, float t) => body == Barge || body == Cutter && t < 0.5f || body == Twin || body == Raft;
 
         static Cut BoatAt(int body, float t)
         {
@@ -34,7 +34,7 @@ namespace Spork.ModernWarStage
         }
 
         /// Armor sits on a boat's side above the water, not as far down as on land.
-        static float Down(Shape s, float round) => s.body < Tub ? round : Mathf.Sign(round) * Mathf.LerpUnclamped(63f, 92f, (Mathf.Abs(round) - 88f) / 50f);
+        static float Down(Shape s, float round) => s.body < Tub || s.Patched ? round : Mathf.Sign(round) * Mathf.LerpUnclamped(63f, 92f, (Mathf.Abs(round) - 88f) / 50f);
 
         /// Where the deck ends, all the way round: v from 0 to 1.
         static Vector3 Rim(Shape s, float v, float off = 0f)
@@ -56,22 +56,25 @@ namespace Spork.ModernWarStage
             int body = s.body, fine = body == Ark ? 72 : 34, round = body == Ark ? 120 : 60;
             float At(float v) => body == Ark ? Ends(v) : v;
             Color main = d.main, low = Color.Lerp(d.second, Dark, 0.12f), deck = Color.Lerp(Pale, Cream, 0.32f);
+
             w.Of(Craft.Kind.Wood, deck).Skin(14, fine, (u, v) => s.On(At(v), Mathf.Lerp(-52f, 52f, u)), v => s.Core(At(v)));
             foreach (float a in new[] { 1f, -1f }) w.Of(Craft.Kind.Painted, main).Skin(10, fine, (u, v) => s.On(At(v), a * Mathf.Lerp(50f, 91f, u)), v => s.Core(At(v)));
-            w.Of(Craft.Kind.Wood, low).Skin(24, fine, (u, v) => s.On(At(v), Mathf.Lerp(91f, 269f, u)), v => s.Core(At(v)));
+            bool floats = body == Twin || body == Raft;
+            if (floats) Floats(w, d, s); else w.Of(Craft.Kind.Painted, main).Skin(24, fine, (u, v) => s.On(At(v), Mathf.Lerp(91f, 269f, u)), v => s.Core(At(v)));
+
             foreach (float t in new[] { 0f, 1f })
             {
-                if (!Blunt(body, t)) continue;
+                if (!Blunt(body, t) || floats) continue;
                 const int n = 28;
                 var rim = new Vector3[n];
                 for (int i = 0; i < n; i++) rim[i] = s.On(t, i * 360f / n);
-                w.Of(Craft.Kind.Wood, Color.Lerp(low, Pale, 0.3f)).Flat(s.Core(0.5f), rim);
+                w.Of(Craft.Kind.Painted, main).Flat(s.Core(0.5f), rim);
                 w.Of(Craft.Kind.Iron, Brass);
                 Plate(w, s, t == 0f ? 0f : 0.965f, t == 0f ? 0.035f : 1f, 48f, 312f, 0.035f);
             }
 
             // The wall round the deck, with a rail of brass on it.
-            var wall = body == Barge ? Color.Lerp(d.second, Pale, 0.35f) : Color.Lerp(main, Cream, 0.72f);
+            var wall = body == Raft ? main : body == Barge ? Color.Lerp(d.second, Pale, 0.35f) : Color.Lerp(main, Cream, 0.72f);
             Vector3 Away(float v) { var p = Rim(s, v); return p + (p - s.Core(0.5f)) * 9f; }
             w.Of(Craft.Kind.Painted, wall).Skin(1, round, (u, v) => Rim(s, v) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), v => s.Core(0.5f));
             w.Skin(1, round, (u, v) => Rim(s, v, -0.05f) + Vector3.up * Mathf.Lerp(-0.06f, Bulwark, u), Away);
@@ -85,6 +88,7 @@ namespace Spork.ModernWarStage
             // A belt at the water, and hoops.
             foreach (float a in new[] { 1f, -1f })
             {
+                if (floats) break;
                 w.Of(Craft.Kind.Iron, body == Barge ? Iron : Brass);
                 if (body == Ark) Line(w, 48, x => s.On(Ends(x), 91f * a), 0.05f, -1f, 7); else Plate(w, s, 0.015f, 0.985f, 85f * a, 90f * a, 0.035f);
                 foreach (float t in new[] { 0.2f, 0.5f, 0.8f }) Plate(w, s, t - 0.01f, t + 0.01f, 54f * a, 128f * a, 0.03f);
@@ -92,24 +96,16 @@ namespace Spork.ModernWarStage
                 if (body == Ark) Line(w, 48, x => s.On(Ends(x), 56f * a), 0.035f, -1f, 6); else Plate(w, s, 0.02f, 0.98f, 53f * a, 58f * a, 0.03f);
             }
 
-            // Round windows, that are lit at night.
-            foreach (float a in new[] { 76f, -76f })
-                foreach (float t in new[] { 0.28f, 0.42f, 0.58f, 0.7f })
-                {
-                    w.at = Stand(s, t, a) * Matrix4x4.Scale(Vector3.one * 0.72f);
-                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.03f, 0f), 12, (0f, 0.17f), (0.07f, 0.165f), (0.09f, 0.12f));
-                    w.Of(Craft.Kind.Painted, Lit, true).Round(V(0f, 0.045f, 0f), 12, (0f, 0.125f), (0.025f, 0.11f));
-                    w.at = Matrix4x4.identity;
-                }
-
             // The bow (and what the longboat has at both ends).
             foreach (float t in new[] { 0f, 1f })
             {
                 if (Blunt(body, t)) continue;
                 float way = t * 2f - 1f;
                 w.Of(Craft.Kind.Wood, Color.Lerp(low, Pale, 0.45f));
+
                 Vector3 foot = s.On(t, 180f) + V(0f, 0.02f, 0f), top = s.On(t, 0f) + V(0f, Bulwark, 0.04f * way);
                 w.Rod(foot, top, 0.07f, 0.075f, 8);
+
                 if (body != Longboat) { if (t > 0.5f) w.Of(Craft.Kind.Iron, Brass).Ball(top + V(0f, 0.06f, 0f), Vector3.one * 0.12f, 10, 7); continue; }
                 // It rolls up like a snail's house.
                 var p = top;
@@ -146,6 +142,7 @@ namespace Spork.ModernWarStage
 
         static void Middle(Works w, string id, float size, Shape s, Design d)
         {
+            if (id == "roundhouse" || id == "tent") { MiddleMore(w, id, size, s, d); return; }
             float top = s.On(0.5f, 0f).y;
             Color main = d.main, trim = Color.Lerp(d.second, Dark, 0.25f);
             switch (id)
@@ -204,7 +201,7 @@ namespace Spork.ModernWarStage
                     // (Somebody looks through a long glass.)
                     w.Of(Craft.Kind.Iron, Copper).Rod(V(0.12f, 2.42f, 0f), V(0.17f, 2.55f, 0.42f), 0.05f, 0.075f, 9);
                     w.Of(Craft.Kind.Reeds, Cream * 0.9f);
-                    foreach (float x in new[] { 1f, -1f })
+                    if (!one) foreach (float x in new[] { 1f, -1f })
                     {
                         Vector3 a = V(x * s.Wide(0.42f) * 0.85f, 0.12f, -0.18f), b = V(x * s.Wide(0.42f) * 0.85f, 0.12f, 0.18f), up = V(x * 0.1f, 1.95f, 0f);
                         w.Rod(a, up, 0.016f, -1f, 4); w.Rod(b, up, 0.016f, -1f, 4);
@@ -228,17 +225,19 @@ namespace Spork.ModernWarStage
         /// What stands still of it.
         static void Rig(Works w, Shape s, DesignPart p, Design d)
         {
+            if (RigMore(w, s, p, d)) return;
             Color trim = Color.Lerp(d.second, Dark, 0.25f);
             void Pipe(Vector3 at, float high)
             {
                 w.Of(Craft.Kind.Iron, Copper).Round(at - Vector3.up * 0.06f, 12, (0f, 0.15f), (0.1f, 0.14f), (0.14f, 0.1f), (high, 0.095f), (high + 0.01f, 0.13f), (high + 0.12f, 0.15f), (high + 0.13f, 0.09f));
                 w.Of(Craft.Kind.Painted, Color.Lerp(d.main, Cream, 0.6f)).Round(at + Vector3.up * high * 0.55f, 12, (0f, 0.09f), (0.005f, 0.11f), (0.12f, 0.11f), (0.125f, 0.09f));
             }
-            foreach (float side in new[] { 1f, -1f })
+            // (A mast stands on both its legs.)
+            foreach (float side in p.id == "sails" ? Both : Sides)
                 switch (p.id)
                 {
                     case "oars":
-                        foreach (float t in Rowers) w.Of(Craft.Kind.Iron, Brass).Ball(s.On(t, 52f * side) + Vector3.up * (Bulwark + 0.03f), Vector3.one * 0.075f, 8, 6);
+                        foreach (float t in Some(Rowers)) w.Of(Craft.Kind.Iron, Brass).Ball(s.On(t, 52f * side) + Vector3.up * (Bulwark + 0.03f), Vector3.one * 0.075f, 8, 6);
                         break;
                     case "paddles":
                     {
@@ -257,7 +256,8 @@ namespace Spork.ModernWarStage
                         }
                         w.Of(Craft.Kind.Iron, Brass);
                         for (int i = 0; i < 16; i++) w.Rod(Arc(Mathf.Lerp(-1.6f, 1.6f, i / 16f), side * half, r), Arc(Mathf.Lerp(-1.6f, 1.6f, (i + 1f) / 16f), side * half, r), 0.035f, -1f, 5);
-                        w.Rod(V(side * s.Wide(PaddleAt) * 0.8f, hub.y, hub.z), hub + V(side * (half + 0.05f), 0f, 0f), 0.08f, -1f, 8);
+                        w.Rod(one ? hub : V(side * s.Wide(PaddleAt) * 0.8f, hub.y, hub.z), hub + V(side * (half + 0.05f), 0f, 0f), 0.08f, -1f, 8);
+                        if (one) break;
                         Pipe(Funnel(s, p, side), 0.7f);
                         break;
                     }
@@ -269,7 +269,7 @@ namespace Spork.ModernWarStage
                         var top = V(0f, foot.y + 3.35f * k, -0.12f);
                         w.Of(Craft.Kind.Wood, trim).Rod(foot, top, 0.085f, 0.055f, 9);
                         w.Of(Craft.Kind.Iron, Brass).Round(foot - Vector3.up * 0.03f, 10, (0f, 0.15f), (0.09f, 0.13f));
-                        w.Of(Craft.Kind.Reeds, Cream * 0.85f).Rod(top - V(0f, 0.08f, 0f), s.On(side > 0f ? 0.94f : 0.06f, 0f) + Vector3.up * Bulwark, 0.016f, -1f, 4);
+                        if (!one) w.Of(Craft.Kind.Reeds, Cream * 0.85f).Rod(top - V(0f, 0.08f, 0f), s.On(side > 0f ? 0.94f : 0.06f, 0f) + Vector3.up * Bulwark, 0.016f, -1f, 4);
                         if (side < 0f) break;
                         w.Of(Craft.Kind.Iron, Brass).Ball(top, Vector3.one * 0.11f, 9, 6);
                         float low = foot.y + 1.05f * k, high = foot.y + 2.85f * k, wide = 1.5f * k;
@@ -290,6 +290,7 @@ namespace Spork.ModernWarStage
                         // Copper pipes along the stern lead to them.
                         float r = 0.34f * p.size;
                         Vector3 hub = Screw(s, p, side);
+                        if (one) { w.Of(Craft.Kind.Iron, Copper).Rod(hub + V(0f, 0f, 0.6f), hub, 0.1f, 0.08f, 9); w.Of(Craft.Kind.Iron, Brass).Ball(hub + V(0f, 0f, 0.6f), Vector3.one * 0.11f, 9, 6); break; }
                         w.Of(Craft.Kind.Iron, Copper).Rod(s.On(0.2f, 100f * side), hub, 0.09f, 0.075f, 9);
                         w.Of(Craft.Kind.Iron, Brass).Rod(V(hub.x, hub.y + r * 0.9f, hub.z + 0.05f), V(hub.x * 0.9f, s.On(0.03f, 0f).y, hub.z + 0.3f), 0.04f, -1f, 6);
                         Pipe(Funnel(s, p, side), 0.85f);
@@ -302,11 +303,32 @@ namespace Spork.ModernWarStage
 
         void Drives(string key, Shape s, DesignPart p, Design d, bool apart)
         {
-            Color wood = Color.Lerp(d.second, Pale, 0.5f);
-            var one = Mesh(key + "drive", w =>
+            if (p.id == "boat-jets" || p.id == "boat-rocket" || p.id == "sails") return;
+            var mesh = Mesh(key + "drive" + p.id, w => Driven(w, p, d));
+            if (p.id == "boat-fan") { Add(FanHub(s, p.size), 1f, 0f); return; }
+            if (p.id == "sternwheel") { Add(SternHub(s, p.size), 1f, 0f); return; }
+            foreach (float side in new[] { 1f, -1f })
             {
+                if (p.id == "paddles") Add(PaddleHub(s, p, side), side, 0f);
+                else if (p.id == "screws") Add(Screw(s, p, side), side, 0f);
+                else for (int i = 0; i < Rowers.Length; i++) Add(s.On(Rowers[i], 52f * side) + Vector3.up * (Bulwark + 0.05f), side, i * 0.05f);
+            }
+            void Add(Vector3 at, float side, float turn)
+            {
+                var t = Put(p.id, mesh, at, hull);
+                movers.Add(new Mover { t = t, id = p.id, side = side, turn = turn, rest = at });
+                if (apart) models.Add((p, t));
+            }
+        }
+
+        /// What of it moves, round its own middle; for the right side.
+        static void Driven(Works w, DesignPart p, Design d)
+        {
+            Color wood = Color.Lerp(d.second, Pale, 0.5f);
                 switch (p.id)
                 {
+                    case "boat-fan": Airscrew(w, 0.9f * p.size, 5, d); break;
+                    case "sternwheel": SternWheel(w, p.size, d); break;
                     case "oars":
                         // (It goes out to the right, and turns round the wall.)
                         w.Of(Craft.Kind.Wood, wood).Rod(V(-0.42f, 0.2f, 0f), V(1.15f * p.size, -0.52f, 0f), 0.035f, 0.03f, 6);
@@ -351,27 +373,13 @@ namespace Spork.ModernWarStage
                         break;
                     }
                 }
-            });
-            if (p.id == "sails") return;
-            foreach (float side in new[] { 1f, -1f })
-            {
-                if (p.id == "paddles") Add(PaddleHub(s, p, side), side, 0f);
-                else if (p.id == "screws") Add(Screw(s, p, side), side, 0f);
-                else for (int i = 0; i < Rowers.Length; i++) Add(s.On(Rowers[i], 52f * side) + Vector3.up * (Bulwark + 0.05f), side, i * 0.05f);
-            }
-            void Add(Vector3 at, float side, float turn)
-            {
-                var t = Put(p.id, one, at, hull);
-                movers.Add(new Mover { t = t, side = side, turn = turn, rest = at });
-                if (apart) models.Add((p, t));
-            }
         }
 
         /// A boat has come further: the oars pull, the wheels turn. (Metres as big as it is made.)
         void Sail()
         {
             foreach (var m in movers)
-                switch (way)
+                switch (m.stand != null ? "" : m.id)
                 {
                     case "oars":
                     {
@@ -380,6 +388,8 @@ namespace Spork.ModernWarStage
                         m.t.localRotation = Quaternion.Euler(0f, m.side > 0f ? 0f : 180f, 0f) * Quaternion.Euler(0f, Mathf.Cos(k) * 24f * m.side * on, 6f - Mathf.Sin(k) * 11f * on);
                         break;
                     }
+                    case "boat-fan": m.t.localRotation = Quaternion.Euler(0f, 0f, gone * 300f); break;
+                    case "sternwheel":
                     case "paddles": m.t.localRotation = Quaternion.Euler(gone / 0.6f * Mathf.Rad2Deg, 0f, 0f); break;
                     case "screws": m.t.localRotation = Quaternion.Euler(0f, 0f, gone * 260f * m.side); break;
                 }
@@ -387,6 +397,11 @@ namespace Spork.ModernWarStage
 
         /// The place of one it carries, in the world; and how many places there are.
         public int Seats => design.Numbers().carries;
-        public Vector3 SeatAt(int which) => hull.TransformPoint(Seat(shape, which, Seats));
+        public Vector3 SeatAt(int which)
+        {
+            var at = Seat(shape, which, Seats);
+            var deck = design.Carrier;
+            return hull.TransformPoint(deck != null && deck.free ? Moved(shape, design, deck).MultiplyPoint3x4(at) : at);
+        }
     }
 }

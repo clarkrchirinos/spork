@@ -2,7 +2,7 @@
 
 From `specs/modern-war-stage.md`. ("5. Boats and ferries, and the first city won by force; losing and the mornings.")
 
-**Boats are vehicles, too.** `Design.kind` (0 land, 1 boat), parts of their own (`DesignParts.Boats`: four hulls, four ways of moving, six weapons,
+**Boats are vehicles, too.** `Design.kind` (0 land, 1 boat), parts of their own (`DesignParts.Boats`: four hulls (eight since [more-hulls.md](more-hulls.md)), four ways of moving, six weapons,
 four kinds of armor, four things amidships, charms). `VehicleBody` draws them out of the same formula as the land vehicles (hull in
 `BoatBody.cs`). Whoever wins a weapon or armor for the land has it for boats as well. The same maker, with its own book of six.
 

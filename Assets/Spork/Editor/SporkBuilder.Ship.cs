@@ -56,14 +56,14 @@ namespace Spork.EditorTools
                 DesignParts.AllOpen = true;
                 var sea = g.fleet.ways.Afloat(g.world.Yours.at + Vector3.right * 330f);
                 var colours = new[] { g.Colour, new Color(0.93f, 0.4f, 0.32f), new Color(0.98f, 0.75f, 0.25f), new Color(0.5f, 0.45f, 0.85f) };
-                string[] sails = { "ship-fans", "ship-leaves", "ship-ring", "ship-moons" }, engines = { "ship-kettles", "ship-bells", "ship-pipes", "ship-wheels" }, towers = { "ship-lookout", "ship-dome", "ship-light", "ship-tree" };
+                string[] sails = { "ship-fans", "ship-leaves", "ship-ring", "ship-moons" }, engines = { "ship-kettles", "ship-rockets", "ship-pipes", "ship-wheels" }, towers = { "ship-lookout", "ship-dome", "ship-light", "ship-tree" };
                 for (int sheet = 0; sheet < 2; sheet++)
                 {
                     var made = new List<VehicleBody>();
                     for (int i = 0; i < 4; i++)
                     {
                         var d = ShipOf(i, colours[(i + sheet) % 4], sails[(i + sheet) % 4], engines[(i + sheet) % 4], towers[(i + sheet) % 4]);
-                        d.Put("ship-eyes", 0.88f, 62f);
+                        d.Put("ship-lantern", 0.88f, 62f);
                         var v = new GameObject("ship").AddComponent<VehicleBody>();
                         v.transform.SetPositionAndRotation(sea + new Vector3((i % 2 - 0.5f) * 30f, 2f, (i / 2 - 0.5f) * -34f), Quaternion.Euler(0f, 218f, 0f));
                         v.Build(d);
@@ -198,7 +198,7 @@ namespace Spork.EditorTools
         public static void EndingFirst() => EndingPictures(0, 2);
         public static void EndingLast() => EndingPictures(3, 5);
         /// Another island and quite another ship.
-        public static void EndingOther() => EndingPictures(0, 5, 78731, "ending-other-", ShipOf(2, new Color(0.95f, 0.72f, 0.25f), "ship-moons", "ship-wheels", "ship-tree", "ship-eyes"));
+        public static void EndingOther() => EndingPictures(0, 5, 78731, "ending-other-", ShipOf(2, new Color(0.95f, 0.72f, 0.25f), "ship-moons", "ship-wheels", "ship-tree", "ship-lantern"));
         public static void RenderEnding() { EndingFirst(); EndingLast(); }
 
         // ---------- Checks ----------
@@ -217,17 +217,19 @@ namespace Spork.EditorTools
                     DesignNumbers N(DesignPartDef p) => slot == PartSlot.Body ? ShipOf(System.Array.IndexOf(DesignParts.Arks, p), Color.cyan, "ship-fans", "ship-kettles", "ship-lookout").Numbers() : With(p.id).Numbers();
                     Design With(string id) { var d = ShipOf(0, Color.cyan, "ship-fans", "ship-kettles", "ship-lookout"); d.Put(id); return d; }
                     bool Worse(DesignNumbers a, DesignNumbers b) => Enumerable.Range(0, 5).All(i => a.Bar(i) <= b.Bar(i) + 0.0001f);
-                    Say(all.Count == 4 && all.Count(p => p.start) == 1 && !all.Any(a => all.Any(b => a != b && Worse(N(a), N(b)))), $"{slot}: four, one of them yours from the start, and none is only worse than another");
+                    var poor = all.Where(a => all.Any(b => a != b && Worse(N(a), N(b)))).ToList();
+                    int yours = slot == PartSlot.Body ? 5 : slot == PartSlot.Moves ? 6 : 3;
+                    Say(all.Count == yours + 3 && all.Count(p => p.start) == yours && poor.Count == 0, $"{slot}: {all.Count}, {yours} of them yours from the start, and none is only worse than another {string.Join(", ", poor.Select(p => p.name))}");
                 }
                 Say(DesignParts.Brought.Length == 12 && DesignParts.Brought.Distinct().Count() == 12 && DesignParts.Brought.All(id => DesignParts.Of(id) is DesignPartDef d && !d.start) && DesignParts.Ships.Count(p => !p.start) == 12, "each of the twelve peoples brings one part, and those are all that you don't have");
                 var starter = Design.ShipStarter(Color.red);
                 Say(starter.Missing() == null && starter.Ship && starter.parts.All(p => p.Def.start), $"the {starter.name} flies with what you have yourself");
-                Say(new Design { kind = 3 }.Missing() is string need && need.Contains("sails") && need.Contains("engine") && need.Contains("tower"), "an empty hull needs " + new Design { kind = 3 }.Missing());
+                Say(new Design { kind = 3 }.Missing() == "an engine", "an empty hull needs only " + new Design { kind = 3 }.Missing());
 
                 var v = new GameObject("try").AddComponent<VehicleBody>();
                 int built = 0, off = 0, most = 0;
                 var times = new List<double>();
-                for (int hull = 0; hull < 4; hull++)
+                for (int hull = 0; hull < DesignParts.Arks.Length; hull++)
                     foreach (var p in DesignParts.Ships.Where(p => p.slot != PartSlot.Body))
                     {
                         var d = ShipOf(hull, Color.cyan, "ship-fans", "ship-kettles", "ship-lookout");
@@ -334,7 +336,7 @@ namespace Spork.EditorTools
                 Say(!g.data.modern.designed && g.yard.Button == "Build the ship" && g.hud.events.Last.Contains("still needs"), g.hud.events.Last);
                 g.hud.shipButton.onClick.Invoke();
                 g.maker.Put(DesignParts.Of("ship-pod"));
-                g.maker.Put(DesignParts.Of("ship-bells"));
+                g.maker.Put(DesignParts.Of("ship-rockets"));
                 g.maker.Finish();
                 Pass(g, 5f);
                 Say(g.data.modern.designed && g.data.modern.built is > 0.05f and < 0.9f && g.yard.ship.gameObject.activeSelf && g.yard.Button == null, $"it is being built: {g.data.modern.built:P0}, {g.hud.goals.Way}");
@@ -499,7 +501,7 @@ namespace Spork.EditorTools
                 Debug.Log(ShipCheck + "ending: the card says: " + g.ending.Summary.Replace("\n", " | "));
                 g.ending.goOnButton.onClick.Invoke();
                 Pass(g, 1f);
-                Say(!g.Flying && g.yard == null && !g.data.modern.yard && g.data.modern.ships.Count == 0 && Object.FindObjectsByType<Shipyard>(FindObjectsSortMode.None).Length == 0, "afterwards the game goes on as if nothing had been");
+                Say(!g.Flying && g.yard == null && !g.data.modern.yard && g.data.modern.ships.Count == 0 && Object.FindObjectsByType<Shipyard>().Length == 0, "afterwards the game goes on as if nothing had been");
                 ModernWarGame.lifts = true;
                 g = OpenModernStage(2, false);
                 Say(g.Flying && !ModernWarGame.lifts, "from the stages before it opens this one with the ending");

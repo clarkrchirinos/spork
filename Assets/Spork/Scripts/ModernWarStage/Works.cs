@@ -24,7 +24,112 @@ namespace Spork.ModernWarStage
 
         /// Where the next pieces go.
         public Matrix4x4 at { get => place; set { place = value; turned = value.inverse.transpose; } }
-        Matrix4x4 place = Matrix4x4.identity, turned = Matrix4x4.identity;
+        Matrix4x4 place = Matrix4x4.identity, turned = Matrix4x4.identity, whole = Matrix4x4.identity, wholeTurned = Matrix4x4.identity;
+        /// Where all of it goes, whatever at says: something that is drawn in one place can be put in another.
+        public Matrix4x4 under { get => whole; set { whole = value; wholeTurned = value.inverse.transpose; } }
+
+        /// Its panels: each begins at that corner and goes on to the next one. A panel is all that is drawn in one go in one colour. What
+        /// number it has, and on which side of a pair it is (0: there is no pair), is only known when Mark was told.
+        public readonly List<(int vert, int number, int side)> panels = new List<(int, int, int)>();
+        void Panel() { if (panels.Count == 0 || panels[panels.Count - 1].vert < verts.Count) panels.Add((verts.Count, -1, 0)); }
+        /// Numbers the panels between these corners, beginning with first (repeat: only so many numbers, again and again), and gives those another
+        /// colour that have one of their own.
+        public void Mark(int from, int to, int first, int side, int repeat = 0, System.Func<int, Color?> dye = null)
+        {
+            int n = 0;
+            for (int i = 0; i < panels.Count; i++)
+            {
+                int a = panels[i].vert, b = Mathf.Min(to, i + 1 < panels.Count ? panels[i + 1].vert : verts.Count);
+                if (a < from || a >= to) continue;
+                int number = first + (repeat > 0 ? n % repeat : n);
+                n++;
+                panels[i] = (a, number, side);
+                if (!(dye?.Invoke(number) is Color c)) continue;
+                c = Seen(c);
+                for (int k = a; k < b; k++) colours[k] = new Color(c.r, c.g, c.b, colours[k].a);
+            }
+        }
+        /// A colour as corners have it.
+        public static Color Seen(Color c) { Ready(); return linear.Value ? c.linear : c; }
+
+        /// How much there is by now.
+        public (int vert, int tri) Here => (verts.Count, tris.Count);
+        /// What was drawn since then goes to the other side (x), as in a mirror.
+        public void Flip((int vert, int tri) from)
+        {
+            for (int i = from.vert; i < verts.Count; i++) { var p = verts[i]; p.x = -p.x; verts[i] = p; var n = normals[i]; n.x = -n.x; normals[i] = n; }
+            for (int i = from.tri; i < tris.Count; i += 3) (tris[i + 1], tris[i + 2]) = (tris[i + 2], tris[i + 1]);
+        }
+        /// What was drawn since then is on the other side, too.
+        public void Twin((int vert, int tri) from)
+        {
+            var to = Here;
+            for (int i = 0, n = panels.Count; i < n; i++) if (panels[i].vert >= from.vert && panels[i].vert < to.vert) panels.Add((panels[i].vert + to.vert - from.vert, panels[i].number, panels[i].side));
+            for (int i = from.vert; i < to.vert; i++) { verts.Add(verts[i]); normals.Add(normals[i]); colours.Add(colours[i]); kinds.Add(kinds[i]); }
+            for (int i = from.tri; i < to.tri; i++) tris.Add(tris[i] + to.vert - from.vert);
+            Flip(to);
+        }
+        /// What was drawn since then is bent: each corner goes where this says.
+        public void Bend((int vert, int tri) from, System.Func<Vector3, Vector3> to)
+        {
+            const float e = 0.02f;
+            for (int i = from.vert; i < verts.Count; i++)
+            {
+                var p = verts[i];
+                var q = to(p);
+                // (The way out leans with it.)
+                Vector3 x = to(p + Vector3.right * e) - to(p - Vector3.right * e), z = to(p + Vector3.forward * e) - to(p - Vector3.forward * e), n = normals[i];
+                verts[i] = q;
+                normals[i] = new Vector3(n.x - n.y * x.y / (2f * e), n.y, n.z - n.y * z.y / (2f * e)).normalized;
+            }
+        }
+        /// What was drawn since then goes somewhere else, whole.
+        public void Shift((int vert, int tri) from, Matrix4x4 to)
+        {
+            var turn = to.inverse.transpose;
+            for (int i = from.vert; i < verts.Count; i++)
+            {
+                Vector3 p = verts[i], n = normals[i];
+                verts[i] = new Vector3(to.m00 * p.x + to.m01 * p.y + to.m02 * p.z + to.m03, to.m10 * p.x + to.m11 * p.y + to.m12 * p.z + to.m13, to.m20 * p.x + to.m21 * p.y + to.m22 * p.z + to.m23);
+                normals[i] = new Vector3(turn.m00 * n.x + turn.m01 * n.y + turn.m02 * n.z, turn.m10 * n.x + turn.m11 * n.y + turn.m12 * n.z, turn.m20 * n.x + turn.m21 * n.y + turn.m22 * n.z).normalized;
+            }
+        }
+        /// Everything that was drawn there, too. (With these colours in the place of those.)
+        public void Add(Works other, Color[] those = null, Color[] these = null)
+        {
+            int k = verts.Count;
+            if (panels.Count > 0 && panels[panels.Count - 1].vert == k) panels.RemoveAt(panels.Count - 1);
+            foreach (var (v, number, side) in other.panels) if (v < other.verts.Count) panels.Add((k + v, number, side));
+            verts.AddRange(other.verts); normals.AddRange(other.normals); kinds.AddRange(other.kinds);
+            if (those == null) colours.AddRange(other.colours);
+            else
+            {
+                // (Most corners have the colour of the one before.)
+                Color last = default, now = default;
+                bool any = false;
+                foreach (var c in other.colours)
+                {
+                    if (!any || c.r != last.r || c.g != last.g || c.b != last.b || c.a != last.a)
+                    {
+                        (last, now, any) = (c, c, true);
+                        for (int i = 0; i < those.Length; i++) if (Mathf.Abs(those[i].r - c.r) + Mathf.Abs(those[i].g - c.g) + Mathf.Abs(those[i].b - c.b) < 1e-4f) { now = these[i]; now.a = c.a; break; }
+                    }
+                    colours.Add(now);
+                }
+            }
+            foreach (int t in other.tris) tris.Add(k + t);
+            foreach (var (v, t) in other.parts) parts.Add((k + v, tris.Count - other.tris.Count + t));
+        }
+        /// All its corners.
+        public Vector3[] Points() => verts.ToArray();
+        /// How much room it takes.
+        public Bounds Room()
+        {
+            if (verts.Count == 0) return new Bounds();
+            var b = new Bounds(verts[0], Vector3.zero);
+            foreach (var p in verts) b.Encapsulate(p);
+            return b;
+        }
         /// What the next pieces are made of, their colour, and whether they shine at night (windows, lamps).
         public Craft.Kind kind;
         public Color colour = Color.white;
@@ -36,9 +141,12 @@ namespace Spork.ModernWarStage
         public Works Of(Craft.Kind k, Color c, bool shines = false)
         {
             (kind, colour, lamp) = (k, c, shines);
+            Panel();
             if (parts.Count == 0 || parts[parts.Count - 1].tri < tris.Count) parts.Add((verts.Count, tris.Count));
             return this;
         }
+        /// The colour that a corner has that is drawn now.
+        public Color Now { get { Ready(); var c = linear.Value ? colour.linear : colour; c.a = lamp ? late : 1f; return c; } }
         readonly List<(int vert, int tri)> parts = new List<(int, int)>();
 
         static bool? linear;
@@ -47,8 +155,8 @@ namespace Spork.ModernWarStage
 
         int Point(Vector3 p, Vector3 n, float wave = 0f, Vector2 on = default)
         {
-            verts.Add(place.MultiplyPoint3x4(p));
-            normals.Add(turned.MultiplyVector(n).normalized);
+            verts.Add(whole.MultiplyPoint3x4(place.MultiplyPoint3x4(p)));
+            normals.Add(wholeTurned.MultiplyVector(turned.MultiplyVector(n)).normalized);
             linear ??= QualitySettings.activeColorSpace == ColorSpace.Linear;
             var c = linear.Value ? colour.linear : colour;
             c.a = lamp ? late : 1f;

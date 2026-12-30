@@ -80,14 +80,14 @@ namespace Spork.EditorTools
                     Say(all.Count >= 4 && !all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.work <= b.work && a.hit / Mathf.Max(0.01f, a.every) >= b.hit / Mathf.Max(0.01f, b.every))), $"{all.Count} of {slot}, none is the best at everything");
                 }
                 int start = DesignParts.Boats.Count(p => p.start);
-                Say(DesignParts.Boats.Length >= 20 && start * 2 >= DesignParts.Boats.Length - 2 && DesignParts.Boats.Where(p => !p.start && DesignParts.Offered(p)).All(p => DesignParts.Won.Contains(DesignParts.WonBy(p))), $"{start} of {DesignParts.Boats.Length} parts are there from the start, all others can be won");
+                Say(DesignParts.Boats.Length >= 20 && start * 2 >= DesignParts.Boats.Length - 2 && DesignParts.Boats.Where(p => !p.start).All(p => DesignParts.Won.Contains(DesignParts.WonBy(p))), $"{start} of {DesignParts.Boats.Length} parts are there from the start, all others can be won");
                 var book = Design.BoatStarters(Color.red);
                 Say(book.All(d => d.Missing() == null && d.Boat && d.parts.All(p => p.Def.start)) && book[0].Numbers().carries == 3, $"the {book.Count()} boats in the book can be built at once, and the {book[0].name} carries {book[0].Numbers().carries}");
                 var v = new GameObject("try").AddComponent<VehicleBody>();
                 int built = 0, off = 0;
                 var times = new List<double>();
                 v.Build(Boat(0, "oars", "boat-thrower"), true);
-                for (int hull = 0; hull < 4; hull++)
+                for (int hull = 0; hull < DesignParts.Hulls.Length; hull++)
                     foreach (var p in DesignParts.Boats)
                     {
                         if (p.slot == PartSlot.Body) continue;
@@ -123,10 +123,11 @@ namespace Spork.EditorTools
                 var m = g.maker;
                 g.Step(0.05f);
                 Say(m.IsOpen && m.Design.Boat && m.Design.name == book[0].name, $"the maker opens with the {m.Design.name}");
-                Say(!m.Put(DesignParts.Of("cutter")), "there is only one hull");
+                Say(m.Put(DesignParts.Of("cutter")) && m.Design.body == 1, "another hull can be chosen");
+                m.Undo();
                 m.Put(DesignParts.Of("sails"));
                 m.Put(DesignParts.Of("boat-rattler"));
-                Say(m.Design.body == 0 && m.Design.In(PartSlot.Moves).id == "sails" && m.Design.In(PartSlot.Weapon).id == "boat-rattler", "sails and a rattler");
+                Say(m.Design.body == 0 && m.Design.parts.Any(p => p.id == "sails") && m.Design.In(PartSlot.Weapon).id == "boat-rattler", "sails and a rattler");
                 Say(!m.Put(DesignParts.Of("screws")), "a part that isn't won yet stays on the shelf");
                 m.Surprise();
                 Say(m.Design.Boat && m.Design.Missing() == null, "a surprise is a boat, too");
@@ -585,7 +586,7 @@ namespace Spork.EditorTools
                 g.hud.canvas.enabled = false;
                 var sea = g.fleet.ways.Afloat(g.world.Yours.at + Vector3.right * 330f);
                 var colours = new[] { g.Colour, new Color(0.93f, 0.4f, 0.32f), new Color(0.98f, 0.75f, 0.25f), new Color(0.5f, 0.45f, 0.85f) };
-                string[] move = { "oars", "sails", "paddles", "screws" }, arm = { "boat-thrower", "boat-rattler", "boat-ram", "boat-net", "boat-horn", "boat-gifts" }, deck = { "ferry", "cart", "cabin", "nest" }, armour = { "boat-planks", "boat-scales", "boat-iron", "boat-quills" }, charm = { "boat-eyes", "boat-horns", "boat-lantern", "boat-shell", "boat-pennant" };
+                string[] move = { "oars", "sails", "paddles", "screws" }, arm = { "boat-thrower", "boat-rattler", "boat-ram", "boat-net", "boat-horn", "boat-gifts" }, deck = { "ferry", "cart", "cabin", "nest" }, armour = { "boat-planks", "boat-scales", "boat-iron", "boat-quills" }, charm = { "boat-horns", "boat-lantern", "boat-shell", "boat-pennant" };
                 for (int sheet = 0; sheet < 3; sheet++)
                 {
                     var made = new List<Vehicle>();
@@ -596,7 +597,7 @@ namespace Spork.EditorTools
                         d.Put(arm[(i + sheet * 2) % 6]);
                         d.Put(deck[sheet == 2 ? 0 : (i + sheet) % 4]);
                         if (i % 3 > 0) d.Put(armour[(i + sheet) % 4]);
-                        d.Put(charm[(i + sheet) % 5]);
+                        d.Put(charm[(i + sheet) % charm.Length]);
                         var v = g.fleet.Add(d, sea + new Vector3((i % 4 - 1.5f) * 17f, 0f, (i / 4 - 0.5f) * -20f), 205f, 0);
                         v.pace = 0f;
                         made.Add(v);

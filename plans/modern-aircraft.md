@@ -4,7 +4,7 @@ From `specs/modern-war-stage.md`. ("7. Aircraft, and the building maker.")
 
 ## Aircraft (kind 2, next to land vehicles 0 and boats 1)
 
-**Parts** (`DesignParts.cs`): four bodies (a plump one, a dart, a long airship, a round balloon), wings, propellers, tails, weapons (those of the
+**Parts** (`DesignParts.cs`): four bodies (eight since [more-hulls.md](more-hulls.md); a plump one, a dart, a long airship, a round balloon), wings, propellers, tails, weapons (those of the
 land vehicles without the ram) and charms. Bars: Speed, Strength, Damage, Reach, Turning, Price. A body without a balloon needs wings.
 
 **Looks** (`PlaneBody.cs`, part of `VehicleBody`): the hull is one more line in the formula of the bodies, so weapons and charms find their place.

@@ -65,12 +65,12 @@ namespace Spork.EditorTools
                 Say(DesignParts.Won.Distinct().Count() == DesignParts.Won.Length && DesignParts.Won.All(id => DesignParts.Of(id) != null && !DesignParts.Of(id).start), $"{DesignParts.Won.Length} parts are won one after the other");
                 var book = Design.AirStarters(Color.red);
                 Say(book.All(d => d.Missing() == null && d.Air && d.parts.All(p => p.Def.start)), "the three aircraft in the book can be built at once: " + string.Join("; ", book.Select(d => { var n = d.Numbers(); return $"{d.name} {n.speed:0.0} m/s, {n.strength:0} strong, {n.Damage:0.0} damage, turning {n.climb:0.00}, {n.price} shells"; })));
-                Say(Plane(0, "puller", "air-thrower").Missing() == "wings" && Plane(1, "puller", "air-thrower").Missing() == null && Plane(0).Missing() == "wings, a propeller and a weapon", "without a balloon it needs wings: " + Plane(0).Missing());
+                Say(Plane(0, "puller", "air-thrower").Missing() == "wings" && Plane(1, "puller", "air-thrower").Missing() == null && Plane(0).Missing() == "wings, an engine and a weapon", "without a balloon it needs wings: " + Plane(0).Missing());
                 var v = new GameObject("try").AddComponent<VehicleBody>();
                 int built = 0, off = 0;
                 var times = new List<double>();
                 v.Build(Plane(0, "broadwings", "puller", "air-thrower"), true);
-                for (int body = 0; body < 4; body++)
+                for (int body = 0; body < DesignParts.Crafts.Length; body++)
                     foreach (var p in DesignParts.Planes)
                     {
                         if (p.slot == PartSlot.Body) continue;
@@ -111,9 +111,9 @@ namespace Spork.EditorTools
                 var m = g.maker;
                 g.Step(0.05f);
                 Say(m.IsOpen && m.Design.Air && m.Design.name == book[0].name, $"the maker opens with the {m.Design.name}");
-                Say(m.folderButtons.Take(6).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text).SequenceEqual(new[] { "Body", "Wings", "Propellers", "Tail", "Weapon", "Charms" }), "six shelves of its own");
+                Say(m.folderButtons.Take(7).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text).SequenceEqual(new[] { "Blocks", "Wings", "Engines", "Tail", "Weapon", "Windows", "Extras" }), "seven shelves of its own");
                 m.Put(DesignParts.Of("whale")); m.Put(DesignParts.Of("twowings")); m.Put(DesignParts.Of("pushers")); m.Put(DesignParts.Of("air-horn"));
-                Say(m.Design.body == 1 && m.Design.In(PartSlot.Wings).id == "twowings" && m.Design.In(PartSlot.Moves).id == "pushers" && m.Design.In(PartSlot.Weapon).id == "air-horn", "a balloon, double wings, two pushers and a horn");
+                Say(m.Design.body == 1 && m.Design.In(PartSlot.Wings).id == "twowings" && m.Design.parts.Any(p => p.id == "pushers") && m.Design.In(PartSlot.Weapon).id == "air-horn", "a balloon, double wings, two pushers and a horn");
                 Say(!m.Put(DesignParts.Of("feathers")), "a part that isn't won yet stays on the shelf");
                 // A wing is grabbed with the mouse and dragged away.
                 void Mouse(Vector2 at, bool press, bool down) { m.Mouse(at, false, press, down, 0f, Vector2.zero, 0.05f); g.Step(0.05f); }
@@ -398,7 +398,7 @@ namespace Spork.EditorTools
                 g.hud.canvas.enabled = false;
                 var stand = new Vector3(0f, 300f, 0f);
                 var colours = new[] { g.Colour, new Color(0.93f, 0.4f, 0.32f), new Color(0.98f, 0.75f, 0.25f), new Color(0.5f, 0.45f, 0.85f) };
-                string[] wings = { "broadwings", "twowings", "finlets", "feathers" }, move = { "puller", "pushers", "twirlers" }, tail = { "fishtail", "kitetail", "peacock" }, arm = { "air-rattler", "air-thrower", "air-horn", "air-net", "air-gifts", "air-smoke" }, charm = { "air-eyes", "air-horns", "air-lantern", "air-shell", "air-pennant" };
+                string[] wings = { "broadwings", "twowings", "finlets", "feathers" }, move = { "puller", "pushers", "twirlers" }, tail = { "fishtail", "kitetail", "peacock" }, arm = { "air-rattler", "air-thrower", "air-horn", "air-net", "air-gifts", "air-smoke" }, charm = { "air-horns", "air-lantern", "air-shell", "air-pennant" };
                 for (int sheet = 0; sheet < 2; sheet++)
                 {
                     var root = new GameObject("shelf").transform;
@@ -415,7 +415,7 @@ namespace Spork.EditorTools
                         var d = new Design { kind = 2, main = colours[(k + k / 4) % 4], body = i % 4 };
                         if (i % 4 % 2 == 0 || sheet == 1) d.Put(wings[(k / 2 + k / 8) % 4]);
                         d.Put(move[(k + k / 4) % 3]); d.Put(tail[(k + k / 3) % 3]); d.Put(arm[k % 6]);
-                        d.Put(charm[k % 5], 0.86f, 58f);
+                        d.Put(charm[k % charm.Length], 0.86f, 58f);
                         var v = new GameObject("aircraft").AddComponent<VehicleBody>();
                         v.transform.SetParent(root, false);
                         v.Build(d);

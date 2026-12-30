@@ -224,7 +224,7 @@ namespace Spork.ModernWarStage
             v.dusty = puffs.R(1.6f, 2.4f);
             float k = Mathf.InverseLerp(1f, 12f, v.pace), dim = 1f - night * 0.45f;
             var side = Vector3.Cross(Vector3.up, v.Ahead);
-            float half = v.body.shape.len * 0.5f * VehicleBody.BoatSize, wide = v.body.shape.Wide(0.5f) * VehicleBody.BoatSize;
+            float half = v.body.Long_ * 0.5f * VehicleBody.BoatSize, wide = v.body.WideAt(0.5f) * VehicleBody.BoatSize;
             Vector3 On(float along, float across) { var p = v.at + v.Ahead * along + side * across; p.y = 0.12f; return p; }
             foreach (float s in new[] { 1f, -1f })
                 puffs.Add(On(half * 0.78f, s * wide * 0.6f), side * s * (0.7f + k * 1.3f) + Vector3.up * k * 0.8f, puffs.R(0.5f, 0.8f), 0.16f, puffs.R(0.35f, 0.6f), new Color(0.95f, 0.99f, 1f, (0.2f + 0.35f * k) * dim), 1.6f);

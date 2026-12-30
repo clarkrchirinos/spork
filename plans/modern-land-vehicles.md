@@ -2,7 +2,7 @@
 
 From `specs/modern-war-stage.md`. The user tries it afterwards.
 
-**What a vehicle is.** `Design` (body, up to eight parts, two colours, a name), `DesignParts` (four bodies, four ways of moving, four kinds of
+**What a vehicle is.** `Design` (body, up to eight parts, two colours, a name), `DesignParts` (four bodies (eight since [more-hulls.md](more-hulls.md)), four ways of moving, four kinds of
 armour, seven weapons, four engines, five charms; half are there at the start) and its numbers: speed, strength, damage, reach, climbing, price.
 No part is only better. `VehicleBody` draws any of them: a hull bent out of one formula, so that every part finds its place on every body.
 

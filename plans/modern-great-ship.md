@@ -5,17 +5,17 @@ From `specs/modern-war-stage.md`. ("9. The great ship and the ending.")
 ## The great ship is a fourth kind of design (`Design.kind` 3)
 
 So it is made in the same maker (`DesignMaker`), with the same shelves, bars, Undo, Surprise and paint. It has one page, no price and no
-weapon. Six shelves: hull, sails, engine, tower, charms, paint. Four of each, sixteen in all:
+weapon. Six shelves: hull, sails, engine, tower, charms, paint. Four of each, and four more hulls that came later (see [more-hulls.md](more-hulls.md)):
 
 | | Yours from the start | Brought by the twelve |
 |---|---|---|
-| Hull | Ark | Seedpod, Conch, Glasshouse |
+| Hull | Ark, Egg, Drum, Cone, Disc | Seedpod, Conch, Glasshouse |
 | Sails | Fan sails | Leaf sails, Ring sail, Moon sails |
-| Engine | Four kettles | Great bell, Organ pipes, Fire wheels |
+| Engine | Four kettles | Big rockets, Organ pipes, Fire wheels |
 | Tower | Lookout | Glass dome, Lighthouse, Tree house |
 
 Your own four peoples bring the first of each, each of the twelve one more. Bars: Speed, Strength, Distance, Steering, Room. No part is
-only better. It flies once it has sails, an engine and a tower. (`ShipParts.cs` numbers, `ShipBody.cs` models and flames.)
+only better. It flies once it has an engine, or several (see [free-parts.md](free-parts.md)). (`ShipParts.cs` numbers, `ShipBody.cs` models and flames.)
 
 ## The shipyard (`Shipyard.cs`)
 

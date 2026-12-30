@@ -48,8 +48,8 @@ namespace Spork.ModernWarStage
                 if (!v.Boat) continue;
                 if (!trails.TryGetValue(v, out var t)) { if (v.pace < 0.8f) continue; trails[v] = t = new Trail(); }
                 t.there = true;
-                float half = v.body.shape.len * 0.5f * VehicleBody.BoatSize;
-                var now = new Spot { at = v.at - v.Ahead * half * 0.55f, side = Vector3.Cross(Vector3.up, v.Ahead), half = v.body.shape.Wide(0.3f) * VehicleBody.BoatSize * 0.95f, strong = Mathf.InverseLerp(0.8f, 9f, v.pace) };
+                float half = v.body.Long_ * 0.5f * VehicleBody.BoatSize;
+                var now = new Spot { at = v.at - v.Ahead * half * 0.55f, side = Vector3.Cross(Vector3.up, v.Ahead), half = v.body.WideAt(0.3f) * VehicleBody.BoatSize * 0.95f, strong = Mathf.InverseLerp(0.8f, 9f, v.pace) };
                 now.at.y = Over;
                 // (The last one goes along with the boat until it is far enough from the one before.)
                 int n = t.spots.Count;

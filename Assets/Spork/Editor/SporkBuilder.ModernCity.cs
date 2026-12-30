@@ -30,7 +30,7 @@ namespace Spork.EditorTools
                 if (h.pages.Count == 1 && h.pages[0].Missing() != null) h.pages[0] = HouseDesign.Starter((CityKind)h.kind, g.Colour);
         }
 
-        /// Check: every page begins with a plain body, there is one body for land vehicles and one for boats, what everything costs, and
+        /// Check: every page begins with a plain body, there are eight bodies to choose from for everything, what everything costs, and
         /// that an older game gets all this and keeps what its player has made.
         [MenuItem("Spork/Check Plain Designs")]
         public static void CheckPlainDesigns()
@@ -45,17 +45,24 @@ namespace Spork.EditorTools
                 var m = g.data.modern;
                 for (int k = 0; k < 3; k++) Say(m.Book(k).Count == 1 && m.Book(k)[0].parts.Count == 0 && m.Book(k)[0].body == 0, $"the {(k == 0 ? "vehicles" : k == 1 ? "boats" : "aircraft")} begin with one plain {m.Book(k)[0].Body.name}, which still needs {m.Book(k)[0].Missing()}");
                 foreach (var k in HouseDesign.Kinds) Say(m.House(k).pages.Count == 1 && m.House(k).pages[0].parts.Count == 1 && m.House(k).pages[0].Missing() == "a door" && Holds(m.House(k).pages[0]) == null, $"the {k} begins with one plain room. {Holds(m.House(k).pages[0])}");
-                for (int k = 0; k < 2; k++)
+                // (Windows and the like are the same parts in all four makers.)
+                var ids = Enumerable.Range(0, DesignParts.Kinds).SelectMany(k => DesignParts.AllOf(k)).Distinct().Select(p => p.id).ToList();
+                Say(ids.Distinct().Count() == ids.Count, $"each of the {ids.Count} parts has a name of its own");
+                Say(Enumerable.Range(0, DesignParts.Kinds).All(k => DesignParts.BodiesOf(k).Length == 8), "there are eight bodies of each kind");
+                for (int k = 0; k < 3; k++)
                 {
                     g.OpenMaker(0, k);
                     g.Step(0.05f);
                     var maker = g.maker;
                     var shelves = maker.folderButtons.Where(b => b.gameObject.activeSelf).Select(b => b.GetComponentInChildren<UnityEngine.UI.Text>().text).ToList();
-                    Say(maker.Design.parts.Count == 0 && !shelves.Contains("Body") && !shelves.Contains("Hull") && shelves.Contains("Paint"), "in the maker there is no other body to choose: " + string.Join(", ", shelves));
-                    Say(DesignParts.BodiesOf(k).Skip(1).All(b => !maker.Put(b)) && maker.Design.body == 0, "and none can be put on");
-                    bool one = true;
-                    for (int i = 0; i < 20; i++) { maker.Surprise(); one &= maker.Design.body == 0 && maker.Design.Missing() == null; }
-                    Say(one, "a surprise has the same body");
+                    Say(maker.Design.parts.Count == 0 && maker.Design.body == 0 && shelves[0] == "Blocks" && shelves.Contains("Paint"), "the maker opens with the bodies: " + string.Join(", ", shelves));
+                    var have = DesignParts.BodiesOf(k).Where(g.Has).ToList();
+                    Say(have.Count == (k == 2 ? 6 : 8) && have.All(b => maker.Put(b) && maker.Design.Body == b) && DesignParts.BodiesOf(k).Except(have).All(b => !maker.Put(b)), $"{have.Count} can be put on: " + string.Join(", ", have.Select(b => b.name)));
+                    maker.Put(DesignParts.BodiesOf(k)[0]);
+                    var seen = new HashSet<int>();
+                    bool whole = true;
+                    for (int i = 0; i < 60; i++) { maker.Surprise(); seen.Add(maker.Design.body); whole &= maker.Design.Missing() == null; }
+                    Say(whole && seen.Count > 3 && seen.All(b => g.Has(DesignParts.BodiesOf(k)[b])), $"60 surprises have {seen.Count} different bodies");
                     maker.Choose(1);
                     Say(m.Book(k).Count == 2 && maker.Design.parts.Count == 0, "a new page is plain, too");
                     g.Escape();
@@ -78,6 +85,9 @@ namespace Spork.EditorTools
                 for (int k = 0; k < 3; k++) { m.Book(k).Clear(); m.Book(k).AddRange(Design.StartersOf(k, g.Colour)); }
                 m.book[1].main = Color.magenta;
                 m.book.Add(Made("Mine", Color.cyan, 1, "wheels", "ram"));
+                // (From when there were eyes to put on.)
+                foreach (var (k, id) in new[] { (0, "eyes"), (1, "boat-eyes"), (2, "air-eyes") }) m.Book(k)[0].parts.Add(new DesignPart { id = id, along = 0.86f, turn = 44f });
+                m.book[m.book.Count - 1].parts.Add(new DesignPart { id = "eyes", along = 0.86f, turn = 44f });
                 m.houses.Clear();
                 foreach (var k in HouseDesign.Kinds) m.houses.Add(new HouseBook { kind = (int)k, chosen = k == CityKind.Tower ? 1 : 0, pages = { HouseDesign.Starter(k, g.Colour) } });
                 StageHandoff.StoreModern(data, true);
@@ -86,6 +96,8 @@ namespace Spork.EditorTools
                 Say(m.version == ModernSave.Now && Mathf.Abs(m.shells - 8000f) < 200f, $"an older game goes on: 200 shells are {m.shells:0} now");
                 Say(m.book.Count == 2 && m.book[0].main == Color.magenta && m.book[1].name == "Mine" && m.book[1].body == 1 && m.boats.Count == 1 && m.boats[0].parts.Count == 0, "what its player made is still there, and only the untouched pages are gone: " + string.Join(", ", m.book.Concat(m.boats).Select(d => d.name)));
                 Say(m.House(CityKind.Home).pages[0].parts.Count == 1 && m.House(CityKind.Tower).Chosen != null, "and what is being built from stays as it is");
+                Say(m.book.Concat(m.boats).Concat(m.aircraft).All(d => d.parts.All(p => p.Def != null)) && m.book[1].parts.Count == 2, "the eyes that were on old designs are gone, and everything else is still on them");
+                Say(!Enumerable.Range(0, DesignParts.Kinds).SelectMany(k => DesignParts.AllOf(k)).Any(p => p.Model == "eyes"), "there are no eyes on any shelf");
             }
             catch (System.Exception) { fails++; throw; }
             finally { plainBooks = false; Tidy(); Debug.Log(DayCheck + "plain designs check " + (fails == 0 ? "PASSED" : "FAILED x" + fails)); }

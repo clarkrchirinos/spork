@@ -8,7 +8,7 @@ namespace Spork.ModernWarStage
 {
     /// Everything of the modern war stage in a saved game. (The creature, its island and the war before are saved next to it.)
     [Serializable]
-    public class ModernSave
+    public class ModernSave : ISerializationCallbackReceiver
     {
         /// 0: a save of somebody who has never been here.
         public int version;
@@ -57,6 +57,15 @@ namespace Spork.ModernWarStage
         /// together, 2 it is over. (All 0 in games from before there was any of it.)
         public int step, lesson, opening, band;
         public bool looked;
+
+        public void OnBeforeSerialize() { }
+        /// (Who was brought the two bells has the rockets that came instead.)
+        public void OnAfterDeserialize()
+        {
+            int i = parts == null ? -1 : parts.IndexOf(Design.Bells);
+            if (i < 0) return;
+            if (parts.Contains(Design.InsteadOfBells)) parts.RemoveAt(i); else parts[i] = Design.InsteadOfBells;
+        }
 
         public static ModernSave Of(SaveData d) => new ModernSave { version = Now, game = Guid.NewGuid().GetHashCode() | 1, shells = Start + Worth * Mathf.Clamp(d.war != null ? d.war.shells : 0, 0, Purse) };
 

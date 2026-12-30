@@ -9,8 +9,8 @@ namespace Spork.ModernWarStage
     {
         /// How much bigger than it is drawn it is, and how big weapons and charms are on it.
         public const float AirSize = 1.2f, AirArms = 0.72f;
-        const int Bumble = 8, Whale = 9, Dart = 10, Puff = 11;
-        static bool Balloon(int body) => body == Whale || body == Puff;
+        const int Bumble = 40, Whale = 41, Dart = 42, Puff = 43;
+        static bool Balloon(int body) => body == Whale || body == Puff || body == Bunch || body == Delta;
 
         static float PlaneLong(int body) => body switch { Bumble => 3.8f, Whale => 3.1f, Dart => 4.8f, _ => 1.8f };
 
@@ -38,35 +38,32 @@ namespace Spork.ModernWarStage
             int body = s.body;
             Color main = d.main, side = d.second, cream = Color.Lerp(main, Cream, 0.78f);
             w.Of(Craft.Kind.Painted, main).Skin(22, 34, (u, v) => s.On(v, Mathf.Lerp(-104f, 104f, u)), s.Core);
-            w.Of(Craft.Kind.Wood, Color.Lerp(side, Pale, 0.35f)).Skin(16, 34, (u, v) => s.On(v, Mathf.Lerp(104f, 256f, u)), s.Core);
+            w.Of(Craft.Kind.Painted, main).Skin(16, 34, (u, v) => s.On(v, Mathf.Lerp(104f, 256f, u)), s.Core);
             foreach (float t in new[] { 0f, 1f })
             {
                 const int n = 20;
                 var rim = new Vector3[n];
                 for (int i = 0; i < n; i++) rim[i] = s.On(t, i * 360f / n);
-                w.Of(Craft.Kind.Iron, Brass).Flat(s.Core(0.5f), rim);
+                w.Of(body == Crate ? Craft.Kind.Painted : Craft.Kind.Iron, body == Crate ? main : Brass).Flat(s.Core(0.5f), rim);
+                if (body == Crate) { w.Of(Craft.Kind.Iron, Brass); Hoop(w, s, t, 180f, 0.035f); }
             }
             w.Of(Craft.Kind.Iron, Brass);
             foreach (float a in new[] { 1f, -1f }) Plate(w, s, 0.02f, 0.97f, 101f * a, 107f * a, 0.025f);
-            Plate(w, s, body == Dart ? 0.9f : 0.91f, body == Dart ? 0.93f : 0.95f, 0f, 360f, 0.03f);
-            Plate(w, s, 0.02f, 0.045f, 0f, 360f, 0.03f);
+            if (body == Bumble || body == Dart) Plate(w, s, body == Dart ? 0.9f : 0.91f, body == Dart ? 0.93f : 0.95f, 0f, 360f, 0.03f);
+            if (body != Globe) Plate(w, s, 0.02f, 0.045f, 0f, 360f, 0.03f);
             // Bands of cream round it: the plump one looks like a bee, the dart has a stripe down its back.
             w.Of(Craft.Kind.Painted, cream);
-            if (body == Bumble) foreach (float t in new[] { 0.13f, 0.25f }) Plate(w, s, t, t + 0.055f, -100f, 100f, 0.02f);
+            if (body == Globe) foreach (float t in new[] { 0.12f, 0.76f }) Plate(w, s, t, t + 0.08f, -100f, 100f, 0.02f);
+            else if (body == Bumble) foreach (float t in new[] { 0.13f, 0.25f }) Plate(w, s, t, t + 0.055f, -100f, 100f, 0.02f);
             else { Plate(w, s, 0.08f, 0.88f, -9f, 9f, 0.02f); foreach (float a in new[] { 1f, -1f }) Plate(w, s, 0.1f, 0.84f, 62f * a, 72f * a, 0.018f); }
-            // Where the pilot sits: a padded hole with a little window before it.
+            // Where the pilot sits: a padded hole. (A windshield is one of the windows.)
             w.at = Stand(s, body == Dart ? 0.36f : 0.4f, 0f, -0.02f);
             float r = body == Dart ? 0.25f : 0.31f;
             w.Of(Craft.Kind.Painted, Dark).Round(V(0f, 0.02f, 0f), 18, (0f, r), (0.03f, r));
             w.Of(Craft.Kind.Cloth, Color.Lerp(side, Copper, 0.4f));
             for (int i = 0; i < 18; i++) { float a = i * Mathf.PI / 9f, b = (i + 1) * Mathf.PI / 9f; w.Rod(V(Mathf.Sin(a) * r, 0.05f, Mathf.Cos(a) * r), V(Mathf.Sin(b) * r, 0.05f, Mathf.Cos(b) * r), 0.06f, -1f, 7); }
             w.Of(Craft.Kind.Cloth, Color.Lerp(side, Dark, 0.3f)).Ball(V(0f, 0.08f, -r * 0.75f), V(r * 0.6f, 0.17f, 0.08f), 10, 7);
-            w.Of(Craft.Kind.Iron, Brass);
-            Vector3 Pane(float x) => V(Mathf.Sin(x) * r * 1.05f, 0f, Mathf.Cos(x) * r * 1.05f);
-            for (int i = 0; i < 6; i++) { float a = Mathf.Lerp(-1.1f, 1.1f, i / 6f), b = Mathf.Lerp(-1.1f, 1.1f, (i + 1) / 6f); w.Rod(Pane(a) + V(0f, 0.27f, -0.05f), Pane(b) + V(0f, 0.27f, -0.05f), 0.018f, -1f, 5); }
-            foreach (float a in new[] { -1.1f, 0f, 1.1f }) w.Rod(Pane(a), Pane(a) + V(0f, 0.27f, -0.05f), 0.018f, -1f, 5);
             w.at = Matrix4x4.identity;
-            Panes(w, s, 82f, body == Dart ? new[] { 0.5f, 0.6f } : new[] { 0.44f, 0.56f, 0.68f }, 0.6f);
             // Two wheels on legs, and a skid under the tail.
             float z = (0.66f - 0.5f) * s.len;
             foreach (float x in new[] { 1f, -1f })
@@ -83,27 +80,14 @@ namespace Spork.ModernWarStage
             w.Of(Craft.Kind.Wood, side).Rod(s.On(0.12f, 180f), V(0f, 0.05f, (0.04f - 0.5f) * s.len), 0.05f, 0.04f, 6);
         }
 
-        /// Round windows at both sides, that are lit at night.
-        static void Panes(Works w, Shape s, float round, float[] at, float size)
-        {
-            foreach (float a in new[] { round, -round })
-                foreach (float t in at)
-                {
-                    w.at = Stand(s, t, a) * Matrix4x4.Scale(Vector3.one * size);
-                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.03f, 0f), 12, (0f, 0.17f), (0.07f, 0.165f), (0.09f, 0.12f));
-                    w.Of(Craft.Kind.Painted, Lit, true).Round(V(0f, 0.045f, 0f), 12, (0f, 0.125f), (0.025f, 0.11f));
-                    w.at = Matrix4x4.identity;
-                }
-        }
-
         /// The basket under a balloon: a small wooden boat, or a woven tub.
         static void Basket(Works w, Design d, Shape s)
         {
-            bool woven = s.body == Puff;
-            Color main = d.main, low = Color.Lerp(d.second, Dark, 0.1f);
+            bool woven = s.body == Puff || s.body == Bunch;
+            Color main = d.main;
             w.Of(Craft.Kind.Wood, Color.Lerp(Pale, Cream, 0.3f)).Skin(12, 24, (u, v) => s.On(v, Mathf.Lerp(-52f, 52f, u)), s.Core);
             foreach (float a in new[] { 1f, -1f }) w.Of(woven ? Craft.Kind.Reeds : Craft.Kind.Painted, woven ? Color.Lerp(Pale, main, 0.12f) : main).Skin(10, 26, (u, v) => s.On(v, a * Mathf.Lerp(50f, woven ? 128f : 92f, u)), s.Core);
-            w.Of(woven ? Craft.Kind.Reeds : Craft.Kind.Wood, woven ? Pale * 0.82f : low).Skin(18, 26, (u, v) => s.On(v, Mathf.Lerp(woven ? 128f : 92f, woven ? 232f : 268f, u)), s.Core);
+            w.Of(woven ? Craft.Kind.Reeds : Craft.Kind.Painted, woven ? Color.Lerp(Pale, main, 0.12f) : main).Skin(18, 26, (u, v) => s.On(v, Mathf.Lerp(woven ? 128f : 92f, woven ? 232f : 268f, u)), s.Core);
             Vector3 Away(float v) { var p = Rim(s, v); return p + (p - s.Core(0.5f)) * 9f; }
             w.Of(woven ? Craft.Kind.Reeds : Craft.Kind.Painted, woven ? Pale : Color.Lerp(main, Cream, 0.72f)).Skin(1, 48, (u, v) => Rim(s, v) + Vector3.up * Mathf.Lerp(-0.06f, 0.2f, u), _ => s.Core(0.5f));
             w.Skin(1, 48, (u, v) => Rim(s, v, -0.05f) + Vector3.up * Mathf.Lerp(-0.06f, 0.2f, u), Away);
@@ -115,7 +99,7 @@ namespace Spork.ModernWarStage
             }
             w.Of(Craft.Kind.Iron, Brass);
             foreach (float a in new[] { 1f, -1f }) foreach (float t in new[] { 0.24f, 0.76f }) Plate(w, s, t - 0.014f, t + 0.014f, 56f * a, 176f * a, 0.028f);
-            if (!woven) { foreach (float a in new[] { 1f, -1f }) Plate(w, s, 0.03f, 0.97f, 89f * a, 95f * a, 0.03f); Panes(w, s, 76f, new[] { 0.32f, 0.5f, 0.68f }, 0.55f); }
+            if (!woven) { foreach (float a in new[] { 1f, -1f }) Plate(w, s, 0.03f, 0.97f, 89f * a, 95f * a, 0.03f); }
             // Bags of sand hang outside, and runners to stand on.
             foreach (float x in new[] { 1f, -1f })
             {
@@ -126,7 +110,7 @@ namespace Spork.ModernWarStage
                     w.Of(Craft.Kind.Reeds, Cream * 0.85f).Rod(hook, bag, 0.015f, -1f, 4);
                     w.Of(Craft.Kind.Cloth, new Color(0.86f, 0.72f, 0.5f)).Ball(bag, V(0.1f, 0.15f, 0.1f), 9, 6);
                 }
-                w.Of(Craft.Kind.Wood, low);
+                w.Of(Craft.Kind.Painted, main);
                 float z = s.len * 0.36f;
                 w.Rod(V(x * 0.34f, 0.05f, -z), V(x * 0.34f, 0.05f, z), 0.05f, -1f, 6);
                 foreach (float t in new[] { 0.28f, 0.72f }) w.Rod(V(x * 0.34f, 0.05f, (t - 0.5f) * s.len), s.On(t, 150f * x), 0.04f, -1f, 5);
@@ -142,6 +126,7 @@ namespace Spork.ModernWarStage
         {
             Color main = d.main, cream = Color.Lerp(main, Cream, 0.82f), dark = Color.Lerp(main, Color.black, 0.18f);
             float foot = s.On(0.5f, 0f).y + Gap;
+            if (Later(s.body)) { BagMore(w, d, s); return; }
             if (s.body == Whale)
             {
                 var mid = V(0f, foot + WhaleThick, -0.1f);
@@ -221,22 +206,24 @@ namespace Spork.ModernWarStage
         {
             float k = p.size, wide = s.Wide(0.55f) * 0.8f, y = s.ride + (Balloon(s.body) ? 0.02f : 0.1f), z = 0.12f;
             Color tip = Color.Lerp(d.main, Cream, 0.8f), wood = Color.Lerp(d.second, Pale, 0.3f);
-            foreach (float side in new[] { 1f, -1f })
+            // (One alone begins at the hull, and nothing holds it there.)
+            float from = one ? wide : 0f;
+            foreach (float side in Sides)
                 switch (p.id)
                 {
                     case "broadwings":
                         Wing(w, side, V(side * wide, y, z), 2.35f * k, 1.3f * k, 0.8f * k, 0.25f, 0.3f, d.main, tip, 4);
-                        w.Of(Craft.Kind.Wood, wood).Rod(s.On(0.55f, 140f * side), V(side * (wide + 1.05f * k), y + 0.04f, z), 0.04f, -1f, 6);
+                        if (!one) w.Of(Craft.Kind.Wood, wood).Rod(s.On(0.55f, 140f * side), V(side * (wide + 1.05f * k), y + 0.04f, z), 0.04f, -1f, 6);
                         break;
                     case "twowings":
                     {
                         float high = y + 0.98f;
                         Wing(w, side, V(side * wide, y - 0.12f, z - 0.05f), 1.75f * k, 0.92f * k, 0.74f * k, 0.05f, 0.1f, d.main, tip, 3);
-                        Wing(w, side, V(0f, high, z + 0.12f), 1.75f * k + wide, 0.95f * k, 0.78f * k, 0.05f, 0.1f, d.main, tip, 4);
+                        Wing(w, side, V(side * from, high, z + 0.12f), 1.75f * k + wide - from, 0.95f * k, 0.78f * k, 0.05f, 0.1f, d.main, tip, 4);
                         w.Of(Craft.Kind.Wood, wood);
                         foreach (float x in new[] { 0.55f, 1.35f }) foreach (float dz in new[] { -0.24f, 0.26f }) w.Rod(V(side * (wide + x * k), y - 0.1f, z + dz * k), V(side * (wide + x * k), high, z + 0.1f + dz * k), 0.032f, -1f, 6);
-                        w.Rod(s.On(0.6f, 42f * side), V(side * 0.32f, high, z + 0.2f), 0.035f, -1f, 6);
-                        w.Rod(s.On(0.48f, 42f * side), V(side * 0.32f, high, z - 0.1f), 0.035f, -1f, 6);
+                        if (one) w.Rod(V(side * wide, y - 0.12f, z), V(side * wide, high, z + 0.1f), 0.06f, -1f, 7);
+                        else { w.Rod(s.On(0.6f, 42f * side), V(side * 0.32f, high, z + 0.2f), 0.035f, -1f, 6); w.Rod(s.On(0.48f, 42f * side), V(side * 0.32f, high, z - 0.1f), 0.035f, -1f, 6); }
                         w.Of(Craft.Kind.Iron, Brass).Rod(V(side * (wide + 0.55f * k), y - 0.08f, z), V(side * (wide + 1.35f * k), high, z + 0.1f), 0.014f, -1f, 4);
                         w.Rod(V(side * (wide + 1.35f * k), y - 0.08f, z), V(side * (wide + 0.55f * k), high, z + 0.1f), 0.014f, -1f, 4);
                         break;
@@ -247,6 +234,7 @@ namespace Spork.ModernWarStage
                     case "feathers":
                         w.Of(Craft.Kind.Iron, Brass).Ball(FeatherRoot(s, side), Vector3.one * 0.17f, 10, 7);
                         break;
+                    default: WingsMore(w, p, s, d, side, wide, y, z); break;
                 }
         }
 
@@ -281,6 +269,11 @@ namespace Spork.ModernWarStage
             float k = p.size, y = s.ride;
             switch (p.id)
             {
+                case "air-jets":
+                case "air-rocket":
+                case "air-glow": return new (Vector3, float)[0];
+                case "ringfans": { float x = s.Wide(0.5f) + 0.68f * k; return new[] { (V(x, y + 0.14f, 0.15f), 0.44f * k), (V(-x, y + 0.14f, 0.15f), 0.44f * k) }; }
+                case "turbines": { float a = s.Wide(0.6f) + 0.48f * k, b = a + 0.78f * k, z = 0.72f; return new[] { (V(a, y + 0.02f, z), 0.24f * k), (V(b, y + 0.06f, z - 0.2f), 0.24f * k), (V(-a, y + 0.02f, z), 0.24f * k), (V(-b, y + 0.06f, z - 0.2f), 0.24f * k) }; }
                 case "puller": return new[] { (V(0f, y, s.len * 0.5f + 0.16f), 0.85f * k) };
                 case "pushers": { float x = s.Wide(0.3f) + 0.55f * k, z = (0.2f - 0.5f) * s.len - 0.42f; return new[] { (V(x, y + 0.08f, z), 0.5f * k), (V(-x, y + 0.08f, z), 0.5f * k) }; }
                 default: { float a = s.Wide(0.6f) + 0.6f * k, b = a + 0.95f * k, z = 1.12f; return new[] { (V(a, y + 0.12f, z), 0.4f * k), (V(b, y + 0.2f, z - 0.05f), 0.4f * k), (V(-a, y + 0.12f, z), 0.4f * k), (V(-b, y + 0.2f, z - 0.05f), 0.4f * k) }; }
@@ -291,6 +284,7 @@ namespace Spork.ModernWarStage
         static void Holds(Works w, Shape s, DesignPart p, Design d)
         {
             Color wood = Color.Lerp(d.second, Pale, 0.3f);
+            if (HoldsMore(w, s, p, d)) return;
             var all = Airscrews(s, p);
             void Pod(Vector3 at, float len, float r, float way)
             {
@@ -301,18 +295,19 @@ namespace Spork.ModernWarStage
             }
             switch (p.id)
             {
-                case "puller": w.Of(Craft.Kind.Iron, Iron).Rod(s.Core(0.9f), all[0].at, 0.09f, -1f, 9); break;
+                case "puller": if (one) Pod(all[0].at - V(0f, 0f, 0.02f), 0.62f, 0.2f, 1f); else w.Of(Craft.Kind.Iron, Iron).Rod(s.Core(0.9f), all[0].at, 0.09f, -1f, 9); break;
                 case "pushers":
-                    foreach (var (at, _) in all)
+                    foreach (var (at, _) in Some(all))
                     {
                         Pod(at + V(0f, 0f, 0.02f), 0.75f, 0.2f, -1f);
+                        if (one) break;
                         w.Of(Craft.Kind.Wood, wood).Rod(s.Core(0.3f), at + V(0f, 0f, 0.42f), 0.055f, -1f, 6);
                         w.Rod(s.On(0.3f, 40f * Mathf.Sign(at.x)), at + V(0f, 0.1f, 0.42f), 0.04f, -1f, 6);
                     }
                     break;
                 default:
-                    foreach (float side in new[] { 1f, -1f }) w.Of(Craft.Kind.Wood, wood).Rod(V(0f, s.ride + 0.02f, 0.85f), V(side * (Mathf.Abs(all[1].at.x) + 0.05f), all[1].at.y, 0.85f), 0.065f, 0.045f, 7);
-                    foreach (var (at, _) in all) Pod(at - V(0f, 0f, 0.02f), 0.46f, 0.13f, 1f);
+                    if (!one) foreach (float side in new[] { 1f, -1f }) w.Of(Craft.Kind.Wood, wood).Rod(V(0f, s.ride + 0.02f, 0.85f), V(side * (Mathf.Abs(all[1].at.x) + 0.05f), all[1].at.y, 0.85f), 0.065f, 0.045f, 7);
+                    foreach (var (at, _) in Some(all)) Pod(at - V(0f, 0f, 0.02f), 0.46f, 0.13f, 1f);
                     break;
             }
         }
@@ -335,14 +330,17 @@ namespace Spork.ModernWarStage
 
         // ---------- Tails ----------
 
+        static Vector3 TailRoot(Shape s) => Balloon(s.body) ? s.Core(0.02f) + V(0f, 0.05f, -0.3f) : s.Core(0.03f);
         static void Tail(Works w, DesignPart p, Shape s, Design d)
         {
             float k = p.size;
             Color tip = Color.Lerp(d.main, Cream, 0.8f), wood = Color.Lerp(d.second, Pale, 0.3f);
-            Vector3 root = s.Core(0.03f);
-            if (Balloon(s.body)) { root = s.Core(0.02f) + V(0f, 0.05f, -0.3f); w.Of(Craft.Kind.Wood, wood).Rod(s.Core(0.2f) + V(0f, 0.05f, 0f), root, 0.07f, 0.05f, 7); }
+            Vector3 root = TailRoot(s);
+            if (Balloon(s.body) && !one) { w.Of(Craft.Kind.Wood, wood).Rod(s.Core(0.2f) + V(0f, 0.05f, 0f), root, 0.07f, 0.05f, 7); }
             switch (p.id)
             {
+                case "twinfins":
+                case "ringtail": TailMore(w, p, root, d); break;
                 case "fishtail":
                     foreach (var (up, len) in new[] { (52f, 1.02f), (-38f, 0.7f) })
                     {
@@ -387,19 +385,19 @@ namespace Spork.ModernWarStage
 
         // ---------- Putting it together, and moving ----------
 
+        static int Blades(string id) => id == "puller" ? 3 : id == "ringfans" ? 6 : id == "turbines" ? 7 : 4;
+
         void Flyers(string key, Shape s, Design d, bool apart)
         {
-            var screws = d.In(PartSlot.Moves);
-            var wings = d.In(PartSlot.Wings);
-            if (screws != null)
+            foreach (var screws in d.parts.FindAll(p => !p.free && p.Def?.slot == PartSlot.Moves))
             {
                 var all = Airscrews(s, screws);
-                var one = Mesh(key + "screw", w => Airscrew(w, all[0].r, screws.id == "puller" ? 3 : 4, d));
-                for (int i = 0; i < all.Length; i++) Add(screws, Put("propeller", one, all[i].at, hull), i % 2 == 0 ? 1f : -1f, i * 0.17f, false);
+                var mesh = all.Length == 0 ? null : Mesh(key + "screw" + screws.id, w => Airscrew(w, all[0].r, Blades(screws.id), d));
+                for (int i = 0; i < all.Length; i++) Add(screws, Put("propeller", mesh, all[i].at, hull), i % 2 == 0 ? 1f : -1f, i * 0.17f, false);
             }
-            if (wings?.id == "feathers")
+            foreach (var wings in d.parts.FindAll(p => !p.free && p.id == "feathers"))
                 foreach (float side in new[] { 1f, -1f }) Add(wings, Put("wing", Mesh(key + "wing" + side, w => Feather(w, side, wings.size, d)), FeatherRoot(s, side), hull), side, 0f, true);
-            void Add(DesignPart p, Transform t, float side, float turn, bool wing) { movers.Add(new Mover { t = t, side = side, turn = turn, rest = t.localPosition, wing = wing }); if (apart) models.Add((p, t)); }
+            void Add(DesignPart p, Transform t, float side, float turn, bool wing) { movers.Add(new Mover { t = t, id = p.id, side = side, turn = turn, rest = t.localPosition, wing = wing }); if (apart) models.Add((p, t)); }
         }
 
         /// How fast its propellers turn now (0 when it stands on the ground, 1 in the air).
@@ -409,8 +407,10 @@ namespace Spork.ModernWarStage
         void Whirl(float dt, float clock)
         {
             whirled += dt * whirls;
+            FreeWhirl();
             foreach (var m in movers)
-                if (m.wing)
+                if (m.stand != null) continue;
+                else if (m.wing)
                 {
                     float beat = Mathf.Sin(whirled * 6.5f), rest = 1f - whirls;
                     m.t.localRotation = Quaternion.Euler(0f, rest * 38f * m.side, (beat * 24f * whirls + 7f - rest * 16f) * m.side);

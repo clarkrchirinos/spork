@@ -27,7 +27,7 @@ namespace Spork.EditorTools
                 g.folk.gameObject.SetActive(false);
                 var stand = g.Home + Vector3.up * 30f;
                 var colours = new[] { g.Colour, new Color(0.93f, 0.4f, 0.32f), new Color(0.98f, 0.75f, 0.25f), new Color(0.5f, 0.45f, 0.85f) };
-                string[] move = { "bigwheels", "wheels", "tracks", "legs" }, arm = { "thrower", "rattler", "ram", "net", "smoke", "horn", "gifts" }, engine = { "kettle", "tread", "sail", "spring" }, armour = { "planks", "scales", "iron", "quills" }, charm = { "eyes", "horns", "lantern", "shell", "pennant" };
+                string[] move = { "bigwheels", "wheels", "tracks", "legs" }, arm = { "thrower", "rattler", "ram", "net", "smoke", "horn", "gifts" }, engine = { "kettle", "tread", "sail", "spring" }, armour = { "planks", "scales", "iron", "quills" }, charm = { "horns", "lantern", "shell", "pennant" };
                 for (int sheet = 0; sheet < 2; sheet++)
                 {
                     var root = new GameObject("shelf").transform;
@@ -43,7 +43,7 @@ namespace Spork.EditorTools
                         int k = i + sheet * 8;
                         var d = new Design { main = colours[k % 4], body = k % 4 };
                         d.Put(move[(k + k / 4) % 4]); d.Put(arm[k % 7], 0.62f); d.Put(engine[(k + k / 8) % 4], 0.17f); d.Put(armour[(k / 2 + k) % 4]);
-                        d.Put(charm[k % 5], 0.86f, 42f); d.Put(charm[(k + 2) % 5], 0.3f, k % 3 == 0 ? 0f : 55f);
+                        d.Put(charm[k % charm.Length], 0.86f, 42f); d.Put(charm[(k + 2) % charm.Length], 0.3f, k % 3 == 0 ? 0f : 55f);
                         var v = new GameObject("vehicle").AddComponent<VehicleBody>();
                         v.transform.SetParent(root, false);
                         v.Build(d);
@@ -104,7 +104,7 @@ namespace Spork.EditorTools
                     bool best = all.Any(a => all.All(b => a == b || a.speed >= b.speed && a.strength >= b.strength && a.reach >= b.reach && a.climb >= b.climb && a.work <= b.work && a.hit / a.every >= b.hit / b.every));
                     Say(!best, $"no {slot} is the best at everything");
                 }
-                Say(DesignParts.Won.All(id => !DesignParts.Of(id).start) && DesignParts.All.Where(p => !p.start && DesignParts.Offered(p)).All(p => DesignParts.Won.Contains(p.id)), $"{DesignParts.All.Count(p => p.start)} of {DesignParts.All.Length} parts are there from the start, all others can be won");
+                Say(DesignParts.Won.All(id => !DesignParts.Of(id).start) && DesignParts.All.Where(p => !p.start).All(p => DesignParts.Won.Contains(p.id)), $"{DesignParts.All.Count(p => p.start)} of {DesignParts.All.Length} parts are there from the start, all others can be won");
                 Say(Design.Starters(Color.red).All(d => d.Missing() == null && d.parts.All(p => p.Def.start)), "the three designs in the book can be built at once");
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 var v = new GameObject("try").AddComponent<VehicleBody>();
@@ -112,7 +112,7 @@ namespace Spork.EditorTools
                 var times = new List<double>();
                 // (The first one of all is slow because everything is new.)
                 v.Build(Made("try", Color.cyan, 0, "tracks", "thrower"), true);
-                for (int body = 0; body < 4; body++)
+                for (int body = 0; body < DesignParts.Bodies.Length; body++)
                     foreach (var p in DesignParts.All)
                     {
                         if (p.slot == PartSlot.Body) continue;
@@ -151,7 +151,8 @@ namespace Spork.EditorTools
                 float time = g.day.time, shells = g.Shells;
                 Vector2 On(float t, float round) => g.cam.WorldToScreenPoint(m.body.transform.TransformPoint(m.body.shape.On(t, round)));
                 void Mouse(Vector2 at, bool ui, bool press, bool down, float wheel = 0f) { m.Mouse(at, ui, press, down, wheel, Vector2.zero, 0.05f); Step(0.05f); }
-                Say(!m.Put(DesignParts.Of("wagon")) && m.Design.body == 0, "there is only one body");
+                Say(m.Put(DesignParts.Of("wagon")) && m.Design.body == 1 && m.Design.In(PartSlot.Weapon) != null, "another body can be chosen, and everything else moves over to it");
+                m.Undo();
                 Say(!m.Put(DesignParts.Of("tracks")), "a part that isn't won yet stays on the shelf");
                 m.Put(DesignParts.Of("rattler"));
                 Say(m.Design.In(PartSlot.Weapon).id == "rattler" && m.Design.parts.Count(p => p.Def.slot == PartSlot.Weapon) == 1, "a new weapon takes the place of the old one");
@@ -161,14 +162,20 @@ namespace Spork.EditorTools
                 Mouse(grab, false, false, false);
                 bool found = m.Hover?.Def.slot == PartSlot.Weapon;
                 float was = m.Design.In(PartSlot.Weapon).along, sized = m.Design.In(PartSlot.Weapon).size;
+                string before = null;
                 Mouse(grab, false, false, false, 1f);
                 Say(found && m.Design.In(PartSlot.Weapon).size > sized, "the part under the cursor is found, and the wheel makes it bigger");
+                before = JsonUtility.ToJson(m.Design);
+                float stood = m.Design.In(PartSlot.Weapon).foot.z;
                 Mouse(grab, false, true, true);
-                Mouse(On(0.3f, 0f), false, false, true);
-                Mouse(On(0.3f, 0f), false, false, false);
-                Say(m.Design.In(PartSlot.Weapon) != null && m.Design.In(PartSlot.Weapon).along < was - 0.15f, $"it is slid back: {was:0.00} -> {m.Design.In(PartSlot.Weapon)?.along:0.00}");
+                // (It is held where it was grabbed, so the mouse goes as far as the part.)
+                var slid = grab + On(0.82f, 0f) - On(Mathf.Lerp(0.1f, 0.9f, was), 0f);
+                Mouse(slid, false, false, true);
+                Mouse(slid, false, false, false);
+                float wanted = m.body.shape.On(0.82f, 0f).z;
+                Say(m.Design.In(PartSlot.Weapon) is DesignPart there && Mathf.Abs(there.foot.z - wanted) < 0.2f && Mathf.Abs(there.foot.x) < 0.15f && there.n.y > 0.7f, $"it is slid forward: {stood:0.00} -> {m.Design.In(PartSlot.Weapon)?.foot}, wanted {wanted:0.00}");
                 m.Undo();
-                Say(Mathf.Abs(m.Design.In(PartSlot.Weapon).along - was) < 0.01f, "undo puts it back");
+                Say(JsonUtility.ToJson(m.Design) == before, "undo puts it back");
                 Mouse(new Vector2(2f, 2f), false, false, false);
                 arms = m.body.weapon.GetComponent<MeshRenderer>().bounds.center;
                 grab = g.cam.WorldToScreenPoint(arms);
@@ -180,8 +187,8 @@ namespace Spork.EditorTools
                 Say(m.Design.In(PartSlot.Weapon) == null && m.Design.Missing() == "a weapon", "it is off, and it says what is needed: " + m.Design.Missing());
                 m.Undo();
                 int charms = m.Design.parts.Count(p => p.Def.slot == PartSlot.Charm);
-                for (int i = 0; i < 6; i++) m.Put(DesignParts.Of(i % 2 == 0 ? "lantern" : "horns"), 0.1f + i * 0.12f, 50f);
-                Say(m.Design.parts.Count(p => p.Def.slot == PartSlot.Charm) == DesignParts.MostCharms, $"there is room for {DesignParts.MostCharms} charms");
+                for (int i = 0; i < DesignParts.MostCharms + 2; i++) m.Put(DesignParts.Of(i % 2 == 0 ? "lantern" : "horns"));
+                Say(m.Design.parts.Count(p => p.Def.slot == PartSlot.Charm) == DesignParts.MostCharms, $"there is room for {DesignParts.MostCharms} extras");
                 m.PaintIt(Color.red, false);
                 Say(m.Design.main == Color.red, "it can be painted");
                 m.Surprise();

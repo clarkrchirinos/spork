@@ -12,7 +12,7 @@ namespace Spork.ModernWarStage
     {
         /// How much bigger than it is drawn it is, and how far its belly is from the ground.
         public const float ShipSize = 3.2f, ShipClear = 0.75f;
-        const int Ark = 12, Seedpod = 13, Conch = 14, Glasshouse = 15;
+        const int Ark = 60, Seedpod = 61, Conch = 62, Glasshouse = 63;
         static readonly Color Glass = new Color(0.62f, 0.9f, 0.94f), Leaf = new Color(0.4f, 0.68f, 0.3f), Moon = new Color(1f, 0.9f, 0.62f);
 
         static float ShipLong(int body) => body switch { Ark => 6.4f, Seedpod => 6.9f, Conch => 6.2f, _ => 5.9f };
@@ -61,16 +61,16 @@ namespace Spork.ModernWarStage
         static void ShipHull(Works w, Design d, Shape s)
         {
             Color main = d.main, low = Color.Lerp(d.second, Dark, 0.12f), cream = Color.Lerp(main, Cream, 0.76f);
+            if (Later(s.body)) { ShipMore(w, d, s); return; }
             switch (s.body)
             {
                 case Ark:
                 {
                     BoatHull(w, d, s);
-                    // A second row of windows, a belt of paint, and ribs down to the keel.
+                    // A belt of paint, and ribs down to the keel.
                     w.Of(Craft.Kind.Painted, cream);
                     foreach (float a in new[] { 1f, -1f }) Line(w, 48, x => s.On(Ends(x), 98f * a), 0.032f, -1f, 6);
-                    Panes(w, s, 108f, new[] { 0.24f, 0.36f, 0.48f, 0.6f, 0.72f }, 0.8f);
-                    w.Of(Craft.Kind.Wood, Color.Lerp(low, Pale, 0.35f));
+                    w.Of(Craft.Kind.Painted, Color.Lerp(main, Color.black, 0.2f));
                     foreach (float t in new[] { 0.12f, 0.3f, 0.42f, 0.54f, 0.66f, 0.84f }) foreach (float a in new[] { 1f, -1f }) Plate(w, s, t - 0.009f, t + 0.009f, 118f * a, 176f * a, 0.05f);
                     w.Of(Craft.Kind.Iron, Brass);
                     Plate(w, s, 0.06f, 0.94f, 175f, 185f, 0.07f);
@@ -83,12 +83,10 @@ namespace Spork.ModernWarStage
                     for (int i = 0; i < n; i++)
                     {
                         float a = i * 30f - 15f;
-                        bool below = i > 3 && i < 9;
-                        w.Of(below ? Craft.Kind.Wood : Craft.Kind.Painted, below ? Color.Lerp(low, Pale, i % 2 * 0.25f) : i % 2 == 0 ? main : Color.Lerp(main, Cream, 0.42f)).Skin(4, 36, (u, v) => s.On(v, a + u * 30f, 0.035f * Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI)), s.Core);
+                        w.Of(Craft.Kind.Painted, i % 2 == 0 ? main : Color.Lerp(main, Cream, 0.42f)).Skin(4, 36, (u, v) => s.On(v, a + u * 30f, 0.035f * Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI)), s.Core);
                     }
                     w.Of(Craft.Kind.Iron, Brass);
                     for (int i = 0; i < n; i++) { float a = i * 30f - 15f; Line(w, 24, x => s.On(Mathf.Lerp(0.03f, 0.97f, x), a), 0.022f, -1f, 5); }
-                    Panes(w, s, 90f, new[] { 0.28f, 0.4f, 0.52f, 0.64f }, 1.05f);
                     // Leaves hold it at the back, and a sprout is in front.
                     for (int i = 0; i < 6; i++)
                     {
@@ -121,24 +119,23 @@ namespace Spork.ModernWarStage
                         w.Of(Craft.Kind.Painted, i % 2 == 0 ? Cream : Color.Lerp(Rose, Cream, 0.4f)).Round(Vector3.zero, 9, (0f, r), (r * 0.7f, r * 0.72f), (r * 1.6f, r * 0.28f), (r * 1.95f, 0f));
                         w.at = Matrix4x4.identity;
                     }
-                    // The mouth: a wide lip, and a round window as high as a house in it.
+                    // The mouth: a wide lip, and a round door as high as a house in it.
                     w.Of(Craft.Kind.Painted, Rose).Skin(40, 8, (u, v) => { float a = v * Mathf.PI; return s.On(1f - 0.02f + 0.05f * Mathf.Sin(a), u * 360f, 0.17f * Mathf.Sin(a) - 0.06f + 0.02f * Mathf.Cos(a)); }, _ => s.Core(0.93f));
                     var rim = new Vector3[32];
                     for (int i = 0; i < 32; i++) rim[i] = s.On(1f, i * 360f / 32f) ;
                     w.Of(Craft.Kind.Painted, Color.Lerp(Rose, Cream, 0.35f)).Flat(s.Core(0.5f), rim);
                     w.at = Matrix4x4.TRS(s.Core(1f), Quaternion.Euler(90f, 0f, 0f), Vector3.one);
-                    w.Of(Craft.Kind.Painted, Lit, true).Round(Vector3.zero, 24, (0f, 0.56f), (0.07f, 0.52f), (0.13f, 0.34f), (0.15f, 0f));
+                    w.Of(Craft.Kind.Wood, Color.Lerp(low, Pale, 0.4f)).Round(Vector3.zero, 24, (0f, 0.56f), (0.07f, 0.52f), (0.13f, 0.34f), (0.15f, 0f));
                     w.Of(Craft.Kind.Iron, Brass).Round(Vector3.down * 0.02f, 24, (0f, 0.68f), (0.09f, 0.66f), (0.1f, 0.54f));
                     w.at = Matrix4x4.identity;
                     for (int i = 0; i < 3; i++) { float a = i * Mathf.PI / 3f; var o = V(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.55f; w.Rod(s.Core(1f) + o + V(0f, 0f, 0.12f), s.Core(1f) - o + V(0f, 0f, 0.12f), 0.025f, -1f, 5); }
-                    Panes(w, s, 74f, new[] { 0.42f, 0.55f, 0.68f, 0.81f }, 0.95f);
                     break;
                 }
                 default:
                 {
-                    // Below a wooden tub, above only thin ribs, and a garden between them.
+                    // Below a tub, above only thin ribs, and a garden between them.
                     foreach (float a in new[] { 1f, -1f }) w.Of(Craft.Kind.Painted, main).Skin(7, 48, (u, v) => s.On(Ends(v), a * Mathf.Lerp(82f, 116f, u)), v => s.Core(Ends(v)));
-                    w.Of(Craft.Kind.Wood, low).Skin(20, 48, (u, v) => s.On(Ends(v), Mathf.Lerp(116f, 244f, u)), v => s.Core(Ends(v)));
+                    w.Of(Craft.Kind.Painted, main).Skin(20, 48, (u, v) => s.On(Ends(v), Mathf.Lerp(116f, 244f, u)), v => s.Core(Ends(v)));
                     w.Of(Works.Leaves, new Color(0.46f, 0.66f, 0.32f)).Skin(8, 40, (u, v) => Vector3.Lerp(s.On(Ends(v), 88f), s.On(Ends(v), -88f), u) + V(0f, 0.05f, 0f), v => s.Core(Ends(v)) + Vector3.down * 9f);
                     w.Of(Craft.Kind.Painted, new Color(0.9f, 0.82f, 0.66f)).Skin(2, 24, (u, v) => V(Mathf.Lerp(-0.13f, 0.13f, u) + 0.22f * Mathf.Sin(v * 9f), s.ride + 0.075f, Mathf.Lerp(-0.42f, 0.42f, v) * s.len), v => s.Core(0.5f) + Vector3.down * 9f);
                     var dice = new System.Random(5);
@@ -171,7 +168,6 @@ namespace Spork.ModernWarStage
                     w.Of(Craft.Kind.Painted, Color.Lerp(Glass, Color.white, 0.35f));
                     foreach (float side in new[] { 1f, -1f }) for (int i = 0; i < 7; i++) { float t = 0.125f + i * 0.127f; Line(w, 4, x => s.On(t + 0.035f * x, side * Mathf.Lerp(38f, 48f, x), -0.01f), 0.012f, 0.004f, 4); Line(w, 4, x => s.On(t + 0.02f + 0.02f * x, side * Mathf.Lerp(37f, 42f, x), -0.01f), 0.009f, 0.003f, 4); }
                     foreach (float a in new[] { 1f, -1f }) { w.Of(Craft.Kind.Iron, Brass); Line(w, 40, x => s.On(Ends(x), 84f * a), 0.06f, -1f, 7); Line(w, 40, x => s.On(Ends(x), 116f * a), 0.04f, -1f, 6); }
-                    Panes(w, s, 100f, new[] { 0.24f, 0.37f, 0.5f, 0.63f, 0.76f }, 0.8f);
                     break;
                 }
             }
@@ -182,11 +178,12 @@ namespace Spork.ModernWarStage
         static void ShipSails(Works w, DesignPart p, Shape s, Design d)
         {
             float k = p.size;
+            if (SailsMore(w, p, s, d)) return;
             Color wood = Color.Lerp(d.second, Pale, 0.3f), main = d.main, cream = Color.Lerp(main, Cream, 0.82f), pale = Color.Lerp(main, Cream, 0.45f);
             switch (p.id)
             {
                 case "ship-fans":
-                    foreach (float side in new[] { 1f, -1f })
+                    foreach (float side in Sides)
                     {
                         // It opens from one place at the side, like a tail of feathers.
                         var root = s.On(0.52f, 62f * side, -0.05f);
@@ -217,7 +214,7 @@ namespace Spork.ModernWarStage
                     }
                     break;
                 case "ship-leaves":
-                    foreach (var (t, high, wide, lean) in new[] { (0.62f, 3.5f, 1.15f, 3f), (0.82f, 2.5f, 0.85f, 14f), (0.1f, 2.5f, 0.85f, -14f) })
+                    foreach (var (t, high, wide, lean) in Some(new[] { (0.62f, 3.5f, 1.15f, 3f), (0.82f, 2.5f, 0.85f, 14f), (0.1f, 2.5f, 0.85f, -14f) }))
                     {
                         var foot = s.On(t, 0f, -0.1f);
                         w.at = Matrix4x4.TRS(foot, Quaternion.Euler(lean, 0f, 0f), Vector3.one * k);
@@ -253,7 +250,9 @@ namespace Spork.ModernWarStage
                     }
                     w.Of(Craft.Kind.Wood, wood);
                     float t = z / s.len + 0.5f;
-                    foreach (float side in new[] { 1f, -1f }) foreach (float a in new[] { 42f, 84f, 128f })
+                    if (one) w.Rod(mid, mid - V(0f, r + 0.4f, 0f), 0.07f, -1f, 8);
+                    if (one) w.Rod(mid - V(r, 0f, 0f), mid + V(r, 0f, 0f), 0.05f, -1f, 7);
+                    if (!one) foreach (float side in new[] { 1f, -1f }) foreach (float a in new[] { 42f, 84f, 128f })
                     {
                         var from = s.On(t, a * side, -0.05f);
                         var dir = (from - s.Core(t)).normalized;
@@ -267,7 +266,7 @@ namespace Spork.ModernWarStage
                     break;
                 }
                 default:
-                    foreach (var (t, r, high) in new[] { (0.66f, 1.45f, 2.05f), (0.13f, 0.95f, 1.45f) })
+                    foreach (var (t, r, high) in Some(new[] { (0.66f, 1.45f, 2.05f), (0.13f, 0.95f, 1.45f) }))
                     {
                         var foot = s.On(t, 0f, -0.1f);
                         w.at = Matrix4x4.TRS(foot, Quaternion.identity, Vector3.one * k);
@@ -297,10 +296,11 @@ namespace Spork.ModernWarStage
 
         // ---------- The tower ----------
 
+        static float TowerAt(Shape s) => s.body == Conch ? 0.47f : 0.35f;
         static void ShipTower(Works w, DesignPart p, Shape s, Design d)
         {
             Color main = d.main, trim = Color.Lerp(d.second, Dark, 0.2f), cream = Color.Lerp(main, Cream, 0.8f);
-            w.at = Matrix4x4.TRS(s.On(s.body == Conch ? 0.47f : 0.35f, 0f), Quaternion.identity, Vector3.one * p.size);
+            w.at = Matrix4x4.TRS(s.On(TowerAt(s), 0f), Quaternion.identity, Vector3.one * p.size);
             // (A round foot, so that it stands on every hull.)
             w.Of(Craft.Kind.Wood, trim).Round(V(0f, -0.4f, 0f), 18, (0f, 0.62f), (0.44f, 0.6f), (0.5f, 0.66f), (0.56f, 0.66f));
             w.Of(Craft.Kind.Iron, Brass).Round(V(0f, 0.02f, 0f), 18, (0f, 0.62f), (0.02f, 0.68f), (0.07f, 0.68f), (0.09f, 0.62f));
@@ -324,6 +324,8 @@ namespace Spork.ModernWarStage
             }
             switch (p.id)
             {
+                case "ship-bridge":
+                case "ship-needle": TowerMore(w, p.id, d); break;
                 case "ship-lookout":
                     w.Of(Craft.Kind.Wood, Color.Lerp(d.second, Pale, 0.4f)).Round(V(0f, 0.1f, 0f), 12, (0f, 0.5f), (1.05f, 0.36f));
                     foreach (float y in new[] { 0.35f, 0.75f }) w.Of(Craft.Kind.Iron, Brass).Round(V(0f, y, 0f), 12, (0f, 0.4f), (0.005f, 0.49f), (0.05f, 0.485f), (0.055f, 0.38f));
@@ -400,11 +402,12 @@ namespace Spork.ModernWarStage
         /// Where its pods hang: on the right side, and the same on the left. mouth: how far below that the fire comes out, and how wide.
         static (Vector3[] at, float mouth, float wide) PodsAt(Shape s, DesignPart p)
         {
+            if (PodsMore(s, p) is (Vector3[], float, float) more) return more;
             float k = p.size;
             Vector3 P(float t, float off, float up) => V(Mathf.Max(0.5f, s.Wide(t)) + off * k, s.ride + up, (t - 0.5f) * s.len);
             return p.id switch
             {
-                "ship-bells" => (new[] { P(0.34f, 0.72f, 0.12f) }, 0.62f * k, 0.62f * k),
+
                 "ship-pipes" => (new[] { P(0.24f, 0.24f, -0.12f), P(0.76f, 0.24f, -0.12f) }, 0.72f * k, 0.3f * k),
                 "ship-wheels" => (new[] { P(0.2f, 0.72f, -0.18f), P(0.8f, 0.72f, -0.18f) }, 0.28f * k, 0.5f * k),
                 _ => (new[] { P(0.2f, 0.48f, -0.15f), P(0.8f, 0.48f, -0.15f) }, 0.84f * k, 0.32f * k)
@@ -430,6 +433,7 @@ namespace Spork.ModernWarStage
         {
             Color main = d.main, cream = Color.Lerp(main, Cream, 0.75f), soot = new Color(0.1f, 0.08f, 0.08f);
             w.at = Matrix4x4.Scale(Vector3.one * p.size);
+            if (PodMore(w, p.id, d)) { w.at = Matrix4x4.identity; return; }
             // (Inside, below, it is black.)
             void Hole(float y, float r) { w.Of(Craft.Kind.Painted, soot); const int n = 20; for (int i = 0; i < n; i++) { float a = i * 2f * Mathf.PI / n, b = (i + 1) * 2f * Mathf.PI / n; w.Flat(V(0f, y + 9f, 0f), V(0f, y + r * 0.7f, 0f), V(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), V(Mathf.Cos(b) * r, y, Mathf.Sin(b) * r)); } }
             switch (p.id)
@@ -445,15 +449,7 @@ namespace Spork.ModernWarStage
                     foreach (float x in new[] { 1f, -1f }) { var was = w.at; w.at = was * Matrix4x4.TRS(V(x * 0.44f, -0.02f, 0f), Quaternion.Euler(0f, 0f, -90f * x), Vector3.one); w.Of(Craft.Kind.Iron, Brass).Round(Vector3.zero, 12, (0f, 0.12f), (0.04f, 0.12f), (0.045f, 0.095f)); w.Of(Craft.Kind.Painted, Cream).Round(V(0f, 0.035f, 0f), 12, (0f, 0.095f), (0.012f, 0.095f)); w.at = was; }
                     Hole(-0.835f, 0.35f);
                     break;
-                case "ship-bells":
-                    w.Of(Craft.Kind.Iron, Brass).Round(V(0f, -0.62f, 0f), 28, (0f, 0.78f), (0.05f, 0.8f), (0.1f, 0.72f), (0.32f, 0.55f), (0.62f, 0.44f), (0.86f, 0.34f), (0.98f, 0.14f), (1f, 0f));
-                    w.Of(Craft.Kind.Painted, main).Round(V(0f, -0.24f, 0f), 28, (0f, 0.5f), (0.01f, 0.545f), (0.13f, 0.49f), (0.14f, 0.44f));
-                    w.Of(Craft.Kind.Painted, cream).Round(V(0f, -0.46f, 0f), 28, (0f, 0.6f), (0.01f, 0.69f), (0.05f, 0.65f), (0.06f, 0.58f));
-                    w.Of(Craft.Kind.Iron, Copper);
-                    Line(w, 10, x => V(Mathf.Cos(x * Mathf.PI) * 0.16f, 0.36f + Mathf.Sin(x * Mathf.PI) * 0.2f, 0f), 0.05f, -1f, 7);
-                    for (int i = 0; i < 3; i++) { float a = i * 120f; var was = w.at; w.at = was * Matrix4x4.Rotate(Quaternion.Euler(0f, a, 0f)); w.Rod(V(0f, 0.32f, 0.12f), V(0f, -0.52f, 0.72f), 0.035f, -1f, 6); w.at = was; }
-                    Hole(-0.615f, 0.76f);
-                    break;
+
                 case "ship-pipes":
                     for (int i = 0; i < 5; i++)
                     {
@@ -493,12 +489,13 @@ namespace Spork.ModernWarStage
 
         void Pods(string key, Shape s, DesignPart p, Design d, bool apart)
         {
-            var mesh = Mesh(key + "pod", w => Pod(w, p, d));
+            var mesh = Mesh(key + "pod" + p.id, w => Pod(w, p, d));
+            var (all, mouth, wide) = PodsAt(s, p);
             foreach (float side in new[] { 1f, -1f })
-                foreach (var at in PodsAt(s, p).at)
+                foreach (var at in all)
                 {
                     var t = Put("pod", mesh, V(at.x * side, at.y, at.z));
-                    movers.Add(new Mover { t = t, side = side, turn = at.z > 0f ? 0f : 0.5f, rest = t.localPosition });
+                    movers.Add(new Mover { t = t, id = p.id, side = side, turn = at.z > 0f ? 0f : 0.5f, rest = t.localPosition, mouth = mouth, wide = wide });
                     if (apart) models.Add((p, t));
                 }
         }
@@ -507,48 +504,57 @@ namespace Spork.ModernWarStage
 
         Transform fires;
         readonly List<Transform> flames = new List<Transform>();
-        Material fireStuff;
+        readonly List<Material> fireStuff = new List<Material>();
         float spun;
 
         void NoFlames()
         {
             if (fires != null) CellAssets.Kill(fires.gameObject);
-            if (fireStuff != null) CellAssets.Kill(fireStuff);
-            (fires, fireStuff) = (null, null);
+            foreach (var f in fireStuff) if (f != null) CellAssets.Kill(f);
+            fires = null;
+            fireStuff.Clear();
             flames.Clear();
         }
 
         /// Its fires burn: power 0 not at all, 1 as hard as they can. back: they push it forward and not up (0..1).
         public void Burn(float power, float clock, float dt, Camera cam, float back = 0f)
         {
-            if (!design.Ship || design.In(PartSlot.Moves) == null) return;
+            if (!design.Ship || movers.Count == 0) return;
             spun += dt * power * 420f;
             foreach (var m in movers)
-                m.t.localRotation = Quaternion.Euler(84f * back, 0f, 0f) * Quaternion.Euler(0f, way == "ship-wheels" ? spun * m.side : 0f, 0f);
+                m.t.localRotation = Quaternion.Euler(84f * back, 0f, 0f) * Leaning(m) * Quaternion.Euler(0f, m.id == "ship-wheels" ? spun * m.side : 0f, 0f);
             if (power <= 0.01f) { if (fires != null) fires.gameObject.SetActive(false); return; }
-            var (_, mouth, wide) = PodsAt(shape, design.In(PartSlot.Moves));
             if (fires == null)
             {
+                // (Each engine has its own fire: they aren't all as wide.)
                 fires = new GameObject("fires").transform;
-                fireStuff = new Material(Sea.Look("Fire")) { name = "Ship's fire", hideFlags = HideFlags.DontSave };
-                fireStuff.SetFloat("_Smoke", 0.25f);
-                foreach (var _2 in movers) flames.Add(MenuArt.Card("flame", fires, fireStuff, null, new Color(2.4f, 0.5f, 0.12f, 1f), 5));
+                foreach (var m in movers)
+                {
+                    var stuff = new Material(Sea.Look("Fire")) { name = "Ship's fire", hideFlags = HideFlags.DontSave };
+                    stuff.SetFloat("_Smoke", 0.25f);
+                    fireStuff.Add(stuff);
+                    flames.Add(MenuArt.Card("flame", fires, stuff, null, FireOf(m.id), 5));
+                }
             }
             fires.gameObject.SetActive(true);
-            float size = transform.lossyScale.y, r = wide * size;
-            fireStuff.SetFloat("_Rock", r);
-            fireStuff.SetFloat("_Clock", clock);
+            float size = transform.lossyScale.y;
             for (int i = 0; i < flames.Count; i++)
             {
                 var t = movers[i].t;
-                var down = transform.rotation * Quaternion.Euler(84f * back, 0f, 0f) * Vector3.down;
+                float r = movers[i].wide * size, mouth = movers[i].mouth;
+                fireStuff[i].SetFloat("_Rock", r);
+                fireStuff[i].SetFloat("_Clock", clock);
+                var down = transform.rotation * Quaternion.Euler(84f * back, 0f, 0f) * Leaning(movers[i]) * Vector3.down;
                 float flick = 1f + 0.08f * Mathf.Sin(clock * 23f + i * 2.1f) + 0.05f * Mathf.Sin(clock * 37f + i);
                 var head = t.position + down * (mouth * size - r * 0.55f);
                 MenuArt.Streak(flames[i], head, head + down * r * Mathf.Lerp(2.5f, 13f, power) * flick, r * 5f, cam);
             }
         }
 
+        /// (One that was turned by hand burns that way.)
+        static Quaternion Leaning(Mover m) => m.stand ?? Quaternion.identity;
+
         /// Where its fires come out, seen from the ship (for smoke and light).
-        public IEnumerable<Vector3> Mouths() { if (!design.Ship || design.In(PartSlot.Moves) == null) yield break; float mouth = PodsAt(shape, design.In(PartSlot.Moves)).mouth; foreach (var m in movers) yield return m.t.position + transform.rotation * Vector3.down * mouth * transform.lossyScale.y; }
+        public IEnumerable<Vector3> Mouths() { if (!design.Ship) yield break; foreach (var m in movers) yield return m.t.position + transform.rotation * Leaning(m) * Vector3.down * m.mouth * transform.lossyScale.y; }
     }
 }

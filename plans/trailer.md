@@ -27,7 +27,8 @@ The exact cuts, on the beats of the music, are in `plans/trailer-cut.txt`, which
 - `SporkBuilder.TrailerScenes.cs`: the shots, stage by stage. `-scout` takes a few small pictures of each, to pick from.
 - `SporkBuilder.TrailerCut.cs`: finds the beats of the music, joins the shots on them, adds words and sounds, and writes the file with Unity's own video writer.
 - `SporkTrailerShip.cs`: Spork > Remake the Trailer Ship opens the ship maker on the ship of the trailer. It is kept in `plans/trailer-ship.json`; the
-  `ship` shot is filmed with it (`FilmSecond -only ship`), then the trailer is joined again. Without that file it is the ship every game begins with.
+  `ship` shot is filmed with it (`FilmSecond -only ship`), then the trailer is joined again. Without that file it is the ship every game begins with. Now it is a plain rocket, white and red, made of the maker's own blocks
+  (`SporkBuilder.TrailerRocket.cs`); in the film it flies with its nose ahead.
 - All of it runs on a scratch copy of the project, never in the user's folder. Editor files only; the game itself isn't changed.
 
 ## Music and sounds

@@ -659,7 +659,18 @@ namespace Spork.EditorTools
             g.LiftOff();
             var e = g.ending;
             e.canvas.enabled = false;
-            Roll("ship", g.cam, ModernEnding.Whole + 4f, (t, dt) => g.Step(dt), 24);
+            var ship = g.yard.ship;
+            // (A rocket is higher than it is long.)
+            bool rocket = ship.Size.y > ship.Size.z * 1.3f;
+            Roll("ship", g.cam, ModernEnding.Whole + 4f, (t, dt) =>
+            {
+                g.Step(dt);
+                if (!rocket) return;
+                // (All of it is to be seen as it leaves.)
+                if (e.shot == ModernEnding.Shot.LetGo) g.cam.transform.position -= g.cam.transform.forward * 9f;
+                ship.transform.rotation = NoseAhead(e.shot, ship.transform.rotation);
+                if (e.shot != ModernEnding.Shot.Dawn && e.shot != ModernEnding.Shot.LetGo) ship.Burn(1f, t, 0f, g.cam);
+            }, 24);
         }
     }
 }

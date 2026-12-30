@@ -13,5 +13,6 @@ There is no open-source license here. The code, art and sounds belong to their m
 | The remaining sounds and tunes | made by the project's own code | all rights reserved |
 | Unity packages | Unity's registry | Unity's terms; not in this repository |
 
-Because of the ElevenLabs line the repository should stay private as long as those files are in it
+The repository can be read by everyone, but that gives nobody a right to use what is in it. Above all, don't take the ElevenLabs sounds and
+music out of the game or pass them on: their terms forbid sharing them as loose files or as a collection
 ([sound effects](https://elevenlabs.io/creative-terms), [music](https://elevenlabs.io/music-terms); read on 2026-12-30).

@@ -539,7 +539,7 @@ namespace Spork.EditorTools
         /// No strength bars over anybody while filming.
         static void NoBars(Component g)
         {
-            foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None)) if (t.name == "strength") t.gameObject.SetActive(false);
+            foreach (var t in Object.FindObjectsByType<Transform>()) if (t.name == "strength") t.gameObject.SetActive(false);
         }
 
         static void FilmFleet()
@@ -552,7 +552,9 @@ namespace Spork.EditorTools
             // Planes over the sea.
             var isle = g.world.islands.Where(i => i != g.world.Yours).OrderBy(i => Flat(i.at, g.city.at)).First();
             var way = (isle.at - g.city.at).normalized;
-            for (int i = 0; i < 5; i++) f.Add(Design.SurpriseAir(dice, p => true, i % 2 == 0 ? g.Colour : reds[i % 3]), f.Airfield.at + new Vector3(i * 7f - 14f, 0f, i % 2 * 8f), 0f, 0);
+            // (Each with another hull.)
+            Design Another(Design d, int body) { d.body = body; if (d.Air && !d.Hangs && d.In(PartSlot.Wings) == null) d.Put("twowings"); return d; }
+            for (int i = 0; i < 5; i++) f.Add(Another(Design.SurpriseAir(dice, p => true, i % 2 == 0 ? g.Colour : reds[i % 3]), new[] { 7, 4, 6, 5, 1 }[i]), f.Airfield.at + new Vector3(i * 7f - 14f, 0f, i % 2 * 8f), 0f, 0);
             foreach (var v in f.yours) v.n.speed = 14f;
             f.Send(f.yours, isle.at);
             Pass(g, Flat(isle.at, g.city.at) * 0.3f / 14f);
@@ -574,6 +576,11 @@ namespace Spork.EditorTools
             foreach (var v in us) { v.at = f.ways.On(near.isle).Snap(near.At + Quaternion.Euler(0f, us.IndexOf(v) * 9f, 0f) * Vector3.forward * 70f, 0); v.most = v.strength = 900f; }
             f.Attack(us, near.towers.First(x => x.Stands));
             Pass(g, 1f, 0.05f);
+            // (Nobody drives right beside the one in front of the camera.)
+            var first = us[us.Count / 2];
+            int back = 0;
+            foreach (var v in us)
+                if (v != first && Flat(v.at, first.at) < 8f) { var ahead = first.body.transform.forward; v.at = f.ways.On(near.isle).Snap(first.at - Flat(ahead).normalized * (10f + 8f * back++), 0); }
             Roll("storm-drive", g.cam, 5f, (t, dt) =>
             {
                 g.view.wantFocus = g.view.focus = Mid(us);
@@ -629,7 +636,7 @@ namespace Spork.EditorTools
             var sea = f.ways.Afloat(h.at + Quaternion.Euler(0f, h.yaw, 0f) * Vector3.back * 40f);
             var out_ = Flat(sea - g.city.at).normalized;
             var ships = new List<Vehicle>();
-            for (int i = 0; i < 5; i++) ships.Add(f.Add(i == 0 ? g.data.modern.boats[1] : Design.SurpriseBoat(dice, p => true, g.Colour), f.ways.Afloat(sea + out_ * (i / 2) * -11f + Vector3.Cross(Vector3.up, out_) * (i % 2 == 0 ? 7f : -7f)), Quaternion.LookRotation(out_).eulerAngles.y, 0));
+            for (int i = 0; i < 5; i++) ships.Add(f.Add(i == 0 ? g.data.modern.boats[1] : Another(Design.SurpriseBoat(dice, p => true, i == 2 ? reds[1] : g.Colour), 3 + i), f.ways.Afloat(sea + out_ * (i / 2) * -11f + Vector3.Cross(Vector3.up, out_) * (i % 2 == 0 ? 7f : -7f)), Quaternion.LookRotation(out_).eulerAngles.y, 0));
             f.Send(ships, f.ways.Afloat(sea + out_ * 120f));
             Pass(g, 2.5f);
             Roll("boats", g.cam, 5f, (t, dt) =>
@@ -647,7 +654,8 @@ namespace Spork.EditorTools
         {
             var g = WholeSea(1, 12);
             Grown(g);
-            WithShip(g, null);
+            // (The one you made with Spork > Remake the Trailer Ship, if there is one.)
+            WithShip(g, SporkTrailerShip.Read());
             g.LiftOff();
             var e = g.ending;
             e.canvas.enabled = false;

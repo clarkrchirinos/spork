@@ -16,7 +16,7 @@ One creature, always the same teal, from a speck in a pool to a ship among the s
 | Tribe | The village, and everybody dancing round the fire | Start a tribe. |
 | War | The powder blows up, a fleet by torchlight, towns with walls | |
 | Modern | Cities by day and night, vehicles, boats, planes, a city stormed | Build a world. |
-| The great ship | It lifts off, over the roofs, the island gets small, the curve of the world | Leave it. |
+| The great ship | It lifts off, over the roofs, the island gets small, the curve of the world | Explore |
 | End | The Odd Breed logo | |
 
 The exact cuts, on the beats of the music, are in `plans/trailer-cut.txt`, which the cutter reads.
@@ -26,6 +26,8 @@ The exact cuts, on the beats of the music, are in `plans/trailer-cut.txt`, which
 - `SporkBuilder.Trailer.cs`: the film camera. Steps the game 1/60 s at a time and saves each picture; water and leaves get a clock of their own.
 - `SporkBuilder.TrailerScenes.cs`: the shots, stage by stage. `-scout` takes a few small pictures of each, to pick from.
 - `SporkBuilder.TrailerCut.cs`: finds the beats of the music, joins the shots on them, adds words and sounds, and writes the file with Unity's own video writer.
+- `SporkTrailerShip.cs`: Spork > Remake the Trailer Ship opens the ship maker on the ship of the trailer. It is kept in `plans/trailer-ship.json`; the
+  `ship` shot is filmed with it (`FilmSecond -only ship`), then the trailer is joined again. Without that file it is the ship every game begins with.
 - All of it runs on a scratch copy of the project, never in the user's folder. Editor files only; the game itself isn't changed.
 
 ## Music and sounds

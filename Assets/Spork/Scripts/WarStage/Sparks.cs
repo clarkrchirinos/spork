@@ -19,6 +19,8 @@ namespace Spork.WarStage
 
         /// At most this many at once; then no more come.
         public const int Most = 260;
+        /// How high the ground is, for chips to land on.
+        public System.Func<float, float, float> ground = Island.Height;
         readonly List<Bit> bits = new List<Bit>();
         readonly List<Vector3> verts = new List<Vector3>();
         readonly List<Color> colors = new List<Color>();
@@ -146,7 +148,7 @@ namespace Spork.WarStage
                 b.way.y -= b.fall * dt;
                 b.at += b.way * dt;
                 // (Chips bounce once or twice and lie still.)
-                if (b.chip && b.way.y < 0f && b.at.y < Island.Height(b.at.x, b.at.z) + 0.01f) { b.at.y = Island.Height(b.at.x, b.at.z) + 0.01f; b.way = new Vector3(b.way.x * 0.4f, -b.way.y * 0.3f, b.way.z * 0.4f); }
+                if (b.chip && b.way.y < 0f && b.at.y < ground(b.at.x, b.at.z) + 0.01f) { b.at.y = ground(b.at.x, b.at.z) + 0.01f; b.way = new Vector3(b.way.x * 0.4f, -b.way.y * 0.3f, b.way.z * 0.4f); }
                 bits[i] = b;
             }
             Draw();

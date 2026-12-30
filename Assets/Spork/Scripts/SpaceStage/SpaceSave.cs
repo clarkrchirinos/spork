@@ -12,6 +12,8 @@ namespace Spork.SpaceStage
     {
         /// Nobody brings more shells along than this, so that all begin about the same.
         public const float MostShells = 10000f;
+        /// 2: with the scanner and the challenges on the golden line.
+        public const int Version = 2;
 
         public int version, seed, step, lesson;
         public float shells;
@@ -25,6 +27,8 @@ namespace Spork.SpaceStage
         public List<int> walked = new List<int>();
         /// Those whose challenge you have won.
         public List<int> dared = new List<int>();
+        /// What the scanner has found, and the treasures picked up (see Finds.Key).
+        public List<int> finds = new List<int>();
         /// The stars you have been to, how good your engine is, and the star your course is set for (0: none; else its number + 1).
         public List<int> stars = new List<int>();
         public int engine, course;
@@ -55,11 +59,14 @@ namespace Spork.SpaceStage
                 var s = d.space;
                 if (s.ship == null || !s.ship.Ship || s.ship.Missing() != null) s.ship = Design.ShipStarter(ColourOf(d));
                 s.star = Mathf.Clamp(s.star, 0, Stars.Many - 1);
+                // (Older ones: two steps have come between.)
+                if (s.version < 2) s.step = s.step switch { 0 => 0, 1 => 1, 2 => 3, 3 => 5, 4 => 6, _ => 7 };
+                s.version = Version;
                 return s;
             }
             var ships = d.modern != null && d.modern.version > 0 ? d.modern.ships : null;
             var ship = ships != null && ships.Count > 0 && ships[0].Ship && ships[0].Missing() == null ? ships[0].Clone() : Design.ShipStarter(ColourOf(d));
-            return new SpaceSave { version = 1, seed = d.map * 7 + 3, ship = ship, lesson = 1, stars = { 0 }, shells = Mathf.Min(MostShells, d.modern != null ? d.modern.shells : 0f) };
+            return new SpaceSave { version = Version, seed = d.map * 7 + 3, ship = ship, lesson = 1, stars = { 0 }, shells = Mathf.Min(MostShells, d.modern != null ? d.modern.shells : 0f) };
         }
     }
 }

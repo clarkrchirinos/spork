@@ -228,11 +228,15 @@ namespace Spork.EditorTools
                 var p0 = g.system.star.planets.First(p => p.kind != PlanetKind.Storm);
                 g.space.Call(p0, "Marble Run");
                 VisitTo(g, p0, true);
+                int found = Finds.Key(p0, 4);
+                g.space.finds.Add(found);
+                g.space.dared.Add(p0.Key);
                 g.pause.Save();
                 var before = (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step);
                 g = Again();
                 Say(g.system.star.id == to.id && g.system.star.name == to.name, "Continue: at the same star, " + to.name);
                 Say(g.system.star.planets[p0.index].name == "Marble Run" && g.space.walked.Contains(p0.Key), "the name you gave is still there, and that you walked on it");
+                Say(g.space.finds.Contains(found) && g.space.dared.Contains(p0.Key), "what you found is still in the book, and the challenge is won");
                 Say(before == (g.space.at, g.space.seen.Count, g.space.walked.Count, g.space.shells, g.space.step), "and all the rest");
                 float over = (g.flight.at - g.system.star.planets[p0.index].at).magnitude - p0.radius;
                 Say(over > 60f && over < 600f, $"saved on foot, you are over that world again ({over:0} m)");
@@ -254,6 +258,11 @@ namespace Spork.EditorTools
                 g = Again();
                 Fly(g, 1f);
                 Say(g.system.star.planets.Count > 0 && g.space.ship.Missing() == null && g.Course == null && g.hud.At == SpaceHud.Goal.Free, "a game with nonsense in it still opens");
+                // A game from before the scanner: it goes on at the same place of the golden line.
+                var steps = new[] { SpaceHud.Goal.Moon, SpaceHud.Goal.Walk, SpaceHud.Goal.Another, SpaceHud.Goal.Leap, SpaceHud.Goal.Stars, SpaceHud.Goal.Free };
+                bool same = true;
+                for (int i = 0; i < steps.Length; i++) same &= SpaceSave.Of(new SaveData { space = new SpaceSave { version = 1, step = i } }).step == (int)steps[i];
+                Say(same, "older games go on where they were");
                 odd.space.star = 0;
                 odd.space.at = g.stars.Open(0).planets[0].at;
                 SaveGame.Write(odd);

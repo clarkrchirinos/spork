@@ -31,6 +31,8 @@ namespace Spork.SpaceStage
         public readonly List<Rock> rocks = new List<Rock>();
         /// Where one can get to from the ship; and from where there would be no way back, so that one can climb anything there.
         public bool[] reached, easy;
+        /// From each square, the neighbors one can walk to (bits: right, left, ahead, back).
+        public byte[] ways;
         public float share;
         Vector2 shift;
         float level, land;
@@ -291,7 +293,7 @@ namespace Spork.SpaceStage
         // ---------- Where one can go ----------
 
         public static int CellOf(float x, float z) => Mathf.Clamp((int)((z + Extent) / Cell), 0, Cells - 1) * Cells + Mathf.Clamp((int)((x + Extent) / Cell), 0, Cells - 1);
-        static Vector2 Middle(int c) => new Vector2((c % Cells + 0.5f) * Cell - Extent, (c / Cells + 0.5f) * Cell - Extent);
+        public static Vector2 Middle(int c) => new Vector2((c % Cells + 0.5f) * Cell - Extent, (c / Cells + 0.5f) * Cell - Extent);
         bool Deep(float x, float z) => Depth(x, z) > (clouds ? -0.6f : Wade);
 
         /// Is this square free to stand on: not deep under water, not in a rock, near enough to the ship?
@@ -310,7 +312,7 @@ namespace Spork.SpaceStage
             if (near == null) Sort();
             Parallel.For(0, n, c => open[c] = Open(c));
             // Which of the neighbors one can walk to, step by step.
-            var ways = new byte[n];
+            var ways = this.ways = new byte[n];
             int Next(int c, int way) => c + (way == 0 ? 1 : way == 1 ? -1 : way == 2 ? Cells : -Cells);
             Parallel.For(0, n, c =>
             {

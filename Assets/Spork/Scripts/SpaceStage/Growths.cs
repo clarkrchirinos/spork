@@ -43,6 +43,21 @@ namespace Spork.SpaceStage
             (land, plan) = (l, l.plan);
             dice = new System.Random((int)(plan.seed.z * 997f) + plan.index * 31 + 3);
         }
+        Growths(PlanetPlan p)
+        {
+            plan = p;
+            dice = new System.Random((int)(plan.seed.z * 997f) + plan.index * 31 + 3);
+        }
+        /// (For pictures.) One of its three growths on its own, or its wonder (-1), standing on nothing.
+        public static Growths Alone(PlanetPlan p, int sort)
+        {
+            var g = new Growths(p);
+            g.Begin();
+            if (sort >= 0) g.Grow(g.sorts[sort], Vector3.zero, 1f); else g.Marvel((a, b, c, d, e) => Vector3.zero, new List<Landforms.Rock>());
+            return g;
+        }
+        public static int[] ShapesOf(PlanetPlan p) { var g = new Growths(p); g.Begin(); return new[] { g.sorts[0].shape, g.sorts[1].shape, g.sorts[2].shape }; }
+        float GroundAt(float x, float z) => land != null ? land.Height(x, z) : 0f;
 
         float R(float a, float b) => a + (float)dice.NextDouble() * (b - a);
         void At(Vector3 p)
@@ -54,6 +69,9 @@ namespace Spork.SpaceStage
         }
 
         // ---------- Pieces ----------
+
+        /// (Of small things the cross is so tiny that .normalized would give nothing at all, and they would be black.)
+        static Vector3 Unit(Vector3 v) => (v * 1e6f).normalized;
 
         int Corner(Vector3 p, Vector3 n, Color c)
         {
@@ -67,7 +85,7 @@ namespace Spork.SpaceStage
         void Tri(int a, int b, int c) { heap.tris.Add(a); heap.tris.Add(b); heap.tris.Add(c); }
         void Flat(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
         {
-            var n = Vector3.Cross(b - a, c - a).normalized;
+            var n = Unit(Vector3.Cross(b - a, c - a));
             Tri(Corner(a, n, ca), Corner(b, n, cb), Corner(c, n, cc));
         }
 
@@ -81,7 +99,7 @@ namespace Spork.SpaceStage
                 for (int i = 0; i <= round; i++)
                 {
                     float u = i / (float)round, v = j / (float)rows, w = Mathf.Clamp(v, 0.02f, 0.98f);
-                    var n = Vector3.Cross(on(u, w + e) - on(u, w - e), on(u + e, w) - on(u - e, w)).normalized;
+                    var n = Unit(Vector3.Cross(on(u, w + e) - on(u, w - e), on(u + e, w) - on(u - e, w)));
                     Corner(on(u, v), n, dye(v));
                 }
             for (int j = 0; j < rows; j++)
@@ -211,7 +229,7 @@ namespace Spork.SpaceStage
                 {
                     // Each its own color, away from the ground's.
                     var c = Turn(plan.mid, i == 0 ? far : i == 1 ? -far * 0.6f : far * 0.45f + 0.5f, R(0.9f, 1.4f), R(1f, 1.35f));
-                    (s.stem, s.body, s.tip) = (Color.Lerp(plan.low, c, 0.35f) * 0.8f, c, Turn(c, R(-0.09f, 0.09f), 0.65f, 1.35f));
+                    (s.stem, s.body, s.tip) = (AtLeast(Color.Lerp(plan.low, c, 0.35f) * 0.8f, 0.34f), AtLeast(c, 0.5f), AtLeast(Turn(c, R(-0.09f, 0.09f), 0.65f, 1.35f), 0.62f));
                     (s.stuff, s.sway) = (Plant, i == 0 ? 0.012f : 0.06f);
                 }
                 else
@@ -226,6 +244,9 @@ namespace Spork.SpaceStage
                 s.lamp = plan.glow.a > 0.1f && !living ? new Color(plan.glow.r, plan.glow.g, plan.glow.b) : Turn(s.body, 0.42f, 0.8f, 1.6f) * 1.6f;
             }
         }
+
+        /// The same color, but never so dark that one sees only its outline (nor so pure that a sun of another color can't light it).
+        static Color AtLeast(Color c, float bright) { Color.RGBToHSV(c, out float h, out float s, out float v); return Color.HSVToRGB(h, Mathf.Min(s, 0.74f), Mathf.Max(v, bright)); }
 
         /// One of them, this big, standing there.
         void Grow(Sort s, Vector3 at, float size)
@@ -545,7 +566,7 @@ namespace Spork.SpaceStage
             At(at);
             (stuff, sway) = (plan.kind == PlanetKind.Crystal || plan.kind == PlanetKind.Ice || plan.kind == PlanetKind.Amber ? Glass : Stone, 0f);
             var side = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
-            float a = land.Height(at.x - side.x * wide, at.z - side.z * wide), b = land.Height(at.x + side.x * wide, at.z + side.z * wide);
+            float a = GroundAt(at.x - side.x * wide, at.z - side.z * wide), b = GroundAt(at.x + side.x * wide, at.z + side.z * wide);
             var bow = new Vector3(-side.z, 0f, side.x) * wide * R(-0.25f, 0.25f);
             Vector3 Way(float t)
             {
@@ -559,7 +580,7 @@ namespace Spork.SpaceStage
             {
                 float t = i / 14f;
                 var p = Way(t);
-                float g = land.Height(p.x, p.z);
+                float g = GroundAt(p.x, p.z);
                 if (p.y - thick * 1.25f > g + 3.2f) all.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = thick, top = p.y + thick, foot = p.y - thick * 1.1f });
                 else all.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = thick * 1.3f, top = p.y + thick, foot = g - 2f });
             }
@@ -598,7 +619,7 @@ namespace Spork.SpaceStage
 
         void Marvel(System.Func<float, float, float, float, float, Vector3?> spot, List<Landforms.Rock> all)
         {
-            float Ground(Vector3 p) => land.Height(p.x, p.z);
+            float Ground(Vector3 p) => GroundAt(p.x, p.z);
             void Solid(Vector3 p, float r, float high) => all.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = r, top = p.y + high, foot = p.y - 3f });
             // (Before the first view out of the ship, or a little to its side.)
             var here = spot(58f, 105f, 12f, 1f, 0.75f) ?? spot(50f, 160f, 6f, 0.3f, 0.6f);
@@ -712,7 +733,7 @@ namespace Spork.SpaceStage
                         {
                             var p = at + way * (13f + i * 5.2f) + side * s * 5.2f;
                             p.y = Ground(p);
-                            if (new Vector2(p.x, p.z).magnitude < 24f || (land.water || land.clouds) && p.y < 0f) continue;
+                            if (land != null && (new Vector2(p.x, p.z).magnitude < 24f || (land.water || land.clouds) && p.y < 0f)) continue;
                             At(p);
                             (stuff, sway) = (Stone, 0f);
                             float tall = R(0f, 1f) < 0.45f ? R(1.2f, 4f) : R(6f, 7.5f);
@@ -731,7 +752,7 @@ namespace Spork.SpaceStage
                     {
                         var p = i == 0 ? at : at + new Vector3(R(-1f, 1f), 0f, R(-1f, 1f)) * 42f;
                         p.y = Ground(p);
-                        if (new Vector2(p.x, p.z).magnitude < 26f || (land.water || land.clouds) && p.y < 0.2f) continue;
+                        if (land != null && (new Vector2(p.x, p.z).magnitude < 26f || (land.water || land.clouds) && p.y < 0.2f)) continue;
                         At(p);
                         (stuff, sway) = (Stone, 0f);
                         float r = i == 0 ? 4.2f : R(1.3f, 2.8f), high = r * R(0.7f, 1.3f);
@@ -788,15 +809,20 @@ namespace Spork.SpaceStage
 
         // ---------- All of it ----------
 
+        void Begin()
+        {
+            // (The stone goes with the ground it comes out of.)
+            (stoneLow, stoneHigh) = (Color.Lerp(plan.low, plan.mid, 0.25f) * 0.9f, Color.Lerp(plan.mid, plan.high, 0.55f));
+            if (plan.kind == PlanetKind.Sea) (stoneLow, stoneHigh) = (plan.high * 0.55f, plan.high * 1.05f);
+            Choose();
+        }
+
         /// Puts everything in its place. Fills the heaps, and returns what one can't walk through.
         public List<Landforms.Rock> Stand()
         {
             heaps.Clear();
             var all = new List<Landforms.Rock>();
-            // (The stone goes with the ground it comes out of.)
-            (stoneLow, stoneHigh) = (Color.Lerp(plan.low, plan.mid, 0.25f) * 0.9f, Color.Lerp(plan.mid, plan.high, 0.55f));
-            if (plan.kind == PlanetKind.Sea) (stoneLow, stoneHigh) = (plan.high * 0.55f, plan.high * 1.05f);
-            Choose();
+            Begin();
             Vector3? Spot(float least, float most, float clear, float dry = 0.5f, float steep = 0.7f)
             {
                 for (int i = 0; i < 12; i++)

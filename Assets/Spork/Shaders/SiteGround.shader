@@ -28,6 +28,20 @@ Shader "Spork/SiteGround"
             float4 _Glow, _Seed;
             float _Things, _Kind, _Water;
         CBUFFER_END
+        // The scanner's ring: where it began (xyz) and how far it has come (w; 0: none).
+        float4 _SporkScan;
+        half3 SiteScan(half3 o, float3 w)
+        {
+            if (_SporkScan.w < 0.01) return o;
+            float d = _SporkScan.w - distance(w, _SporkScan.xyz);
+            float edge = smoothstep(-0.4, 0, d) * smoothstep(0.7 + _SporkScan.w * 0.07, 0.1, d), after = step(0, d) * smoothstep(22, 0, d);
+            float2 g = abs(frac(w.xz * 0.5) - 0.5);
+            float net = smoothstep(0.46, 0.5, max(g.x, g.y));
+            float fade = 1 - smoothstep(65, 95, _SporkScan.w);
+            // (It covers the ground a little, so that one sees it on bright ground, too.)
+            half much = saturate(edge * 0.85 + after * (0.22 + net * 0.45)) * fade;
+            return lerp(o, half3(0.08, 0.62, 0.95), much) + half3(0.25, 0.85, 1) * (edge * 1.1 + after * net * 0.3) * fade;
+        }
         float3 SitePlace(float3 pos, float4 kind)
         {
             float3 w = TransformObjectToWorld(pos);
@@ -323,7 +337,7 @@ Shader "Spork/SiteGround"
                         c *= 0.68 + 0.34 * a + 0.3 * b * mid;
                         n = normalize(n + (float3(b, SpaceNoise(w * 9.7 + 25), a) - 0.5) * 0.4 * mid);
                         rough = 0.5;
-                        thin = wrap = 0.3;
+                        thin = wrap = 0.45;
                     }
                     else if (i.kind.y > 0.5)
                     {
@@ -357,6 +371,7 @@ Shader "Spork/SiteGround"
                 s.wrap = wrap;
                 s.lamps = FireLight(w, n);
                 half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation) + glow;
+                o = SiteScan(o, w);
                 return half4(RealAir(o, w, i.fog), 1);
             }
             ENDHLSL

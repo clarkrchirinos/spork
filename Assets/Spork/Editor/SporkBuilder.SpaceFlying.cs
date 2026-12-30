@@ -23,7 +23,7 @@ namespace Spork.EditorTools
         /// The materials only this stage has, in Resources/Look.
         static void BuildSpaceLook()
         {
-            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater"), ("SpaceLeap", "SpaceLeap"), ("MapSky", "MapSky"), ("MapStars", "MapStars"), ("MapGlobe", "MapGlobe") })
+            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater"), ("SpaceLeap", "SpaceLeap"), ("MapSky", "MapSky"), ("MapStars", "MapStars"), ("MapGlobe", "MapGlobe"), ("SpaceGlow", "SpaceGlow") })
             {
                 string path = Root + "/Resources/Look/" + name + ".mat";
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -239,7 +239,7 @@ namespace Spork.EditorTools
                 }
                 // On foot: out of the ship, a few steps, and back.
                 Visit.atOnce = true;
-                bool Walk(PlanetPlan on)
+                bool Walk(PlanetPlan on, System.Action<Visit> down = null)
                 {
                     for (float t = 0f; t < 20f && g.Landable != on; t += 0.02f)
                     {
@@ -253,18 +253,46 @@ namespace Spork.EditorTools
                     if (!g.Land()) return false;
                     var v = g.visit;
                     for (float t = 0f; t < 12f && !v.CanBoard; t += 0.02f) g.Step(0.02f);
+                    down?.Invoke(v);
                     Say(v.CanBoard && g.hud.goal.text != "" && g.hud.Target == null, "down there: " + g.hud.goal.text + ". " + g.hud.goalWay.text + " " + g.hud.events.Last);
                     v.usePressed = true;
                     for (float t = 0f; t < 12f && g.visit != null; t += 0.02f) g.Step(0.02f);
                     return g.visit == null;
                 }
                 Say(Pilot(g.Moon, 60f) && g.hud.At == SpaceHud.Goal.Moon, $"to your own moon: {left:0} seconds");
-                Say(Walk(g.Moon) && g.hud.At == SpaceHud.Goal.Another, "on it, and back again");
+                Beasts.tame = true;
+                Say(Walk(g.Moon, v =>
+                {
+                    Say(g.hud.At == SpaceHud.Goal.Walk, "first: " + g.hud.goal.text + ". " + g.hud.goalWay.text);
+                    Say(GoTo(v, v.explore.treasures[0].at, 60f, () => g.hud.At == SpaceHud.Goal.Scan), "a few steps, and then: " + g.hud.goal.text);
+                    int walks = 0;
+                    for (; walks < 9 && g.hud.At == SpaceHud.Goal.Scan; walks++)
+                    {
+                        v.explore.scanPressed = true;
+                        for (float t = 0f; t < 2f; t += 0.02f) g.Step(0.02f);
+                        // (To what it shows, or a little on.)
+                        var to = v.explore.treasures.Count > 0 ? v.explore.treasures[0].at : v.site.growths.plants[walks * 5 % v.site.growths.plants.Count].at;
+                        if (g.hud.At == SpaceHud.Goal.Scan) GoTo(v, to, 60f);
+                    }
+                    Say(g.hud.At == SpaceHud.Goal.Another && g.space.finds.Count >= SpaceHud.FindsWanted, $"after {walks} times F and walking on: " + string.Join(", ", g.space.finds.Select(f => Finds.Name(g.Moon, f % 16))));
+                    PutFeet(v, v.site.rampFoot + Vector3.back * 3f);
+                    for (float t = 0f; t < 3f; t += 0.02f) g.Step(0.02f);
+                }) && g.hud.At == SpaceHud.Goal.Another, "on it, and back again");
                 var arrow = g.hud.arrow;
                 while (g.hud.Target == null) g.Step(0.05f);
                 Say(g.hud.Target != g.Moon && g.hud.Target != g.Home, "then: " + g.hud.goal.text + ", " + g.hud.Target.name);
-                { var to = g.hud.Target; Say(Pilot(to, 120f) && Walk(to) && g.hud.At == SpaceHud.Goal.Leap, $"on {to.name} ({to.About}), too, and then: " + g.hud.goal.text); }
+                { var to = g.hud.Target; Say(Pilot(to, 120f) && Walk(to, v =>
+                {
+                    for (float t = 0f; t < 3f; t += 0.02f) g.Step(0.02f);
+                    Say(g.hud.At == SpaceHud.Goal.Dare && arrow.gameObject.activeSelf && v.explore.light != null, "there: " + g.hud.goal.text + ". " + g.hud.goalWay.text);
+                    GoTo(v, v.explore.light.Value, 60f, () => v.explore.dare != null);
+                    string what = v.explore.dare != null ? v.explore.dare.Goal : "nothing";
+                    Say(Play(v) && g.hud.At == SpaceHud.Goal.Leap, $"\"{what}\", and it is won: " + g.hud.events.Last);
+                    PutFeet(v, v.site.rampFoot + Vector3.back * 3f);
+                    for (float t = 0f; t < 3f; t += 0.02f) g.Step(0.02f);
+                }) && g.hud.At == SpaceHud.Goal.Leap, $"on {to.name} ({to.About}), too, and then: " + g.hud.goal.text); }
                 Visit.atOnce = false;
+                Beasts.tame = false;
                 foreach (var to in g.system.star.planets) if (!to.home && !g.space.seen.Contains(to.Key)) Say(Pilot(to, 120f), $"to {to.name} ({to.About}): {left:0} seconds, " + g.hud.events.Last);
                 Fly(g, 3f);
                 Say(g.hud.At == SpaceHud.Goal.Leap && g.hud.Target == null && !arrow.gameObject.activeSelf, "all seen, and no arrow before a star is chosen: " + g.hud.goal.text + ", " + g.hud.goalWay.text);
@@ -513,6 +541,7 @@ namespace Spork.EditorTools
             string outDir = Path.GetFullPath("Logs/previews");
             Directory.CreateDirectory(outDir);
             g.hud.canvas.enabled = hud;
+            g.cam.aspect = 16f / 9f;
             // (The screen has another size now.)
             if (hud) { UiKit.CaptureWith(g.hud.canvas, g.cam); Canvas.ForceUpdateCanvases(); g.hud.Step(0f); }
             Object.FindAnyObjectByType<Finish>().sky.Whole();

@@ -35,6 +35,8 @@ namespace Spork.SpaceStage
         public LandPlayer player;
         public LandCamera cam;
         public LandLook look;
+        /// All there is to do down there (null while the ship still dives).
+        public Explore explore;
         public Transform helmet;
         /// Looking through your creature's own eyes (rolled the wheel all the way in).
         public bool eyes;
@@ -111,6 +113,8 @@ namespace Spork.SpaceStage
             Show("SiteGround", -2f, m => m.SetFloat("_Things", 1f));
             Show("SiteWater", 0f);
             Show("SiteGlass", 2f);
+            Show("SpaceGlow", 1f);
+            Show("WarSparks", 1f);
             Show("Works", 4f);
             Show("SiteClouds", 0f, m => m.renderQueue = 2990);
             Show("SiteClouds", 0f, m => { m.SetFloat("_Cover", 1f); m.SetFloat("_Test", (float)CompareFunction.Always); m.renderQueue = 4500; });
@@ -207,6 +211,7 @@ namespace Spork.SpaceStage
             lookFrom = new Vector3(half + 13f, 0f, -len * 0.5f - 9f);
             lookFrom.y = Mathf.Max(site.HeightAt(lookFrom.x, lookFrom.z) + 1.8f, shipAt.y + 3.6f);
             look.Step(0f, player.transform.position, 1f);
+            explore.Arrive(look);
         }
 
         /// The ship on its legs, with its ramp.
@@ -321,6 +326,8 @@ namespace Spork.SpaceStage
             player.ground = site;
             player.pull = Pull(plan);
             player.Apply(game.data.creature);
+            // (No leg reaches down a cliff.)
+            body.groundAt = p => Mathf.Clamp(site.HeightAt(p.x, p.z), go.transform.position.y - 0.6f, go.transform.position.y + 0.6f);
             go.transform.SetPositionAndRotation(site.rampTop, Quaternion.Euler(0f, 180f, 0f));
             cam.Init(game.cam, go.transform, null);
             cam.follow = false;
@@ -392,6 +399,7 @@ namespace Spork.SpaceStage
                     return;
             }
             if (look == null || part == Part.Away || part == Part.Done) return;
+            explore.Step(dt);
             game.ship.Burn(part == Part.Down ? 0.9f : part == Part.Up ? 1f : 0f, whole, dt, game.cam, 1f);
             look.Step(dt, eyes || part == Part.Walk ? player.transform.position : game.cam.transform.position, 1f);
             sky.Step();
@@ -414,6 +422,8 @@ namespace Spork.SpaceStage
             game.StepLook(dt);
             // (While nothing else is to be seen there is time for it.)
             bool ready = site.Raise(clock > 1f ? 14f : 3f);
+            if (ready && explore == null) explore = Explore.Begin(this);
+            ready = ready && explore.Raise(atOnce || clock < 1f ? 6f : 14f);
             if (clock < DiveLeast || !ready) return;
             Arrive();
             Go(Part.Down);
@@ -462,6 +472,7 @@ namespace Spork.SpaceStage
             if (player == null) return;
             player.move = Vector2.zero;
             player.jumpHeld = player.sprintHeld = player.jumpPressed = usePressed = false;
+            if (explore != null && explore.arms != null) explore.arms.held = explore.arms.pressed = false;
         }
 
         public void ReadInput()
@@ -481,8 +492,14 @@ namespace Spork.SpaceStage
                 player.jumpPressed |= kb.spaceKey.wasPressedThisFrame;
                 player.sprintHeld = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
                 usePressed |= kb.eKey.wasPressedThisFrame;
+                explore.scanPressed |= kb.fKey.wasPressedThisFrame;
+                var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key };
+                for (int i = 0; i < digits.Length; i++) if (digits[i].wasPressedThisFrame && explore.CanAct) explore.arms.Take((Weapon)i);
             }
+            explore.arms.held = false;
             if (mouse == null || Cursor.lockState != CursorLockMode.Locked) return;
+            explore.arms.held = mouse.leftButton.isPressed;
+            explore.arms.pressed |= mouse.leftButton.wasPressedThisFrame;
             Turn(mouse.delta.ReadValue());
             Zoom(mouse.scroll.ReadValue().y);
         }
@@ -529,7 +546,12 @@ namespace Spork.SpaceStage
                 if (asked || player.transform.position.z < Outside.z + 0.8f || clock > 3.5f) { walked = true; player.walkTo = null; cam.follow = true; }
             }
             var was = player.transform.position;
+            if (explore.faint > 0f) LetGo();
             player.Step(dt);
+            // (With a weapon in hand the view goes over its shoulder, so that one sees where it points.)
+            game.cam.transform.position -= aside;
+            aside = Vector3.zero;
+            shoulder = Mathf.MoveTowards(shoulder, walked && !eyes && explore.arms.drawn ? 1f : 0f, dt * 3.5f);
             if (!walked)
             {
                 // The view comes nearer to it meanwhile.
@@ -549,6 +571,12 @@ namespace Spork.SpaceStage
                 if (game.cam.fieldOfView > Wide + LandCamera.RushWidth) game.cam.fieldOfView = Wide;
                 cam.rush = player.Sprinting ? 1f : 0f;
                 cam.Step(dt);
+                var c = game.cam.transform;
+                float over = Mathf.Min(cam.creatureSize * 0.55f + 0.25f, (c.position - cam.Focus).magnitude * 0.3f) * Ease(shoulder);
+                var to = c.right * over + Vector3.up * over * 0.45f;
+                for (int i = 0; i < 4 && to != Vector3.zero && site.Blocked(c.position + to, 0.3f); i++) to = i == 3 ? Vector3.zero : to * 0.6f;
+                aside = to;
+                c.position += aside;
             }
             Feet(was);
             if (player.landed > 0f)
@@ -560,10 +588,12 @@ namespace Spork.SpaceStage
             look.Tread(player.transform.position, player.Radius);
             look.Keep(shipAt, 3f);
             if (site.AtTheEdge && player.velocity.sqrMagnitude > 0.5f) game.hud.TooFar();
-            if (usePressed && CanBoard) { Eyes(false); player.walkTo = null; Go(Part.Board); }
+            if (usePressed && CanBoard && explore.faint <= 0f) { Eyes(false); player.walkTo = null; Go(Part.Board); }
             usePressed = false;
         }
 
+        Vector3 aside;
+        float shoulder;
         bool Dry => site.land.Depth(player.transform.position.x, player.transform.position.z) < 0f;
         float walkedFar;
         /// Every few steps a little dust, or spray in shallow water.
@@ -615,6 +645,8 @@ namespace Spork.SpaceStage
         void Tidy()
         {
             if (cam != null) CellAssets.Kill(cam);
+            if (explore != null) CellAssets.Kill(explore.gameObject);
+            explore = null;
             foreach (var g in new[] { finish != null ? finish.gameObject : null, look != null ? look.gameObject : null, sky != null ? sky.gameObject : null, site != null ? site.gameObject : null, player != null ? player.gameObject : null, gear != null ? gear.gameObject : null, ramp != null ? ramp.gameObject : null })
                 if (g != null) CellAssets.Kill(g);
             foreach (var m in made) if (m != null) CellAssets.Kill(m);

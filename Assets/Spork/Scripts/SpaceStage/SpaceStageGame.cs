@@ -40,6 +40,7 @@ namespace Spork.SpaceStage
         public SpaceHud hud;
         public PausePanel pause;
         public StarMap map;
+        public FindsBook book;
         public Leap leap;
         public Stars stars;
         public readonly AutoSave autoSave = new AutoSave();
@@ -65,7 +66,7 @@ namespace Spork.SpaceStage
         public PlanetPlan Home => system.star.planets.Find(p => p.home);
         public PlanetPlan Moon => Home != null ? system.star.planets.Find(p => p.moonOf == Home.index) : null;
         /// Something lies over the picture that needs the mouse.
-        public bool Busy => map != null && map.IsOpen;
+        public bool Busy => map != null && map.IsOpen || book != null && book.IsOpen;
         /// The star the course is set for (null: none).
         public Star Course => space.course > 0 && space.course - 1 != space.star && space.course <= Stars.Many ? stars.all[space.course - 1] : null;
 
@@ -119,6 +120,8 @@ namespace Spork.SpaceStage
             pause.AddMore("Your world", () => !trial && data.modern != null && data.modern.version > 0, GoHome);
             map = new GameObject("Star map").AddComponent<StarMap>();
             map.Build(this);
+            book = new GameObject("Book of finds").AddComponent<FindsBook>();
+            book.Build(this);
             if (trial) hud.events.Add("Only to look at: nothing is saved here.", 12f);
             Step(0f);
         }
@@ -303,7 +306,7 @@ namespace Spork.SpaceStage
         public void Step(float dt)
         {
             if (Paused) return;
-            if (Busy) { map.Step(dt); return; }
+            if (Busy) { if (book.IsOpen) book.Step(); else map.Step(dt); return; }
             clock += dt;
             if (leap.On) { leap.Step(dt); hud.Step(dt); return; }
             if (!trial) autoSave.Step(dt, Save);
@@ -414,6 +417,7 @@ namespace Spork.SpaceStage
             flight.LetGo();
             var kb = Keyboard.current;
             var mouse = Mouse.current;
+            if (kb != null && kb.bKey.wasPressedThisFrame && !leap.On && (visit == null || visit.part == Visit.Part.Walk)) { visit?.LetGo(); book.Open(); return; }
             if (visit != null) { visit.ReadInput(); return; }
             if (kb != null)
             {
@@ -438,7 +442,7 @@ namespace Spork.SpaceStage
         /// The mouse was moved by so many dots.
         public void Mouse_(Vector2 by) => stick = Vector2.ClampMagnitude(stick + by * MouseSteer, 1f);
 
-        public void Escape() { if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
+        public void Escape() { if (book.IsOpen) book.Close(); else if (Busy) map.Escape(); else if (Paused) pause.Escape(); else pause.Open(); }
 
         void OnApplicationFocus(bool on) { if (!on) visit?.LetGo(); }
 
@@ -449,7 +453,8 @@ namespace Spork.SpaceStage
             bool hold = !Paused && !Busy && Application.isFocused;
             Cursor.lockState = hold ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !hold;
-            if (Busy) { if (!Paused) map.ReadInput(); }
+            if (book.IsOpen) { if (Keyboard.current != null && Keyboard.current.bKey.wasPressedThisFrame) book.Close(); }
+            else if (Busy) { if (!Paused) map.ReadInput(); }
             else if (!Paused) ReadInput();
             // (After a hitch nothing makes a big jump.)
             Step(Mathf.Min(Time.deltaTime, 0.1f));

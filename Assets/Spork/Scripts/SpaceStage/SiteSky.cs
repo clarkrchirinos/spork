@@ -25,7 +25,7 @@ namespace Spork.SpaceStage
         public static Vector3 Up(PlanetPlan p, Vector3 ship)
         {
             Vector3 up = (ship - p.at).normalized, sun = -p.at.normalized;
-            float high = 90f - Vector3.Angle(up, sun), want = Mathf.Clamp(high, Lowest, Highest);
+            float high = 90f - Vector3.Angle(up, sun), want = Mathf.Clamp(high, Mathf.Lerp(Lowest, 9f, p.dusk), Mathf.Lerp(Highest, 13f, p.dusk));
             var side = Vector3.ProjectOnPlane(up, sun);
             if (side.sqrMagnitude < 1e-4f) side = Vector3.ProjectOnPlane(Vector3.up, sun);
             return Quaternion.AngleAxis(90f - want, Vector3.Cross(sun, side.normalized)) * sun;
@@ -54,7 +54,10 @@ namespace Spork.SpaceStage
             var s = plan.sky;
             // (Its light takes on a little of the air's color.)
             sun.color = Color.Lerp(star.light, Color.Lerp(star.light, s, 0.35f), air * 0.6f);
-            sun.intensity = Mathf.Lerp(2f, 1.75f, air);
+            float late = plan.dusk;
+            // (Low, it is as warm as a fire.)
+            sun.color = Color.Lerp(sun.color, sun.color * new Color(1.15f, 0.68f, 0.44f), late * 0.85f);
+            sun.intensity = Mathf.Lerp(2f, 1.75f, air) * Mathf.Lerp(1f, 0.8f, late);
             sun.shadowStrength = Mathf.Lerp(0.97f, 0.88f, air);
             Color.RGBToHSV(s, out float h, out float sat, out float v);
             var deep = Color.HSVToRGB(h, Mathf.Clamp01(sat * 1.35f + 0.1f), v * 0.5f);
@@ -64,10 +67,16 @@ namespace Spork.SpaceStage
             RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.34f, 0.35f, 0.48f), Color.Lerp(s, Color.white, 0.2f) * 0.8f, Mathf.Clamp01(air * 1.3f));
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.36f, 0.35f, 0.42f), low * 0.62f, Mathf.Clamp01(air * 1.3f));
             RenderSettings.ambientGroundColor = bounce;
+            if (late > 0f)
+            {
+                float dim = Mathf.Lerp(1f, plan.kind == PlanetKind.Glow ? 1.7f : 1.1f, late);
+                (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (RenderSettings.ambientSkyColor * dim, RenderSettings.ambientEquatorColor * dim, bounce * dim);
+                (low, mid, deep) = (Color.Lerp(low, new Color(1f, 0.6f, 0.42f) * 0.85f, late * 0.6f), Color.Lerp(mid, mid * 0.6f, late), deep * Mathf.Lerp(1f, 0.45f, late));
+            }
             RenderSettings.fog = air > 0.05f;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = Mathf.Lerp(700f, 190f, air);
-            RenderSettings.fogEndDistance = Mathf.Lerp(2600f, 1150f, air);
+            RenderSettings.fogStartDistance = Mathf.Lerp(700f, 190f, air) * Mathf.Lerp(1f, 0.12f, plan.mist);
+            RenderSettings.fogEndDistance = Mathf.Lerp(2600f, 1150f, air) * Mathf.Lerp(1f, 0.34f, plan.mist);
             RenderSettings.fogColor = low;
             LandLook.Air(low, mid, deep, sun, 0f);
         }
@@ -82,6 +91,11 @@ namespace Spork.SpaceStage
             sky = new Material(Sea.Look("SiteSky")) { name = "sky of " + plan.name, hideFlags = HideFlags.DontSave };
             sky.SetFloat("_Air", plan.air);
             sky.SetColor("_Cloud", new Color(plan.cloud.r, plan.cloud.g, plan.cloud.b, plan.kind == PlanetKind.Storm ? 0.75f : plan.cloud.a));
+            sky.SetFloat("_Late", plan.dusk);
+            // (Curtains of light hang over the cold planets, and wherever it is late.)
+            float veils = plan.kind == PlanetKind.Ice ? 0.9f : plan.kind == PlanetKind.Glow ? 0.8f : plan.dusk > 0.5f && ((int)(plan.seed.x * 10f) & 1) == 0 ? 0.7f : 0f;
+            var light = plan.kind == PlanetKind.Glow ? plan.glow : Color.HSVToRGB(Mathf.Repeat(plan.seed.y * 0.37f, 1f), 0.75f, 1f);
+            sky.SetVector("_Veils", new Vector4(light.r, light.g, light.b, veils));
             float far = plan.at.magnitude;
             sky.SetVector("_Sun", new Vector4(Mathf.Cos(Mathf.Clamp(star.radius / far * 0.42f, 0.025f, 0.13f)), 1f, 0f, 0f));
             if (plan.ringTo > 0f)
@@ -133,6 +147,12 @@ namespace Spork.SpaceStage
                 PlanetKind.Salt => (new Color(1f, 0.95f, 0.93f, 0.6f), 0.007f, 0.022f, 0.04f, 2.2f, 24f, 420),
                 PlanetKind.Amber => (new Color(2f, 1.2f, 0.4f, 0.7f), 0.012f, 0.04f, 0.08f, 1.2f, 28f, 300),
                 PlanetKind.Storm => (new Color(1f, 0.95f, 0.88f, 0.5f), 0.012f, 0.05f, -0.4f, 4.5f, 30f, 600),
+                PlanetKind.Glow => (new Color(plan.glow.r * 1.5f, plan.glow.g * 1.5f, plan.glow.b * 1.5f, 0.9f), 0.014f, 0.05f, 0.16f, 0.9f, 30f, 560),
+                PlanetKind.Bloom => (new Color(plan.high.r, plan.high.g, plan.high.b, 0.95f), 0.025f, 0.065f, -0.4f, 1.9f, 28f, 420),
+                PlanetKind.Marsh => (new Color(1.7f, 1.6f, 0.5f, 0.8f), 0.012f, 0.035f, 0.08f, 0.9f, 28f, 260),
+                PlanetKind.Spring => (new Color(1f, 1f, 1f, 0.35f), 0.03f, 0.11f, 0.8f, 0.8f, 30f, 260),
+                PlanetKind.Rust => (new Color(0.75f, 0.36f, 0.18f, 0.75f), 0.01f, 0.034f, -0.12f, 3.4f, 26f, 460),
+                PlanetKind.Marble => (new Color(1f, 0.98f, 0.92f, 0.5f), 0.006f, 0.018f, 0.03f, 0.8f, 24f, 260),
                 _ => null,
             };
             if (!(w is var (c, small, big, rise, drift, box, many))) return;

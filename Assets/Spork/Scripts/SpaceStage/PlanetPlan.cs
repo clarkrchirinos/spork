@@ -3,16 +3,23 @@ using UnityEngine;
 namespace Spork.SpaceStage
 {
     /// What a planet is made of, and what its land is shaped like.
-    public enum PlanetKind { Sea, Desert, Ice, Ash, Moss, Crystal, Salt, Storm, Hollow, Reef, Amber, Rock }
-    public enum Landform { Islands, Canyons, Terraces, Craters, Arches, Dunes, Needles, Plateaus }
+    public enum PlanetKind { Sea, Desert, Ice, Ash, Moss, Crystal, Salt, Storm, Hollow, Reef, Amber, Rock, Glow, Bloom, Marsh, Spring, Rust, Marble }
+    public enum Landform { Islands, Canyons, Terraces, Craters, Arches, Dunes, Needles, Plateaus, Columns, Cones, Swirls, Pools }
+    /// The one great thing to see where you come down (about every second planet has one).
+    public enum Wonder { None, Floating, Bones, Ruins, Geysers, Great, Lights }
+
+    static class Colours { public static Color With(this Color c, float a) { c.a = a; return c; } }
 
     /// One planet (or moon) as it is before anybody changes it. The same number always gives the same one.
     public class PlanetPlan
     {
-        public const int Kinds = 12, Forms = 8;
+        public const int Kinds = 18, Forms = 12, Wonders = 7;
 
         public int star, index;
-        public string name = "";
+        /// Its number in the saved game.
+        public int Key => star * 8 + index;
+        /// (first: its name before anybody gave it another.)
+        public string name = "", first = "";
         public PlanetKind kind;
         public Landform form;
         /// Your own world, as it looks in the menu; and the planet a moon goes round (-1: it is no moon).
@@ -32,15 +39,22 @@ namespace Spork.SpaceStage
         public float ringFrom, ringTo;
         public Color ringOne, ringTwo;
         public Vector3 seed;
+        public Wonder wonder;
+        /// How low the sun stands where you come down (0: a bright day, 1: just before night), and how much mist there is.
+        public float dusk, mist;
+        /// Can anything live there?
+        public bool Bears => life > 0.2f;
 
         /// How the shader draws the ground (see Globe.shader).
-        public int Style => kind switch { PlanetKind.Crystal => 1, PlanetKind.Salt => 2, PlanetKind.Storm => 3, PlanetKind.Hollow => 4, PlanetKind.Reef => 5, PlanetKind.Moss => 6, PlanetKind.Amber => 7, _ => 0 };
+        public int Style => kind switch { PlanetKind.Crystal => 1, PlanetKind.Salt => 2, PlanetKind.Storm => 3, PlanetKind.Hollow => 4, PlanetKind.Reef => 5, PlanetKind.Moss => 6, PlanetKind.Amber => 7,
+            PlanetKind.Glow => 8, PlanetKind.Bloom => 9, PlanetKind.Marsh => 10, PlanetKind.Spring => 11, PlanetKind.Rust => 12, PlanetKind.Marble => 13, _ => 0 };
         public bool Moon => moonOf >= 0;
         /// In a word or two.
         public string About => home ? "your world" : (Moon ? "moon, " : "") + kind switch
         {
             PlanetKind.Sea => "sea", PlanetKind.Desert => "desert", PlanetKind.Ice => "ice", PlanetKind.Ash => "ash and fire", PlanetKind.Moss => "moss", PlanetKind.Crystal => "crystal",
-            PlanetKind.Salt => "salt", PlanetKind.Storm => "storms", PlanetKind.Hollow => "hollow", PlanetKind.Reef => "reef", PlanetKind.Amber => "amber", _ => "bare rock",
+            PlanetKind.Salt => "salt", PlanetKind.Storm => "storms", PlanetKind.Hollow => "hollow", PlanetKind.Reef => "reef", PlanetKind.Amber => "amber",
+            PlanetKind.Glow => "glowing dusk", PlanetKind.Bloom => "blossoms", PlanetKind.Marsh => "marsh", PlanetKind.Spring => "hot springs", PlanetKind.Rust => "rust", PlanetKind.Marble => "marble", _ => "bare rock",
         };
 
         static Color C(float r, float g, float b, float a = 1f) => new Color(r, g, b, a);
@@ -88,11 +102,30 @@ namespace Spork.SpaceStage
                 case PlanetKind.Amber:
                     Ground(C(0.42f, 0.14f, 0.02f), C(0.86f, 0.42f, 0.05f), C(1f, 0.78f, 0.28f), C(1f, 0.75f, 0.3f), 0.55f, 0.6f, 0f);
                     p.glow = C(1.5f, 0.62f, 0.08f, R(0.15f, 0.4f)); break;
+                case PlanetKind.Glow:
+                    Ground(C(0.05f, 0.07f, 0.2f), C(0.12f, 0.16f, 0.36f), C(0.3f, 0.26f, 0.56f), C(0.42f, 0.36f, 0.9f), 0.8f, 0.5f, 0.4f);
+                    p.sea = C(0.02f, 0.16f, 0.32f, R(0.2f, 0.34f)); p.glow = C(0.2f, 1.7f, 1.5f, R(0.5f, 0.9f)); p.cloud = C(0.5f, 0.5f, 0.85f, R(0.15f, 0.35f)); break;
+                case PlanetKind.Bloom:
+                    Ground(C(0.42f, 0.5f, 0.28f), C(0.92f, 0.5f, 0.66f), C(1f, 0.84f, 0.88f), C(0.62f, 0.84f, 1f), 0.92f, 0.6f, 0.5f);
+                    p.sea = C(0.1f, 0.42f, 0.56f, R(0.2f, 0.34f)); p.cloud.a = R(0.25f, 0.5f); break;
+                case PlanetKind.Marsh:
+                    Ground(C(0.16f, 0.15f, 0.08f), C(0.4f, 0.42f, 0.16f), C(0.68f, 0.6f, 0.28f), C(0.82f, 0.88f, 0.66f), 0.95f, 0.5f, 0.8f);
+                    p.sea = C(0.08f, 0.16f, 0.11f, R(0.4f, 0.52f)); p.cloud = C(0.92f, 0.95f, 0.85f, R(0.4f, 0.65f)); p.mist = R(0.5f, 0.9f); break;
+                case PlanetKind.Spring:
+                    Ground(C(0.8f, 0.42f, 0.16f), C(0.9f, 0.8f, 0.62f), C(0.98f, 0.95f, 0.88f), C(0.6f, 0.88f, 1f), 0.75f, 0.85f, 0.7f);
+                    p.sea = C(0.02f, 0.44f, 0.62f, R(0.28f, 0.42f)); p.cloud.a = R(0.3f, 0.6f); p.mist = R(0f, 0.35f); break;
+                case PlanetKind.Rust:
+                    Ground(C(0.2f, 0.15f, 0.13f), C(0.56f, 0.33f, 0.17f), C(0.74f, 0.56f, 0.38f), C(0.86f, 0.74f, 0.56f), 0.3f, 0.45f, 0f);
+                    p.cloud = C(0.9f, 0.66f, 0.5f, R(0f, 0.25f)); break;
+                case PlanetKind.Marble:
+                    Ground(C(0.4f, 0.44f, 0.5f), C(0.88f, 0.87f, 0.86f), C(1f, 0.99f, 0.97f), C(0.72f, 0.82f, 0.96f), 0.35f, 0.4f, 0.1f);
+                    p.glow = C(0.16f, 0.4f, 0.42f, 0f); p.sea = C(0.12f, 0.3f, 0.36f, R(0.1f, 0.24f)); break;
                 default:
                     Ground(C(0.2f, 0.19f, 0.22f), C(0.44f, 0.42f, 0.44f), C(0.68f, 0.66f, 0.64f), C(0.7f, 0.75f, 0.9f), 0f, 0.3f, 0f);
                     break;
             }
-            p.life = kind == PlanetKind.Moss || kind == PlanetKind.Reef ? 0.8f : kind == PlanetKind.Sea ? 0.6f : 0f;
+            // (Where a little can live there are creatures, but hardly a plant.)
+            p.life = kind switch { PlanetKind.Moss => 0.8f, PlanetKind.Reef => 0.8f, PlanetKind.Sea => 0.6f, PlanetKind.Glow => 0.9f, PlanetKind.Bloom => 1f, PlanetKind.Marsh => 0.8f, PlanetKind.Spring => 0.5f, PlanetKind.Desert => 0.25f, PlanetKind.Ice => 0.25f, PlanetKind.Amber => 0.25f, _ => 0f };
             // Each its own shade: the whole of it a little further round the color wheel, and its high ground further still.
             float turn = R(-0.045f, 0.045f), more = R(-0.07f, 0.07f), rich = R(0.85f, 1.15f);
             // Crystal, storms and fire come in quite different colors.
@@ -102,14 +135,25 @@ namespace Spork.SpaceStage
                 PlanetKind.Storm => new[] { 0f, -0.12f, 0.44f, 0.62f, 0.27f },
                 PlanetKind.Ash => new[] { 0f, 0f, 0.53f, 0.7f, 0.32f },
                 PlanetKind.Ice => new[] { 0f, 0f, 0.17f, -0.14f },
+                PlanetKind.Glow => new[] { 0f, 0.08f, -0.1f, 0.2f },
+                PlanetKind.Bloom => new[] { 0f, 0.1f, -0.13f, 0.72f },
                 _ => null,
             };
             if (families != null) turn += families[dice.Next(families.Length)];
             Color Dye(Color c, float by) { Color.RGBToHSV(c, out float h, out float s, out float v); var o = Color.HSVToRGB(Mathf.Repeat(h + by, 1f), Mathf.Clamp01(s * rich), v, true); o.a = c.a; return o; }
             (p.low, p.mid, p.high, p.sea, p.sky) = (Dye(p.low, turn), Dye(p.mid, turn), Dye(p.high, turn + more), Dye(p.sea, turn * 0.6f), Dye(p.sky, turn));
             if (families != null) p.glow = Dye(p.glow, turn);
+            // (Its own dice, so that the colors stay as they are.)
+            var other = new System.Random(number * 6101 + (int)kind * 59 + (int)form * 7 + 1);
+            float O(float a, float b) => Mathf.Lerp(a, b, (float)other.NextDouble());
+            if (kind == PlanetKind.Marble) p.glow = Color.HSVToRGB(O(0f, 1f), O(0.25f, 0.6f), O(0.2f, 0.45f)).With(0f);
+            p.wonder = other.Next(100) < 55 ? (Wonder)(1 + other.Next(Wonders - 1)) : Wonder.None;
+            p.dusk = kind == PlanetKind.Glow ? O(0.75f, 1f) : other.Next(5) == 0 && p.air > 0.25f ? O(0.4f, 0.9f) : 0f;
             return p;
         }
+
+        /// What the great thing there is called.
+        public static string Called(Wonder w) => w switch { Wonder.Floating => "Floating rocks", Wonder.Bones => "A giant's bones", Wonder.Ruins => "Old ruins", Wonder.Geysers => "Geysers", Wonder.Great => "The great growth", Wonder.Lights => "Threads of light", _ => "" };
 
         public PlanetPlan Ring(float from, float to, Color one, Color two) { (ringFrom, ringTo, ringOne, ringTwo) = (from, to, one, two); return this; }
     }

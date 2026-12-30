@@ -105,7 +105,7 @@ namespace Spork.EditorTools
                 var said = new List<string>();
                 for (int n = from; n < to; n++)
                 {
-                    var p = Try(n % 12, (n / 12 + n) % 8, 1000 + n);
+                    var p = Try(n % PlanetPlan.Kinds, (n / PlanetPlan.Kinds + n) % PlanetPlan.Forms, 1000 + n);
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     var go = new GameObject("site");
                     var s = go.AddComponent<Site>();
@@ -182,11 +182,11 @@ namespace Spork.EditorTools
                 var sorts = new List<(string name, CreatureDesign d)> { ("arms", Pilot("arms")), ("no legs", Pilot("none")) };
                 foreach (var e in TribeLibrary.StandIns()) sorts.Add((e.name, e.design));
                 float lowest = float.MaxValue, highest = 0f;
-                for (int kind = 0; kind < 12; kind++)
+                for (int kind = 0; kind < PlanetPlan.Kinds; kind++)
                 {
                     var (name, who) = sorts[kind % sorts.Count];
                     var g = OpenSpaceStage(null, who);
-                    var p = Try(kind, (kind * 5 + 3) % 8, 40 + kind);
+                    var p = Try(kind, (kind * 5 + 3) % PlanetPlan.Forms, 40 + kind);
                     if (kind == 11) (p.radius, p.pull) = (210f, 0.12f);
                     var v = VisitTo(g, p, false);
                     bool started = v != null;
@@ -294,10 +294,10 @@ namespace Spork.EditorTools
         /// Every kind of planet: coming down, standing by the ship, far out, and through its own eyes.
         public static void VisitPictures()
         {
-            for (int kind = 0; kind < 12; kind++)
+            for (int kind = 0; kind < PlanetPlan.Kinds; kind++)
             {
                 var g = OpenSpaceStage(null, Pilot("arms"));
-                var v = VisitTo(g, Try(kind, (kind * 5 + 3) % 8, 40 + kind), false);
+                var v = VisitTo(g, Try(kind, (kind * 5 + 3) % PlanetPlan.Forms, 40 + kind), false);
                 if (kind < 2) for (int i = 0; i < 5; i++) { for (int k = 0; k < 11; k++) g.Step(0.025f); Shot(g, $"visit-dive-{kind}-{i}"); }
                 while (v.part == Visit.Part.Dive) g.Step(0.02f);
                 for (int i = 0; i < 38; i++) g.Step(0.02f);
@@ -343,7 +343,31 @@ namespace Spork.EditorTools
             Shot(g, "sheet-space-" + from);
             Debug.Log("[Spork] sheet done");
         }
-        static PlanetPlan Random60(int i) { var dice = new System.Random(i * 7717 + 11); return Try(dice.Next(12), dice.Next(8), 5000 + i); }
+        static PlanetPlan Random60(int i) { var dice = new System.Random(i * 7717 + 11); return Try(dice.Next(PlanetPlan.Kinds), dice.Next(PlanetPlan.Forms), 5000 + i); }
+
+        /// The new kinds, landforms and great things to see, each from the ground.
+        public static void NewWorldsA() => NewWorlds(0, 9);
+        public static void NewWorldsB() => NewWorlds(9, 18);
+        static void NewWorlds(int from, int to)
+        {
+            for (int i = from; i < to; i++)
+            {
+                var g = OpenSpaceStage(null, Pilot("arms"));
+                var p = Try(12 + i % 6, i < 6 ? 6 + i : i * 5 % 12, 300 + i);
+                p.wonder = (Wonder)(i % 7);
+                var v = VisitTo(g, p);
+                PutWalker(g, 30f, -52f, 165f, 9f, 2.6f);
+                Shot(g, $"new-{i:00}-a");
+                var w = v.site.growths.wonderAt;
+                if (p.wonder != Wonder.None && w.sqrMagnitude > 1f)
+                {
+                    var from_ = w * (1f - (v.site.growths.wonderSize * 1.5f + 8f) / w.magnitude);
+                    PutWalker(g, from_.x, from_.z, Quaternion.LookRotation(new Vector3(w.x - from_.x, 0f, w.z - from_.z)).eulerAngles.y, 3f, 3f);
+                    Shot(g, $"new-{i:00}-b");
+                }
+                Debug.Log($"[Spork] new world {i}: {p.kind}, {p.form}, {p.wonder} at {w}, dusk {p.dusk:0.0}, {v.site.land.share:P0} to walk on");
+            }
+        }
         public static void SheetGroundA() => SheetGround(0, 30);
         public static void SheetGroundB() => SheetGround(30, 60);
         static void SheetGround(int from, int to)

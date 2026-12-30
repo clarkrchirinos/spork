@@ -9,7 +9,7 @@ Shader "Spork/Globe"
         [MainTexture] _BaseMap ("Home's land", 2D) = "black" {}
         _Home ("Is it home", Float) = 0
         _Form ("Landform", Float) = 0
-        // 0 plain, 1 crystal, 2 salt, 3 storm, 4 hollow, 5 reef, 6 moss, 7 amber
+        // 0 plain, 1 crystal, 2 salt, 3 storm, 4 hollow, 5 reef, 6 moss, 7 amber, 8 glow, 9 bloom, 10 marsh, 11 spring, 12 rust, 13 marble
         _Style ("Style", Float) = 0
         _A ("Low ground", Color) = (0.5, 0.4, 0.3, 1)
         _B ("Ground", Color) = (0.7, 0.6, 0.5, 1)
@@ -118,6 +118,41 @@ Shader "Spork/Globe"
                     float d = distance(c - i, Spot(i));
                     h = 0.3 + (rough - 0.5) * 0.5 + pow(saturate(1 - d / (0.14 + 0.2 * SpaceHash(i + 3))), 1.6) * step(0.45, SpaceHash(i + 31)) * 0.7;
                 }
+                else if (form == 8)
+                {
+                    // Steps with many sides, each at its own height.
+                    float3 c = p * 13 + warp * 2, i = floor(c);
+                    float f = Fine(p * 2.1 + warp, seen * 2.1, 5);
+                    h = 0.16 + floor((f + (SpaceHash(i) - 0.5) * 0.24) * 11) / 11 * 0.72 + (rough - 0.5) * 0.12;
+                }
+                else if (form == 9)
+                {
+                    // Hills with a hole on top.
+                    h = 0.3 + (rough - 0.5) * 0.4;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float3 c = p * (k == 0 ? 3.1 : 6.7) + k * 5, i = floor(c);
+                        float r = 0.24 + 0.14 * SpaceHash(i + 3), d = distance(c - i, Spot(i)) / r;
+                        h += (pow(saturate(1 - d), 0.8) * 0.75 - smoothstep(0.24, 0.12, d) * 0.62) * (k == 0 ? 1 : 0.5) * step(0.3, SpaceHash(i + 31));
+                    }
+                }
+                else if (form == 10)
+                {
+                    // Ridges wound up like shells.
+                    float3 c = p * 2.6 + warp * 0.5, i = floor(c), o = c - i - Spot(i);
+                    float3 up = normalize(i + Spot(i) - _Seed.xyz * 2.6 + 0.001), x = normalize(cross(up, float3(0.3, 0.9, 0.2))), z = cross(up, x);
+                    float r = length(o), a = atan2(dot(o, x), dot(o, z)) / 6.2832;
+                    float w = abs(frac(r * 9 + a * (SpaceHash(i + 9) > 0.5 ? 1 : -1)) * 2 - 1);
+                    h = 0.36 + (rough - 0.5) * 0.4 + (smoothstep(0.3, 0.8, w) * 0.45 - 0.1) * smoothstep(0.48, 0.36, r) * saturate(1.6 - seen * 24);
+                }
+                else if (form == 11)
+                {
+                    // Basins on basins, each with a rim.
+                    float3 c = p * 9 + warp, i = floor(c - 0.5);
+                    float a = 9, b = 9; float3 own = 0;
+                    for (int k = 0; k < 8; k++) { float3 e = i + float3(k & 1, (k >> 1) & 1, k >> 2); float d = distance(c, e + 0.2 + 0.6 * float3(SpaceHash(e), SpaceHash(e + 7), SpaceHash(e + 13))); if (d < a) { b = a; a = d; own = e; } else b = min(b, d); }
+                    h = 0.1 + floor(SpaceCloud(own * 0.24, 3) * 9) / 9 * 0.75 + smoothstep(0.16, 0.03, b - a) * 0.13 * saturate(1.6 - seen * 9) + (rough - 0.5) * 0.12;
+                }
                 else { float f = Fine(p * 2.4 + warp, seen * 2.4, 6); h = 0.16 + smoothstep(0.455, 0.485, f) * 0.34 + smoothstep(0.57, 0.595, f) * 0.26 + (rough - 0.5) * 0.24; }
                 if (_Style > 3.5 && _Style < 4.5) { float3 c = p * 2.7 + 5, i = floor(c); float r = 0.1 + 0.22 * SpaceHash(i + 3); h -= 0.9 * smoothstep(r, r * 0.8, distance(c - i, Spot(i))); }
                 return h;
@@ -210,8 +245,55 @@ Shader "Spork/Globe"
                     sheen = pow(saturate(dot(reflect(way, n), L)), 26) * 0.7;
                     c *= 1 + 0.5 * saturate(Dents(p * 9)) * saturate(1.5 - seen * 30);
                 }
+                else if (style == 8)
+                {
+                    // Woods that shine: brightest where it is night.
+                    float wood = smoothstep(0.5, 0.68, Fine(p * 4 + 30, seen * 4, 7)), spots = smoothstep(0.62, 0.78, SpaceNoise(p * 90)) * saturate(1.6 - seen * 90) + 0.35;
+                    glow += _Glow.rgb * wood * spots * (0.75 - 0.5 * saturate(nl * 2)) * 0.75 * (0.8 + 0.2 * sin(_Time.y * 0.6 + SpaceNoise(p * 5) * 20));
+                }
+                else if (style == 9)
+                {
+                    // Meadows, each of its own color.
+                    float2 f = Faces(p * 5 + SpaceNoise(p * 9) * 0.7);
+                    half3 petals = f.x < 0.3 ? _C.rgb : f.x < 0.55 ? _B.gbr * half3(1.05, 0.95, 1.2) : f.x < 0.75 ? half3(1, 0.78, 0.34) : _B.rgb;
+                    c = lerp(c, petals * (0.75 + 0.5 * grain), 0.75 * smoothstep(0.3, 0.46, h));
+                }
+                else if (style == 10)
+                {
+                    float pool = smoothstep(0.6, 0.66, Fine(p * 17, seen * 17, 5));
+                    c = lerp(c * (0.7 + 0.5 * SpaceBillow(p * 9)), _Sea.rgb * 1.3, pool * 0.85);
+                    gloss = pool * 0.6;
+                }
+                else if (style == 11)
+                {
+                    // Rings of color round every hot lake.
+                    float k = (h - _Sea.a) * 7 + (grain - 0.5) * 0.35;
+                    half3 ring = k < 0.18 ? lerp(half3(0.1, 0.7, 0.72), half3(0.35, 0.72, 0.25), saturate(k * 6)) : k < 0.42 ? lerp(half3(0.35, 0.72, 0.25), half3(1, 0.78, 0.14), saturate((k - 0.18) * 5)) : lerp(half3(1, 0.78, 0.14), half3(0.82, 0.28, 0.08), saturate((k - 0.42) * 3.5));
+                    c = lerp(ring * (0.75 + 0.5 * grain), c, smoothstep(0.7, 1.1, k));
+                }
+                else if (style == 12)
+                {
+                    // Plates with dark seams, some of them bare metal.
+                    float3 g = p * 10 + (SpaceNoise(p * 3) - 0.5) * 0.4, i = floor(g), e = abs(g - i - 0.5);
+                    float3 a = abs(q), w = a.x > a.y && a.x > a.z ? e.yzy : a.y > a.z ? e.xzx : e.xyx;
+                    float own = SpaceHash(i), seam = smoothstep(0.5 - 0.03 - seen * 10, 0.5, max(w.x, w.y));
+                    c *= 0.65 + 0.6 * own;
+                    c = lerp(c, half3(0.3, 0.33, 0.34), smoothstep(0.72, 0.8, own * 0.7 + 0.35 * grain) * 0.6);
+                    c *= 1 - 0.7 * seam;
+                    bump *= 0.7;
+                    sheen = step(0.74, own) * pow(saturate(dot(reflect(way, n), L)), 14) * 0.6;
+                }
+                else if (style == 13)
+                {
+                    // Veins of color through pale stone.
+                    float3 w = p * 1.6 + (float3(Fine(p * 2.2, seen * 2.2, 6), Fine(p * 2.2 + 13, seen * 2.2, 6), Fine(p * 2.2 + 29, seen * 2.2, 6)) - 0.5) * 3.2;
+                    float a = abs(SpaceNoise(w) - 0.5), b = abs(SpaceNoise(w * 2.7 + 9) - 0.5);
+                    c = lerp(c, _A.rgb, smoothstep(0.1, 0, a) * 0.65);
+                    c = lerp(c, _Glow.rgb * 1.2, smoothstep(0.03, 0, a) * 0.85 + smoothstep(0.025, 0, b) * 0.4);
+                    sheen = pow(saturate(dot(reflect(way, n), L)), 34) * 0.9;
+                }
 
-                if (_Glow.a > 0.01)
+                if (_Glow.a > 0.01 && style != 8)
                 {
                     float k = SpaceCracks(p * 2.6 + (Fine(p * 6, seen * 6, 4) - 0.5) * 0.5), wide = 0.15 * _Glow.a;
                     float hot = smoothstep(wide, 0, k);

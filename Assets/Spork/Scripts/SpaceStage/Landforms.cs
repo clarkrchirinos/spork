@@ -74,6 +74,21 @@ namespace Spork.SpaceStage
             return h;
         }
 
+        /// Cells of many sides: the middle of the one a place is in, and how near its edge that is.
+        static float Cells2(float x, float z, float size, float seed, out float mx, out float mz)
+        {
+            float a = 1e9f, b = 1e9f;
+            int cx = Mathf.FloorToInt(x / size), cz = Mathf.FloorToInt(z / size);
+            (mx, mz) = (x, z);
+            for (int i = cx - 1; i <= cx + 1; i++)
+                for (int j = cz - 1; j <= cz + 1; j++)
+                {
+                    float px = (i + 0.2f + 0.6f * Hash(i, j, seed)) * size, pz = (j + 0.2f + 0.6f * Hash(i, j, seed + 1f)) * size, d = Mathf.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                    if (d < a) { (b, a, mx, mz) = (a, d, px, pz); } else b = Mathf.Min(b, d);
+                }
+            return b - a;
+        }
+
         // ---------- The shape ----------
 
         /// How high the land is before the ship's place is made flat and the water is let in.
@@ -114,6 +129,52 @@ namespace Spork.SpaceStage
                     break;
                 }
                 case Landform.Needles: h = Fbm(x * 0.014f, z * 0.014f, 4, s) * 11f; break;
+                case Landform.Columns:
+                {
+                    // Steps with many sides: gentle in some places, like an organ's pipes in others.
+                    float edge = Cells2(x, z, 9.5f, s, out float mx, out float mz), wild = Smooth(0f, 0.45f, N(x * 0.012f, z * 0.012f, s + 3f));
+                    float f = Fbm(mx * 0.011f, mz * 0.011f, 3, s) * 17f + (Hash(Mathf.RoundToInt(mx * 8f), Mathf.RoundToInt(mz * 8f), s) - 0.5f) * Mathf.Lerp(1.3f, 8f, wild);
+                    float round = Fbm(x * 0.011f, z * 0.011f, 3, s) * 17f;
+                    h = Mathf.Lerp(round, Mathf.Round(f / 1.1f) * 1.1f, Smooth(0f, 1.6f, edge));
+                    break;
+                }
+                case Landform.Cones:
+                {
+                    h = Fbm(x * 0.012f, z * 0.012f, 3, s) * 6f;
+                    foreach (var (size, seed) in new[] { (150f, 11f), (64f, 19f) })
+                    {
+                        int cx = Mathf.FloorToInt(x / size), cz = Mathf.FloorToInt(z / size);
+                        for (int i = cx - 1; i <= cx + 1; i++)
+                            for (int j = cz - 1; j <= cz + 1; j++)
+                            {
+                                if (Hash(i, j, s + seed) > 0.74f) continue;
+                                float r = size * (0.3f + 0.16f * Hash(i, j, s + seed + 1f)), px = (i + 0.3f + 0.4f * Hash(i, j, s + seed + 2f)) * size, pz = (j + 0.3f + 0.4f * Hash(i, j, s + seed + 3f)) * size;
+                                float d = Mathf.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz)) / r;
+                                if (d >= 1f) continue;
+                                float up = r * 0.62f * Mathf.Pow(1f - d, 1.25f), rim = r * 0.62f * Mathf.Pow(0.76f, 1.25f);
+                                h += d < 0.24f ? Mathf.Lerp(rim * 0.62f, rim, Smooth(0.05f, 0.24f, d)) : up;
+                            }
+                    }
+                    break;
+                }
+                case Landform.Swirls:
+                {
+                    const float size = 104f;
+                    int cx = Mathf.FloorToInt(x / size), cz = Mathf.FloorToInt(z / size);
+                    float px = (cx + 0.42f + 0.16f * Hash(cx, cz, s)) * size, pz = (cz + 0.42f + 0.16f * Hash(cx, cz, s + 1f)) * size, r = Mathf.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                    float way = Hash(cx, cz, s + 2f) > 0.5f ? 1f : -1f, t = r / 13f + way * Mathf.Atan2(z - pz, x - px) / 6.2832f + Hash(cx, cz, s + 3f), k = Mathf.Abs(Mathf.Repeat(t, 1f) * 2f - 1f);
+                    // (Highest in the middle; a way leads in between the ridges.)
+                    h = Fbm(x * 0.01f, z * 0.01f, 3, s) * 9f + Smooth(0.35f, 0.85f, k) * Mathf.Lerp(9f, 3f, r / 46f) * Smooth(47f, 36f, r) * Smooth(2f, 8f, r);
+                    break;
+                }
+                case Landform.Pools:
+                {
+                    float edge = Cells2(wx, wz, 21f, s, out float mx, out float mz), f = Fbm(mx * 0.0095f, mz * 0.0095f, 3, s) * 24f;
+                    // (Its rims have gaps.)
+                    float shut = Smooth(-0.2f, 0.15f, N(x * 0.035f, z * 0.035f, s + 8f));
+                    h = Mathf.Lerp(Fbm(wx * 0.0095f, wz * 0.0095f, 3, s) * 24f, Mathf.Round(f / 1.7f) * 1.7f + Smooth(4.5f, 1.4f, edge) * 0.95f - Smooth(5f, 9f, edge) * 0.8f, shut);
+                    break;
+                }
                 default:
                 {
                     float f = Fbm(wx * 0.0086f, wz * 0.0086f, 3, s), soft = 0.03f + 0.12f * Smooth(0f, 0.5f, N(x * 0.013f, z * 0.013f, s + 3f));
@@ -130,6 +191,9 @@ namespace Spork.SpaceStage
                 case PlanetKind.Crystal: { float f = N(x * 0.045f, z * 0.045f, s + 63f) * 4f; h += (Mathf.Floor(f) + Smooth(0.75f, 1f, f - Mathf.Floor(f))) * 0.8f; break; }
                 case PlanetKind.Ash: h += Smooth(0.09f, 0f, Mathf.Abs(N(x * 0.021f, z * 0.021f, s + 64f))) * -1.6f; break;
                 case PlanetKind.Salt: h *= 0.62f; break;
+                case PlanetKind.Marsh: h = h * 0.5f + N(x * 0.05f, z * 0.05f, s + 65f) * 1.5f; break;
+                case PlanetKind.Bloom: h = h * 0.85f + (1f - Mathf.Abs(N(x * 0.04f, z * 0.04f, s + 66f))) * 1.2f; break;
+                case PlanetKind.Rust: { float f = N(x * 0.03f, z * 0.03f, s + 67f) * 3f; h += (Mathf.Floor(f) + Smooth(0.85f, 1f, f - Mathf.Floor(f))) * 0.7f; break; }
             }
             return h + Fbm(x * 0.12f, z * 0.12f, 2, s + 70f) * 0.42f;
         }
@@ -314,7 +378,7 @@ namespace Spork.SpaceStage
         float low, high;
 
         /// How much grass (or moss) a planet's soft ground has.
-        float Grown => plan.kind switch { PlanetKind.Moss => 1f, PlanetKind.Sea => 0.95f, PlanetKind.Reef => 0.3f, _ => 0f };
+        float Grown => plan.kind switch { PlanetKind.Moss => 1f, PlanetKind.Sea => 0.95f, PlanetKind.Reef => 0.3f, PlanetKind.Glow => 0.75f, PlanetKind.Bloom => 1f, PlanetKind.Marsh => 1f, PlanetKind.Spring => 0.55f, _ => 0f };
 
         public Color Ground(float x, float z, out Vector2 kind)
         {
@@ -324,10 +388,29 @@ namespace Spork.SpaceStage
             c = Color.Lerp(c, plan.high, Smooth(0.5f, 0.95f, k));
             // Patches of another shade.
             c = Color.Lerp(c, Color.Lerp(plan.high, plan.mid, 0.3f), 0.4f * Smooth(0.15f, 0.6f, Fbm(x * 0.017f, z * 0.017f, 2, s + 9f)));
+            if (plan.kind == PlanetKind.Bloom)
+            {
+                // Meadows of three colors run into each other, with green ways between.
+                float a = Fbm(x * 0.021f, z * 0.021f, 3, s + 21f), b = Fbm(x * 0.026f, z * 0.026f, 3, s + 31f);
+                var other = new Color(Mathf.Min(1f, plan.mid.g * 1.05f), plan.mid.b * 0.95f, Mathf.Min(1f, plan.mid.r * 1.05f));
+                c = Color.Lerp(plan.mid, other, Smooth(0.02f, 0.14f, a));
+                c = Color.Lerp(c, new Color(1f, 0.8f, 0.36f), Smooth(0.16f, 0.26f, b) * 0.85f);
+                c = Color.Lerp(c, plan.high, Smooth(0.1f, 0.24f, -b) * 0.8f);
+                c = Color.Lerp(c, plan.low, Smooth(0.07f, 0.02f, Mathf.Abs(N(x * 0.018f, z * 0.018f, s + 41f))) * 0.85f);
+            }
+            else if (plan.kind == PlanetKind.Spring)
+            {
+                // Round the hot water: blue, green, yellow, red, and pale stone beyond.
+                float d = h + 0.45f * Fbm(x * 0.09f, z * 0.09f, 3, s + 51f);
+                Color[] rings = { new Color(0.03f, 0.3f, 0.5f), new Color(0.05f, 0.62f, 0.66f), new Color(0.32f, 0.66f, 0.22f), new Color(0.98f, 0.76f, 0.12f), new Color(0.86f, 0.34f, 0.08f), new Color(0.6f, 0.22f, 0.1f) };
+                float at = Mathf.Clamp((d + 1.9f) / 0.85f, 0f, 4.999f);
+                c = Color.Lerp(Color.Lerp(rings[(int)at], rings[(int)at + 1], Smooth(0.2f, 0.8f, at - (int)at)), c, Smooth(2.1f, 3.1f, d));
+            }
             var stone = Color.Lerp(plan.low, plan.high, 0.35f) * 0.85f;
             c = Color.Lerp(c, stone, rocky * 0.8f);
             float grass = Grown * (1f - rocky) * Smooth(0.7f, 2.2f, water ? h : 9f) * (plan.kind == PlanetKind.Reef ? Smooth(0f, 0.3f, N(x * 0.04f, z * 0.04f, s + 12f)) : 1f);
-            if (water) c = Color.Lerp(c, Color.Lerp(plan.low, plan.sea, 0.2f), Smooth(0.7f, -0.2f, h) * 0.6f);
+            if (plan.kind == PlanetKind.Spring) grass *= Smooth(3f, 4.6f, h);
+            else if (water) c = Color.Lerp(c, Color.Lerp(plan.low, plan.sea, 0.2f), Smooth(0.7f, -0.2f, h) * 0.6f);
             c.a = grass;
             kind = new Vector2(grass, rocky);
             return c;

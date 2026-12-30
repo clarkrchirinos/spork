@@ -7,7 +7,7 @@ Shader "Spork/SiteGround"
     Properties
     {
         _Things ("Things", Float) = 0
-        // 0 sea, 1 desert, 2 ice, 3 ash, 4 moss, 5 crystal, 6 salt, 7 storm, 8 hollow, 9 reef, 10 amber, 11 rock
+        // 0 sea, 1 desert, 2 ice, 3 ash, 4 moss, 5 crystal, 6 salt, 7 storm, 8 hollow, 9 reef, 10 amber, 11 rock, 12 glow, 13 bloom, 14 marsh, 15 spring, 16 rust, 17 marble
         _Kind ("Kind", Float) = 0
         _A ("Low ground", Color) = (0.5, 0.4, 0.3, 1)
         _B ("Ground", Color) = (0.7, 0.6, 0.5, 1)
@@ -196,15 +196,93 @@ Shader "Spork/SiteGround"
                     on = 0.1;
                 }
                 else if (kind == 4) { c *= 0.72 + 0.6 * SpaceBillow(float3(p.x, 0, p.y) * 0.8); n = normalize(n + (float3(clump, 0.5, SeaCloud(p * 0.37 + 60)) - 0.5) * 0.5 * mid); }
+                else if (kind == 12)
+                {
+                    // Threads that shine run through the dark ground, with knots where they meet; a slow pulse goes along them.
+                    float4 q = Cells(p * 0.3 + SeaNoise(p * 0.5) * 0.6), s = Cells(p * 1.7);
+                    float where = smoothstep(0.35, 0.7, SeaCloud(p * 0.035 + 7));
+                    float thread = smoothstep(0.05, 0.0, q.y) * 0.7, dots = smoothstep(0.14 * s.x + 0.02, 0, length(s.zw)) * step(0.62, s.x) * mid;
+                    glow = _Glow.rgb * (thread + dots * 1.5) * (0.55 + 0.45 * sin(_Time.y * 0.9 + broad * 26 + q.x * 6)) * where * 0.95;
+                    c *= 0.75 + 0.5 * SpaceBillow(float3(p.x, 0, p.y) * 0.7);
+                    n = normalize(n + (float3(clump, 0.5, SeaCloud(p * 0.37 + 60)) - 0.5) * 0.4 * mid);
+                }
+                else if (kind == 13)
+                {
+                    // Fallen petals.
+                    float4 q = Cells(p * 5.5), s = Cells(p * 11 + 7);
+                    float leaf = smoothstep(0.34, 0.2, length(q.zw * float2(1, 1.8))) * step(0.3, q.x) * near, small = smoothstep(0.3, 0.16, length(s.zw)) * step(0.55, s.x) * near;
+                    c *= 0.86 + 0.2 * clump;
+                    c = lerp(c, lerp(_C.rgb, _B.rgb, frac(q.x * 5)) * 1.1, leaf * 0.65);
+                    c = lerp(c, half3(1, 0.88, 0.5), small * 0.4);
+                    on = 0.3;
+                }
+                else if (kind == 14)
+                {
+                    // Mud, wet and shining in its hollows.
+                    float hollow = smoothstep(0.56, 0.4, SeaCloud(p * 0.16 + 3)) * (1 - rock);
+                    c *= lerp(1, 0.6, hollow);
+                    // (Small green leaves float in them.)
+                    float4 q = Cells(p * 1.9);
+                    float leaf = smoothstep(0.36, 0.3, length(q.zw)) * step(0.45, q.x) * hollow * mid;
+                    c = lerp(c, lerp(_B.rgb, half3(0.2, 0.42, 0.1), 0.5) * (0.7 + 0.6 * frac(q.x * 7)), leaf * 0.85);
+                    rough = lerp(0.9, 0.42, hollow * (1 - leaf));
+                    n = normalize(lerp(n + (float3(clump, 0.5, SeaCloud(p * 0.37 + 60)) - 0.5) * 0.3 * mid, flat_, hollow * 0.8));
+                    on = 0.7 * (1 - hollow * 0.8);
+                    map = REAL_SAND;
+                }
+                else if (kind == 15)
+                {
+                    // Scales that the hot water left, small rims one behind the other.
+                    float at = w.y * 5.5 + SeaCloud(p * 0.7) * 3.4, rim = abs(frac(at) * 2 - 1);
+                    c *= 0.84 + 0.26 * smoothstep(0.2, 0.9, rim) * mid + 0.1 * (1 - mid);
+                    c = lerp(c, 1, smoothstep(0.86, 1, rim) * 0.22 * mid);
+                    rough = 0.4;
+                    on = 0.3;
+                    map = REAL_SAND;
+                }
+                else if (kind == 16)
+                {
+                    // Old plates, riveted; the rust eats them from the edges.
+                    float2 g = p * float2(0.22, 0.36) + (SeaNoise(p * 0.06) - 0.5) * 0.6;
+                    g.x += floor(g.y) * 0.5;
+                    float2 i = floor(g), e = (0.5 - abs(g - i - 0.5)) / float2(0.22, 0.36);
+                    float own = SeaHash(i), edge = min(e.x, e.y), flake = SeaCloud(p * 1.1 + own * 9);
+                    float bare = smoothstep(0.5, 0.62, flake + (own - 0.5) * 0.7 + saturate(edge * 0.5) * 0.12) * (1 - rock);
+                    c *= 0.72 + 0.5 * own;
+                    c = lerp(c, half3(0.12, 0.17, 0.18) * (0.7 + 0.5 * clump), bare * 0.75);
+                    c = lerp(c, half3(0.1, 0.3, 0.26), smoothstep(0.62, 0.78, SeaCloud(p * 0.21 + 50)) * 0.45);
+                    c *= 1 - 0.75 * smoothstep(0.07, 0.02, edge) * (0.4 + 0.6 * mid);
+                    float rivet = smoothstep(0.2, 0.12, length(float2(edge - 0.32, (frac((e.x < e.y ? w.z : w.x) * 1.1) - 0.5) / 1.1))) * near;
+                    c *= 1 + rivet * 0.35;
+                    n = normalize(n + float3(flake - 0.5, 0, clump - 0.5) * 0.35 * mid);
+                    rough = lerp(0.85, 0.3, bare);
+                    map = REAL_STONE;
+                    on = 0.6 * (1 - bare * 0.6);
+                }
+                else if (kind == 17)
+                {
+                    // Polished stone with veins.
+                    float2 v = p * 0.05 + (float2(SeaCloud(p * 0.045), SeaCloud(p * 0.045 + 31)) - 0.5) * 3.4;
+                    float a = abs(SeaNoise(v * 2) - 0.5), b = abs(SeaNoise(v * 5.3 + 9) - 0.5), fine = abs(SeaNoise(v * 13 + 3) - 0.5);
+                    half3 vein = _Glow.rgb;
+                    c = lerp(c, _A.rgb, smoothstep(0.16, 0, a) * 0.6);
+                    c = lerp(c, vein, smoothstep(0.045, 0, a) * 0.85 + smoothstep(0.03, 0, b) * 0.45 + smoothstep(0.03, 0, fine) * 0.25 * mid);
+                    // (Threads of gold in some of them.)
+                    c = lerp(c, half3(1, 0.74, 0.3), smoothstep(0.008, 0.002, a) * mid);
+                    r = lerp(r, c, 0.6);
+                    rough = 0.16 + 0.2 * clump;
+                    on = 0.08;
+                    map = REAL_STONE;
+                }
                 c = lerp(c, r, rock);
                 glow *= 1 - rock * 0.8;
-                rough = lerp(rough, kind == 2 || kind == 5 || kind == 10 ? 0.35 : 0.85, rock);
-                if (rock > 0.5) { map = REAL_STONE; on = max(on, 0.7); }
+                rough = lerp(rough, kind == 2 || kind == 5 || kind == 10 || kind == 17 ? 0.35 : 0.85, rock);
+                if (rock > 0.5) { map = REAL_STONE; on = max(on, kind == 17 ? 0.2 : 0.7); }
                 float close = saturate(1.15 - far / 24);
                 if (close > 0)
                 {
                     // Grains and crumbs.
-                    float very = saturate(1.1 - far / 7), e = 0.018, soft = kind == 5 || kind == 10 ? 0.15 : 1;
+                    float very = saturate(1.1 - far / 7), e = 0.018, soft = kind == 5 || kind == 10 || kind == 17 ? 0.15 : 1;
                     float here = LandGrain(p, very);
                     float2 slope = float2(LandGrain(p + float2(e, 0), very), LandGrain(p + float2(0, e), very)) - here;
                     n = normalize(n - float3(slope.x, 0, slope.y) * close * 1.9 * soft);

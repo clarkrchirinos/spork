@@ -11,6 +11,8 @@ Shader "Spork/SiteSky"
         _RingOne ("Ring (alpha: how far)", Color) = (1, 1, 1, 2)
         _RingTwo ("Ring", Color) = (1, 1, 1, 1)
         _Count ("Neighbors", Float) = 0
+        _Late ("How late it is", Range(0, 1)) = 0
+        [HDR] _Veils ("Veils of light (alpha: how much)", Color) = (0.2, 1, 0.7, 0)
     }
     SubShader
     {
@@ -27,9 +29,9 @@ Shader "Spork/SiteSky"
             #include "Land.hlsl"
             #include "Space.hlsl"
             half4 _SporkSunColor;
-            half4 _Cloud, _RingTwo;
+            half4 _Cloud, _RingTwo, _Veils;
             float4 _Sun, _RingUp, _RingOne;
-            float _Air, _Count;
+            float _Air, _Count, _Late;
             // Neighbors: which way (xyz) and how big (w, radians); their colors, low (a: how much sea) and high (a: how much air).
             float4 _Near[6], _NearA[6], _NearB[6], _NearC[6];
             struct V { float4 pos : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -54,6 +56,9 @@ Shader "Spork/SiteSky"
                     float r = length(p - id - 0.5 - (float3(SpaceHash(id + 3), SpaceHash(id + 5), SpaceHash(id + 9)) - 0.5) * 0.5);
                     c += lerp(half3(0.6, 0.75, 1), half3(1, 0.8, 0.65), SpaceHash(id + 21)) * smoothstep(0.24, 0.03, r) * step(0.975 - in_ * 0.03, h) * (k == 0 ? 2.6 : k == 1 ? 1.5 : 0.7);
                 }
+                // (Late in the day the brightest stars come through the air.)
+                float night = _Late * smoothstep(0.05, 0.5, up) * (1 - pow(sun, 3) * 0.8);
+                half3 stars = c * night * 1.5;
                 c *= (1 - veil) * (1 - veil);
                 half3 sunlight = _SporkSunColor.rgb;
                 half3 far = 0;
@@ -104,6 +109,21 @@ Shader "Spork/SiteSky"
                 // The air before all that. (By day big neighbors still shine through it.)
                 c = c * (1 - veil * 0.72) + air * veil * (1 - 0.35 * hide) + sunlight * _Air * (pow(sun, 8) * 0.12 + pow(sun, 60) * 0.25);
                 c += _SporkSkyLow.rgb * 0.4 * exp(-up * 22) * _Air;
+                c += stars * (1 - hide);
+                if (_Veils.a > 0.01 && d.y > 0.02)
+                {
+                    // Curtains of light, slowly waving: a few steps up through them.
+                    half3 all = 0;
+                    [loop] for (int s = 0; s < 14; s++)
+                    {
+                        float y = 1 + (s + SeaHash(i.pos.xy)) * 0.075;
+                        float2 q = d.xz / (d.y + 0.12) * y;
+                        float w = SeaNoise(q * 0.55 + float2(_Time.y * 0.012, 3)) * 5 + SeaNoise(q * 1.3 + 9) * 1.2;
+                        float fold = pow(saturate(1 - abs(frac(w + q.x * 0.12) * 2 - 1)), 4), ray = 0.55 + 0.45 * SeaNoise(float2(w * 9 + q.y * 3, _Time.y * 0.25));
+                        all += lerp(_Veils.rgb, _Veils.brg, s / 13.0) * fold * ray * (1 - s / 14.0) * (1 - s / 14.0);
+                    }
+                    c += all * _Veils.a * 0.32 * smoothstep(0.03, 0.3, d.y) * (1 - hide * 0.7) * (0.35 + 0.65 * _Late);
+                }
                 if (_Cloud.a > 0.02)
                 {
                     float3 q = float3(37.3, 91.7, 5) + float3(d.xz / (up + 0.16) * 0.85 + _SporkWind.xy * _Time.y * 0.009, _Time.y * 0.004);

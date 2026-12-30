@@ -216,6 +216,7 @@ namespace Spork.SpaceStage
         {
             if (scan >= 0f) return;
             (scan, scanAt) = (0f, Feet);
+            game.sounds.Once("Scan");
             Shader.SetGlobalFloat(ScanFarId, Harbor.Scan(game.space));
             marks.Clear();
             var fresh = new List<(int n, string name, int shells)>();
@@ -267,7 +268,7 @@ namespace Spork.SpaceStage
                 scan += dt;
                 float k = scan / (ScanTakes * 1.12f);
                 Shader.SetGlobalVector(ScanId, new Vector4(scanAt.x, scanAt.y, scanAt.z, k >= 1f ? 0f : Mathf.Pow(k, Eases) * Scans * 1.12f));
-                if (k >= 1f) { scan = -1f; if (pays) { pays = false; game.Keep(); } }
+                if (k >= 1f) { scan = -1f; if (pays) { pays = false; game.sounds.Once("Find"); game.Keep(); } }
             }
             marks.RemoveAll(m => clock > m.until);
         }
@@ -288,6 +289,7 @@ namespace Spork.SpaceStage
                 CellAssets.Kill(t.t.gameObject);
                 game.space.finds.Add(Finds.Key(plan, 10 + t.number));
                 game.space.shells += TreasureShells;
+                game.sounds.Once("Find");
                 for (int k = 0; k < 26; k++) look.puffs.Add(t.at + Vector3.up * 0.8f, new Vector3(R(-2f, 2f), R(1f, 4f), R(-2f, 2f)), 1f, 0.16f, 0.03f, new Color(1f, 0.88f, 0.5f, 0.95f), 4f, 1f);
                 game.hud.events.Add($"You found <b>{t.name.ToLower()}</b>.  +{TreasureShells} shells", 8f);
                 game.hud.Scanned();

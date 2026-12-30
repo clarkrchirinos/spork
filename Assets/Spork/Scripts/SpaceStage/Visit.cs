@@ -77,6 +77,8 @@ namespace Spork.SpaceStage
             v.wasInside = g.view.wantInside;
             g.view.wantInside = false;
             v.Cover();
+            // (It is loudest just when the ship sets down.)
+            g.sounds.Once("Landing");
             return v;
         }
 

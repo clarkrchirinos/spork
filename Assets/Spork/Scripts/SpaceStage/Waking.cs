@@ -304,6 +304,8 @@ namespace Spork.SpaceStage
             var c = Begun(p);
             S.shells -= Waking.Prices[(int)s];
             (c.doing, c[s]) = ((int)s, 0.001f);
+            if (s == Waking.Step.Air) game.sounds.Once("Tree");
+            if (s == Waking.Step.Warmth) game.sounds.Once("Mirror");
             var v = game.visit;
             if (s == Waking.Step.Air && v != null && v.site != null) c.tree = v.FreeSpot(5.5f);
             if (s == Waking.Step.Life) c.guests = Waking.Choose(p, S, game.stars);

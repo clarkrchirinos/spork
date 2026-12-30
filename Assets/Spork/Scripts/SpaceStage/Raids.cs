@@ -99,6 +99,7 @@ namespace Spork.SpaceStage
             var star = game.stars.all[c.key / 8];
             S.raid = new Raid { key = c.key, people = p.number, ships = Mathf.Clamp(ships, 1, Skies.MostFoes), left = Mathf.Clamp(90f + 30f * Leaps(star), WarnLeast, WarnMost) };
             shot = 0f;
+            game.sounds.Once("Horn");
             string many = S.raid.ships == 1 ? "One ship" : S.raid.ships + " ships";
             game.hud.events.Add(p.temper == Temper.Pirates ? $"<b>Pirates!</b> {many} of {p.Those} set out for your town on <b>{Name}</b>." : $"{p.Big} haven't forgotten what you did. {many} of theirs set out for your town on <b>{Name}</b>.", 14f, true);
             game.Keep();

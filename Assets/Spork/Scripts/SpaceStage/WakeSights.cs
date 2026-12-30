@@ -109,7 +109,7 @@ namespace Spork.SpaceStage
                 float k = (t - Worlds.Falls) / 4f, o = 1f - k;
                 x.glow.Orb(foot + Vector3.up * 30f, 160f + 220f * k, new Color(0.85f, 0.95f, 1f) * o * o);
                 x.glow.Ring(foot + Vector3.up * 30f, Vector3.up, 420f * Mathf.Sqrt(k), 14f * o, new Color(0.6f, 0.85f, 1f) * o, 48);
-                if (shaken <= 0f) { shaken = 1f; x.visit.cam.Shake(1.1f); }
+                if (shaken <= 0f) { shaken = 1f; x.visit.cam.Shake(1.1f); x.game.sounds.Once("IceRock"); }
             }
             if (t < Worlds.Falls + 3f) return;
             // The long rain: threads that fall round you.

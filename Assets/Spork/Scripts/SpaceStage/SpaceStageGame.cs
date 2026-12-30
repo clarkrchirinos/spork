@@ -54,6 +54,7 @@ namespace Spork.SpaceStage
         public Peoples peoples;
         public Skies skies;
         public Talk talk;
+        public SpaceSounds sounds;
         public TalkPanel panel;
         /// What you make of the worlds, the panel for it (T), and the harbor (H) with the place where your ship's looks are changed.
         public Worlds worlds;
@@ -129,6 +130,7 @@ namespace Spork.SpaceStage
             dust = Dust();
             talk = new Talk(this);
             skies = Skies.Make(this);
+            sounds = SpaceSounds.Make(this);
             hud = new GameObject("Space HUD").AddComponent<SpaceHud>();
             hud.Build(this);
             pause = new GameObject("Pause").AddComponent<PausePanel>();
@@ -403,6 +405,7 @@ namespace Spork.SpaceStage
 
         public void Step(float dt)
         {
+            sounds.Step(dt);
             if (Paused) return;
             if (Busy) { if (yard != null && yard.IsOpen) yard.Step(dt); else if (harbor.IsOpen) harbor.Step(); else if (book.IsOpen) book.Step(); else map.Step(dt); return; }
             clock += dt;

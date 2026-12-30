@@ -93,6 +93,7 @@ namespace Spork.SpaceStage
             light.SetColor("_To", to.warm);
             tube.gameObject.SetActive(true);
             game.view.looking = false;
+            game.sounds.Once("Leap");
         }
 
         public void Step(float dt)

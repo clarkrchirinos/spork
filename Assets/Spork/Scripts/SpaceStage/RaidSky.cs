@@ -187,6 +187,7 @@ namespace Spork.SpaceStage
                 if (f.at.y > x.site.HeightAt(f.at.x, f.at.z) + 1f && f.fall < 4f) { Show(f); return; }
                 x.look.puffs.Burst(f.at, 2.5f, 40, 9f, 1.3f, 1.7f, x.Dust(f.at, 0.6f));
                 x.sparks.Glint(f.at, 7f, new Color(1f, 0.7f, 0.35f));
+                x.game.sounds.Once("Beaten", Mathf.Max(0.25f, SpaceSounds.Near((f.at - x.You).magnitude, 160f)));
                 x.sparks.Chips(f.at, Vector3.up, 24, new Color(1f, 0.6f, 0.25f), 9f, true);
                 if ((f.at - x.You).magnitude < 60f) x.visit.cam.Shake(0.4f);
                 f.gone = true;

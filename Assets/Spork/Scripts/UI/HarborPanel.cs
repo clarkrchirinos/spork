@@ -114,6 +114,7 @@ namespace Spork.UI
         public void Buy(Fitting f)
         {
             if (!IsOpen || !Harbor.Buy(game.space, f)) return;
+            game.sounds.Once("Part");
             if (f == Fitting.Engine) { game.Refit(); game.hud.Fitted(); }
             for (int i = 1; i < Harbor.Guns.Length; i++) if (Harbor.Guns[i] == f && Harbor.Level(game.space, f) == 1) game.hud.events.Add($"A new weapon for your ship: the <b>{Harbor.Name(f).ToLower()}</b>. Press <b>{i + 1}</b> while you fly.", 14f);
             Show();

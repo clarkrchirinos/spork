@@ -162,12 +162,13 @@ namespace Spork.SpaceStage
         SpaceSave.Bond B => S.With(who);
         public string Feels => S.Foe(who) ? who.temper == Temper.Pirates ? "pirates" : "wronged by you" : B.mood >= SpaceSave.Friend ? "your friends" : B.tamed ? "gave up piracy" : !B.met ? "strangers" : People.Word(who.temper) + (B.mood >= SpaceSave.Fine && who.temper != Temper.Friendly ? ", but they trust you" : "");
 
-        void Tell(string w, string s = "") { (words, small, said) = (w, s, 0f); choices.Clear(); (leave, back) = ("Goodbye", null); }
+        void Tell(string w, string s = "") { if (w != words) game.sounds.Say(who); (words, small, said) = (w, s, 0f); choices.Clear(); (leave, back) = ("Goodbye", null); }
         void May(string label, Action does, bool can = true) => choices.Add(new Choice { label = label, does = does, can = can });
 
         public void Open(People p, bool onGround)
         {
             (who, ground, clock, glad) = (p, onGround, 0f, 0f);
+            words = "";
             if (!onGround) game.skies.Stand(p);
             game.view.looking = false;
             game.skies.held = false;

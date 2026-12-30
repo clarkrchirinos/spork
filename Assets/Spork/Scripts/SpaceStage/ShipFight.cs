@@ -382,6 +382,7 @@ namespace Spork.SpaceStage
                 ships.Add(s);
             }
             helpIn = Friend(game.system.star, against) != null ? 7f : -1f;
+            game.sounds.Say(p);
             game.hud.events.Add($"<b>Pirates!</b> {(many == 1 ? "One ship" : many + " ships")} of {p.Those}. Hold the <b>left mouse button</b> to shoot.", 10f, true);
         }
 
@@ -586,6 +587,7 @@ namespace Spork.SpaceStage
                 way = (target.at + target.Velocity * t - from).normalized;
             }
             float power = Harbor.Cannon(game.space);
+            game.sounds.Once(kind.ToString());
             switch (kind)
             {
                 case Fitting.Burst:
@@ -658,6 +660,7 @@ namespace Spork.SpaceStage
         public void Hurt(float much)
         {
             (quiet, shine) = (0f, 1f);
+            game.sounds.Once("Hurt", 1f, 0.15f);
             game.view.jolt = 1f;
             if (game.shield > 0f) { game.shield = Mathf.Max(0f, game.shield - much / Harbor.Shield(game.space)); if (game.shield > 0f) return; if (ships.Exists(s => s.duel)) Lose(); else game.hud.events.Add("Your shield is gone. Get away, or finish it.", 6f, true); return; }
             game.hull = Mathf.Max(0f, game.hull - much / Harbor.Hull(game.space));
@@ -883,6 +886,7 @@ namespace Spork.SpaceStage
         public void Burst(OtherShip s)
         {
             float k = s.size;
+            game.sounds.Once("Beaten", Mathf.Max(0.25f, SpaceSounds.Near((s.at - game.flight.at).magnitude, 1500f)));
             var hot = new Color(1f, 0.62f, 0.25f);
             Puff(s.at, Vector3.zero, k * 2.6f, new Color(1f, 0.8f, 0.5f) * 0.8f, 0.45f);
             Puff(s.at, Vector3.zero, k * 4f, hot * 0.8f, 0.9f, 1);

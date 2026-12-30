@@ -33,7 +33,8 @@ namespace Spork.SpaceStage
         public Vector3 aim;
         public ITarget at;
         float rest, clock, back, arm;
-        bool beam;
+        /// The sun lance burns right now.
+        public bool beam;
 
         class Shot { public Weapon kind; public Vector3 at, way; public float age, own; public ITarget to; }
         readonly List<Shot> shots = new List<Shot>();
@@ -244,6 +245,7 @@ namespace Spork.SpaceStage
         {
             rest = Rest[(int)now];
             back = 1f;
+            x.game.sounds.Once(now.ToString());
             var from = Muzzle;
             var way = (aim - from).normalized;
             if (now == Weapon.Drum)

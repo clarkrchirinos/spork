@@ -23,7 +23,7 @@ namespace Spork.UI
         public bool IsOpen => canvas != null && canvas.enabled;
         PlanetPlan Plan => game.visit != null ? game.visit.plan : null;
         /// Can it be opened here? (Where nothing can be changed there is nothing to show.)
-        public static bool May(SpaceStageGame g) => g.visit != null && g.visit.part == Visit.Part.Walk && g.visit.explore != null && g.visit.explore.faint <= 0f && !g.visit.Renewing && Waking.Can(g.visit.plan);
+        public static bool May(SpaceStageGame g) => g.visit != null && g.visit.part == Visit.Part.Walk && g.visit.explore != null && g.visit.explore.faint <= 0f && !g.visit.Renewing && g.visit.plan.felt == 0 && Waking.Can(g.visit.plan);
 
         public void Build(SpaceStageGame g)
         {

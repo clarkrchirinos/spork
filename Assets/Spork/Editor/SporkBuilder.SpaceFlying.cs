@@ -23,7 +23,7 @@ namespace Spork.EditorTools
         /// The materials only this stage has, in Resources/Look.
         static void BuildSpaceLook()
         {
-            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater"), ("SpaceLeap", "SpaceLeap"), ("MapSky", "MapSky"), ("MapStars", "MapStars"), ("MapGlobe", "MapGlobe"), ("SpaceGlow", "SpaceGlow") })
+            foreach (var (name, shader) in new[] { ("Globe", "Globe"), ("GlobeAir", "GlobeAir"), ("GlobeRing", "GlobeRing"), ("SpaceDust", "SpaceDust"), ("SiteGround", "SiteGround"), ("SiteSky", "SiteSky"), ("SiteClouds", "SiteClouds"), ("SiteGlass", "SiteGlass"), ("SiteWater", "LandWater"), ("SpaceLeap", "SpaceLeap"), ("MapSky", "MapSky"), ("MapStars", "MapStars"), ("MapGlobe", "MapGlobe"), ("SpaceGlow", "SpaceGlow"), ("MapStrand", "MapStrand") })
             {
                 string path = Root + "/Resources/Look/" + name + ".mat";
                 var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -345,7 +345,10 @@ namespace Spork.EditorTools
                 if (g.Speaker is OtherShip other) g.talk.Open(other.who, false);
                 Fly(g, 0.1f);
                 Talk("It is done");
-                Say(g.talk.On && g.space.wishes.Count == 0 && g.hud.At == SpaceHud.Goal.Wake, $"told: \"{g.talk.words}\", and then: {g.hud.goal.text}");
+                Say(g.talk.On && g.space.wishes.Count == 0 && g.hud.At == SpaceHud.Goal.Ally, $"told: \"{g.talk.words}\", and then: {g.hud.goal.text}");
+                // Against the Smother nobody should be alone.
+                Talk("Join us");
+                Say(g.smother.Allies == 1 && g.hud.At == SpaceHud.Goal.Wake, $"\"{g.talk.words}\", and then: {g.hud.goal.text}");
                 g.talk.Close();
                 Fly(g, 3f);
                 // A world to wake, as the screen says; then a town, and an engine. (The shells for all of it are there.)
@@ -367,7 +370,20 @@ namespace Spork.EditorTools
                 g.harbor.Buy(Fitting.Engine);
                 g.harbor.Close();
                 Fly(g, 3f);
-                Say(g.hud.At == SpaceHud.Goal.Band, $"the engine is better, and then: {g.hud.goal.text}");
+                Say(g.hud.At == SpaceHud.Goal.Burn && g.hud.goalWay.text != "", $"the engine is better, and then: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                // (It has come here, so that nobody must fly to the far side of the stars.)
+                var held = g.system.star.planets.First(p => p.people < 0 && p.houses == 0 && !p.home && g.MayLand(p));
+                g.smother.Take(held, 1);
+                Fly(g, 0.5f);
+                Say(g.hud.goalWay.text.Contains(held.name), $"it takes a world here: {g.hud.goalWay.text}");
+                Down(g, held);
+                g.Step(0.02f);
+                Say(g.hud.goalWay.text.Contains("left mouse button"), $"landed: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                g.visit.explore.smother.knot.Hit(99f, g.visit.explore.You, Weapon.Lance);
+                Say(held.felt == 0 && g.hud.At == SpaceHud.Goal.Band, $"burnt, and then: {g.hud.goal.text}");
+                Off(g);
+                Visit.atOnce = false;
+                Fly(g, 3f);
                 // To the pirates, as the screen says, and there a fight.
                 Say(g.hud.goalWay.text.Contains("They live at"), g.hud.goalWay.text);
                 var bandits = g.peoples.all.Where(q => q.temper == Temper.Pirates).SelectMany(q => g.peoples.StarsOf(q)).First(s => g.hud.goalWay.text.Contains("They live at " + s.name + "."));
@@ -382,8 +398,12 @@ namespace Spork.EditorTools
                 Say(g.hud.goal.text.Contains("1 of 3") && g.hud.goalWay.text != "", $"{g.hud.goal.text}: {g.hud.goalWay.text}");
                 // (Two more towns, as if they had been built.)
                 foreach (var q in g.stars.all.Skip(20).SelectMany(s => g.stars.Open(s.id).planets).Where(Waking.Can).Take(2)) { g.space.changed.Add(new Change { key = q.Key, air = 1f, warmth = 1f, water = 1f, life = 1f, houses = 5, grows = 30f, landed = true, town = new Vector2(0f, -90f) }); g.hud.Settled(); }
+                Fly(g, 3f);
+                Say(g.hud.At == SpaceHud.Goal.Heart && g.hud.goalWay.text != "", $"three towns, and then: {g.hud.goal.text}. {g.hud.goalWay.text}");
+                // (How its heart is put out: see CheckSmotherGround.)
+                g.smother.Free(g.worlds.Plan(g.smother.Heart));
                 Fly(g, 0.5f);
-                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "three towns, and then: " + g.hud.goal.text);
+                Say(g.hud.At == SpaceHud.Goal.Free && g.hud.Target == null && !arrow.gameObject.activeSelf, "its heart is out, and then: " + g.hud.goal.text);
                 Say(!File.Exists(SaveGame.FilePath), "nothing of it was saved");
             }
             catch (System.Exception e) { fails++; Debug.LogException(e); }

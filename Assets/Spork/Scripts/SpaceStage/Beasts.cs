@@ -51,6 +51,8 @@ namespace Spork.SpaceStage
             body = new GameObject(k.name).AddComponent<CreatureBody>();
             body.transform.SetParent(under, false);
             body.Build(k.design);
+            if (k.tall > 0f) this.size = size = size * k.tall / Mathf.Max(0.3f, body.Height);
+            if (k.arms) body.armReach = 1f;
             T.localScale = Vector3.one * size;
             // (No leg reaches down a cliff.)
             body.groundAt = p => Mathf.Clamp(a.site.HeightAt(p.x, p.z), T.position.y - 0.55f * size, T.position.y + 0.55f * size);
@@ -60,10 +62,11 @@ namespace Spork.SpaceStage
             T.rotation = Quaternion.LookRotation(way);
             high = body.Height * size;
             radius = Mathf.Max(0.3f, Mathf.Max(body.Skin.MaxWidth, body.Skin.Length * 0.28f) * size);
-            speed = CreatureStats.From(k.design).speed * Mathf.Lerp(1f, size, 0.3f) * (k.fierce ? 1.05f : 1f);
-            if (Flies) speed = 4f + size;
+            speed = CreatureStats.From(k.design).speed * Mathf.Lerp(1f, size, 0.3f) * (k.fierce ? 1.05f : 1f) * k.pace;
+            if (Flies) speed = (4f + size) * k.pace;
             most = health = Mathf.Min(12f, 1.4f + size * 1.8f);
-            over = Flies ? a.R(2.5f, 7f) + size * 1.5f : 0f;
+            // (Those of the Smother hang low, heavy as they are.)
+            over = !Flies ? 0f : k.felt ? 0.7f : a.R(2.5f, 7f) + size * 1.5f;
             clock = a.R(0f, 50f);
             left = a.R(0.5f, 5f);
             foreach (var r in body.GetComponentsInChildren<Renderer>()) if (r.bounds.size.magnitude < 0.22f * size) small.Add(r);
@@ -85,6 +88,8 @@ namespace Spork.SpaceStage
             if (health <= 0f) Beaten(); else if (state != State.Held && state != State.Fall) Go(State.Chase, 20f);
         }
 
+        /// It lies down, by itself.
+        public void Fall() { if (!There) return; Go(State.Down, 1.6f); fell = 0f; }
         void Beaten() { Go(State.Down, 1.6f); fell = 0f; all.beaten++; }
 
         public bool Catch(float secs)
@@ -312,7 +317,8 @@ namespace Spork.SpaceStage
             float ground = all.site.HeightAt(At.x, At.z);
             float k = fell * fell;
             T.rotation = Quaternion.LookRotation(way) * Quaternion.Euler(0f, 0f, 86f * k);
-            At = new Vector3(At.x, ground + radius * 0.6f * k, At.z);
+            float low = ground + radius * 0.6f * k;
+            At = new Vector3(At.x, Flies ? Mathf.Max(low, At.y - 9f * dt) : low, At.z);
             body.walk = 0f;
             body.Animate(clock);
             if (left < 0.5f) T.localScale = Vector3.one * size * Mathf.Clamp01(left / 0.5f);
@@ -346,6 +352,8 @@ namespace Spork.SpaceStage
             var b = new GameObject("Animals").AddComponent<Beasts>();
             b.transform.SetParent(under, false);
             (b.site, b.plan, b.kinds) = (s, s.plan, BeastKinds.Of(s.plan));
+            // Where the Smother has grown into a thicket, it has taken the animals, too.
+            if (s.plan.felt >= (int)Smother.Grown.Thicket) b.kinds = b.kinds.ConvertAll(BeastKinds.Taken);
             b.dice = new System.Random(s.plan.Key * 31 + 7);
             foreach (var k in b.kinds) b.Settle(k);
             return b;
@@ -427,7 +435,7 @@ namespace Spork.SpaceStage
         /// Nobody is after you any more.
         public void Calm() { foreach (var b in all) b.Forget(); }
 
-        public void Bite(Beast b, LandPlayer p) { if (!tame) bitten?.Invoke(Mathf.Min(0.24f, 0.09f + 0.05f * b.size), b.At); }
+        public void Bite(Beast b, LandPlayer p) { if (!tame) bitten?.Invoke(Mathf.Min(0.24f, 0.09f + 0.05f * b.size) * (b.kind.felt ? 0.6f : 1f), b.At); }
 
         public void Thump(Beast b) { if (look != null) look.puffs.Burst(b.At, b.radius, 12, 2.4f, 0.9f, 0.7f, Pale(b.At, 0.45f)); }
         public void Shimmer(Beast b)

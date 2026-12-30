@@ -34,6 +34,8 @@ namespace Spork.SpaceStage
         public Dare dare;
         /// Pirates over the town (null: none are here).
         public RaidSky raid;
+        /// What the Smother has there (null: this world is free).
+        public SmotherGround smother;
         /// The tall light where the challenge begins (null: this world has none).
         public Vector3? light;
         public bool scanPressed;
@@ -70,6 +72,7 @@ namespace Spork.SpaceStage
             foreach (var b in beasts.all) targets.Add(b);
             if (dare != null) targets.AddRange(dare.Targets);
             if (raid != null) targets.AddRange(raid.flyers);
+            if (smother != null) { targets.AddRange(smother.roots); targets.Add(smother.knot); }
             return targets;
         }
 
@@ -106,6 +109,8 @@ namespace Spork.SpaceStage
             (x.visit, x.game, x.site, x.plan) = (v, v.game, site, site.plan);
             x.dice = new System.Random(v.plan.Key * 131 + (int)(v.plan.seed.y * 100f));
             if (Dares.Of(x.plan) != null) x.light = Spot(x.site, x.dice, 32f, 60f, 3f) ?? Spot(x.site, x.dice, 24f, 150f, 1f);
+            // (Under the felt no challenge shines.)
+            if (x.plan.felt > (int)Smother.Grown.Sprout) x.light = null;
             for (int i = 0; i < Treasures; i++)
             {
                 var at = Spot(x.site, x.dice, i == 0 ? 34f : i == 1 ? 60f : 105f, i == 0 ? 72f : i == 1 ? 130f : 220f, 1.2f);
@@ -114,9 +119,10 @@ namespace Spork.SpaceStage
             }
             x.beasts = Beasts.Begin(x.site, x.transform);
             if (x.site.land.hasTown && v.game.peoples != null) x.town = Village.Begin(x, x.plan.Yours ? v.game.worlds.Mine : v.game.peoples.Of(x.plan));
+            x.smother = SmotherGround.Begin(x);
             return x;
         }
-        public bool Raise(float ms) => beasts.Raise(ms) && (town == null || town.Raise(ms));
+        public bool Raise(float ms) => beasts.Raise(ms) && (town == null || town.Raise(ms)) && (smother == null || smother.Raise(ms));
 
         public void Arrive(LandLook l)
         {
@@ -142,9 +148,11 @@ namespace Spork.SpaceStage
             var t = new GameObject(name).transform;
             t.SetParent(under != null ? under : transform, false);
             t.gameObject.AddComponent<MeshFilter>().sharedMesh = m;
-            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Sea.Look("Works");
+            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = plan.felt > 0 && under != null ? felt != null ? felt : felt = SmotherShapes.Look(1) : Sea.Look("Works");
             return t;
         }
+        /// Houses the felt can lie on.
+        Material felt;
 
         // ---------- Every moment ----------
 
@@ -162,6 +170,7 @@ namespace Spork.SpaceStage
             StepThings(dt, eye);
             sights.Step(dt, eye);
             StepDare(dt);
+            if (smother != null) smother.Step(dt, eye);
             if (raid == null && town != null && town.Yours && game.raids.OnFoot && game.raids.Now.key == plan.Key) raid = RaidSky.Make(this);
             if (raid != null) { raid.Step(dt); if (raid.Done) { CellAssets.Kill(raid.gameObject); raid = null; } }
             if (out_) arms.Step(dt);
@@ -232,6 +241,16 @@ namespace Spork.SpaceStage
                 float least = Scans;
                 foreach (var b in beasts.all) if (b.There && b.kind == k && (b.At - scanAt).magnitude - b.radius < least) (least, best) = ((b.At - scanAt).magnitude - b.radius, b);
                 if (best != null) Found(k.number, k.name, k.fierce ? "fierce" : "", () => best.There ? best.At + Vector3.up * (best.high + 0.5f) : (Vector3?)null, least, k.fierce ? new Color(1f, 0.55f, 0.42f) : new Color(0.72f, 1f, 0.76f), BeastShells);
+            }
+            if (smother != null && !smother.done)
+            {
+                var rose = new Color(1f, 0.66f, 0.7f);
+                foreach (var p in smother.roots.Append(smother.knot))
+                {
+                    float far = (p.at - scanAt).magnitude;
+                    if (p.There && far < Scans) Found(-1, p.root ? "A root of the Smother" : smother.heart ? "The heart of the Smother" : "The knot of the Smother", p.Shut ? "shut" : "burn it", () => p.There ? p.at + Vector3.up * (p.high + 0.8f) : (Vector3?)null, far, rose, 0);
+                }
+                foreach (var b in smother.smombies.Concat(smother.wardens).Where(b => b.There && (b.At - scanAt).magnitude < Scans).OrderBy(b => (b.At - scanAt).sqrMagnitude).Take(3)) Found(-1, b.kind.name, "", () => b.There ? b.At + Vector3.up * (b.high + 0.5f) : (Vector3?)null, (b.At - scanAt).magnitude, rose, 0);
             }
             for (int s = 0; s < 3; s++)
             {
@@ -359,6 +378,6 @@ namespace Spork.SpaceStage
             if (why != "") game.hud.events.Add(why + " Step into the light to try again.", 8f);
         }
 
-        void OnDestroy() => Shader.SetGlobalVector(ScanId, Vector4.zero);
+        void OnDestroy() { Shader.SetGlobalVector(ScanId, Vector4.zero); if (felt != null) CellAssets.Kill(felt); }
     }
 }

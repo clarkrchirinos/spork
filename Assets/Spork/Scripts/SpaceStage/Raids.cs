@@ -64,7 +64,9 @@ namespace Spork.SpaceStage
             if ((S.raidNext -= dt) > 0f) return;
             var foes = Foes();
             if (foes.Count == 0) { S.raidNext = 60f; return; }
-            var towns = game.worlds.Towns.ToList();
+            // (Not even pirates go where the Smother is.)
+            var towns = game.worlds.Towns.Where(x => game.smother.Of(x.key) == null).ToList();
+            if (towns.Count == 0) { S.raidNext = 60f; return; }
             var c = towns[dice.Next(towns.Count)];
             var angry = foes.FindAll(p => p.temper != Temper.Pirates);
             var at = game.stars.all[c.key / 8].at;

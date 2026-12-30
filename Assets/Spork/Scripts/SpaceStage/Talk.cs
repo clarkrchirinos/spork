@@ -235,9 +235,40 @@ namespace Spork.SpaceStage
             _ => "We hardly miss the old days. What do you need?",
         };
 
+        /// What they say of the Smother (null: nothing just now).
+        string Fear()
+        {
+            if (game.smother.Beaten || game.smother.Count == 0) return null;
+            var here = game.system.star;
+            if (game.peoples.Of(here) == who && game.smother.Of(game.stars.WorldOf(here)) is Hold h)
+                return h.Size >= (int)Smother.Grown.Thicket ? "The Smother has taken our world. We live in our ships now. Please, land there and burn it!" : "It is here! The Smother has come down on our world. Please, burn it before it grows!";
+            // (Not every time.)
+            if (B.told % 2 == 1) return null;
+            if (B.sworn) return "Together against the Smother! What do you need?";
+            float far = game.smother.Holds.Min(x => (game.stars.all[x.key / 8].at - here.at).magnitude);
+            return far < 14f ? "Did you see that black star? The Smother is so near now. We hardly sleep." : B.mood >= SpaceSave.Fine ? "We are afraid of the Smother. If you fight it, we want to help." : null;
+        }
+
+        /// They fight beside you from now on.
+        void Join()
+        {
+            B.sworn = true;
+            Please(5f);
+            game.hud.Allied();
+            game.hud.events.Add($"<b>{who.Big}</b> have joined you against the Smother. They burn its sprouts, and send a fighter along when you land where it is.", 13f);
+            game.Keep();
+            Main(who.temper switch
+            {
+                Temper.Friendly => "Of course we will! Nobody should have to do that alone.",
+                Temper.Careful => "We are afraid. But we are more afraid of doing nothing. We will come.",
+                Temper.Proud => "We were waiting for somebody brave enough to ask. We fight.",
+                _ => "Nothing left to take, once that thing is done. All right, we are in.",
+            });
+        }
+
         void Main(string first)
         {
-            Tell(first ?? Mood());
+            Tell(first ?? Fear() ?? Mood());
             var letter = S.wishes.Find(w => w.kind == Wish.Kind.Letter && w.to == who.number && !w.done);
             var mine = S.wishes.Find(w => w.people == who.number);
             if (letter != null) May("Hand over the letter", () => Letter(letter));
@@ -245,7 +276,8 @@ namespace Spork.SpaceStage
             else May(mine != null ? "What was it you wished for?" : "What do you wish for?", () => Asked(mine));
             May("Let us trade", () => Market(null));
             May("What do you know?", Know);
-            if (who.temper == Temper.Proud && B.mood < 40f && !ground) May("Fight a duel with us", Duel, !game.skies.fighting);
+            if (!B.sworn && B.mood >= SpaceSave.Fine && !game.smother.Beaten) May("Join us against the Smother", Join);
+            else if (who.temper == Temper.Proud && B.mood < 40f && !ground) May("Fight a duel with us", Duel, !game.skies.fighting);
             else May("Take 100 shells as a gift", Gift, S.shells >= 100f);
         }
 
@@ -361,7 +393,9 @@ namespace Spork.SpaceStage
                         var other = near.FirstOrDefault(x => x.people >= 0 && !S.heard.Contains(x.id));
                         if (other != null) { var p = game.peoples.Of(other); S.Hear(other.id); say = $"At {other.name} live {p.Those}. {p.plan.about}"; }
                         break;
-                    default: say = "Far out some stars have gone quiet. No light, no songs. Nobody who flew there has come back yet."; break;
+                    default:
+                        say = game.smother.Beaten ? "Far out the stars are singing again. That is your doing." : $"Far out, at {game.smother.HeartStar.name}, beats the heart of the Smother. Strands feed it. Cut them all, and it can be put out. Some pray to it. They are smombies now.";
+                        break;
                 }
             Tell(say, "It is marked on your map.");
             if (say.StartsWith("Far out")) small = "";

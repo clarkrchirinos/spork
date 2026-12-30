@@ -179,7 +179,28 @@ namespace Spork.EditorTools
         const float SpacePart = 4.5f;
         const int WakesFrom = 21;
         /// (-speedWake: only the waking planets and your own town. They take long enough by themselves.)
-        static readonly bool wakes = System.Environment.GetCommandLineArgs().Contains("-speedWake");
+        static readonly bool felts = System.Environment.GetCommandLineArgs().Contains("-speedFelt"), wakes = felts || System.Environment.GetCommandLineArgs().Contains("-speedWake");
+        /// (-speedFelt: only a world that the Smother holds, from space and on foot, until it is free.)
+        static void FeltSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
+        {
+            var p = g.system.star.planets.FindLast(Spork.SpaceStage.Waking.Can);
+            if (first)
+            {
+                Debug.Log($"[Spork] play: zone {z}: {new[] { "over the strands of a smothered", "landing on a smothered", "its wardens on", "freeing", "walking on a free" }[z - WakesFrom]} {p.kind} {p.form}");
+                var s = g.visit?.explore?.smother;
+                if (z == WakesFrom)
+                {
+                    g.hud.lessons.End();
+                    foreach (var q in g.system.star.planets.Where(q => !q.home && q.kind != Spork.SpaceStage.PlanetKind.Storm)) g.smother.Take(q, 5);
+                    g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius * 2.2f);
+                    g.view.Snap();
+                }
+                else if (z == WakesFrom + 1) { g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius + 60f); g.Land(); }
+                else if (z == WakesFrom + 2 && s != null) { var at = s.knot.at + (Vector3.zero - s.knot.at).normalized * 16f; at.y = g.visit.site.HeightAt(at.x, at.z); g.visit.player.transform.position = at; }
+                else if (z == WakesFrom + 3 && s != null) { foreach (var r in s.roots) r.Hit(999f, g.visit.explore.You, Spork.SpaceStage.Weapon.Lance); s.knot.Hit(999f, g.visit.explore.You, Spork.SpaceStage.Weapon.Lance); }
+            }
+            if (g.visit != null && z > WakesFrom + 1) g.visit.cam.yaw += Time.deltaTime * 30f;
+        }
         static float SpaceParts => wakes ? 5f : WakesFrom;
         /// Landing on a planet that is about to wake, the long rain, the land that becomes another one, a big town that is built, and walking about in it.
         static void WakeSpace(Spork.SpaceStage.SpaceStageGame g, int z, bool first)
@@ -271,7 +292,7 @@ namespace Spork.EditorTools
             {
                 bool first = z != zone;
                 if (first) { Report(); frames.Clear(); zone = z; }
-                if (z >= WakesFrom) WakeSpace(g, z, first); else if (z > 17) OthersSpace(g, z, first); else VisitSpace(g, z, first);
+                if (z >= WakesFrom && felts) FeltSpace(g, z, first); else if (z >= WakesFrom) WakeSpace(g, z, first); else if (z > 17) OthersSpace(g, z, first); else VisitSpace(g, z, first);
                 return;
             }
             if (z != zone)

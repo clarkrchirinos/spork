@@ -59,6 +59,9 @@ namespace Spork.SpaceStage
         public Vector2 townAt;
         /// Which piece of its land it is, and where your air tree stands (null: not settled yet, none).
         public Vector2? landing, treeAt;
+        /// How much of it the Smother covers (0: nothing, to 5: all, see Smother.Grown), whether those who live there let it in, and whether its heart is there.
+        public int felt;
+        public bool worship, core;
         /// As it is right now, for good. (Other cores work with it, while the planet goes on changing.)
         public PlanetPlan Copy() => (PlanetPlan)MemberwiseClone();
         /// Looks and is again like that one.

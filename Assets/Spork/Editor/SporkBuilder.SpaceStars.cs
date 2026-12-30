@@ -289,7 +289,7 @@ namespace Spork.EditorTools
                 for (int i = 0; i < last.Length; i++) { var o = SpaceSave.Of(new SaveData { space = new SpaceSave { version = 2, step = i, stars = { 5 }, shells = 70f } }); same &= o.step == last[i] && o.version == SpaceSave.Version && o.shells == 70f && o.stars.Contains(5) && o.bonds.Count == 0 && o.wishes.Count == 0 && Trade.Load(o) == 0; }
                 Say(same, "and those from before the peoples, with all they had");
                 // One from before the waking planets: whoever looked for five suns goes on with them.
-                last = new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8 };
+                last = new[] { 0, 1, 2, 3, 4, 5, 6, 7, (int)SpaceHud.Goal.Wake, (int)SpaceHud.Goal.Wake, (int)SpaceHud.Goal.Wake };
                 same = true;
                 for (int i = 0; i < last.Length; i++) { var o = SpaceSave.Of(new SaveData { space = new SpaceSave { version = 3, step = i, shells = 70f, engine = 1 } }); same &= o.step == last[i] && o.version == SpaceSave.Version && o.shells == 70f && o.engine == 1 && o.fittings.Count == Harbor.Many && o.changed.Count == 0; }
                 Say(same, "and those from before the waking planets");

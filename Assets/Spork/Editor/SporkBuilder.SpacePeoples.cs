@@ -228,6 +228,10 @@ namespace Spork.EditorTools
                     foreach (var b in g.panel.answers) Look(b.GetComponentInChildren<UnityEngine.UI.Text>(), 1f);
                 }
                 Fits();
+                // (Whoever likes you is asked for help against the Smother first; then there is room for gifts.)
+                Answer(g, "Join us");
+                Say(s.With(p).sworn, $"they join you against the Smother: \"{g.talk.words}\"");
+                Fits();
                 float mood = s.Mood(p), shells = s.shells;
                 Answer(g, "gift");
                 Say(s.Mood(p) > mood && s.shells == shells - 100, $"a gift of 100 shells: \"{g.talk.words}\" ({mood:0} to {s.Mood(p):0})");

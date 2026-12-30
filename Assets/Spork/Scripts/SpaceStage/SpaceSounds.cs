@@ -46,6 +46,13 @@ namespace Spork.SpaceStage
         /// How far the Smother and its heart are from you (nowhere, as long as nobody sets them), and whether the ending goes on.
         public float smotherFar = float.PositiveInfinity, heartFar = float.PositiveInfinity;
         public bool ending;
+        float endsIn;
+        /// The heart of the Smother is out: the ending is played once, from its beginning to its end.
+        public void Finish()
+        {
+            var v = Of("Ending", true);
+            (ending, endsIn) = (v != null, v != null ? v.source.clip.length : 0f);
+        }
 
         public Voice Of(string name, bool music = false) => all.Find(v => v.name == name && v.music == music);
 
@@ -104,7 +111,7 @@ namespace Spork.SpaceStage
         public static float Near(float far, float silent) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(silent, silent * 0.15f, far));
 
         /// They say something. (The next words cut the last ones off; and nobody babbles while you click through a page.)
-        public void Say(People p) => Play(VoiceOf(p), 1f, 2.2f, speech);
+        public void Say(People p) { if (p.number != Smother.SmombieNumber) Play(VoiceOf(p), 1f, 2.2f, speech); }
 
         /// Everybody sounds like what they are.
         public static string VoiceOf(People p)
@@ -150,6 +157,7 @@ namespace Spork.SpaceStage
             // (Site and creature stand there from the moment the ship breaks through the clouds.)
             bool down = visit != null && visit.part != Visit.Part.Dive && visit.part != Visit.Part.Away && visit.part != Visit.Part.Done;
             if (!game.Paused && !game.Busy) fighting = game.skies.fighting && !down || game.raids.OnFoot ? Linger : Mathf.Max(0f, fighting - dt);
+            if (ending && endsIn > 0f && (endsIn -= dt) <= 0f) ending = false;
             string tune = ending ? "Ending" : fighting > 0f ? "Fight" : !float.IsInfinity(smotherFar) ? "Smother" : visit == null ? "Flying" : null;
             if (tune != null) Want(tune, 1f, true);
             if (!game.Paused)

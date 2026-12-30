@@ -338,6 +338,14 @@ namespace Spork.SpaceStage
             dice = new System.Random(star.seed + game.space.stars.Count * 77 + game.space.bands);
             here = game.peoples.Of(star);
             world = here != null ? game.stars.WorldOf(star) : null;
+            // Those who let the Smother in are smombies now, and their ships come at whoever flies by.
+            if (world != null && world.felt > 0 && world.worship)
+            {
+                game.space.Hear(star.id);
+                (here, own) = (game.smother.Smombies(here), true);
+                Lurk(here, 5f, 1);
+                return;
+            }
             if (here != null)
             {
                 game.space.Hear(star.id);
@@ -349,6 +357,13 @@ namespace Spork.SpaceStage
             var band = game.peoples.all.FindAll(p => p.temper == Temper.Pirates && (wished || game.space.Foe(p)));
             // (They lie in wait only once you know what pirates are, not too often, and not where others are at work already.)
             if (star.id != 0 && !(game.raids.On && game.raids.Star == star) && band.Count > 0 && (wished || game.space.bands > 0 && game.space.raidIn <= 0f && dice.Next(100) < 30)) Lurk(band[dice.Next(band.Count)], wished ? 4f : 9f, 1);
+        }
+
+        /// (After a walk.) Whoever lives here may be themselves again, or not any more.
+        public void Again()
+        {
+            var w = game.peoples.Of(game.system.star) != null ? game.stars.WorldOf(game.system.star) : null;
+            if ((w != null && w.felt > 0 && w.worship) != (here != null && here.number == Smother.SmombieNumber)) Arrive();
         }
 
         void Patrol(People p, int many)
@@ -383,7 +398,8 @@ namespace Spork.SpaceStage
             }
             helpIn = Friend(game.system.star, against) != null ? 7f : -1f;
             game.sounds.Say(p);
-            game.hud.events.Add($"<b>Pirates!</b> {(many == 1 ? "One ship" : many + " ships")} of {p.Those}. Hold the <b>left mouse button</b> to shoot.", 10f, true);
+            if (p.number == Smother.SmombieNumber) game.hud.events.Add($"<b>Smombies!</b> {(many == 1 ? "One ship" : many + " ships")} full of them. The Smother steers them. Hold the <b>left mouse button</b> to shoot.", 10f, true);
+            else game.hud.events.Add($"<b>Pirates!</b> {(many == 1 ? "One ship" : many + " ships")} of {p.Those}. Hold the <b>left mouse button</b> to shoot.", 10f, true);
         }
 
         // ---------- A raid on your town (see Raids) ----------
@@ -453,7 +469,7 @@ namespace Spork.SpaceStage
         {
             foreach (var p in game.peoples.all)
             {
-                if (game.space.Mood(p) < SpaceSave.Friend || game.space.Foe(p) || p == not) continue;
+                if (game.space.Mood(p) < SpaceSave.Friend && !game.space.Sworn(p) || game.space.Foe(p) || p == not) continue;
                 var s = game.peoples.Nearest(p, star);
                 if (s != null && (s.at - star.at).magnitude < 20f) return p;
             }
@@ -732,6 +748,13 @@ namespace Spork.SpaceStage
         /// What a beaten band brings (and those you had wronged are quits with you). True: they were pirates.
         public bool Reward(People p)
         {
+            if (p.number == Smother.SmombieNumber)
+            {
+                (own, game.space.raidIn) = (false, Quiet);
+                game.space.shells += BandShells;
+                game.hud.events.Add($"No smombie flies here any more.  +{BandShells} shells. Now you can land, and burn the Smother itself.", 11f);
+                return false;
+            }
             if (p.temper != Temper.Pirates)
             {
                 game.space.With(p).mood = SpaceSave.Wronged + 5f;
@@ -960,6 +983,7 @@ namespace Spork.SpaceStage
             // Your shield, for a moment, where it was hit. (Not over your own eyes.)
             if (shine > 0f && !game.view.Inside && game.shield > 0f) glow.Bubble(Vector3.zero, game.view.len * 0.62f, new Color(0.3f, 0.65f, 1f) * (shine * 0.32f));
             game.worlds.Draw(glow);
+            game.strands.Draw(glow);
             if (raid != null)
             {
                 // The town they are after: its lights, and a red ring that goes out from it.

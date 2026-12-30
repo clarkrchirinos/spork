@@ -23,6 +23,7 @@ Shader "Spork/LandFlower"
             #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
+            #include "Smother.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _Box;
             CBUFFER_END
@@ -58,6 +59,7 @@ Shader "Spork/LandFlower"
                 half3 petal = which < 0.4 ? half3(0.95, 0.9, 0.84) : which < 0.55 ? half3(1, 0.62, 0.1) : which < 0.68 ? half3(1, 0.32, 0.26) : half3(0.36, 0.72, 1);
                 half3 heart = which < 0.4 ? half3(1, 0.6, 0.08) : which < 0.55 ? half3(0.5, 0.17, 0.05) : half3(1, 0.86, 0.5);
                 o.color = v.part < 0.5 ? half3(0.1, 0.26, 0.2) : v.part < 1.5 ? petal * (0.8 + 0.3 * v.at.z) * (0.7 + 0.3 * saturate(length(v.pos.xz) * 2.4)) : heart;
+                o.color = FeltPlant(o.color, float3(p.x, 0, p.y), v.part < 0.5 ? 0.3 : 0.9);
                 o.lamps = FireLight(world, float3(0, 1, 0));
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;

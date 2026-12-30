@@ -29,6 +29,7 @@ Shader "Spork/LandGrass"
             #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
+            #include "Smother.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Tall;
                 float _Box, _Wide, _Near;
@@ -37,7 +38,7 @@ Shader "Spork/LandGrass"
             float4 _SporkView;  // the middle of the square (x, z), and how high the grass is now (0..1)
 
             struct Attributes { float4 pos : POSITION; float4 at : TEXCOORD0; };
-            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; half3 lamps : TEXCOORD4; half3 n : TEXCOORD5; };
+            struct Varyings { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half3 color : TEXCOORD1; half up : TEXCOORD2; float fog : TEXCOORD3; half3 lamps : TEXCOORD4; half3 n : TEXCOORD5; half felt : TEXCOORD6; };
 
             Varyings vert(Attributes v)
             {
@@ -87,6 +88,8 @@ Shader "Spork/LandGrass"
                 o.color = lerp(o.color, o.color * half3(1.4, 1.16, 0.86) + 0.03, t * t);
                 // Darker between the blades, and here and there a dry or a young one.
                 o.color *= lerp(0.68, 1.18, t) * lerp(half3(0.88, 0.96, 1.08), half3(1.22, 1.08, 0.82), frac(v.at.w * 17.3) * frac(v.at.w * 5.1));
+                o.felt = FeltAt(float3(p.x, 0, p.y));
+                o.color = FeltPlant(o.color, float3(p.x, 0, p.y), t);
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;
             }
@@ -97,7 +100,7 @@ Shader "Spork/LandGrass"
                 Real s = RealSurface(i.color, normalize(i.n), i.world, i.pos.xy, 0.55);
                 s.thin = i.up * 1.1;
                 s.wrap = 0.35;
-                s.coat = 0.75 * i.up;
+                s.coat = 0.75 * i.up * (1 - 0.75 * i.felt);
                 // Deep between the blades it is dark.
                 s.dark = lerp(0.55, 1, i.up);
                 s.lamps = i.lamps;

@@ -49,7 +49,8 @@ namespace Spork.EditorTools
         }
         static bool Settle(SpaceStageGame g)
         {
-            for (int i = 0; i < 1200 && g.visit != null && g.visit.Renewing; i++) g.Step(0.025f);
+            // (The land is worked out beside the game, and that takes its real time.)
+            for (int i = 0; i < 2400 && g.visit != null && g.visit.Renewing; i++) { g.Step(0.025f); System.Threading.Thread.Sleep(4); }
             return g.visit == null || !g.visit.Renewing;
         }
         /// Back to the ramp on foot; the last two meters straight ahead, for the ways are only as fine as that.

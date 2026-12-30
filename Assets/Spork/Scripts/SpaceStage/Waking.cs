@@ -348,7 +348,8 @@ namespace Spork.SpaceStage
                     if (c[s] >= 1f) { Done(c, s); continue; }
                     if (here && now) Show(Plan(c.key));
                 }
-                if (c.houses <= 0) continue;
+                // (Under the felt nobody works.)
+                if (c.houses <= 0 || game.smother != null && game.smother.Of(c.key) is Hold h && h.Size >= (int)Smother.Grown.Blanket) continue;
                 S.shells += c.houses * dt / PaysIn;
                 if (c.houses >= Full || (c.grows -= dt) > 0f) continue;
                 c.grows = GrowsIn;

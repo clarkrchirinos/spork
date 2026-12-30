@@ -25,6 +25,7 @@ Shader "Spork/LandBits"
             #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
+            #include "Smother.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _Box;
             CBUFFER_END
@@ -82,6 +83,7 @@ Shader "Spork/LandBits"
                     c = lerp(half3(0.3, 0.26, 0.26), half3(0.52, 0.47, 0.44), frac(v.at.w * 29)) * lerp(1, grey * 2.6, 0.55);
                     c = lerp(c * saturate(0.35 + grey * 3), g.rgb * lerp(0.7, 1.5, frac(v.at.w * 41)), 0.45) * lerp(0.6, 1.1, saturate(v.pos.y * 2));
                 }
+                c = FeltPlant(c, float3(p.x, 0, p.y), plant ? v.part.y : 0.6);
                 o.color = half4(c, plant ? 1 : 0);
                 o.lamps = FireLight(w, n);
                 o.fog = ComputeFogFactor(o.pos.z);

@@ -315,6 +315,8 @@ namespace Spork.SpaceStage
 
         void Settle(int n)
         {
+            // (They have fled, or something worse.)
+            if (SmotherGround.Empty(x.plan)) return;
             var b = new GameObject("one of " + who.Those).AddComponent<CreatureBody>();
             b.transform.SetParent(transform, false);
             b.Build(who.body);

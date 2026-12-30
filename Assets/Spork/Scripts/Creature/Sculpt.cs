@@ -338,12 +338,12 @@ namespace Spork.Creature
     {
         /// The plain skin material the others are copied from. Set once by the game at start.
         public static Material template;
-        static readonly Dictionary<(Color, Color, CreaturePattern, float), Material> made = new Dictionary<(Color, Color, CreaturePattern, float), Material>();
+        static readonly Dictionary<(Color, Color, CreaturePattern, float, bool), Material> made = new Dictionary<(Color, Color, CreaturePattern, float, bool), Material>();
 
         public static Material Of(CreatureDesign d)
         {
             float shine = d.bodyTexture == Spork.Cell.BodyTexture.Smooth ? 0.62f : d.bodyTexture == Spork.Cell.BodyTexture.Normal ? 0.3f : 0.15f;
-            var key = (d.bodyColor, d.Accent, d.Pattern, shine);
+            var key = (d.bodyColor, d.Accent, d.Pattern, shine, d.felted);
             if (made.TryGetValue(key, out var m) && m != null) return m;
             m = template != null ? new Material(template) : new Material(Shader.Find("Spork/CreatureSkin"));
             m.name = "creature skin";
@@ -352,6 +352,7 @@ namespace Spork.Creature
             m.SetColor("_BellyColor", d.Belly);
             m.SetFloat("_Pattern", (float)d.Pattern);
             m.SetFloat("_Shine", shine);
+            m.SetFloat("_Felt", d.felted ? 1f : 0f);
             made[key] = m;
             return m;
         }

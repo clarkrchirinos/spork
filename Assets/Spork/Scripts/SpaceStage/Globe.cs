@@ -58,13 +58,16 @@ namespace Spork.SpaceStage
             return g;
         }
 
+        /// How much of the globe is under the felt, by how far the Smother has grown there.
+        static readonly float[] Covered = { 0f, 0.22f, 0.36f, 0.52f, 0.72f, 1f };
         /// Everything that can change on it, as it is now.
         public void Paint()
         {
             var p = plan;
             foreach (var (name, c) in new[] { ("_A", p.low), ("_B", p.mid), ("_C", p.high), ("_Sea", p.sea), ("_Air", p.sky), ("_Glow", p.glow), ("_Cloud", p.cloud) }) ground.SetColor(name, c);
             ground.SetFloat("_Caps", p.caps);
-            ground.SetFloat("_Lights", p.home ? 1f : p.people >= 0 ? 0.6f : p.houses > 0 ? 0.25f + 0.4f * p.houses / Worlds.Full : 0f);
+            ground.SetFloat("_Felt", Covered[Mathf.Clamp(p.felt, 0, Smother.Sizes)]);
+            ground.SetFloat("_Lights", p.home ? 1f : p.people >= 0 ? p.felt >= (int)Smother.Grown.Thicket ? 0f : 0.6f : p.houses > 0 ? 0.25f + 0.4f * p.houses / Worlds.Full : 0f);
             if (p.sky.a > 0.02f)
             {
                 if (sky == null)

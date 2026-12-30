@@ -34,6 +34,57 @@ namespace Spork.UI
         }
     }
 
+    /// The network of the Smother: a strand between every two stars with worlds it has tied together, a tuft round each of them, and its heart.
+    [RequireComponent(typeof(CanvasRenderer))]
+    public class StrandCards : MaskableGraphic
+    {
+        public StarMap map;
+        public Smother smother;
+        const int Parts = 14;
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (map == null || map.stars == null || smother == null || smother.Count == 0) return;
+            float zoom = Mathf.Pow(120f / map.high, 0.55f), wide = 8.5f * zoom;
+            var heart = smother.HeartStar.at;
+            foreach (var s in smother.Strands)
+            {
+                Star a = map.stars.all[s.a / 8], b = map.stars.all[s.b / 8];
+                if (a == b) continue;
+                // (The light runs away from the heart.)
+                if ((a.at - heart).sqrMagnitude > (b.at - heart).sqrMagnitude) (a, b) = (b, a);
+                Vector2 p = map.Spot(a), q = map.Spot(b), d = q - p, side = new Vector2(-d.y, d.x).normalized;
+                float far = d.magnitude, bow = ((s.a * 7 + s.b * 13) % 11 - 5f) * 0.03f * far, live = smother.Of(s.a) is Hold h && h.linked ? 1f : 0f;
+                int k = vh.currentVertCount;
+                for (int i = 0; i <= Parts; i++)
+                {
+                    float t = i / (float)Parts;
+                    var at = Vector2.Lerp(p, q, t) + side * (bow * 4f * t * (1f - t));
+                    var along = (d + side * (bow * 4f * (1f - 2f * t))).normalized;
+                    var across = new Vector2(-along.y, along.x) * wide * (1f + 0.5f * Mathf.Pow(2f * t - 1f, 4f));
+                    for (int j = -1; j <= 1; j += 2) vh.AddVert(new UIVertex { position = at + across * j, color = Color.white, uv0 = new Vector2(t * far / wide * 0.8f + s.a % 9, j), uv1 = new Vector2(0f, live) });
+                    if (i == Parts) break;
+                    int n = k + i * 2;
+                    vh.AddTriangle(n, n + 1, n + 3);
+                    vh.AddTriangle(n, n + 3, n + 2);
+                }
+            }
+            foreach (var x in smother.Holds.GroupBy(o => o.key / 8))
+            {
+                bool core = x.Any(o => o.key == smother.Heart);
+                float half = (core ? 58f : 21f + 2f * x.Max(o => o.Size)) * zoom;
+                int k = vh.currentVertCount;
+                for (int i = 0; i < 4; i++)
+                {
+                    var uv = new Vector2(i == 1 || i == 2 ? 1f : 0f, i > 1 ? 1f : 0f);
+                    vh.AddVert(new UIVertex { position = map.Spot(map.stars.all[x.Key]) + (uv * 2f - Vector2.one) * half, color = Color.white, uv0 = uv, uv1 = new Vector2(core ? 2f : 1f, x.Any(o => o.linked) ? 1f : 0f) });
+                }
+                vh.AddTriangle(k, k + 1, k + 2);
+                vh.AddTriangle(k, k + 2, k + 3);
+            }
+        }
+    }
+
     /// The map of all stars (M): the great wheel of light, what your engine reaches, and a card with the star you click.
     public class StarMap : MonoBehaviour
     {
@@ -48,7 +99,8 @@ namespace Spork.UI
         public readonly List<InputField> names = new List<InputField>();
         SpaceStageGame game;
         RectTransform root, card, hand;
-        Material sky, dots;
+        Material sky, dots, felt;
+        StrandCards strands;
         StarCards cards;
         readonly List<(RectTransform box, Material look, Text about, Image tick, Image won)> rows = new List<(RectTransform, Material, Text, Image, Image)>();
         readonly List<Text> labels = new List<Text>();
@@ -84,6 +136,9 @@ namespace Spork.UI
             var back = UiKit.Rect("Sky", root).Fill().gameObject.AddComponent<RawImage>();
             back.material = sky;
             back.raycastTarget = false;
+            felt = new Material(Sea.Look("MapStrand")) { hideFlags = HideFlags.DontSave };
+            strands = UiKit.Rect("The Smother", root).Fill().gameObject.AddComponent<StrandCards>();
+            (strands.map, strands.smother, strands.material, strands.raycastTarget) = (this, g.smother, felt, false);
             cards = UiKit.Rect("Stars", root).Fill().gameObject.AddComponent<StarCards>();
             cards.map = this;
             cards.material = dots;
@@ -120,7 +175,8 @@ namespace Spork.UI
             head.text = "The stars";
             head.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(34f, -76f), new Vector2(500f, -24f));
             note = Words(root, 18, TextAnchor.UpperLeft);
-            note.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(34f, -104f), new Vector2(700f, -74f));
+            note.rectTransform.Place(Vector2.up, Vector2.up, new Vector2(34f, -128f), new Vector2(760f, -74f));
+            note.supportRichText = true;
             var foot = Words(root, 17, TextAnchor.LowerLeft);
             foot.text = "Click a star.     Drag to move, wheel to zoom.     <b>M</b>  close";
             foot.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(34f, 24f), new Vector2(800f, 54f));
@@ -204,7 +260,8 @@ namespace Spork.UI
             // (A raid comes first: that star, or the next one on the way to it.)
             var raid = Raided;
             Choose(game.Course ?? (raid != null && raid != here ? InReach(raid) ? raid : stars.NextOn(here, raid, game.space.Reach) : null) ?? here);
-            note.text = $"Your engine reaches {game.space.Reach:0.#} light years.   You have been to {(game.space.stars.Count == 1 ? "one star" : game.space.stars.Count + " stars")}.";
+            string main = game.smother.Beaten ? "The Smother is gone." : $"<color=#C8CAD8>Main goal: wipe out the Smother. It holds {(game.smother.Count == 1 ? "one world" : game.smother.Count + " worlds")}, and its heart is at {game.smother.HeartStar.name}.</color>";
+            note.text = main + $"\nYour engine reaches {game.space.Reach:0.#} light years.   You have been to {(game.space.stars.Count == 1 ? "one star" : game.space.stars.Count + " stars")}.";
             Step(0f);
         }
 
@@ -250,7 +307,7 @@ namespace Spork.UI
                 names[i].interactable = !p.home;
                 var change = game.worlds.Of(p);
                 int left = Waking.Can(p) ? Waking.Missing(p, change) : 9;
-                r.about.text = p.home ? "home" : p.houses > 0 ? $"your town, {p.houses} houses" : left == 0 ? "awake, room for a town" : change != null ? $"wakes: {4 - left} of 4" : p.About;
+                r.about.text = p.home ? "home" : p.core ? "the heart of the Smother" : p.felt == 1 ? "a sprout of the Smother" : p.felt > 0 ? "covered by the Smother" : p.houses > 0 ? $"your town, {p.houses} houses" : left == 0 ? "awake, room for a town" : change != null ? $"wakes: {4 - left} of 4" : p.About;
                 r.look.SetColor("_A", p.low);
                 r.look.SetColor("_B", p.mid);
                 r.look.SetColor("_C", p.high);
@@ -264,10 +321,18 @@ namespace Spork.UI
             string w = Folk(s) == 5 ? "Somebody lives here. Nobody knows who." : who == null ? "" : $"<b>{who.Big}</b> live here: {(game.space.Foe(who) && who.temper != Temper.Pirates ? "angry with you" : game.space.Mood(who) >= SpaceSave.Friend ? "your friends" : who.temper == Temper.Pirates && !game.space.Foe(who) ? "no longer pirates" : People.Word(who.temper))}" + (game.space.With(who).met ? $"\nThey make {Trade.Name(who.makes)}, and want {Trade.Name(who.wants)}." : "");
             bool raided = s == Raided;
             if (raided) w = $"<b>{game.raids.Name}</b> is raided by {game.raids.Who.Those}: " + (game.raids.There ? "they are there." : $"there in {SpaceHud.Clock(game.raids.Now.left)}.");
+            // What the Smother has there.
+            int held = game.smother.At(s).Count();
+            if (!raided && held > 0)
+            {
+                var theirs = game.peoples.Of(s) != null ? game.smother.Of(stars.WorldOf(s)) : null;
+                string how = game.smother.HeartStar == s ? "The heart of the Smother is here." : theirs != null && theirs.worship && Folk(s) != 5 ? "They pray to the Smother. Now they are smombies." : theirs != null && Folk(s) != 5 ? "The Smother is on their world." : held == n ? "The Smother holds all of it." : $"The Smother holds {(held == 1 ? "one of its worlds" : held + " of its worlds")}.";
+                w = (w == "" ? "" : w + "\n") + $"<color=#C8CAD8>{how}</color>";
+            }
             if (folk.text != w) folk.text = w;
             folk.color = Folk(s) == 5 || who == null ? new Color(0.78f, 0.84f, 0.95f) : Color.Lerp(People.Light(Folk(s) == 6 ? Temper.Friendly : Folk(s) == 4 ? Temper.Pirates : (Temper)(Folk(s) - 1)), Color.white, 0.45f);
             if (raided) folk.color = new Color(1f, 0.62f, 0.54f);
-            float more = w == "" ? 0f : w.Contains("\n") ? 52f : 30f;
+            float more = w == "" ? 0f : 30f + 22f * w.Count(ch => ch == '\n');
             float tall = 96f + n * 66f + 88f + more;
             folk.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(24f, 82f), new Vector2(-16f, 82f + more));
             card.Place(new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-410f, -tall * 0.5f), new Vector2(-30f, tall * 0.5f));
@@ -323,6 +388,7 @@ namespace Spork.UI
             var c = game.Course;
             sky.SetVector("_Course", c != null ? new Vector4(c.at.x, c.at.z, 1f, 0f) : Vector4.zero);
             cards.SetVerticesDirty();
+            strands.SetVerticesDirty();
             // The names: of the one you point at, and of all in reach once there is room for them.
             int n = 0;
             void Name(Star s, bool strong)
@@ -389,7 +455,7 @@ namespace Spork.UI
 
         void OnDestroy()
         {
-            foreach (var m in new[] { sky, dots }) if (m != null) CellAssets.Kill(m);
+            foreach (var m in new[] { sky, dots, felt }) if (m != null) CellAssets.Kill(m);
             foreach (var r in rows) if (r.look != null) CellAssets.Kill(r.look);
         }
     }

@@ -26,6 +26,7 @@ Shader "Spork/Globe"
         _Sunlight ("Its sun's color", Color) = (1, 0.96, 0.9, 1)
         _RingFrom ("Ring: which way is up (w: from, 0 none)", Vector) = (0, 1, 0, 0)
         _RingTo ("Ring: how far", Float) = 0
+        _Felt ("How much of it the Smother covers", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -41,14 +42,14 @@ Shader "Spork/Globe"
             #pragma fragment frag
             #pragma target 4.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Space.hlsl"
+            #include "Smother.hlsl"
             #include "Globe.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _A, _B, _C, _Sea, _Air, _Glow, _Cloud, _Sunlight;
                 float4 _Seed, _Light, _RingFrom;
-                float _Home, _Form, _Style, _Caps, _Lights, _Big, _RingTo;
+                float _Home, _Form, _Style, _Caps, _Lights, _Big, _RingTo, _Felt;
             CBUFFER_END
             struct V { float4 pos : SV_POSITION; float3 world : TEXCOORD0; };
             V vert(float4 pos : POSITION) { V o; o.world = TransformObjectToWorld(pos.xyz); o.pos = TransformWorldToHClip(o.world); return o; }
@@ -335,6 +336,23 @@ Shader "Spork/Globe"
                     glow *= 1 - over * 0.85;
                     bump = lerp(bump, (over - shade) * 0.28, over);
                 }
+                float free = 1;
+                if (_Felt > 0.001)
+                {
+                    // The Smother: gray felt that creeps over it, with ropes in it, and lamps that one sees best where it is night.
+                    float v = (Fine(p * 2.3 + 9, seen * 2.3, 6) - 0.5) * 1.35 + 0.5 + (SpaceNoise(p * 13) - 0.5) * 0.12, on = smoothstep(0, 0.045, v - (1.02 - _Felt * 1.1));
+                    float3 bend = float3(SpaceNoise(p * 5), SpaceNoise(p * 5 + 17), SpaceNoise(p * 5 + 31)) - 0.5;
+                    float fold = SpaceBillow(p * 6.5 + bend), hair = Fine(p * float3(60, 21, 60) + bend * 6, seen * 60, 4), rope = smoothstep(0.075, 0, SpaceCracks(p * 2.7 + bend * 0.5)) * saturate(1.7 - seen * 12);
+                    half3 felt = FeltTone(0.6 * saturate(fold * fold * 1.25)) * (0.4 + 1.1 * hair);
+                    felt = lerp(felt, FeltTone(1) * (0.6 + 0.8 * hair), rope * 0.75);
+                    c = lerp(c, felt, on);
+                    bump = lerp(bump, (fold - 0.5) * 1.1 + rope * 0.3, on);
+                    free = 1 - on;
+                    gloss *= free; sheen *= free; glow *= free;
+                    float3 q3 = p * 26, id = floor(q3);
+                    float far3 = distance(q3 - id, Spot(id)), own = SpaceHash(id + 5), spot = smoothstep(0.2, 0.06, far3) * saturate(1.6 - seen * 26) + smoothstep(0.42, 0, far3) * 0.16;
+                    glow += half3(1, 0.68, 0.34) * on * step(0.55, own) * spot * (0.65 + 0.35 * sin(_Time.y * 0.9 + own * 50)) * lerp(1.9, 0.5, saturate(nl * 3 + 0.4));
+                }
                 // (Pale ground keeps its drawing in full sun.)
                 c /= 1 + 0.5 * max(c.r, max(c.g, c.b));
                 float day = smoothstep(-0.1, 0.62, nl + bump * 0.6 * smoothstep(-0.1, 0.2, nl));
@@ -356,7 +374,7 @@ Shader "Spork/Globe"
                 // People are at home there: small warm lights where it is night.
                 if (_Lights > 0.01)
                 {
-                    float dark = smoothstep(0.02, -0.16, nl) * step(0.425, h) * (1 - over * 0.8) * _Lights;
+                    float dark = smoothstep(0.02, -0.16, nl) * step(0.425, h) * (1 - over * 0.8) * _Lights * free;
                     if (dark > 0)
                     {
                         // Towns, thick in the middle and thin at the edge, of lights big and small.

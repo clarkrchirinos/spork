@@ -16,6 +16,7 @@ Shader "Spork/CreatureSkin"
         _Scales ("Fish scales", Range(0, 1)) = 0
         _Unlit ("No shading (backdrops)", Range(0, 1)) = 0
         _Soot ("Black with soot", Range(0, 1)) = 0
+        _Felt ("Covered by the Smother", Range(0, 1)) = 0
     }
 
     SubShader
@@ -26,7 +27,7 @@ Shader "Spork/CreatureSkin"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor, _AccentColor, _BellyColor;
-            half _Pattern, _Shine, _Glow, _Unlit, _Scales, _Soot;
+            half _Pattern, _Shine, _Glow, _Unlit, _Scales, _Soot, _Felt;
         CBUFFER_END
         ENDHLSL
 
@@ -46,6 +47,7 @@ Shader "Spork/CreatureSkin"
             #include "Real.hlsl"
             #include "FireLight.hlsl"
             #include "Sea.hlsl"
+            #include "Smother.hlsl"
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float4 skin : TEXCOORD0; float4 rest : TEXCOORD1; };
             struct Varyings
@@ -183,7 +185,17 @@ Shader "Spork/CreatureSkin"
                 // Skin: fine cushions and pores, wet or dry. Eyes, teeth and claws stay smooth.
                 half rough = lerp(0.62, 0.2, saturate(shine));
                 float3 fine = n;
-                if (i.color.a > 0.05)
+                half3 lamps = 0;
+                if (_Felt > 0)
+                {
+                    // Felt from head to foot, and pale lamps where its eyes were.
+                    half eye = i.color.a < 0.5 && i.skin.w > 0.9 ? 1 : 0;
+                    half3 lamp, f = Felt(i.rest.xyz * 2.4 + 5, 1, fine, lamp);
+                    c = lerp(f * (0.75 + 0.5 * i.color.a), half3(0.5, 0.38, 0.24), eye);
+                    lamps = eye * half3(1, 0.68, 0.32) * 1.1;
+                    rough = lerp(0.92, 0.4, eye);
+                }
+                else if (i.color.a > 0.05)
                 {
                     float3x3 turned = (float3x3)GetObjectToWorldMatrix();
                     float3 rm = normalize(mul(n, turned));
@@ -208,7 +220,7 @@ Shader "Spork/CreatureSkin"
                 half edge = pow(1 - saturate(dot(n, v)), 3.5);
                 lit += c * 0.12 * around * edge * saturate(n.y * 0.6 + 0.6);
                 lit = lerp(lit, half3(1, 0.95, 0.7), _Glow * (0.16 + 0.5 * edge));
-                return half4(RealAir(lit, i.positionWS, i.fog), 1);
+                return half4(RealAir(lit + lamps, i.positionWS, i.fog), 1);
             }
             ENDHLSL
         }

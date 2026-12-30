@@ -1,10 +1,11 @@
 # The space stage
 
 The seventh and last stage: cell → fish → creature → tribe → war → modern war → **space**. Your great ship has left the world. You fly it
-from star to star, land, get out, meet who lives there, turn dead planets green and build towns on them. Then something soft and quiet
-begins to cover whole planets. When it is beaten, you carry a first cell to an empty sea, and life begins again.
+from star to star, land, get out, meet who lives there, turn dead planets green and build towns on them. But on the far side of the stars
+something soft and quiet covers one planet after the other. **Wiping it out is what this stage is about.** When it is beaten, you carry a
+first cell to an empty sea, and life begins again.
 
-Status: a design. Nothing of it is built. It comes before the Windows game.
+Status: pieces 1 to 7, the raids and the sounds are built; the Smother is under way (plans/space-smother.md). It comes before the Windows game.
 
 ## What the user chose (2026-12-29)
 | Question | Answer |
@@ -21,7 +22,12 @@ Status: a design. Nothing of it is built. It comes before the Windows game.
 | A better ship | **Buy parts with shells** |
 | The ending | **Start new life** |
 | How it grows | **"make it so that the smother starts out small so the player can just wipe out a small sprout, but if left un taken care of it grows and grows."** |
-| Your own planet | **"make it so that the smother can threaten to take over your planet so you have to land and eliminate the smother."** |
+| Your own planet | First: "make it so that the smother can threaten to take over your planet". **Replaced on 2026-12-30:** |
+| **The main goal** (2026-12-30) | **"make the main objective of the space stage not to save your planet but to kill off the smother"** |
+| Where it begins | **"the smother starts on the opposite side of the map as the player"** |
+| Its network | **"when the smother takes over a planet a big strand of smother connects the two planets so it looks like a big network of smother."** |
+| Animals | **"if the smother takes over a planet that has animals the animals turn into smother versions of themselves."** |
+| The peoples | **"all the other aliens also fear the smother and want to help the player eradicate it, but some worship it and allowed it to take over their planet and turn into smother zombies in which we will call "smombies"."** |
 
 Rules that stay: original work only (nothing from Spore or any other game: no names, art, sounds, screens, tools or story). No blood: beaten
 enemies fall down and are gone. Calm, uncluttered screens. News in small text at the left. Quiet sounds, each picked by the user.
@@ -102,37 +108,45 @@ American spelling.
 - Beaten in the ship: you are towed to the nearest town, with a small repair to pay. Never game over.
 
 ### 8. Danger
-- **First pirates and proud peoples.** Fights are small: 1 to 6 ships. They raid towns at most every 10 minutes, with a warning; towns buy their own guns.
-- **Then the Smother**, once you have three towns. It is a thick, soft, gray-rose felt with pale lamps that open at night. It drifts between stars
-  as slow, silent seeds, lands, and covers a planet from one edge to the other. Beautiful from afar, wrong from near.
-  - It spreads to one more star about every 8 minutes of play and stops at 25. The map shows it, and a warning comes long before it reaches a town.
-  - **It starts small and grows and grows.** On every planet, your home too, it goes through five sizes, and what you have to do grows with it:
-    | Size | After | What you see | What it takes |
-    |---|---|---|---|
-    | Sprout | 0 min | One knee-high gray tuft with a single lamp | Land and burn it: a few seconds, nobody guards it |
-    | Patch | 3 min | A soft carpet as big as a house | Burn it and its one root; 2 or 3 small wardens |
-    | Thicket | 7 min | Felt over trees and roofs; a gray spot seen from space | Two roots, then a small heart; about 8 wardens |
-    | Blanket | 11 min | Half the planet is gray, its towns stop working | Three roots, a big heart, big wardens |
-    | Smothered | 15 min | The whole planet, lamps and all | As a blanket, but harder; from here it sends out new seeds |
-    - Every sprout is told in the small text at the left and shown on the map with a dot that grows with it. The scanner finds it from the ship.
-    - What you burn stays burnt while you are there. Leave in the middle, and it grows on from the size you left it at.
-    - Wiping out a sprout pays a few shells; a planet freed late pays more, but costs you the time and what its towns would have earned.
-    - Friends you have there put out sprouts by themselves now and then, so that you aren't running after every one.
-  - **Freeing a covered planet:** from the ship, burn the felt away from its roots; on foot, follow the roots with the scanner, get past its **wardens** (bundles of
-    felt that stand up and walk) and put out the heart. The planet and its people come back, a little changed.
-  - A people you free is your friend at once.
-  - **It comes for your home planet, too.** Once in the story, after you have freed your first planet: seeds are seen on their way, and the golden
-    line says "The Smother is coming to your home." It begins as one sprout on your own island: go at once and it is over in a minute. Leave it, and from space you see the gray grow on your own world. You **have to land and put it out on foot**; the
-    ship's weapons can't, because your people live there. You land on your own island from the earlier stages, beside your own city: at first only a
-    tuft on the beach; later felt hangs over the roofs, your people fight next to you, and up to three roots lead to a heart in the hills.
-    - It grows through the same five sizes, about 15 minutes of play in all, and the clock stands still while you are on the ground there. A small picture of your planet at the left shows how far it is.
-    - **Too late?** Then your world lies under the felt and your island is harder to free, but it can always be won back. Until then your home earns no shells. It is never game over.
-    - Later it may try again, at most every 40 minutes and never during the first heart. Each time the roots and the heart are somewhere else. Shield lamps bought for your home make it slower.
-- **The first heart:** three clues from friends, ruins and freed planets show the star it came from. You go there with every friend you have. First a fight in space,
-  then on foot through a planet that is all Smother, to the heart. This is the great fight of the game.
+- **Pirates and proud peoples.** Fights are small: 1 to 6 ships. They raid towns at most every 10 minutes, with a warning; towns buy their own guns.
+- **And from the first day on, the Smother:** see the next part.
+
+### 8b. The Smother: the main goal
+It is a thick, soft, black felt with pale lamps; grass, flowers and stones under it turn black, too. Beautiful from afar, wrong from near. **The goal of the whole stage is to wipe it out.** A small
+line under the golden line always says how many worlds it holds, and so does the star map.
+- **It begins on the other side of the stars**, as far from your home as a star can be. The world it came from holds its **heart**. When the game begins
+  it holds that one and seven more round it, three of them given to it by worshippers.
+- **The network.** It takes a new world about every three minutes of play, always one near a world it holds, a little rather toward you. Every world you have freed and every ally makes it slower. From
+  the old world to the new one it lays **a great strand**. All strands are on the map, thick and slowly beating, so that one sees the whole network; in space they
+  hang from planet to planet, or out into the dark toward the next star; on the ground one stands at the foot of one that goes up into the sky.
+- It never holds more than 60 worlds, never your own world or its sun, and never a world of clouds. A freed world has peace for 15 minutes.
+- **It starts small and grows and grows.** What you have to do grows with it:
+  | Size | After | What you see | What it takes |
+  |---|---|---|---|
+  | Sprout | 0 min | One black tuft with a lamp | Burn it: a few seconds, nobody guards it |
+  | Patch | 3 min | A carpet as big as a house | One root and the knot; 2 wardens |
+  | Thicket | 7 min | Felt over trees and roofs; **the animals turn** | Two roots, the knot; 4 wardens |
+  | Blanket | 11 min | Half the planet, its towns stop working | Three roots, the knot; 6 wardens |
+  | Smothered | 15 min | All of it; from here new strands go out | Three roots, a tough knot; 8 wardens |
+- **Freeing a world, on foot:** burn its roots (the small arrow and the scanner show them), then its knot. **Wardens**, bundles of felt, stand up
+  out of the ground when you come near. When the knot goes out, the felt draws back over the hills, and mist hides how everything becomes itself again.
+- **Cutting the network:** a freed world's strands fall. Whatever hangs on the heart no more is **cut off**: it doesn't grow or spread, and withers
+  by itself one size every three minutes, unless the network reaches it again. So one good cut can save a whole arm.
+- **Smother animals.** From a thicket on every animal there is a black, lamp-eyed version of itself, slow like a sleepwalker, and comes at you. They fall
+  down when beaten. Once the world is free all of them are there again, awake and as they were.
+- **The other peoples fear it.** Everybody has something to say about it. Whoever trusts you a little **joins you against it** when you ask: each ally makes it
+  slower, burns a sprout near them now and then, sends ships into your fights with smombies, and up to two of their fighters land with you.
+  A people whose world was taken lives on its ships round it, and asks you for help. Free it, and they are your friends at once.
+- **The worshippers.** Some prayed to it and let it in. They are **smombies** now: covered in felt, pale lamps for eyes, arms before them, slow, never alone. Three
+  worlds near the heart from the beginning, and about one people in four whose world it reaches later. Their ships attack you; in their town they
+  come out of the houses. When their world is free they wake up, ashamed and thankful.
+- **Your towns** can be taken, too, but not before you have freed a world, and it is told at once. From a blanket on a town there earns nothing.
+- **The heart.** Its world is closed as long as a strand feeds it: free the worlds at the ends of its strands first (never more than five; once you have freed a world it holds on to only one new one, and cut off from all it needs 15 minutes before it reaches out again). Then land with
+  your allies: three roots, wardens in waves, and the heart itself, which one hears beating from far off. When it goes out, the whole network dies, strand after strand.
+- It is never game over, and whoever only explores loses nothing for good.
 
 ### 9. The ending: new life
-- In the first heart you find what it had been keeping: a warm, empty sea world, safe and asleep. Nothing has ever lived there.
+- In its heart you find what it had been keeping: a warm, empty sea world, safe and asleep. Nothing has ever lived there.
 - You choose **a first cell**: the one you began the game with, or a new one made in the cell maker. You put it in a rock and let it fall.
 - The film is the start of the game turned round: the rock crosses the sky, the splash, the crack, and in the dark a small light begins to swim.
   The camera rises to your ship, all your friends' ships, then all the stars, with your towns glowing among them.
@@ -140,8 +154,8 @@ American spelling.
   **Begin again there**: a new game with that cell. Because a new game replaces the saved one, it asks first and keeps a copy of the old one.
 
 ### The golden line
-Steer → land on your own moon → scan three things → leap to the next star → meet a people → wake a planet → build a town → buy an engine → beat a
-pirate band → three towns → the Smother comes → free a planet → **save your home** → three clues → the first heart → new life. About 4 hours. Exploring is
+Steer → land on your own moon → scan three things → win a challenge → leap to the next star → meet a people → grant a wish → **ask them for help against the Smother** →
+wake a planet → build a town → buy an engine → **free a world from the Smother** → beat a pirate band → three towns → **cut its strands and put out the heart** → new life. About 4 hours. Exploring is
 always allowed, and nothing on the line runs out of time.
 
 ## How it is made
@@ -158,7 +172,7 @@ New scene `Scenes/SpaceStage.unity`, code in `Scripts/SpaceStage/`.
 | `Creature/CreatureHall.cs` | The player's finished creatures, kept across games |
 | `Peoples.cs`, `PeopleDesigns.cs`, `Talk.cs`, `Trade.cs` | Who lives where, Claude's 24, talking, trading |
 | `Waking.cs`, `SpaceTown.cs`, `Harbor.cs` | Making livable, towns, buying parts |
-| `Smother.cs`, `FirstHeart.cs`, `NewLife.cs` | The growth, the great fight, the ending |
+| `Smother.cs`, `SmotherGround.cs`, `SmotherSights.cs`, `NewLife.cs` | The network, a taken world on foot with its heart, strands, the ending |
 | `UI/StarMap.cs`, `UI/SpaceHud.cs`, `UI/TalkPanel.cs` | Screens |
 
 - **Used again:** `VehicleBody`/`ShipBody` and `DesignMaker` (the ship), `HouseBody` (towns), `CreatureBody` and `LandPlayer` (walking), `FirstPerson`,
@@ -203,7 +217,7 @@ New batch checks in `Editor/SporkBuilder.Space*.cs`, in the usual style:
 - **`CheckFlight`**, **`CheckCockpit`** (every hull, odd designs), **`CheckWeapons`**, **`CheckScanner`**.
 - **`CheckCreatureHall`:** a finished creature is kept once, comes back in the next game with its name, not in its own game; damaged or missing files; old saves unchanged.
 - **`CheckPeoples`**, **`CheckTalk`**, **`CheckWaking`** (every kind of planet, all four steps, seen from space and ground), **`CheckSpaceTowns`**, **`CheckHarbor`**.
-- **`CheckSmother`** (each of the five sizes: how it looks, what it takes, growing on after you leave, a sprout gone in seconds), **`CheckHomeSaved`** (in time, too late, a second time; only on foot; the clock stands still there; saving in the middle of it), **`CheckSmotherAlone`** (a hundred games by themselves), **`CheckFirstHeart`**, **`CheckNewLife`** (all three buttons; the old game's copy can be opened).
+- **`CheckSmother`** (where it begins, spreading, strands, cutting off, the five sizes, saving, a hundred games by themselves), **`CheckSmotherGround`** (roots, knot, wardens, Smother animals, smombies, the heart), **`CheckSmotherPeoples`** (fear, allies, worshippers, freed peoples), **`CheckNewLife`** (all three buttons; the old game's copy can be opened).
 - **`CheckSpaceSaves`**, **`CheckSpaceSpeed`**, **`CheckSpaceLoading`**, **`CheckRealLight`** with this stage.
 - **`CheckSpaceWhole`:** a pretend player goes from the modern war's ending to the last card doing only what the golden line says, saving and continuing at every step.
 - The checks of the older stages still pass.
@@ -218,6 +232,6 @@ New batch checks in `Editor/SporkBuilder.Space*.cs`, in the usual style:
 5. **Weapons, scanner, animals and finds.** **The user tries it.**
 6. **The peoples:** Claude's 24 and the hall's, talking, trading, wishes; pirates and fights in space.
 7. **Waking planets, towns, the harbor and ship parts.** **The user tries it.**
-8. **The Smother**, and saving your home planet. **The user tries it.**
-9. **The first heart, new life and the ending.** **The user tries it.**
+8. **The Smother:** its network, taken worlds, smombies, allies and the heart. **The user tries it.**
+9. **New life and the ending.** **The user tries it.**
 10. **The golden line, lessons, special places, looks and sounds.**

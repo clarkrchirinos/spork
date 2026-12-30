@@ -1,0 +1,407 @@
+using System.Collections.Generic;
+using System.Linq;
+using Spork.Cell;
+using Spork.Creature;
+using Spork.ModernWarStage;
+using UnityEngine;
+
+namespace Spork.SpaceStage
+{
+    /// A world the Smother holds, seen on foot: the felt over the land, its roots, the knot (or its heart), the wardens that stand up out of the ground,
+    /// smombies, and your allies beside you. When the knot is out, the felt draws back.
+    public class SmotherGround : MonoBehaviour
+    {
+        /// By its size: how far it reaches (meters), roots, wardens, how much the knot takes and how big it is, and how many tufts stand about.
+        static readonly float[] Reaches = { 0f, 2.6f, 14f, 80f, 180f, 720f }, Tough = { 0f, 4f, 11f, 16f, 20f, 26f }, Big = { 0f, 0.55f, 1.1f, 1.5f, 1.9f, 2.4f };
+        static readonly int[] Roots = { 0, 0, 1, 2, 3, 3 }, Guards = { 0, 0, 2, 4, 6, 8 }, Tufts = { 0, 2, 8, 34, 60, 95 };
+        const float RootTough = 8f, HeartTough = 70f, HeartBig = 5.2f, StandsUp = 24f, Withdraws = 5f;
+        public const int MostAllies = 2;
+
+        /// A root, or the knot.
+        public class Part : ITarget
+        {
+            public SmotherGround all;
+            public Transform t;
+            public Vector3 at;
+            public float r, high, size, health, most, hit;
+            public bool root;
+            public int guards, wave;
+            public Vector3 Middle => at + Vector3.up * high * 0.5f;
+            public float Round => r;
+            public bool There => health > 0f && !all.done;
+            /// Nothing can hurt it yet.
+            public bool Shut => !root && (all.Left > 0 || all.Closed);
+            public void Hit(float power, Vector3 from, Weapon with) => all.Struck(this, power);
+            public bool Catch(float secs) => false;
+            public void Push(Vector3 by) { }
+        }
+        class Ally { public People who; public Beast b; public float rest, shot; public Vector3 to, goal; }
+
+        public Explore x;
+        SpaceStageGame game;
+        PlanetPlan plan;
+        int size;
+        public bool heart, worship, done;
+        public Part knot;
+        public readonly List<Part> roots = new List<Part>();
+        public readonly List<Beast> wardens = new List<Beast>(), smombies = new List<Beast>();
+        readonly List<Ally> allies = new List<Ally>();
+        readonly List<Object> made = new List<Object>();
+        readonly Queue<System.Action> waiting = new Queue<System.Action>();
+        Material moves, stands;
+        Transform sky;
+        System.Random dice;
+        float clock, reach, ends, told = -99f;
+        bool came, renewed;
+        static readonly int FeltId = Shader.PropertyToID("_SporkFelt");
+
+        float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+        public int Left { get { int n = 0; foreach (var r in roots) if (r.health > 0f) n++; return n; } }
+        public int Allies => allies.Count;
+        /// The heart's world, as long as strands feed it.
+        public bool Closed => heart && game.smother.Closed;
+        /// It covers so much of the land that nobody lives there as before.
+        public static bool Empty(PlanetPlan p) => p.felt >= (int)(p.Yours ? Smother.Grown.Blanket : Smother.Grown.Thicket) || p.felt > 0 && p.worship;
+
+        // ---------- Getting ready ----------
+
+        /// (While the ship still dives.) Null: this world is free.
+        public static SmotherGround Begin(Explore x)
+        {
+            var p = x.plan;
+            if (p.felt <= 0) { Shader.SetGlobalVector(FeltId, Vector4.zero); return null; }
+            var g = new GameObject("The Smother").AddComponent<SmotherGround>();
+            g.transform.SetParent(x.transform, false);
+            (g.x, g.game, g.plan, g.size, g.heart, g.worship) = (x, x.game, p, Mathf.Clamp(p.felt, 1, Smother.Sizes), p.core, p.worship);
+            g.dice = new System.Random(p.Key * 61 + 19);
+            g.reach = Reaches[g.size];
+            g.moves = g.Own(SmotherShapes.Look(2));
+            g.stands = g.Own(SmotherShapes.Look(3));
+            g.Lay();
+            return g;
+        }
+        T Own<T>(T o) where T : Object { made.Add(o); return o; }
+
+        void Lay()
+        {
+            var s = x.site;
+            Vector3? round = s.land.hasTown && size > 1 ? new Vector3(s.land.town.x, 0f, s.land.town.y) : (Vector3?)null;
+            float wide = heart ? 7f : 2.5f;
+            var at = (round != null ? Explore.Spot(s, dice, 34f, 56f, wide, round) : Explore.Spot(s, dice, size == 1 ? 27f : heart ? 85f : 52f, size == 1 ? 44f : heart ? 130f : 92f, wide)) ?? Explore.Spot(s, dice, 30f, 150f, 1.5f) ?? Explore.Spot(s, dice, 22f, 230f, 0.4f)
+                ?? new Vector3(0f, s.land.Height(0f, -34f), -34f);
+            float big = heart ? HeartBig : Big[size];
+            knot = Stand(at, false, big, heart ? HeartTough : Tough[size]);
+            int many = Roots[size], burnt = Mathf.FloorToInt(game.smother.Of(plan)?.burnt ?? 0f);
+            for (int i = 0; i < many; i++)
+            {
+                Vector3? spot = null;
+                for (int t = 0; t < 12; t++)
+                {
+                    var o = Explore.Spot(s, dice, 20f + (heart ? 12f : 0f), 46f + t * 6f, 1.8f, at);
+                    if (o != null && Flat(o.Value - at).magnitude > 15f + big && !roots.Exists(r => Flat(r.at - o.Value).magnitude < 16f)) { spot = o; break; }
+                }
+                if (spot != null) roots.Add(Stand(spot.Value, true, heart ? 1.35f : 1f, RootTough * (heart ? 1.4f : 1f)));
+            }
+            int guards = Guards[size];
+            foreach (var r in roots) { r.guards = Mathf.Max(1, guards / (many + 1)); guards -= r.guards; }
+            knot.guards = Mathf.Max(0, guards);
+            for (int i = 0; i < burnt && i < roots.Count; i++) { roots[i].health = 0f; roots[i].guards = 0; }
+
+            waiting.Enqueue(() => Show(knot, 1));
+            foreach (var r in roots) if (r.health > 0f) { var one = r; waiting.Enqueue(() => Show(one, 2 + roots.IndexOf(one))); }
+            for (int i = 0; i < Tufts[size]; i += 8) { int n = Mathf.Min(8, Tufts[size] - i); waiting.Enqueue(() => Put(n)); }
+            if (size >= (int)Smother.Grown.Thicket) waiting.Enqueue(Up);
+            if (worship && game.peoples.Of(plan) is People p)
+            {
+                var kind = BeastKinds.Smombie(p);
+                for (int i = 0; i < (size > 2 ? 11 : 7); i++) { int n = i; waiting.Enqueue(() => smombies.Add(x.beasts.Add(kind, n % 4 == 3 ? 0.72f : R(0.94f, 1.06f), Round(round ?? at, 9f, 30f)))); }
+            }
+        }
+
+        Part Stand(Vector3 at, bool root, float big, float tough)
+        {
+            var p = new Part { all = this, at = at, root = root, size = big, r = root ? 1.1f * big : 1.05f * big, high = root ? 3.4f * big : 1.8f * big, health = tough, most = tough };
+            x.site.land.Add(new Landforms.Rock { at = new Vector2(at.x, at.z), radius = p.r * 0.8f, top = at.y + p.high, foot = at.y - 1f });
+            return p;
+        }
+
+        void Show(Part p, int number)
+        {
+            p.t = new GameObject(p.root ? "root" : heart ? "heart" : "knot").transform;
+            p.t.SetParent(transform, false);
+            p.t.SetPositionAndRotation(p.at, Quaternion.Euler(0f, R(0f, 360f), 0f));
+            p.t.localScale = Vector3.one * p.size;
+            p.t.gameObject.AddComponent<MeshFilter>().sharedMesh = Own(p.root ? SmotherShapes.Root(number + plan.Key % 7) : SmotherShapes.Knot(plan.Key, heart));
+            p.t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = stands;
+        }
+
+        /// So many tufts, most of them near the knot.
+        void Put(int many)
+        {
+            var w = new Works();
+            var l = x.site.land;
+            float far = Mathf.Min(Reaches[size] * 0.85f, 150f);
+            for (int i = 0, tries = 0; i < many && tries < many * 14; tries++)
+            {
+                float a = R(0f, 6.283f), r = knot.r * 1.4f + 0.6f + (far - knot.r) * Mathf.Pow(R(0f, 1f), 0.75f);
+                var p = new Vector3(knot.at.x + Mathf.Cos(a) * r, 0f, knot.at.z + Mathf.Sin(a) * r);
+                if (Flat(p).magnitude < 23f || Flat(p).magnitude > Landforms.Walk + 15f || l.Depth(p.x, p.z) > -0.05f || l.InTown(p.x, p.z, -14f)) continue;
+                p.y = l.Height(p.x, p.z);
+                SmotherShapes.Tuft(w, p, size == 1 ? R(0.2f, 0.35f) : R(0.35f, size > 3 ? 1.9f : 1.2f), dice, 1 + dice.Next(3));
+                i++;
+            }
+            if (w.Corners > 0) Piece("tufts", w, moves);
+        }
+
+        Transform Piece(string name, Works w, Material m)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(transform, false);
+            t.gameObject.AddComponent<MeshFilter>().sharedMesh = Own(w.Build(name));
+            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = m;
+            return t;
+        }
+
+        /// The great strand, out of the knot and up through the sky to the world it came from.
+        void Up()
+        {
+            var w = new Works();
+            int many = heart ? Mathf.Max(1, game.smother.TiesOf(plan.Key)) : 1;
+            float thick = heart ? 4.2f : new[] { 0f, 0f, 0f, 1.1f, 1.6f, 2.3f }[size], from = Mathf.Atan2(knot.at.x, knot.at.z);
+            for (int i = 0; i < many; i++)
+            {
+                float a = from + (many == 1 ? 0.35f : i * 6.283f / many + 0.5f);
+                var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                var foot = knot.at + Vector3.up * knot.high * 0.45f;
+                SmotherShapes.Strand(w, t => foot + Vector3.up * (620f * t * t + 90f * t) + d * (260f * t + 30f * Mathf.Sin(t * 5f)), t => thick * Mathf.Lerp(1f, 1.7f, t) * (1f + 0.8f * Mathf.Exp(-t * 60f)), 5, 3.5f, 60, 8, plan.Key % 11 + i);
+            }
+            sky = Piece("great strand", w, Own(SmotherShapes.Look(3, 1.6f)));
+        }
+
+        /// A free place round there.
+        Vector3 Round(Vector3 mid, float least, float most)
+        {
+            var s = x.site;
+            Vector3 best = mid;
+            for (int i = 0; i < 24; i++)
+            {
+                float a = R(0f, 6.283f), r = R(least, most);
+                var p = new Vector3(mid.x + Mathf.Cos(a) * r, 0f, mid.z + Mathf.Sin(a) * r);
+                if (Flat(p).magnitude > Landforms.Walk - 5f || Flat(p).magnitude < 19f || !s.land.reached[Landforms.CellOf(p.x, p.z)] || s.land.Depth(p.x, p.z) > 0.2f) continue;
+                p.y = s.HeightAt(p.x, p.z);
+                best = p;
+                if (!s.Blocked(p + Vector3.up * 0.8f, 0.8f)) return p;
+            }
+            best.y = s.HeightAt(best.x, best.z);
+            return best;
+        }
+
+        public bool Raise(float ms)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (waiting.Count > 0 && watch.Elapsed.TotalMilliseconds < ms) waiting.Dequeue()();
+            return waiting.Count == 0;
+        }
+
+        // ---------- What there is to do ----------
+
+        /// Where to go now: the nearest root that still burns, or the knot.
+        public Part Next
+        {
+            get
+            {
+                if (done || Closed) return null;
+                Part best = null;
+                float least = float.MaxValue;
+                foreach (var r in roots) { float d = Flat(r.at - x.Feet).sqrMagnitude; if (r.health > 0f && d < least) (least, best) = (d, r); }
+                return best ?? knot;
+            }
+        }
+        public string Goal => heart ? "Put out the heart of the Smother" : $"Free {game.space.NameOf(game.visit.plan)}";
+        public string Way
+        {
+            get
+            {
+                const string burn = " Hold the <b>left mouse button</b>.";
+                if (done) return "The felt draws back.";
+                int ties = game.smother.TiesOf(plan.Key);
+                if (Closed) return $"{(ties == 1 ? "One strand still feeds" : ties + " strands still feed")} it. First free the worlds at their other ends.";
+                if (Left > 0) return roots.Count == 1 ? "Burn its root." + burn : $"Burn its roots: {roots.Count - Left} of {roots.Count}." + burn;
+                return heart ? "Its roots are burnt. Now the heart itself!" : size == 1 ? "It is only a sprout. Burn it." + burn : "Its roots are burnt. Now burn the knot.";
+            }
+        }
+
+        void Struck(Part p, float power)
+        {
+            if (!p.There) return;
+            if (p.Shut)
+            {
+                p.hit = Mathf.Max(p.hit, 0.25f);
+                if (clock - told < 7f) return;
+                told = clock;
+                game.hud.events.Add(Closed ? "Nothing burns here as long as strands feed it." : "The knot doesn't burn yet. Burn its roots first.", 6f);
+                return;
+            }
+            p.health -= power;
+            p.hit = 1f;
+            if (p.health <= 0f) { if (p.root) Burnt(p); else Won(); return; }
+            // The heart calls more and more wardens.
+            if (heart && !p.root && p.wave < 3 && p.health < p.most * (0.75f - 0.25f * p.wave)) { p.wave++; Rise(p, 3); }
+        }
+
+        void Burnt(Part p)
+        {
+            var h = game.smother.Of(plan);
+            if (h != null) h.burnt += 1f;
+            game.sounds.Once("Felt");
+            x.look.puffs.Burst(p.at + Vector3.up, 1.6f, 34, 4f, 1.3f, 1.2f, new Color(0.12f, 0.12f, 0.14f, 0.7f));
+            game.hud.events.Add(Left > 0 ? $"A root is burnt. {(Left == 1 ? "One is" : Left + " are")} left." : heart ? "All its roots are burnt. <b>Now the heart!</b>" : "All its roots are burnt. Now the knot.", 7f);
+        }
+
+        void Won()
+        {
+            done = true;
+            (ends, reach) = (0f, Mathf.Min(reach, 260f));
+            game.sounds.Once("Felt");
+            x.look.puffs.Burst(knot.Middle, knot.r * 1.5f, 70, 7f, 1.8f, 1.6f, new Color(0.12f, 0.12f, 0.14f, 0.75f));
+            for (int i = 0; i < 60; i++) x.look.puffs.Add(knot.Middle + new Vector3(R(-1f, 1f), R(-0.6f, 0.8f), R(-1f, 1f)) * knot.r, new Vector3(R(-4f, 4f), R(2f, 9f), R(-4f, 4f)), 2f, 0.22f, 0.04f, new Color(1f, 0.88f, 0.55f, 0.95f), 3f, 1f);
+            x.visit.cam.Shake(heart ? 1.4f : 0.7f);
+            // Whoever it held falls asleep, and wakes up as themselves.
+            foreach (var b in x.beasts.all) if (b.kind.felt) b.Fall();
+            game.smother.Free(game.visit.plan);
+        }
+
+        /// Wardens stand up round there.
+        void Rise(Part p, int many)
+        {
+            if (many <= 0) return;
+            game.sounds.Once("Warden", SpaceSounds.Near(Flat(p.at - x.Feet).magnitude, 60f));
+            for (int i = 0; i < many; i++)
+            {
+                var at = Round(p.at, p.r + 2.5f, p.r + 8f);
+                var b = x.beasts.Add(BeastKinds.Warden, R(0.9f, 1.15f) * (heart ? 1.25f : 1f), at);
+                b.angry = true;
+                b.body.bounce = 1f;
+                wardens.Add(b);
+                x.look.puffs.Burst(at, 1.1f, 20, 3.4f, 1.1f, 1f, new Color(0.12f, 0.12f, 0.14f, 0.65f));
+            }
+        }
+
+        // ---------- Every moment ----------
+
+        public void Step(float dt, Vector3 eye)
+        {
+            clock += dt;
+            bool out_ = x.visit.part == Visit.Part.Walk;
+            var you = x.Feet;
+            if (done)
+            {
+                ends += dt;
+                float k = Mathf.Clamp01(ends / Withdraws);
+                float now = reach * (1f - k) * (1f - k);
+                Shader.SetGlobalVector(FeltId, new Vector4(knot.at.x, knot.at.z, now, 1f - k));
+                if (sky != null) { sky.position += Vector3.up * (dt * 160f * ends); if (ends > 3.6f) sky.gameObject.SetActive(false); }
+                Shrink(knot, dt);
+                foreach (var r in roots) { r.health = 0f; Shrink(r, dt); }
+                (game.sounds.smotherFar, game.sounds.heartFar) = (float.PositiveInfinity, float.PositiveInfinity);
+                // Then mist comes, and when it goes everything is itself again.
+                if (k >= 1f && !renewed) { renewed = true; x.visit.Renew(); }
+                Help(dt, eye, out_);
+                return;
+            }
+            float want = size < Smother.Sizes && roots.Count > 0 ? Reaches[size] * (1f - 0.3f * (roots.Count - Left) / roots.Count) : Reaches[size];
+            reach = Mathf.MoveTowards(reach, want, dt * Mathf.Max(2f, Reaches[size] * 0.08f));
+            Shader.SetGlobalVector(FeltId, new Vector4(knot.at.x, knot.at.z, reach, 1f));
+            float far = Flat(knot.at - you).magnitude;
+            game.sounds.smotherFar = Mathf.Max(6f, far - reach);
+            game.sounds.heartFar = heart ? far : float.PositiveInfinity;
+
+            Beat(knot, dt, eye);
+            foreach (var r in roots) if (r.health > 0f) Beat(r, dt, eye); else Shrink(r, dt);
+            if (out_ && x.faint <= 0f && !Beasts.tame)
+            {
+                if (knot.guards > 0 && far < StandsUp + knot.r && !Closed) { Rise(knot, knot.guards); knot.guards = 0; }
+                foreach (var r in roots) if (r.guards > 0 && r.health > 0f && Flat(r.at - you).magnitude < StandsUp) { Rise(r, r.guards); r.guards = 0; }
+            }
+            Help(dt, eye, out_);
+        }
+
+        /// It beats, and shudders where it burns.
+        void Beat(Part p, float dt, Vector3 eye)
+        {
+            p.hit = Mathf.Max(0f, p.hit - dt * 3f);
+            if (p.t == null) return;
+            float whole = p.health / p.most, pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(clock * (heart && !p.root ? 3.1f : 1.8f) + p.at.x), 5f), s = p.size * (0.72f + 0.28f * whole);
+            p.t.localScale = new Vector3(s * (1f + 0.045f * pulse), s * (1f - 0.03f * pulse), s * (1f + 0.045f * pulse));
+            p.t.position = p.at + (p.hit > 0f ? new Vector3(Mathf.Sin(clock * 61f), 0f, Mathf.Cos(clock * 53f)) * 0.05f * p.hit * p.size : Vector3.zero);
+            if ((p.at - eye).sqrMagnitude > 220f * 220f) return;
+            var c = p.Shut ? new Color(0.6f, 0.36f, 0.4f) : new Color(1f, 0.66f, 0.34f);
+            x.glow.Orb(p.root ? p.at + Vector3.up * 3.2f * s : p.at + Vector3.up * 0.9f * s, (p.root ? 1.5f : 2.1f) * s, c * (0.24f + 0.2f * pulse));
+            if (p.hit > 0f) x.glow.Orb(p.Middle, p.r * 1.6f, new Color(1f, 0.5f, 0.2f) * 0.6f * p.hit);
+        }
+        void Shrink(Part p, float dt)
+        {
+            if (p.t == null || !p.t.gameObject.activeSelf) return;
+            float s = Mathf.MoveTowards(p.t.localScale.x, 0f, dt * p.size * 0.9f);
+            p.t.localScale = Vector3.one * s;
+            if (s <= 0.01f) p.t.gameObject.SetActive(false);
+        }
+
+        // ---------- Your allies ----------
+
+        void Help(float dt, Vector3 eye, bool out_)
+        {
+            if (!came && out_ && size > 1)
+            {
+                came = true;
+                var star = game.system.star;
+                foreach (var p in game.peoples.all.Where(p => game.space.Sworn(p) && !game.space.Foe(p) && p.number != plan.people).OrderBy(p => (game.peoples.Nearest(p, star)?.at - star.at)?.sqrMagnitude ?? 1e9f).Take(MostAllies))
+                {
+                    var at = x.site.rampFoot + new Vector3(allies.Count == 0 ? -2.6f : 2.6f, 0f, -3.5f);
+                    at.y = x.site.HeightAt(at.x, at.z);
+                    var a = new Ally { who = p, goal = at, rest = R(0.4f, 1f) };
+                    a.b = new Beast(x.beasts, BeastKinds.Fighter(p), 1f, at, transform);
+                    a.b.follows = () => a.goal;
+                    allies.Add(a);
+                }
+                if (allies.Count > 0) game.hud.events.Add($"{string.Join(" and ", allies.Select(a => a.who.Big))} {(allies.Count == 1 ? "have sent a fighter" : "have each sent a fighter")} to help you.", 9f);
+            }
+            for (int i = 0; i < allies.Count; i++)
+            {
+                var a = allies[i];
+                ITarget prey = null;
+                float least = 30f;
+                if (!done && x.faint <= 0f)
+                    foreach (var o in x.Targets())
+                    {
+                        if (!o.There || o is Beast b && !b.kind.fierce || o is Part q && q.Shut || !(o is Beast) && !(o is Part)) continue;
+                        // (They don't run ahead of you.)
+                        float d = Flat(o.Middle - x.Feet).magnitude - o.Round;
+                        if (d < least) (least, prey) = (d, o);
+                    }
+                var side = Quaternion.Euler(0f, x.visit.cam.yaw, 0f) * new Vector3(i == 0 ? -2.8f : 2.8f, 0f, -1f);
+                a.goal = x.Feet + side;
+                if (prey != null) { var back = Flat(a.b.At - prey.Middle); a.goal = Flat(prey.Middle) + back.normalized * Mathf.Max(5f, prey.Round + 4f); }
+                a.b.Step(dt, eye, null);
+                a.shot = Mathf.Max(0f, a.shot - dt);
+                a.rest -= dt;
+                var from = a.b.Middle + a.b.way * a.b.radius * 0.5f;
+                if (prey != null && a.rest <= 0f && !game.talk.On && (prey.Middle - from).magnitude - prey.Round < 15f)
+                {
+                    (a.rest, a.shot, a.to) = (R(0.8f, 1.2f), 0.16f, prey.Middle);
+                    prey.Hit(0.9f, from, Weapon.Stars);
+                    x.sparks.Glint(a.to, 1.4f, new Color(0.4f, 1f, 0.6f));
+                }
+                if (a.shot > 0f) { var c = new Color(0.35f, 1f, 0.55f) * (a.shot / 0.16f); x.glow.Beam(from, a.to, 0.09f, c, c); x.glow.Orb(from, 0.4f, c); }
+            }
+        }
+
+        void OnDestroy()
+        {
+            Shader.SetGlobalVector(FeltId, Vector4.zero);
+            if (game != null && game.sounds != null) (game.sounds.smotherFar, game.sounds.heartFar) = (float.PositiveInfinity, float.PositiveInfinity);
+            foreach (var o in made) if (o != null) CellAssets.Kill(o);
+        }
+    }
+}

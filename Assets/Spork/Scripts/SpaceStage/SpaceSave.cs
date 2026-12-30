@@ -13,8 +13,8 @@ namespace Spork.SpaceStage
     {
         /// Nobody brings more shells along than this, so that all begin about the same.
         public const float MostShells = 10000f;
-        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples. 4: with waking planets, towns and ship parts. 5: with raids on your towns.
-        public const int Version = 5;
+        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples. 4: with waking planets, towns and ship parts. 5: with raids on your towns. 6: with the Smother.
+        public const int Version = 6;
         /// From here on a people is your friend, trusts you a little, or is wronged.
         public const float Friend = 50f, Fine = 10f, Wronged = -25f;
 
@@ -53,6 +53,8 @@ namespace Spork.SpaceStage
             public float mood;
             /// You have talked; how many wishes you granted; how much they have told you; how often you hit them; pirates who gave up.
             public bool met, tamed;
+            /// They have joined you against the Smother.
+            public bool sworn;
             public int helped, told, struck;
         }
         /// What is in your hold: so many of each good.
@@ -67,6 +69,8 @@ namespace Spork.SpaceStage
         /// The raid on one of your towns that is under way, and how long until there may be one again (seconds).
         public Raid raid = new Raid();
         public float raidNext = Raids.First;
+        /// How far the Smother has come.
+        public SmotherSave smother = new SmotherSave();
 
         // ---------- Your worlds, and what your ship can do ----------
 
@@ -78,11 +82,14 @@ namespace Spork.SpaceStage
 
         public Bond With(People p)
         {
+            // (Smombies have forgotten who anybody is.)
+            if (p.number == Smother.SmombieNumber) return new Bond { people = p.number, mood = -100f };
             var b = bonds.Find(x => x.people == p.number);
             if (b == null) bonds.Add(b = new Bond { people = p.number, mood = p.temper switch { Temper.Friendly => 15f, Temper.Pirates => -60f, _ => 0f } });
             return b;
         }
         public float Mood(People p) => With(p).mood;
+        public bool Sworn(People p) => bonds.Exists(b => b.people == p.number && b.sworn);
         public void Hear(int star) { if (!heard.Contains(star)) heard.Add(star); }
         public void Please(People p, float by) { var b = With(p); b.mood = Mathf.Clamp(b.mood + by, -100f, 100f); }
         /// They shoot at you when they see you.
@@ -109,6 +116,9 @@ namespace Spork.SpaceStage
             if (raid.On && (raid.people < 0 || raid.people >= PeopleDesigns.Many || raid.ships < 1 || !changed.Exists(c => c.key == raid.key && c.houses > 0))) raid = new Raid();
             (raid.ships, raid.left, raid.harm) = (Mathf.Clamp(raid.ships, 0, Skies.MostFoes), Mathf.Clamp(raid.left, 0f, Raids.WarnMost), Mathf.Clamp01(raid.harm));
             raidNext = Mathf.Clamp(raidNext, 0f, Raids.Quiet * 2f);
+            smother ??= new SmotherSave();
+            (smother.next, smother.help) = (Mathf.Clamp(smother.next, 0f, Smother.Stunned), Mathf.Clamp(smother.help, 0f, Smother.HelpEvery));
+            (smother.freed, smother.taken) = (Mathf.Max(0, smother.freed), Mathf.Max(0, smother.taken));
             woken.RemoveAll(k => !changed.Exists(c => c.key == k));
             bonds.RemoveAll(b => b == null || b.people < 0 || b.people >= PeopleDesigns.Many);
             wishes.RemoveAll(w => w == null || !w.Whole);
@@ -153,6 +163,8 @@ namespace Spork.SpaceStage
                 if (s.version < 4) s.step = Mathf.Clamp(s.step, 0, 8);
                 // (Then the raids: towns that are big already have bought their guns.)
                 if (s.version < 5 && s.changed != null) { s.raidNext = Raids.First; foreach (var c in s.changed) if (c != null) c.guns = Raids.GunsAt(c.houses); }
+                // (Then the Smother: three steps have come between.)
+                if (s.version < 6) s.step = s.step switch { < 8 => s.step, 8 => 9, 9 => 10, 10 => 11, 11 => 13, 12 => 14, _ => 15 };
                 s.version = Version;
                 s.Mend(d);
                 return s;

@@ -56,6 +56,7 @@ namespace Spork.SpaceStage
         {
             Lights(star, toSun, sun);
             Paint(star);
+            Felted();
             if (gloom <= 0f) return;
             // Rain: hardly any sun, and gray air that comes near.
             sun.intensity *= 1f - 0.62f * gloom;
@@ -67,6 +68,21 @@ namespace Spork.SpaceStage
             RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, 25f, gloom);
             LandLook.Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.9f, gloom), gray * 0.7f, sun, 0f);
             sky.SetColor("_Cloud", new Color(gray.r, gray.g, gray.b, Mathf.Lerp(plan.cloud.a, 0.95f, gloom)));
+        }
+        /// Where the Smother lies thick, the light is dim and gray, and the air full of its threads.
+        void Felted()
+        {
+            float k = Mathf.Clamp01((plan.felt - 1.5f) / 3.5f);
+            if (k <= 0f) return;
+            var gray = Color.Lerp(plan.sky, new Color(0.4f, 0.41f, 0.45f), 0.8f) * 0.7f;
+            sun.intensity *= 1f - 0.3f * k;
+            sun.color = Color.Lerp(sun.color, new Color(0.88f, 0.92f, 1f), 0.5f * k);
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, gray, 0.8f * k);
+            RenderSettings.fogEndDistance = Mathf.Lerp(RenderSettings.fogEndDistance, 620f, k);
+            RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, 40f, k);
+            LandLook.Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.8f, 0.8f * k), Color.Lerp(plan.sky * 0.6f, gray * 0.45f, 0.8f * k), sun, 0f);
+            sky.SetColor("_Cloud", new Color(gray.r, gray.g, gray.b, Mathf.Lerp(plan.cloud.a, 0.75f, k)));
         }
         /// How much the clouds hang over the land (0..1), while it rains.
         public float gloom;

@@ -70,7 +70,7 @@ Shader "Spork/SiteGround"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Real.hlsl"
             #include "FireLight.hlsl"
-            #include "Space.hlsl"
+            #include "Smother.hlsl"
             struct Attributes { float4 pos : POSITION; float3 n : NORMAL; half4 color : COLOR; float4 kind : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 n : TEXCOORD1; half4 color : COLOR; float fog : TEXCOORD2; float4 kind : TEXCOORD3; };
             V vert(Attributes v)
@@ -384,6 +384,22 @@ Shader "Spork/SiteGround"
                         c *= 0.66 + 0.68 * k.y;
                         rough = saturate(k.x * 0.7 + 0.36);
                     }
+                }
+                float felt = FeltAt(w);
+                if (felt > 0.004)
+                {
+                    // The Smother lies over all of it.
+                    float3 fn = normalize(i.n);
+                    if (dot(fn, GetWorldSpaceNormalizeViewDir(w)) < 0) fn = -fn;
+                    half3 lamp, f = Felt(w, saturate(1.2 - far / 45), fn, lamp);
+                    // (Darker right at its edge, where it is thick.)
+                    f *= lerp(0.55, 1, smoothstep(0.5, 1, felt));
+                    c = lerp(c, f, felt);
+                    n = normalize(lerp(n, fn, felt));
+                    glow = lerp(glow, lamp * _SporkFelt.w, felt);
+                    rough = lerp(rough, 0.92, felt);
+                    thin *= 1 - felt;
+                    wrap = lerp(wrap, 0.3, felt);
                 }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 Real s = RealSurface(c, n, w, i.pos.xy, rough);

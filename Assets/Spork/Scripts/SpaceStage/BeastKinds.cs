@@ -17,6 +17,9 @@ namespace Spork.SpaceStage
         public float size;
         public bool fierce;
         public int many, number;
+        /// It belongs to the Smother; how fast it is against others of its size; how tall it is (meters, 0: as its size says); and its arms reach forward.
+        public bool felt, arms;
+        public float pace = 1f, tall;
         public bool Giant => size > 3f;
         /// Its eyes stand on stalks.
         public bool Stalks => design.parts.Exists(p => p.id == "eye_stalk");
@@ -48,6 +51,48 @@ namespace Spork.SpaceStage
             var key = (p.Key, p.seed, p.kind, p.life);
             if (!known.TryGetValue(key, out var l)) { if (known.Count > 60) known.Clear(); known[key] = l = Make(p); }
             return l;
+        }
+
+        // ---------- Those of the Smother ----------
+
+        static CreatureDesign Felted(CreatureDesign d, string name)
+        {
+            var f = d.Clone();
+            (f.felted, f.name, f.bodyColor, f.accentColor) = (true, name, Smother.Black, Smother.Dark);
+            return f;
+        }
+        /// An animal that the Smother has taken: slow, and after you. (Nothing for the book of finds.)
+        public static BeastKind Taken(BeastKind k)
+        {
+            string name = "Smother " + char.ToLower(k.name[0]) + k.name.Substring(1);
+            return new BeastKind { design = Felted(k.design, name), name = name, way = k.way, size = k.size, many = k.Giant ? 1 : Mathf.Min(k.many, 4), number = -1, fierce = true, felt = true, pace = 0.62f };
+        }
+        /// One of a people that prays to it.
+        public static BeastKind Smombie(People p) => new BeastKind { design = Felted(p.body, "Smombie"), name = "Smombie", way = BeastKind.Way.Grazes, size = 1f, number = -1, fierce = true, felt = true, arms = true, pace = 0.55f, tall = p.plan.tall };
+        /// Somebody who comes along to help you.
+        public static BeastKind Fighter(People p) => new BeastKind { design = p.body, name = "Fighter of " + p.Those, way = BeastKind.Way.Grazes, size = 1f, number = -1, pace = 1.5f, tall = p.plan.tall };
+
+        static BeastKind warden;
+        /// What stands up round its roots: a heavy thing of felt on four legs, with three lamps on stalks.
+        public static BeastKind Warden
+        {
+            get
+            {
+                if (warden != null) return warden;
+                var d = new CreatureDesign { bodyTexture = BodyTexture.Smooth };
+                d.Form(0.3f, 0.3f, 0.5f, 0.42f, 0.46f, 0.34f, 0.5f, 0.56f, 0.16f, 0.46f, 0.5f, 0.04f, 0.3f, 0.3f, 0f, 0.14f, 0.13f, 0.02f);
+                d.Add("maw", 1f, 0f, 1.25f);
+                d.AddPair("eye_stalk", 0.9f, 34f, 1.5f);
+                d.Add("eye_stalk", 0.84f, 0f, 1.9f);
+                foreach (float at in new[] { 0.68f, 0.3f })
+                {
+                    var l = d.AddLegs(at, 122f, "foot_plain");
+                    d.ShapeLeg(l.uid, new Vector3(0.22f, -0.3f, 0.1f), new Vector3(0.26f, -0.62f, 0f));
+                    l.thickness = d.FindLeg(l.pairUid).thickness = 2f;
+                }
+                for (int i = 0; i < 4; i++) d.Add("backspikes", 0.72f - i * 0.16f, 0f, 1.5f - i * 0.2f);
+                return warden = new BeastKind { design = Felted(d, "Warden"), name = "Warden", way = BeastKind.Way.Trundles, size = 1.3f, number = -1, fierce = true, felt = true, pace = 0.8f };
+            }
         }
 
         static List<BeastKind> Make(PlanetPlan p)

@@ -25,6 +25,7 @@ Shader "Spork/LandLeaves"
             #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
+            #include "Smother.hlsl"
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(float4, _Leaf)
             UNITY_INSTANCING_BUFFER_END(Props)
@@ -64,6 +65,7 @@ Shader "Spork/LandLeaves"
                 float patch = SeaNoise(v.pos.xz * 2.7 + v.pos.y * 2);
                 c *= (0.55 + 0.8 * frac(own * 13.1)) * (0.78 + 0.4 * patch) * lerp(0.74, 1.16, saturate(n.y * 0.6 + 0.5)) * lerp(0.7, 1.12, v.at.y);
                 o.color = lerp(lerp(c, c * half3(1.2, 1.08, 0.85), frac(own * 5.9) * 0.7), half3(0.075, 0.045, 0.032), burnt * 0.88);
+                o.color = FeltPlant(o.color, w, v.at.y);
                 o.lamps = FireLight(w, n);
                 o.fog = ComputeFogFactor(o.pos.z);
                 return o;

@@ -6,6 +6,9 @@ Shader "Spork/Works"
     Properties
     {
         [MainColor] _BaseColor ("Tint", Color) = (1, 1, 1, 1)
+        // 0 nothing, 1 the Smother lies over it where it lies over the ground, 2 it is made of it, and sinks away with it, 3 it is made of it
+        _Felt ("The Smother", Float) = 0
+        _FeltSize ("How big its folds are", Float) = 1
     }
     SubShader
     {
@@ -14,11 +17,15 @@ Shader "Spork/Works"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
+            float _Felt, _FeltSize;
         CBUFFER_END
+        #include "Smother.hlsl"
         // Cloth swings to and fro, as much as its scale is big.
         float3 WorksPlace(float3 p, float wave)
         {
             if (wave > 0) p.z += wave * (sin(_Time.y * 3.1 - p.x * 1.7) * 0.6 + sin(_Time.y * 4.7 - p.x * 2.9 + p.y) * 0.25);
+            // (Its mounds sink into the ground where it draws back.)
+            if (_Felt > 1.5 && _Felt < 2.5) p.y -= 9 * smoothstep(-1, 5, distance(p.xz, _SporkFelt.xy) - _SporkFelt.z);
             return p;
         }
         ENDHLSL
@@ -38,7 +45,6 @@ Shader "Spork/Works"
             #include "Real.hlsl"
             #include "Land.hlsl"
             #include "FireLight.hlsl"
-            #include "Space.hlsl"
             struct A { float4 pos : POSITION; float3 normal : NORMAL; half4 color : COLOR; float4 kind : TEXCOORD0; };
             struct V { float4 pos : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; half4 color : COLOR; float3 own : TEXCOORD2; float3 ownNormal : TEXCOORD3; float3 more : TEXCOORD4; float2 on : TEXCOORD5; };
             V vert(A a)
@@ -121,15 +127,28 @@ Shader "Spork/Works"
                     if (leafy > 0) c *= lerp(0.9, LeafShapes(i.own * 5.5, m) * 1.15, leafy);
                     rough = 0.7;
                 }
+                half3 shines = 0;
+                half felt = _Felt > 1.5 ? (i.color.a > 0.7 ? 1 : 0) : _Felt > 0.5 ? FeltAt(w) : 0;
+                if (_Felt > 1.5 && i.color.a <= 0.7) shines = i.color.rgb * half3(1, 0.72, 0.36) * (1.7 + 0.7 * sin(_Time.y * 1.3 + SpaceNoise(floor(i.own / _FeltSize)) * 30));
+                if (felt > 0.004)
+                {
+                    float3 fn = normalize(i.normal);
+                    half3 lamp, f = Felt((_Felt > 1.5 ? i.own : w) / _FeltSize, saturate(1.2 - far / 45 / _FeltSize), fn, lamp);
+                    c = lerp(c, f, felt);
+                    n = normalize(lerp(n, fn, felt));
+                    shines += lamp * felt;
+                    rough = lerp(rough, 0.92, felt);
+                    metal *= 1 - felt;
+                }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(w));
                 Real s = RealSurface(kind == 7 ? saturate(c * 1.25 + 0.06) : c, n, w, i.pos.xy, rough);
                 s.metal = metal;
                 s.wrap = kind == 3 ? 0.25 : kind == 10 ? 0.35 : 0;
                 s.lamps = FireLight(w, n);
-                half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz));
+                half3 o = RealLight(s, sun, sun.shadowAttenuation * sun.distanceAttenuation * LandClouds(w.xz)) + shines;
                 // (Lamps shine as it gets dark; windows go on one after the other, and in some houses they are asleep.)
                 float dusk = _SporkSunTo.w, late = i.color.a * 2;
-                half glow = i.color.a > 0.7 ? 0 : late < 0.01 ? dusk : late > 0.88 ? 0 : smoothstep(late * 0.8, late * 0.8 + 0.12, dusk);
+                half glow = i.color.a > 0.7 || _Felt > 0.5 ? 0 : late < 0.01 ? dusk : late > 0.88 ? 0 : smoothstep(late * 0.8, late * 0.8 + 0.12, dusk);
                 o += glow * i.color.rgb * half3(1.35, 0.52, 0.1) * 2.6;
                 return half4(RealAir(o, w, i.more.z), 1);
             }

@@ -9,7 +9,7 @@ namespace Spork.UI
     /// name of the planet you fly at, and how fast you go at the bottom.
     public class SpaceHud : MonoBehaviour
     {
-        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Meet, Wish, Wake, Town, Engine, Band, Towns, Free }
+        public enum Goal { Moon, Walk, Scan, Another, Dare, Leap, Meet, Wish, Ally, Wake, Town, Engine, Burn, Band, Towns, Heart, Free }
         /// So many finds, and so many towns, the golden line asks for.
         public const int FindsWanted = 3, TownsWanted = 3;
 
@@ -18,6 +18,8 @@ namespace Spork.UI
         public SpaceLessons lessons;
         public WalkHud walk;
         public Text goal, goalWay, tagName, tagFar;
+        /// What it is all about: how many worlds the Smother holds.
+        public Text main;
         public Image goalBox;
         Image arrowColour;
         OtherShip ahead;
@@ -37,7 +39,7 @@ namespace Spork.UI
         public Goal At => (Goal)Mathf.Clamp(game.space.step, 0, (int)Goal.Free);
         public PlanetPlan Tagged => tagShown > 0.01f ? tagged : null;
         /// Where the arrow points: the place of the golden line (null: nowhere).
-        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : game.raids.On && game.raids.Star == game.system.star ? game.raids.Town : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), Goal.Wake => ToWake(false), Goal.Town => ToWake(true), Goal.Towns => ToWake(true), Goal.Engine => game.HarborHere == null ? HarborWorld() : null, _ => null };
+        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : game.raids.On && game.raids.Star == game.system.star ? game.raids.Town : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), Goal.Wake => ToWake(false), Goal.Town => ToWake(true), Goal.Towns => ToWake(true), Goal.Engine => game.HarborHere == null ? HarborWorld() : null, Goal.Burn => Held(), Goal.Heart => Held(), _ => null };
         /// The world of those who live here, as long as you haven't met them.
         PlanetPlan Theirs() => game.skies.here != null && !game.space.With(game.skies.here).met ? game.system.star.planets.Find(p => p.people >= 0) : null;
         /// The same on foot: the challenge, or where it sends you.
@@ -50,6 +52,7 @@ namespace Spork.UI
                 if (x.dare != null) return x.dare.Arrow;
                 if (x.raid != null && x.raid.Near is Vector3 ship) return ship + Vector3.up * 5f;
                 if (cheer > 0f) return null;
+                if (x.smother != null) return x.smother.Next is SmotherGround.Part part ? part.at + Vector3.up * (part.high + 1.6f) : (Vector3?)null;
                 return At == Goal.Dare && x.light != null && !game.space.dared.Contains(x.plan.Key) ? x.light + Vector3.up * 4f : null;
             }
         }
@@ -69,6 +72,7 @@ namespace Spork.UI
             goal.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -38f), new Vector2(0f, -8f));
             goalWay = UiKit.Label(goalBox.transform, "", 17, UiKit.Ink, TextAnchor.MiddleCenter);
             goalWay.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -64f), new Vector2(0f, -38f));
+            main = UiKit.Label(goalBox.transform, "", 14, new Color(0.78f, 0.79f, 0.85f), TextAnchor.MiddleCenter);
 
             var a = UiKit.Box(canvas.transform, "Arrow", UiKit.Accent, Pictures.Pointer);
             a.type = Image.Type.Simple;
@@ -129,7 +133,7 @@ namespace Spork.UI
         /// The nearest planet you haven't walked on.
         PlanetPlan NextLand(bool any = false) => Nearest(p => any || !game.space.walked.Contains(p.Key));
         /// The nearest one with a challenge you haven't won.
-        PlanetPlan NextDare() => Nearest(p => Dares.Of(p) != null && !game.space.dared.Contains(p.Key));
+        PlanetPlan NextDare() => Nearest(p => p.felt <= (int)Smother.Grown.Sprout && Dares.Of(p) != null && !game.space.dared.Contains(p.Key));
         PlanetPlan Nearest(System.Func<PlanetPlan, bool> fits)
         {
             PlanetPlan best = null;
@@ -164,22 +168,29 @@ namespace Spork.UI
             cheer = 2.4f;
             // (Whoever has done the next one already goes on.)
             if (to == Goal.Meet && game.space.bonds.Exists(b => b.met)) Next(Goal.Wish);
-            else if (to == Goal.Wish && game.space.bonds.Exists(b => b.helped > 0)) Next(Goal.Wake);
+            else if (to == Goal.Wish && game.space.bonds.Exists(b => b.helped > 0)) Next(Goal.Ally);
+            else if (to == Goal.Ally && game.smother.Allies > 0) Next(Goal.Wake);
             else if (to == Goal.Wake && game.space.woken.Count > 0) Next(Goal.Town);
             else if (to == Goal.Town && game.worlds.Towns.Any()) Next(Goal.Engine);
-            else if (to == Goal.Engine && game.space.engine > 0) Next(Goal.Band);
+            else if (to == Goal.Engine && game.space.engine > 0) Next(Goal.Burn);
+            else if (to == Goal.Burn && (game.space.smother.freed > 0 || game.smother.Beaten)) Next(Goal.Band);
             else if (to == Goal.Band && game.space.bands > 0) Next(Goal.Towns);
-            else if (to == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Free);
+            else if (to == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Heart);
+            else if (to == Goal.Heart && game.smother.Beaten) Next(Goal.Free);
         }
+        /// Somebody has joined you against the Smother; a world is free of it; its heart is out.
+        public void Allied() { if (At == Goal.Ally) Next(Goal.Wake); }
+        public void Freed() { if (At == Goal.Burn) Next(Goal.Band); }
+        public void Won() { Next(Goal.Free); }
 
         /// You have talked with a people; granted a wish; beaten a band.
         public void Met(People p) { if (At == Goal.Meet) Next(Goal.Wish); }
-        public void Granted() { if (At == Goal.Wish) Next(Goal.Wake); }
+        public void Granted() { if (At == Goal.Wish) Next(Goal.Ally); }
         public void Banded() { if (At == Goal.Band) Next(Goal.Towns); }
         /// A world is awake; a town stands; the engine is a better one.
         public void Woke() { if (At == Goal.Wake) Next(Goal.Town); }
-        public void Settled() { if (At == Goal.Town) Next(Goal.Engine); else if (At == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Free); }
-        public void Fitted() { if (At == Goal.Engine && game.space.engine > 0) Next(Goal.Band); }
+        public void Settled() { if (At == Goal.Town) Next(Goal.Engine); else if (At == Goal.Towns && game.worlds.Towns.Count() >= TownsWanted) Next(Goal.Heart); }
+        public void Fitted() { if (At == Goal.Engine && game.space.engine > 0) Next(Goal.Burn); }
 
         // ---------- Waking planets, and towns ----------
 
@@ -190,7 +201,7 @@ namespace Spork.UI
             float least = float.MaxValue;
             foreach (var p in game.system.star.planets)
             {
-                if (!Waking.Can(p) || p.houses > 0) continue;
+                if (!Waking.Can(p) || p.houses > 0 || p.felt > 0) continue;
                 var c = game.worlds.Of(p);
                 int left = Waking.Missing(p, c);
                 if (left == 0 && !town) continue;
@@ -333,6 +344,48 @@ namespace Spork.UI
             var (g, w, star) = Wishes.Say(game, all[0]);
             return (g, star >= 0 && star != game.system.star.id ? $"{w} {WayTo(game.stars.all[star])}" : star == game.system.star.id && Wishes.Done(game, all[0]) ? "They live here. Talk to them." : w);
         }
+        // ---------- The Smother ----------
+
+        /// The world here that it is best to free first (null: this star is free, or only the heart is here and can't be hurt yet).
+        PlanetPlan Held()
+        {
+            var best = game.smother.At(game.system.star).Where(h => h.key != game.smother.Heart || !game.smother.Closed).OrderBy(h => h.Size).FirstOrDefault();
+            return best != null ? game.worlds.Plan(best.key) : null;
+        }
+        /// So many worlds are under it.
+        string Holds => game.smother.Count == 1 ? "The Smother holds one world" : $"The Smother holds {game.smother.Count} worlds";
+        (string, string) SayAlly()
+        {
+            const string goal = "Find a friend against the Smother";
+            if (game.talk.On) return (goal, game.space.Mood(game.talk.who) >= SpaceSave.Fine ? "Ask them to join you." : "They don't trust you enough yet. A gift helps, or a wish.");
+            var here = game.skies.here;
+            if (here != null && here.number != Smother.SmombieNumber && !game.space.Foe(here)) return (goal, game.visit != null || game.Speaker != null ? "Press <b>E</b> to talk." : "They live here. Fly to one of their ships.");
+            var s = Somebody(false);
+            return (goal, s != null ? $"Somebody who trusts you will help. {WayTo(s)}" : "Somebody who trusts you will help. Look for a colored ring on the map.");
+        }
+        (string, string) SayBurn()
+        {
+            bool last = At == Goal.Heart;
+            var to = game.smother.Next();
+            string goal = last ? "Wipe out the Smother" : "Free a world from the Smother";
+            if (to == null)
+            {
+                if (game.space.engine >= Harbor.Best) return (goal, "No way leads there. Look at the map.");
+                return (goal, "It is still too far for your engine. A harbor has a better one.");
+            }
+            if (last)
+            {
+                var m = game.smother;
+                goal = to.key == m.Heart ? "Put out the heart of the Smother" : $"Wipe out the Smother: {m.Count} worlds left";
+            }
+            var star = game.stars.all[to.key / 8];
+            var here = Held();
+            if (game.visit != null) return (goal, "Go back to your ship. " + (star == game.system.star ? "" : $"It is at {star.name}."));
+            if (here != null) return (goal, game.Landable == here ? "Press <b>E</b> to land." : $"It is on {here.name}. Follow the small arrow.");
+            string feeds = last && to.key != game.smother.Heart && game.smother.Strands.Any(x => x.Has(to.key) && x.Has(game.smother.Heart)) ? $"{star.name} feeds its heart." : $"It is at {star.name}.";
+            return (goal, $"{feeds} {WayTo(star)}");
+        }
+
         (string, string) SayBand()
         {
             const string goal = "Beat a band of pirates";
@@ -393,6 +446,7 @@ namespace Spork.UI
         (string goal, string way) Say()
         {
             if (game.visit != null && game.visit.explore != null && game.visit.explore.dare is Dare d) return (d.Goal, d.Way);
+            if (game.visit != null && game.visit.explore != null && game.visit.explore.smother is SmotherGround felt && !felt.done && !(game.raids.On && game.raids.OnFoot)) return (felt.Goal, felt.Way);
             if (cheer > 0f) return ("Well done!", "");
             var to = game.Landable;
             var course = game.Course;
@@ -401,6 +455,7 @@ namespace Spork.UI
             if (game.raids.On && (there || !game.skies.fighting || game.skies.raid != null)) return SayRaid();
             if (!there && game.skies.fighting)
             {
+                if (game.skies.against.number == Smother.SmombieNumber) return ("Fight off the smombies", "Hold the <b>left mouse button</b> to shoot.");
                 bool duel = game.skies.ships.Exists(s => s.duel);
                 return (duel ? "Win the duel" : game.skies.against.temper == Temper.Pirates ? "Beat the pirates" : "They are angry with you", duel || game.skies.against.temper == Temper.Pirates ? "Hold the <b>left mouse button</b> to shoot." : "Press <b>E</b> near them to say sorry, or fly away.");
             }
@@ -411,6 +466,9 @@ namespace Spork.UI
                 Goal.Meet => SayMeet(),
                 Goal.Wish => SayWish(),
                 Goal.Band => SayBand(),
+                Goal.Ally => SayAlly(),
+                Goal.Burn => SayBurn(),
+                Goal.Heart => SayBurn(),
                 Goal.Moon => (game.Moon != null ? "Land on your own moon" : "Land on a planet", to != null && !to.home ? "Press <b>E</b>." : "Follow the small arrow. Hold <b>Shift</b> to race there."),
                 Goal.Walk => ("Take a walk", "<b>W</b> to go, <b>Shift</b> to run, <b>Space</b> to jump."),
                 Goal.Scan => ($"Scan the ground: {Mathf.Min(game.space.finds.Count, FindsWanted)} of {FindsWanted} finds", there ? "Press <b>F</b>. Walk on, and scan again." : to != null && !to.home ? "Press <b>E</b> to land." : "Land somewhere, then press <b>F</b>."),
@@ -432,10 +490,13 @@ namespace Spork.UI
             if (goalBox.gameObject.activeSelf != shows) goalBox.gameObject.SetActive(shows);
             if (!shows) return;
             var (g, w) = Say();
-            if (goal.text == g && goalWay.text == w) return;
-            (goal.text, goalWay.text) = (g, w);
+            // (Only in space, once you know of it, and never twice.)
+            string m = game.visit == null && !game.leap.On && !game.skies.fighting && !game.raids.On && At >= Goal.Meet && !game.smother.Beaten && w != "" ? Holds : "";
+            if (goal.text == g && goalWay.text == w && main.text == m) return;
+            (goal.text, goalWay.text, main.text) = (g, w, m);
             float half = Mathf.Max(goal.preferredWidth, goalWay.preferredWidth) * 0.5f + 20f;
-            goalBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-half, w == "" ? -60f : -84f), new Vector2(half, -14f));
+            goalBox.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-half, w == "" ? -60f : m == "" ? -84f : -104f), new Vector2(half, -14f));
+            main.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, -84f), new Vector2(0f, -64f));
         }
 
         // ---------- Every moment ----------
@@ -595,7 +656,7 @@ namespace Spork.UI
                 tagged = null;
                 var (spot, _) = OnScreen(ahead.at - game.flight.at + eye.up * ahead.size * 1.3f, 0f);
                 tag_.anchoredPosition = new Vector2(spot.x, Mathf.Min(spot.y + 42f, root.rect.height * 0.5f - 154f));
-                string name = ahead.who.yours ? ahead.who.name : ahead.who.Big, what = ahead.helper ? "here to help you" : ahead.duel ? "in a duel with you" : ahead.foe ? ahead.who.temper == Temper.Pirates ? "pirates" : "angry with you" : !game.space.With(ahead.who).met ? "strangers" : game.space.Mood(ahead.who) >= SpaceSave.Friend ? "your friends" : People.Word(ahead.who.temper == Temper.Pirates ? Temper.Careful : ahead.who.temper);
+                string name = ahead.who.yours ? ahead.who.name : ahead.who.Big, what = ahead.who.number == Smother.SmombieNumber ? "steered by the Smother" : ahead.helper ? "here to help you" : ahead.duel ? "in a duel with you" : ahead.foe ? ahead.who.temper == Temper.Pirates ? "pirates" : "angry with you" : !game.space.With(ahead.who).met ? "strangers" : game.space.Mood(ahead.who) >= SpaceSave.Friend ? "your friends" : People.Word(ahead.who.temper == Temper.Pirates ? Temper.Careful : ahead.who.temper);
                 if (tagName.text != name) tagName.text = name;
                 if (tagFar.text != what) tagFar.text = what;
                 return;
@@ -614,7 +675,7 @@ namespace Spork.UI
             farIn = 0.2f;
             float far = Mathf.Max(0f, (tagged.at - game.flight.at).magnitude - tagged.radius) / 10f;
             // (A planet is far bigger than it is here: one meter stands for a hundred.)
-            string s = (tagged.home || tagged == game.Moon ? "" : tagged.About + "  ·  ") + $"{far:#,0} km";
+            string s = (tagged.home || tagged == game.Moon ? "" : (tagged.core ? "the heart of the Smother" : tagged.felt == 1 ? "a sprout of the Smother" : tagged.felt > 0 ? "covered by the Smother" : tagged.About) + "  ·  ") + $"{far:#,0} km";
             if (tagFar.text != s) tagFar.text = s;
         }
     }

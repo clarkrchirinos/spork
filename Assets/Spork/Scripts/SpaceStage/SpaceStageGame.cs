@@ -60,6 +60,9 @@ namespace Spork.SpaceStage
         public Worlds worlds;
         /// Whoever comes for your towns.
         public Raids raids;
+        /// What covers world after world, and its strands in space.
+        public Smother smother;
+        public SmotherSights strands;
         public WakePanel wake;
         public HarborPanel harbor;
         public ShipYardStage yard;
@@ -104,6 +107,8 @@ namespace Spork.SpaceStage
             worlds = new Worlds(this);
             worlds.Begin();
             raids = new Raids(this);
+            smother = new Smother(this);
+            smother.Begin();
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
@@ -129,6 +134,7 @@ namespace Spork.SpaceStage
             cockpit.gameObject.SetActive(false);
             dust = Dust();
             talk = new Talk(this);
+            strands = SmotherSights.Make(this);
             skies = Skies.Make(this);
             sounds = SpaceSounds.Make(this);
             hud = new GameObject("Space HUD").AddComponent<SpaceHud>();
@@ -158,11 +164,21 @@ namespace Spork.SpaceStage
         public const string GoldCode = "gold";
         /// And this one brings pirates to a town of yours in half a minute.
         public const string RaidCode = "raid";
+        /// And this one lets the Smother take the nearest world.
+        public const string FeltCode = "felt";
         string typed = "";
         public void Typed(char ch)
         {
             typed = (typed + char.ToLower(ch)).Substring(Mathf.Max(0, typed.Length - 7));
             if (trial && typed.EndsWith(RaidCode)) { typed = ""; raids.Try(); return; }
+            if (trial && typed.EndsWith(FeltCode))
+            {
+                typed = "";
+                var h = visit == null ? smother.Try() : null;
+                hud.events.Add(h != null ? $"The Smother has taken <b>{worlds.Plan(h.key).name}</b>." : "There is nothing for it to take here.", 8f);
+                skies.Again();
+                return;
+            }
             if (!trial || !typed.EndsWith(GoldCode)) return;
             typed = "";
             space.shells += 5000f;
@@ -203,12 +219,12 @@ namespace Spork.SpaceStage
                 {
                     var t = visit.part == Visit.Part.Walk && !visit.Renewing ? visit.explore.town : null;
                     // (Nobody trades while there is shooting.)
-                    if (t == null || !t.Yours || visit.explore.faint > 0f || raids.OnFoot) return null;
+                    if (t == null || !t.Yours || visit.explore.faint > 0f || raids.OnFoot || visit.explore.plan.felt >= (int)Smother.Grown.Blanket) return null;
                     var d = visit.player.transform.position - t.middle;
                     return d.x * d.x + d.z * d.z < 40f * 40f ? visit.plan : null;
                 }
                 var p = Landable;
-                return p != null && (p.home || p.houses > 0) && !(skies.fighting && skies.Foes > 0) ? p : null;
+                return p != null && (p.home || p.houses > 0 && p.felt < (int)Smother.Grown.Blanket) && !(skies.fighting && skies.Foes > 0) ? p : null;
             }
         }
 
@@ -411,6 +427,7 @@ namespace Spork.SpaceStage
             clock += dt;
             worlds.Step(dt);
             raids.Step(dt);
+            smother.Step(dt);
             wake.Step(dt);
             if (wake.IsOpen && visit != null) visit.LetGo();
             if (leap.On) { leap.Step(dt); hud.Step(dt); return; }
@@ -420,7 +437,7 @@ namespace Spork.SpaceStage
             if (visit != null)
             {
                 visit.Step(dt);
-                if (visit.part == Visit.Part.Done) { CellAssets.Kill(visit.gameObject); visit = null; Keep(); }
+                if (visit.part == Visit.Part.Done) { CellAssets.Kill(visit.gameObject); visit = null; skies.Again(); Keep(); }
                 hud.Step(dt);
                 return;
             }
@@ -448,6 +465,7 @@ namespace Spork.SpaceStage
             cockpit.transform.SetPositionAndRotation(Vector3.zero, deck);
             view.Step(dt, deck, Vector3.zero, system);
             system.Step(dt, flight.at, cam);
+            strands.Look();
             bool inside = view.Inside;
             if (cockpit.gameObject.activeSelf != inside) cockpit.gameObject.SetActive(inside);
             if (ship.gameObject.activeSelf == inside) ship.gameObject.SetActive(!inside);
@@ -478,7 +496,7 @@ namespace Spork.SpaceStage
         // ---------- Those who live here ----------
 
         /// May you land there? (Those who live there may not want it yet.)
-        public bool MayLand(PlanetPlan p) => p.people < 0 || space.Welcome(peoples.Of(p));
+        public bool MayLand(PlanetPlan p) => p.people < 0 || p.felt > 0 || space.Welcome(peoples.Of(p));
 
         /// The ship you could talk to now with E (null: none, or E lands).
         public OtherShip Speaker
@@ -487,7 +505,7 @@ namespace Spork.SpaceStage
             {
                 if (visit != null || leap.On || talk.On) return null;
                 var s = skies.Near;
-                if (s == null) return null;
+                if (s == null || s.who.number == Smother.SmombieNumber) return null;
                 var p = Landable;
                 return p == null || p.home || !MayLand(p) || !space.With(s.who).met ? s : null;
             }

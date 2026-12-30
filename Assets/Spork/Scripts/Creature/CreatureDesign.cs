@@ -117,6 +117,8 @@ namespace Spork.Creature
     {
         public string name = "Walker";
         public Color bodyColor = new Color(0.45f, 0.86f, 0.74f, 1f);
+        /// The Smother has taken it: felt from head to foot, and lamps for eyes. (Never saved, and a clone is free of it.)
+        [System.NonSerialized] public bool felted;
         public BodyTexture bodyTexture = BodyTexture.Normal;
         /// The second colour (see-through = worked out from the body colour) and the pattern it makes.
         public Color accentColor = new Color(0f, 0f, 0f, 0f);

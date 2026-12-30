@@ -370,6 +370,7 @@ namespace Spork.CreatureStage
             game.mode = CreatureStageGame.Mode.Transition;
             card.enabled = true;
             SetFade(1f);
+            CreatureHall.Keep(game.design);
             var pack = new List<SpeciesEntry>();
             foreach (var w in game.wild.pack) if (w.entry != null) pack.Add(w.entry);
             Gameplay.StageHandoff.StoreTribe(game.design, game.dna, Island.Map, pack);

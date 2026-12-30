@@ -126,6 +126,23 @@ namespace Spork.Gameplay
         /// The saved game, or the one before it if the newest is damaged or missing. Null if there is none.
         public static SaveData Read() => ReadFile(FilePath) ?? ReadFile(BackupPath);
 
+        /// The saved games there may be on this computer: this one, and those under the game's old names, each with the one before it.
+        public static IEnumerable<string> OldSaves()
+        {
+            var here = Application.persistentDataPath;
+            yield return System.IO.Path.Combine(here, FileName);
+            yield return System.IO.Path.Combine(here, FileName + ".bak");
+            foreach (var old in OldNames)
+            {
+                var there = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(here) ?? "", old, FileName);
+                yield return there;
+                yield return there + ".bak";
+            }
+        }
+
+        /// Looks into any saved game, without changing anything. Null if there is none, or it can't be read.
+        public static SaveData Peek(string path) => ReadFile(path);
+
         static SaveData ReadFile(string path)
         {
             try

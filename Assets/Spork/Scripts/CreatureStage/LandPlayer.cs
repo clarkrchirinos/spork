@@ -35,7 +35,10 @@ namespace Spork.CreatureStage
         public bool gliding, flapped;
         /// How fast it was falling when it came down just now (until the game has seen it; 0: it didn't).
         public float landed;
-        public float size = 1f;
+        /// It stays this size for the whole stage.
+        public float size => 1f;
+        /// How strong its brain has made it (see Brain.PowerAt): faster, a higher jump and harder hits.
+        public float power = 1f;
         public float clock;
 
         public const float Gravity = 16f, Accel = 7f, BackShare = 0.55f, SideShare = 0.8f, TurnRate = 300f;
@@ -61,9 +64,9 @@ namespace Spork.CreatureStage
         public void Heal(float amount = 1f) => health = Mathf.Min(1f, health + amount);
 
         public float Radius => body != null ? Mathf.Max(0.3f, Mathf.Max(body.Skin.MaxWidth, body.Skin.MaxHeight) * size) : 0.5f;
-        public float MaxSpeed => stats.speed * Mathf.Lerp(1f, 1.3f, size - 1f);
+        public float MaxSpeed => stats.speed * Mathf.Lerp(1f, 1.3f, power - 1f);
         /// The take-off speed of a jump (stats.jump is the height-ish number from the legs and feet).
-        public float JumpSpeed => stats.jump * Mathf.Lerp(1f, 1.15f, size - 1f);
+        public float JumpSpeed => stats.jump * Mathf.Lerp(1f, 1.15f, power - 1f);
         public float GroundY => Island.Height(transform.position.x, transform.position.z);
 
         public void Apply(CreatureDesign d)
@@ -77,12 +80,6 @@ namespace Spork.CreatureStage
             FitCamera();
         }
 
-        public void SetSize(float s)
-        {
-            size = s;
-            transform.localScale = Vector3.one * size;
-            FitCamera();
-        }
 
         void FitCamera()
         {

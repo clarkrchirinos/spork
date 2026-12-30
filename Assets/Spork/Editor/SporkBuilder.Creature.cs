@@ -1368,21 +1368,28 @@ namespace Spork.EditorTools
             // The brain bar.
             game.xp = 0;
             game.found.Clear();
-            p.SetSize(1f);
+            p.power = 1f;
+            float slow = p.MaxSpeed, hop = p.JumpSpeed, weak = game.AttackPower, wide = p.Radius, far = game.cam.creatureSize;
+            bool Same() => p.transform.localScale == Vector3.one && p.size == 1f && Mathf.Approximately(p.Radius, wide) && Mathf.Approximately(game.cam.creatureSize, far);
             int ups = 0, full = 0;
             game.OnBrainUp = n => ups++;
             game.OnBrainFull = () => full++;
             game.AddXp(Brain.PerSegment - 1);
             Expect("99 XP doesn't fill a segment yet (it shows part full)", ups == 0 && game.hud.brainFill[0].fillAmount > 0.95f && game.hud.brainFill[0].fillAmount < 1f && game.hud.xpText.text.Contains("99"));
             game.AddXp(1);
-            Expect("100 XP fills a segment, grows the creature and says so", ups == 1 && game.hud.brainFill[0].fillAmount == 1f && Mathf.Approximately(p.size, 1f + Brain.GrowthPerSegment)
+            Expect("100 XP fills a segment, makes the creature stronger and says so", ups == 1 && game.hud.brainFill[0].fillAmount == 1f && Mathf.Approximately(p.power, 1f + Brain.PowerPerSegment)
                 && game.hud.LastToast.Contains("brain grew"));
+            Expect("but it stays the same size", Same());
             game.AddXp(Brain.Total);
             Expect("800 XP fills the whole bar (8 segments), and no more", Brain.Total == 800 && game.hud.brainFill.Length == 8 && game.xp == Brain.Total && ups == 2 && full == 1 && game.hud.brainFill.All(f => f.fillAmount == 1f)
-                && Mathf.Approximately(p.size, Brain.SizeAt(Brain.Total)));
-            var sizes = Enumerable.Range(0, Brain.Segments + 1).Select(l => Brain.SizeAt(l * Brain.PerSegment)).ToArray();
-            Expect($"every level makes it bigger, the last three only a little ({string.Join(", ", sizes.Select(s => s.ToString("0.00")))})", Enumerable.Range(1, Brain.Segments).All(l => sizes[l] > sizes[l - 1] + 0.02f)
-                && Mathf.Approximately(sizes[5], 1.64f) && sizes[8] < 1.75f);
+                && Mathf.Approximately(p.power, Brain.PowerAt(Brain.Total)));
+            var powers = Enumerable.Range(0, Brain.Segments + 1).Select(l => Brain.PowerAt(l * Brain.PerSegment)).ToArray();
+            Expect($"every level makes it stronger, the last three only a little ({string.Join(", ", powers.Select(s => s.ToString("0.00")))})", Enumerable.Range(1, Brain.Segments).All(l => powers[l] > powers[l - 1] + 0.02f)
+                && Mathf.Approximately(powers[5], 1.64f) && powers[8] < 1.75f);
+            Expect($"with a full brain it is still the same size, but faster, jumps higher and hits harder (speed {slow:0.0} to {p.MaxSpeed:0.0}, jump {hop:0.0} to {p.JumpSpeed:0.0}, hit {weak:0.00} to {game.AttackPower:0.00})",
+                Same() && p.MaxSpeed > slow * 1.1f && p.JumpSpeed > hop * 1.05f && game.AttackPower > weak * 1.3f);
+            p.Apply(p.design);
+            Expect("changing it in the maker doesn't make it bigger either", Same());
             var bar = (RectTransform)game.hud.brainFill[0].transform.parent.parent;
             Expect("all eight fit in the bar, clear of the XP and the DNA beside them", Enumerable.Range(0, 8).All(i => { var r = (RectTransform)game.hud.brainFill[i].transform.parent; return r.offsetMin.x >= 126f && r.offsetMax.x <= bar.rect.width - 124f; }) && bar.rect.width < 900f);
             game.AddXp(50);
@@ -1392,7 +1399,7 @@ namespace Spork.EditorTools
 
             // Places.
             game.xp = 0;
-            p.SetSize(1f);
+            p.power = 1f;
             game.found.Clear();
             foreach (var pl in game.island.places) if (pl.name != "the lake") game.found.Add(pl.name);
             var lake = game.island.places.First(x => x.name == "the lake");
@@ -2134,8 +2141,8 @@ namespace Spork.EditorTools
             again.player.scripted = true;
             var w2 = again.wild;
             Debug.Log($"[Spork] creature stage from the save: {again.design.name}, DNA {again.dna}, XP {again.xp}, mode {again.mode}, pack {w2.pack.Count}");
-            Expect("it carries on walking with the same creature, DNA and XP (and size)", again.mode == CreatureStageGame.Mode.Walking && !again.editor.IsOpen && again.design.name == "Saved Stomper"
-                && again.dna == 123 && again.xp == 240 && Mathf.Approximately(again.player.size, Brain.SizeAt(240)));
+            Expect("it carries on walking with the same creature, DNA and XP, just as strong and no bigger", again.mode == CreatureStageGame.Mode.Walking && !again.editor.IsOpen && again.design.name == "Saved Stomper"
+                && again.dna == 123 && again.xp == 240 && Mathf.Approximately(again.player.power, Brain.PowerAt(240)) && again.player.transform.localScale == Vector3.one);
             Expect("found parts and places come back", again.unlocked.Contains("spikes_back") && again.found.Contains("the lake"));
             var fn = w2.nests[friendIndex];
             Expect("friends and the befriended species come back", fn.members.All(m => m.friend) && fn.befriended);

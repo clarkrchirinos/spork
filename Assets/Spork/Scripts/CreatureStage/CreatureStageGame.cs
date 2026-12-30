@@ -305,7 +305,7 @@ namespace Spork.CreatureStage
             hasWalked = true;
             nestHintShown = true;
             player.Apply(design);
-            player.SetSize(Brain.SizeAt(xp));
+            player.power = Brain.PowerAt(xp);
             player.health = Mathf.Clamp(s.health, 0.2f, 1f);
             FillBelly(s.hunger);
             var at = s.position;
@@ -463,7 +463,7 @@ namespace Spork.CreatureStage
         {
             design = d;
             player.Apply(design);
-            player.SetSize(Brain.SizeAt(xp));
+            player.power = Brain.PowerAt(xp);
             player.transform.SetPositionAndRotation(NestFront, Quaternion.LookRotation(Vector3.forward));
             cam.yaw = 0f;
             cam.follow = true;
@@ -499,7 +499,7 @@ namespace Spork.CreatureStage
             hud.SetXp(xp);
             if (now > before)
             {
-                player.SetSize(Brain.SizeAt(xp));
+                player.power = Brain.PowerAt(xp);
                 hud.Toast(now >= Brain.Segments ? "Your brain is full! " + design.name + " is getting clever." : "Your brain grew! (" + now + " of " + Brain.Segments + ")");
                 OnBrainUp?.Invoke(now);
                 if (now >= Brain.Segments)
@@ -908,7 +908,7 @@ namespace Spork.CreatureStage
                 var s = player.stats;
                 float a = Mathf.Max(s.bite, Mathf.Max(s.claw, s.club));
                 if (player.Sprinting) a = Mathf.Max(a, s.charge * 1.3f);
-                return a * Mathf.Lerp(1f, player.size, 0.6f);
+                return a * Mathf.Lerp(1f, player.power, 0.6f);
             }
         }
 

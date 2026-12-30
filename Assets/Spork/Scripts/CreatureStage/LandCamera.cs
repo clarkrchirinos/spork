@@ -18,7 +18,7 @@ namespace Spork.CreatureStage
         public const float RushWidth = 7f;
         public float yaw, pitch = 16f;
         public float distance = 2.6f;
-        /// The creature's size (its length times its growth), so the camera backs off as it grows.
+        /// The creature's size (its length or height), so the camera stands further back from a big one.
         public float creatureSize = 2.4f;
         /// How high above its feet to look (the creature's middle).
         public float lookHeight = 0.8f;

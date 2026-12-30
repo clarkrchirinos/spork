@@ -71,3 +71,6 @@ CLAUDE.local.md
 .env
 .env.*
 !.env.example
+
+# Where Unity is on this computer (see unity-path.example.txt)
+/unity-path.txt

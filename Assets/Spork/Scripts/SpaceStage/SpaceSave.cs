@@ -13,8 +13,8 @@ namespace Spork.SpaceStage
     {
         /// Nobody brings more shells along than this, so that all begin about the same.
         public const float MostShells = 10000f;
-        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples. 4: with waking planets, towns and ship parts.
-        public const int Version = 4;
+        /// 2: with the scanner and the challenges on the golden line. 3: with the peoples. 4: with waking planets, towns and ship parts. 5: with raids on your towns.
+        public const int Version = 5;
         /// From here on a people is your friend, trusts you a little, or is wronged.
         public const float Friend = 50f, Fine = 10f, Wronged = -25f;
 
@@ -64,6 +64,9 @@ namespace Spork.SpaceStage
         /// How many bands you have beaten, and how long the next one waits at least (seconds).
         public int bands;
         public float raidIn;
+        /// The raid on one of your towns that is under way, and how long until there may be one again (seconds).
+        public Raid raid = new Raid();
+        public float raidNext = Raids.First;
 
         // ---------- Your worlds, and what your ship can do ----------
 
@@ -100,7 +103,12 @@ namespace Spork.SpaceStage
             {
                 for (int i = 0; i < 4; i++) c[(Waking.Step)i] = Mathf.Clamp01(c[(Waking.Step)i]);
                 c.houses = Mathf.Clamp(c.houses, 0, Worlds.Full);
+                c.guns = Mathf.Clamp(c.guns, 0, Raids.MostGuns);
             }
+            raid ??= new Raid();
+            if (raid.On && (raid.people < 0 || raid.people >= PeopleDesigns.Many || raid.ships < 1 || !changed.Exists(c => c.key == raid.key && c.houses > 0))) raid = new Raid();
+            (raid.ships, raid.left, raid.harm) = (Mathf.Clamp(raid.ships, 0, Skies.MostFoes), Mathf.Clamp(raid.left, 0f, Raids.WarnMost), Mathf.Clamp01(raid.harm));
+            raidNext = Mathf.Clamp(raidNext, 0f, Raids.Quiet * 2f);
             woken.RemoveAll(k => !changed.Exists(c => c.key == k));
             bonds.RemoveAll(b => b == null || b.people < 0 || b.people >= PeopleDesigns.Many);
             wishes.RemoveAll(w => w == null || !w.Whole);
@@ -143,6 +151,8 @@ namespace Spork.SpaceStage
                 if (s.version < 3) { s.step = Mathf.Clamp(s.step, 0, 6); s.own = Yours(d); }
                 // (Then waking planets came before the pirates. What you have done already is skipped, see SpaceHud.)
                 if (s.version < 4) s.step = Mathf.Clamp(s.step, 0, 8);
+                // (Then the raids: towns that are big already have bought their guns.)
+                if (s.version < 5 && s.changed != null) { s.raidNext = Raids.First; foreach (var c in s.changed) if (c != null) c.guns = Raids.GunsAt(c.houses); }
                 s.version = Version;
                 s.Mend(d);
                 return s;

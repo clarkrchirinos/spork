@@ -37,7 +37,7 @@ namespace Spork.UI
         public Goal At => (Goal)Mathf.Clamp(game.space.step, 0, (int)Goal.Free);
         public PlanetPlan Tagged => tagShown > 0.01f ? tagged : null;
         /// Where the arrow points: the place of the golden line (null: nowhere).
-        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), Goal.Wake => ToWake(false), Goal.Town => ToWake(true), Goal.Towns => ToWake(true), Goal.Engine => game.HarborHere == null ? HarborWorld() : null, _ => null };
+        public PlanetPlan Target => lessons.On || cheer > 0f || game.visit != null ? null : game.raids.On && game.raids.Star == game.system.star ? game.raids.Town : At switch { Goal.Moon => game.Moon ?? NextLand(), Goal.Scan => game.Landable == null ? NextLand(true) : null, Goal.Another => NextLand(), Goal.Dare => NextDare(), Goal.Meet => Theirs(), Goal.Wake => ToWake(false), Goal.Town => ToWake(true), Goal.Towns => ToWake(true), Goal.Engine => game.HarborHere == null ? HarborWorld() : null, _ => null };
         /// The world of those who live here, as long as you haven't met them.
         PlanetPlan Theirs() => game.skies.here != null && !game.space.With(game.skies.here).met ? game.system.star.planets.Find(p => p.people >= 0) : null;
         /// The same on foot: the challenge, or where it sends you.
@@ -48,6 +48,7 @@ namespace Spork.UI
                 var x = game.visit != null && game.visit.part == Visit.Part.Walk ? game.visit.explore : null;
                 if (x == null || x.arms == null) return null;
                 if (x.dare != null) return x.dare.Arrow;
+                if (x.raid != null && x.raid.Near is Vector3 ship) return ship + Vector3.up * 5f;
                 if (cheer > 0f) return null;
                 return At == Goal.Dare && x.light != null && !game.space.dared.Contains(x.plan.Key) ? x.light + Vector3.up * 4f : null;
             }
@@ -341,6 +342,17 @@ namespace Spork.UI
             return (goal, s != null ? $"They live at {s.name}. {WayTo(s)}" : "Ask others where they are.");
         }
 
+        /// A raid: which town, how long it is until then, how the town holds out, and how to get there.
+        (string, string) SayRaid()
+        {
+            var r = game.raids;
+            string goal = $"Defend your town on {r.Name}", how = r.There ? $"It holds out: {Mathf.CeilToInt((1f - r.Now.harm) * 100f)}%." : $"{(r.Who.temper == Temper.Pirates ? "The pirates" : r.Who.Big)} are there in {Clock(r.Now.left)}.";
+            if (r.There && (r.OnFoot || game.visit == null && game.skies.raid != null)) return (goal, how + (r.OnFoot ? (game.visit.eyes ? " Shoot their ships down." : " <b>Scroll in</b> to look up, and shoot their ships down.") : " Hold the <b>left mouse button</b> to shoot."));
+            if (game.visit != null) return (goal, how + (game.visit.plan.Key == r.Now.key ? "" : " Go back to your ship."));
+            return (goal, how + " " + (r.Star == game.system.star ? "Follow the small arrow." : WayTo(r.Star)));
+        }
+        public static string Clock(float secs) { int s = Mathf.CeilToInt(secs); return $"{s / 60}:{s % 60:00}"; }
+
         /// The ramp is down, and your creature walks out.
         public void Landed(Visit v)
         {
@@ -386,6 +398,7 @@ namespace Spork.UI
             var course = game.Course;
             var x = game.visit != null ? game.visit.explore : null;
             bool there = game.visit != null;
+            if (game.raids.On && (there || !game.skies.fighting || game.skies.raid != null)) return SayRaid();
             if (!there && game.skies.fighting)
             {
                 bool duel = game.skies.ships.Exists(s => s.duel);
@@ -488,7 +501,7 @@ namespace Spork.UI
         {
             var v = game.visit;
             var p = game.Landable;
-            string s = game.talk.On || game.skies.tow > 0f ? "" : v != null ? v.Someone != null ? v.explore.town.Yours ? "<b>E</b>  harbor" : "<b>E</b>  talk" : v.CanBoard ? "<b>E</b>  fly on" : game.HarborHere != null ? "<b>H</b>  harbor" : "" : game.leap.On ? "" : game.leap.charge <= 0f && game.Speaker is OtherShip o ? $"<b>E</b>  talk to {o.who.Those}" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && p.home && game.HarborHere != null ? "<b>H</b>  harbor" : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" + (p.houses > 0 ? "       <b>H</b>  harbor" : "") : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
+            string s = game.talk.On || game.skies.tow > 0f ? "" : v != null ? v.Someone != null ? v.explore.town.Yours ? game.raids.OnFoot ? "" : "<b>E</b>  harbor" : "<b>E</b>  talk" : v.CanBoard ? "<b>E</b>  fly on" : game.HarborHere != null ? "<b>H</b>  harbor     <b>T</b>  town" : "" : game.leap.On ? "" : game.leap.charge <= 0f && game.Speaker is OtherShip o ? $"<b>E</b>  talk to {o.who.Those}" : game.leap.charge > 0f ? $"To {game.Course.name}..." : p != null && p.home && game.HarborHere != null ? "<b>H</b>  harbor" : p != null && !p.home ? $"<b>E</b>  land on {(p == game.Moon ? "your moon" : p.name)}" + (p.houses > 0 ? "       <b>H</b>  harbor" : "") : game.Course != null ? $"Hold <b>Shift</b>  leap to {game.Course.name}" : "";
             if (pressBox.gameObject.activeSelf != (s != "")) pressBox.gameObject.SetActive(s != "");
             if (s == "" || press.text == s) return;
             press.text = s;

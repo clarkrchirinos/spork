@@ -79,7 +79,7 @@ namespace Spork.UI
         {
             var p = Plan;
             if (!IsOpen || p == null) return;
-            if (game.worlds.Awake(p) ? game.worlds.Build(p) : game.worlds.Begin(p)) Close();
+            if (game.worlds.Awake(p) ? p.houses > 0 ? game.worlds.Arm(p) : game.worlds.Build(p) : game.worlds.Begin(p)) Close();
         }
 
         void Show()
@@ -89,7 +89,7 @@ namespace Spork.UI
             var next = Waking.Next(p, c);
             bool busy = c != null && c.doing >= 0;
             title.text = next != null ? $"Wake {p.name}" : p.houses > 0 ? $"Your town on {p.name}" : $"{p.name} is awake";
-            about.text = next != null ? "When it has all four, your people can live here." : p.houses > 0 ? $"{p.houses} houses. It brings {p.houses * 60f / Worlds.PaysIn:0} shells a minute." : "Your people can live here. The town is built where you stand.";
+            about.text = next != null ? "When it has all four, your people can live here." : p.houses > 0 ? $"{p.houses} houses and {(c.guns == 1 ? "one gun" : c.guns == 0 ? "no gun" : c.guns + " guns")}. It brings {p.houses * 60f / Worlds.PaysIn:0} shells a minute." : "Your people can live here. The town is built where you stand.";
             for (int i = 0; i < 4; i++)
             {
                 var s = (Waking.Step)i;
@@ -106,6 +106,7 @@ namespace Spork.UI
             int price = 0;
             if (busy) label = "It takes a while. You can go on with other things.";
             else if (next != null) { price = Waking.Prices[(int)next.Value]; label = $"<b>1</b>   {Waking.Do(p, next.Value)}   ·   {price} shells"; }
+            else if (p.houses > 0 && c.guns < Raids.MostGuns) { price = Raids.PriceOf(c.guns); label = $"<b>1</b>   {(c.guns == 0 ? "A gun" : "Another gun")} against pirates   ·   {price} shells"; }
             else if (p.houses > 0) label = "Press <b>H</b> in the town for the harbor.";
             else { price = Worlds.TownPrice; label = $"<b>1</b>   Build a town here   ·   {price} shells"; }
             if (does.text != label) does.text = label;

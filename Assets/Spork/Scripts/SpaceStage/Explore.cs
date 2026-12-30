@@ -32,6 +32,8 @@ namespace Spork.SpaceStage
         public Sparks sparks;
         public LandLook look;
         public Dare dare;
+        /// Pirates over the town (null: none are here).
+        public RaidSky raid;
         /// The tall light where the challenge begins (null: this world has none).
         public Vector3? light;
         public bool scanPressed;
@@ -67,6 +69,7 @@ namespace Spork.SpaceStage
             targets.Clear();
             foreach (var b in beasts.all) targets.Add(b);
             if (dare != null) targets.AddRange(dare.Targets);
+            if (raid != null) targets.AddRange(raid.flyers);
             return targets;
         }
 
@@ -159,6 +162,8 @@ namespace Spork.SpaceStage
             StepThings(dt, eye);
             sights.Step(dt, eye);
             StepDare(dt);
+            if (raid == null && town != null && town.Yours && game.raids.OnFoot && game.raids.Now.key == plan.Key) raid = RaidSky.Make(this);
+            if (raid != null) { raid.Step(dt); if (raid.Done) { CellAssets.Kill(raid.gameObject); raid = null; } }
             if (out_) arms.Step(dt);
             glow.Done();
             sparks.Step(dt);
@@ -166,6 +171,15 @@ namespace Spork.SpaceStage
             restless += dt;
             if (out_ && restless > 6f && visit.player.health > 0f) visit.player.Heal(0.07f * dt);
             if (out_) Faint(dt);
+        }
+
+        /// A shot from the sky came down beside you.
+        public void Struck(float much, Vector3 from)
+        {
+            visit.player.Hurt(much);
+            visit.cam.Shake(0.6f);
+            restless = 0f;
+            visit.player.velocity += Flat(Feet - from).normalized * 4f;
         }
 
         void Faint(float dt)

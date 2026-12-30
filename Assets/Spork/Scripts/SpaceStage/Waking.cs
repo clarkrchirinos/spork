@@ -25,6 +25,8 @@ namespace Spork.SpaceStage
         /// The houses of your town (0: there is none), and how long until the next one stands (seconds).
         public int houses;
         public float grows;
+        /// The guns the town has (0 to Raids.MostGuns).
+        public int guns;
 
         public float this[Waking.Step s]
         {
@@ -153,7 +155,7 @@ namespace Spork.SpaceStage
                 p.sea = Mix(p.sea, Color.HSVToRGB(seaHue, 0.8f, 0.46f), clear * 0.6f);
             }
             p.guests = c.life >= 1f && stars != null ? Guests(p, c, stars) : null;
-            (p.houses, p.townAt) = (c.houses, c.town);
+            (p.houses, p.guns, p.townAt) = (c.houses, c.guns, c.town);
             p.sail = Had(p, Step.Warmth) ? 0f : c.warmth;
             p.treeAt = c.air > 0f && !Had(p, Step.Air) ? c.tree : (Vector2?)null;
             p.landing = c.landed ? c.landing : (Vector2?)null;
@@ -349,9 +351,26 @@ namespace Spork.SpaceStage
                 if (c.houses >= Full || (c.grows -= dt) > 0f) continue;
                 c.grows = GrowsIn;
                 c.houses++;
+                // The town buys its own guns.
+                if (c.guns < Raids.GunsAt(c.houses)) { c.guns++; game.hud.events.Add($"Your town on <b>{S.NameOf(Plan(c.key))}</b> has bought {(c.guns == 1 ? "a gun" : "another gun")} against pirates.", 8f); }
                 if (here) { Show(Plan(c.key)); if (game.visit != null && game.visit.plan.Key == c.key) game.visit.explore?.town?.Grow(c.houses); }
             }
         }
+
+        /// You buy the town its next gun. False when that can't be.
+        public bool Arm(PlanetPlan p)
+        {
+            var c = Of(p);
+            if (c == null || c.houses <= 0 || c.guns >= Raids.MostGuns || S.shells < Raids.PriceOf(c.guns)) return false;
+            S.shells -= Raids.PriceOf(c.guns++);
+            p.guns = c.guns;
+            game.hud.events.Add($"Your town on <b>{p.name}</b> has a new gun, at the way in.", 8f);
+            game.Keep();
+            return true;
+        }
+
+        /// Houses have fallen: everything is as it is now.
+        public void Fell(PlanetPlan p) { Show(p); if (game.visit != null && game.visit.plan.Key == p.Key) game.visit.Renew(); }
 
         /// Its globe is drawn as it is now.
         void Show(PlanetPlan p) { Apply(p); if (p.star == game.system.star.id) game.system.Of(p).Paint(); }

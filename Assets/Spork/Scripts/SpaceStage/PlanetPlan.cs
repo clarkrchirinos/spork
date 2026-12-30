@@ -54,6 +54,8 @@ namespace Spork.SpaceStage
         public List<BeastKind> guests;
         /// Your town there: how many houses (0: none), and where.
         public int houses;
+        /// The guns your town has.
+        public int guns;
         public Vector2 townAt;
         /// Which piece of its land it is, and where your air tree stands (null: not settled yet, none).
         public Vector2? landing, treeAt;
@@ -64,7 +66,7 @@ namespace Spork.SpaceStage
         {
             (air, warmth, water, life, caps) = (b.air, b.warmth, b.water, b.life, b.caps);
             (low, mid, high, sea, sky, cloud, glow) = (b.low, b.mid, b.high, b.sea, b.sky, b.cloud, b.glow);
-            (green, sail, guests, houses, landing, treeAt) = (0f, 0f, null, 0, null, null);
+            (green, sail, guests, houses, guns, landing, treeAt) = (0f, 0f, null, 0, 0, null, null);
         }
         /// Is the town there yours?
         public bool Yours => people < 0 && houses > 0;

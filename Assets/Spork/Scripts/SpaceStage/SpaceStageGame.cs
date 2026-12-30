@@ -57,6 +57,8 @@ namespace Spork.SpaceStage
         public TalkPanel panel;
         /// What you make of the worlds, the panel for it (T), and the harbor (H) with the place where your ship's looks are changed.
         public Worlds worlds;
+        /// Whoever comes for your towns.
+        public Raids raids;
         public WakePanel wake;
         public HarborPanel harbor;
         public ShipYardStage yard;
@@ -100,6 +102,7 @@ namespace Spork.SpaceStage
             peoples = new Peoples(stars, space.own);
             worlds = new Worlds(this);
             worlds.Begin();
+            raids = new Raids(this);
             CellAssets.part = partMaterial;
             CellAssets.glow = glowMaterial;
             CreatureSkins.template = skinMaterial;
@@ -151,10 +154,13 @@ namespace Spork.SpaceStage
 
         /// Typing this when you are only looking (see Code) brings shells, to try things out. In a real game it does nothing.
         public const string GoldCode = "gold";
+        /// And this one brings pirates to a town of yours in half a minute.
+        public const string RaidCode = "raid";
         string typed = "";
         public void Typed(char ch)
         {
             typed = (typed + char.ToLower(ch)).Substring(Mathf.Max(0, typed.Length - 7));
+            if (trial && typed.EndsWith(RaidCode)) { typed = ""; raids.Try(); return; }
             if (!trial || !typed.EndsWith(GoldCode)) return;
             typed = "";
             space.shells += 5000f;
@@ -194,7 +200,8 @@ namespace Spork.SpaceStage
                 if (visit != null)
                 {
                     var t = visit.part == Visit.Part.Walk && !visit.Renewing ? visit.explore.town : null;
-                    if (t == null || !t.Yours || visit.explore.faint > 0f) return null;
+                    // (Nobody trades while there is shooting.)
+                    if (t == null || !t.Yours || visit.explore.faint > 0f || raids.OnFoot) return null;
                     var d = visit.player.transform.position - t.middle;
                     return d.x * d.x + d.z * d.z < 40f * 40f ? visit.plan : null;
                 }
@@ -400,6 +407,7 @@ namespace Spork.SpaceStage
             if (Busy) { if (yard != null && yard.IsOpen) yard.Step(dt); else if (harbor.IsOpen) harbor.Step(); else if (book.IsOpen) book.Step(); else map.Step(dt); return; }
             clock += dt;
             worlds.Step(dt);
+            raids.Step(dt);
             wake.Step(dt);
             if (wake.IsOpen && visit != null) visit.LetGo();
             if (leap.On) { leap.Step(dt); hud.Step(dt); return; }

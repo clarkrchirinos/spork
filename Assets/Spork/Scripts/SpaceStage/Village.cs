@@ -214,6 +214,34 @@ namespace Spork.SpaceStage
             x.Thing("square", m, transform);
         }
 
+        /// The guns of the town, on both sides of the way in.
+        public readonly List<TownGun> guns = new List<TownGun>();
+        float gunClock;
+        /// What one bumps into where the gun with this number stands.
+        public static Landforms.Rock GunRock(int n, Vector2 town, float level)
+        {
+            float a = Mathf.Atan2(-town.x, -town.y) + GunSpots[n].turn * Mathf.Deg2Rad;
+            return new Landforms.Rock { at = town + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * GunSpots[n].far, radius = 1.5f, top = level + 2.6f, foot = level - 1f };
+        }
+        static readonly (float turn, float far)[] GunSpots = { (12f, 31f), (-12f, 31f), (9f, 43f) };
+        void Guns(float dt)
+        {
+            gunClock += dt;
+            if (x.raid == null) foreach (var g in guns) g.Aim(null, gunClock, dt);
+            var c = x.game.worlds.Of(x.plan);
+            if (c == null || guns.Count >= Mathf.Min(c.guns, GunSpots.Length)) return;
+            var rock = GunRock(guns.Count, site.land.town, middle.y);
+            var at = new Vector3(rock.at.x, 0f, rock.at.y);
+            float a = own[0].spot.turn + GunSpots[guns.Count].turn;
+            // (Not on top of anybody.)
+            if (Flat(x.Feet - at).magnitude < 3.2f) return;
+            foreach (var l in folk) if (Flat(l.at - at).magnitude < 2.2f) l.at = site.Move(l.at, l.at + Flat(l.at - at).normalized * 2.2f, 0.6f, false);
+            at.y = site.land.Height(at.x, at.z);
+            guns.Add(TownGun.Make(x, transform, at, a, CityBuildings.Colours.Of(who.colour).main));
+            if (!site.land.rocks.Exists(r => (r.at - rock.at).sqrMagnitude < 0.01f)) site.land.Add(rock);
+            if (gunClock > 1f && x.look != null) x.look.puffs.Burst(at, 1.6f, 22, 3.5f, 1.1f, 1.2f, x.Dust(at, 0.5f));
+        }
+
         /// House after house comes up out of the ground.
         void Rise(float dt)
         {
@@ -336,7 +364,7 @@ namespace Spork.SpaceStage
         public void Step(float dt, LandPlayer player, bool talks)
         {
             if (!talks) with = null;
-            if (own != null) Rise(dt);
+            if (own != null) { Rise(dt); Guns(dt); }
             var you = player != null ? player.transform.position : Vector3.one * 9999f;
             var eye = x.game.cam.transform.position;
             foreach (var l in folk)

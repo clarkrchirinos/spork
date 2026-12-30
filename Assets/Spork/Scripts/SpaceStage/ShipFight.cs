@@ -28,6 +28,8 @@ namespace Spork.SpaceStage
         public float hit;
         /// Caught in your net for so long.
         public float caught;
+        /// You or your friends have hit it: now it is after you, not after the town.
+        public bool roused;
         float left, rest, side, bank;
         Vector3 past, spin;
         readonly Vector3 middle;
@@ -219,7 +221,8 @@ namespace Spork.SpaceStage
                 Go(Do.Fight, all.R(2.2f, 3.6f));
                 return;
             }
-            var lead = to + way * (far / BoltSpeed) - at;
+            // (Those who are after a town shoot at its houses.)
+            var lead = all.Goes(this) ? all.Spot - at : to + way * (far / BoltSpeed) - at;
             if (all.Holds || rest > 0f || far > Sees || Vector3.Angle(Way, lead) > guns || foe && !all.May(this)) return;
             rest = all.R(1f, 1.7f);
             if (left > 4f) left = 4f;
@@ -283,7 +286,7 @@ namespace Spork.SpaceStage
         public int beaten;
 
         /// (What it is of yours, how long it flies, and whom it follows.)
-        class Bolt { public Vector3 at, way; public float age, power, life = 1.6f; public OtherShip from, to; public bool yours; public Color c; public Fitting kind; }
+        class Bolt { public Vector3 at, way; public float age, power, life = 1.6f; public OtherShip from, to; public bool yours, town; public Color c; public Fitting kind; }
         /// Which of your ship's weapons is in use (see Harbor.Guns).
         public int gun;
         readonly float[] rests = new float[4];
@@ -321,7 +324,7 @@ namespace Spork.SpaceStage
             ships.Clear();
             bolts.Clear();
             bits.Clear();
-            (fighting, against, waves, wave, target, nextIn, helpIn, hailIn, lurks, own, lost, wait) = (false, null, 0, 0, null, -1f, -1f, -1f, null, false, 0f, 0f);
+            (fighting, against, waves, wave, target, nextIn, helpIn, hailIn, lurks, own, lost, wait, raid) = (false, null, 0, 0, null, -1f, -1f, -1f, null, false, 0f, 0f, null);
         }
         static void Forget(OtherShip s) { Spork.Cell.CellAssets.Kill(s.body.gameObject); if (s.crew != null) Spork.Cell.CellAssets.Kill(s.crew.gameObject); }
 
@@ -344,8 +347,8 @@ namespace Spork.SpaceStage
             }
             bool wished = game.space.wishes.Exists(w => w.kind == Wish.Kind.Band && !w.done && w.star == star.id);
             var band = game.peoples.all.FindAll(p => p.temper == Temper.Pirates && (wished || game.space.Foe(p)));
-            // (They lie in wait only once you know what pirates are, and not too often.)
-            if (star.id != 0 && band.Count > 0 && (wished || game.space.bands > 0 && game.space.raidIn <= 0f && dice.Next(100) < 30)) Lurk(band[dice.Next(band.Count)], wished ? 4f : 9f, 1);
+            // (They lie in wait only once you know what pirates are, not too often, and not where others are at work already.)
+            if (star.id != 0 && !(game.raids.On && game.raids.Star == star) && band.Count > 0 && (wished || game.space.bands > 0 && game.space.raidIn <= 0f && dice.Next(100) < 30)) Lurk(band[dice.Next(band.Count)], wished ? 4f : 9f, 1);
         }
 
         void Patrol(People p, int many)
@@ -378,17 +381,78 @@ namespace Spork.SpaceStage
                 s.Go(OtherShip.Do.Fight, R(6f, 10f));
                 ships.Add(s);
             }
-            helpIn = Friend() != null ? 7f : -1f;
+            helpIn = Friend(game.system.star, against) != null ? 7f : -1f;
             game.hud.events.Add($"<b>Pirates!</b> {(many == 1 ? "One ship" : many + " ships")} of {p.Those}. Hold the <b>left mouse button</b> to shoot.", 10f, true);
         }
 
-        /// A friend near enough to send help (null: nobody).
-        People Friend()
+        // ---------- A raid on your town (see Raids) ----------
+
+        /// The world with the town they are after (null: no raid here).
+        public PlanetPlan raid;
+        readonly float[] gunRests = new float[Raids.MostGuns];
+        /// Where the town lies on its globe, seen from the sun: on the bright side.
+        Vector3 SpotWay { get { var sun = -raid.at.normalized; return (sun * 0.8f + Vector3.Cross(sun, Vector3.up).normalized * 0.4f + Vector3.up * 0.34f).normalized; } }
+        public Vector3 Spot => raid.at + SpotWay * raid.radius;
+        /// This one is after the town, not after you. (You draw them off it: half of them when you come near, and each one you hit.)
+        public bool Goes(OtherShip s)
         {
-            var star = game.system.star;
+            if (raid == null || !s.foe || s.duel || s.who != against) return false;
+            float far = (s.at - game.flight.at).magnitude;
+            return far > 2400f || !s.roused && !(far < 1300f && ships.IndexOf(s) % 2 == 0);
+        }
+        public int AtTown { get { int n = 0; foreach (var s in ships) if (s.There && Goes(s)) n++; return n; } }
+
+        /// They are here: so many ships over the town.
+        public void Raid(People p, int many, PlanetPlan town)
+        {
+            (raid, fighting, against, lost, waves, nextIn) = (town, true, p, 0f, 0, -1f);
+            for (int i = 0; i < many; i++)
+            {
+                var at = town.at + (SpotWay + Any() * 0.35f).normalized * (town.radius + R(500f, 700f));
+                var s = new OtherShip(this, p, at, Vector3.Cross(SpotWay, Any()).normalized, true) { foe = true };
+                s.Go(OtherShip.Do.Fight, R(6f, 10f));
+                ships.Add(s);
+            }
+            helpIn = Friend(game.system.star, p) != null ? 7f : -1f;
+        }
+
+        /// They have what they wanted, and go.
+        public void Leave()
+        {
+            foreach (var s in ships) if (s.foe && s.who == against || s.helper) { s.foe = false; s.Go(OtherShip.Do.Away, 16f); }
+            if (raid != null) (fighting, against, helpIn) = (false, null, -1f);
+            raid = null;
+        }
+
+        /// The guns down there shoot at whoever is nearest.
+        void TownGuns(float dt)
+        {
+            var c = raid != null && fighting && !Holds ? game.worlds.Of(raid) : null;
+            if (c == null) return;
+            var way = SpotWay;
+            var side = Vector3.Cross(way, Vector3.up).normalized;
+            for (int i = 0; i < Mathf.Min(c.guns, gunRests.Length); i++)
+            {
+                if ((gunRests[i] -= dt) > 0f) continue;
+                var from = Spot + way * 7f + side * (i - 1) * 16f;
+                OtherShip best = null;
+                float least = 1000f;
+                // (Only what is over the edge of the world.)
+                foreach (var s in ships) { var d = s.at - from; if (s.foe && s.There && d.magnitude < least && Vector3.Angle(d, way) < 80f) (least, best) = (d.magnitude, s); }
+                if (best == null) continue;
+                gunRests[i] = R(1.3f, 1.9f);
+                var to = best.at + best.Velocity * (least / OtherShip.BoltSpeed) - from;
+                bolts.Add(new Bolt { at = from, way = to.normalized * OtherShip.BoltSpeed, town = true, power = 1.3f, c = new Color(0.35f, 1f, 0.55f) });
+                Puff(from, way * 6f, 7f, new Color(0.35f, 1f, 0.55f), 0.3f);
+            }
+        }
+
+        /// A friend near enough to that star to send help (null: nobody).
+        public People Friend(Star star, People not)
+        {
             foreach (var p in game.peoples.all)
             {
-                if (game.space.Mood(p) < SpaceSave.Friend || game.space.Foe(p) || p == against) continue;
+                if (game.space.Mood(p) < SpaceSave.Friend || game.space.Foe(p) || p == not) continue;
                 var s = game.peoples.Nearest(p, star);
                 if (s != null && (s.at - star.at).magnitude < 20f) return p;
             }
@@ -458,6 +522,8 @@ namespace Spork.SpaceStage
         /// Whom this one is after: where, how it moves, and whether there is anybody.
         public (Vector3 at, Vector3 way, bool there) Prey(OtherShip s)
         {
+            // (Over the houses, not into them.)
+            if (Goes(s)) return (Spot + SpotWay * (130f + s.size), Vector3.zero, true);
             if (s.foe && !s.duel)
             {
                 // (Some of them turn on whoever helps you.)
@@ -560,15 +626,22 @@ namespace Spork.SpaceStage
                 b.at += b.way * dt;
                 b.age += dt;
                 bool gone = b.age > b.life;
-                foreach (var y in game.system.bodies) gone |= (b.at - y.at).sqrMagnitude < y.radius * y.radius;
+                foreach (var y in game.system.bodies)
+                {
+                    if ((b.at - y.at).sqrMagnitude >= y.radius * y.radius) continue;
+                    gone = true;
+                    // Where it hits the town it flares up.
+                    if (raid != null && y.plan == raid && b.from != null && b.from.foe) { Puff(b.at, Vector3.zero, 13f, new Color(1f, 0.55f, 0.2f), 0.7f); Puff(b.at, Vector3.zero, 20f, new Color(1f, 0.4f, 0.15f) * 0.8f, 0.6f, 1); }
+                }
                 foreach (var s in ships)
                 {
                     if (gone) break;
-                    if (!s.There || s == b.from || b.from != null && !(s.helper && b.from.foe || s.foe && b.from.helper)) continue;
+                    if (!s.There || s == b.from || b.town && !s.foe || b.from != null && !(s.helper && b.from.foe || s.foe && b.from.helper)) continue;
                     if (Off(from, b.at, s.at) > s.size + (b.yours && s.foe ? 5f : 0f)) continue;
                     gone = true;
                     Spark(b.at, b.c);
                     if (b.yours && !s.foe) { Struck(s); continue; }
+                    s.roused |= !b.town;
                     if (b.kind == Fitting.Net && b.yours) { s.caught = Harbor.Net(game.space); s.hit = 1f; Puff(s.at, Vector3.zero, s.size * 3f, b.c * 0.8f, 0.6f, 1); continue; }
                     if (b.kind == Fitting.Seeker && b.yours) { Puff(b.at, Vector3.zero, 16f, b.c, 0.4f); Puff(b.at, Vector3.zero, 26f, b.c * 0.8f, 0.5f, 1); }
                     // (In a duel one stops in time.)
@@ -609,10 +682,10 @@ namespace Spork.SpaceStage
         /// One of theirs is beaten.
         void Beat(OtherShip s)
         {
-            beaten++;
-            if (s.who.temper != Temper.Pirates) return;
-            game.space.shells += ShipShells;
+            Pay(s.who);
         }
+        /// One ship less of theirs, wherever it was shot down.
+        public void Pay(People p) { beaten++; if (p.temper == Temper.Pirates) game.space.shells += ShipShells; }
 
         void Won(OtherShip s)
         {
@@ -634,19 +707,12 @@ namespace Spork.SpaceStage
         void Over()
         {
             var p = against;
-            (fighting, against) = (false, null);
+            bool raided = raid != null;
+            (fighting, against, raid) = (false, null, null);
             foreach (var s in ships) if (s.helper && s.There) s.Go(OtherShip.Do.Away, 16f);
-            if (p.temper != Temper.Pirates)
-            {
-                game.space.With(p).mood = SpaceSave.Wronged + 5f;
-                game.hud.events.Add($"{p.Big} let you be. Say sorry to them one day.", 9f);
-                return;
-            }
-            int shells = BandShells + game.space.bands * 25;
-            game.space.bands++;
-            game.space.shells += shells;
-            game.space.raidIn = Quiet;
-            game.hud.events.Add($"The band is beaten.  +{shells} shells", 9f);
+            bool pirates = Reward(p);
+            if (raided) game.raids.Won();
+            if (!pirates) return;
             foreach (var w in game.space.wishes) if (w.kind == Wish.Kind.Band && w.star == game.system.star.id && !w.done) { w.done = true; game.hud.events.Add($"{game.peoples.all[w.people].Big} will be glad. Tell them.", 9f); }
             if (own && p == here)
             {
@@ -658,6 +724,24 @@ namespace Spork.SpaceStage
             }
             game.hud.Banded();
             game.Keep();
+        }
+
+        /// What a beaten band brings (and those you had wronged are quits with you). True: they were pirates.
+        public bool Reward(People p)
+        {
+            if (p.temper != Temper.Pirates)
+            {
+                game.space.With(p).mood = SpaceSave.Wronged + 5f;
+                game.hud.events.Add($"{p.Big} let you be. Say sorry to them one day.", 9f);
+                return false;
+            }
+            int shells = BandShells + game.space.bands * 25;
+            game.space.bands++;
+            game.space.shells += shells;
+            game.space.raidIn = Quiet;
+            game.hud.events.Add($"The band is beaten.  +{shells} shells", 9f);
+            game.hud.Banded();
+            return true;
         }
 
         /// Your ship can't go on.
@@ -675,6 +759,8 @@ namespace Spork.SpaceStage
             tow += dt;
             if (was < 1.4f && tow >= 1.4f)
             {
+                // (Then nobody holds them back any more.)
+                if (raid != null) game.raids.Lost();
                 // To the nearest place where you are welcome.
                 var from = game.system.star;
                 Star to = game.stars.all[0];
@@ -718,6 +804,7 @@ namespace Spork.SpaceStage
             if (!Holds) Plans(dt);
             if (quiet > 4.5f) game.shield = Mathf.Min(1f, game.shield + 0.14f * dt);
             Fire(dt);
+            TownGuns(dt);
             foreach (var s in ships) s.Step(dt);
             StepBolts(dt);
             foreach (var b in bits) { b.age += dt; b.at += b.way * dt; if (b.kind != 2) b.way *= Mathf.Exp(-1.3f * dt); }
@@ -736,7 +823,7 @@ namespace Spork.SpaceStage
                 var s_ = Next(s => s.who == here && s.doing == OtherShip.Do.Round);
                 s_?.Go(OtherShip.Do.Come, 60f);
             }
-            if (helpIn > 0f && fighting && (helpIn -= dt) <= 0f && Friend() is People p)
+            if (helpIn > 0f && fighting && (helpIn -= dt) <= 0f && Friend(game.system.star, against) is People p)
             {
                 var f = game.flight;
                 for (int i = 0; i < 2; i++)
@@ -770,6 +857,8 @@ namespace Spork.SpaceStage
             }
             if (!fighting) return;
             if (Foes == 0) { if (waves > 0) { nextIn = 5f; fighting = false; game.hud.events.Add("More of them are coming.", 5f, true); } else Over(); return; }
+            // (A town they don't give up.)
+            if (raid != null) return;
             // Far enough away they give it up.
             var next = Next(s => s.foe);
             lost = (next.at - game.flight.at).magnitude > 3000f ? lost + dt : 0f;
@@ -867,6 +956,17 @@ namespace Spork.SpaceStage
             // Your shield, for a moment, where it was hit. (Not over your own eyes.)
             if (shine > 0f && !game.view.Inside && game.shield > 0f) glow.Bubble(Vector3.zero, game.view.len * 0.62f, new Color(0.3f, 0.65f, 1f) * (shine * 0.32f));
             game.worlds.Draw(glow);
+            if (raid != null)
+            {
+                // The town they are after: its lights, and a red ring that goes out from it.
+                var way = SpotWay;
+                var p = Spot + way * 3f - here_;
+                var side = Vector3.Cross(way, Vector3.up).normalized;
+                float k = Mathf.Repeat(clock * 0.6f, 1f), thin = Mathf.Max(1.2f, (p - eye).magnitude * 0.0016f);
+                glow.Ring(p, way, 44f + 110f * k, thin * 1.5f, new Color(1f, 0.3f, 0.2f) * 1.6f * (1f - k), 60);
+                glow.Ring(p, way, 44f, thin * 1.2f, new Color(1f, 0.42f, 0.3f), 60);
+                for (int i = 0; i < 24; i++) { float a = i * 2.4f, r = 7.6f * Mathf.Sqrt(i); glow.Orb(p + (side * Mathf.Cos(a) + Vector3.Cross(way, side) * Mathf.Sin(a)) * r, 5.5f, new Color(1f, 0.78f, 0.42f) * 1.3f); }
+            }
             // A mark round the one your shots go to.
             if (target != null && fighting) { var p = target.at - here_; glow.Ring(p, (p - eye).normalized, target.size * 1.7f, Mathf.Max(0.25f, (p - eye).magnitude * 0.0016f), new Color(0.5f, 0.85f, 1f), 36); }
             glow.Done();

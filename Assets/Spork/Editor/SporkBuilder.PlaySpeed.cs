@@ -188,7 +188,7 @@ namespace Spork.EditorTools
             var c = g.worlds.Of(p);
             if (first)
             {
-                Debug.Log($"[Spork] play: zone {z}: {new[] { "landing to wake", "the long rain on", "new land on", "a town on", "walking in the town on" }[z - WakesFrom]} {p.About}");
+                Debug.Log($"[Spork] play: zone {z}: {new[] { "landing to wake", "the long rain on", "new land on", "a town on", "walking in the town, with six pirates over it, on" }[z - WakesFrom]} {p.About}");
                 g.space.shells = 9000f;
                 if (z == WakesFrom)
                 {
@@ -204,7 +204,7 @@ namespace Spork.EditorTools
                 }
                 else if (z == WakesFrom + 2) { c.doing = 3; (c.water, c.life) = (1f, 0.999f); }
                 else if (z == WakesFrom + 3) { (c.houses, c.grows, c.town) = (30, 40f, new Vector2(0f, -90f)); g.worlds.Apply(p); g.visit.Renew(); }
-                else { var at = new Vector3(0f, 0f, -70f); at.y = g.visit.site.HeightAt(at.x, at.z); g.visit.player.transform.position = at; }
+                else { var at = new Vector3(0f, 0f, -70f); at.y = g.visit.site.HeightAt(at.x, at.z); g.visit.player.transform.position = at; g.raids.Begin(c, g.peoples.all.Find(q => q.temper == Spork.SpaceStage.Temper.Pirates), 6); (c.guns, g.space.raid.left) = (3, 0.1f); }
             }
             if (z != WakesFrom && z != WakesFrom + 3 && g.visit != null) g.visit.cam.yaw += Time.deltaTime * 30f;
         }

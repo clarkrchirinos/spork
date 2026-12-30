@@ -65,6 +65,9 @@ namespace Spork.UI
         public Vector2 Size => root.rect.size;
         bool Typing => names.Exists(n => n.isFocused);
         public static Vector2 Flat(Vector3 p) => new Vector2(p.x, p.z);
+        RectTransform alarm;
+        /// The star with the town they are after (null: no raid).
+        public Star Raided => game.raids.Star;
         /// Where a star is in the picture, from its middle.
         public Vector2 Spot(Star s) => (Flat(s.at) - middle) / high * Size.y;
         public float Far(Star s) => (s.at - game.system.star.at).magnitude;
@@ -102,6 +105,15 @@ namespace Spork.UI
             hand.anchorMin = hand.anchorMax = Mid;
             hand.sizeDelta = Vector2.one * 24f;
             hand.localRotation = Quaternion.Euler(0f, 0f, 180f);
+
+            // A town that is raided: a red pointer that beats.
+            var al = UiKit.Box(root, "raided", new Color(1f, 0.32f, 0.24f), Pictures.Pointer);
+            al.type = Image.Type.Simple;
+            al.raycastTarget = false;
+            alarm = al.rectTransform;
+            alarm.anchorMin = alarm.anchorMax = Mid;
+            alarm.sizeDelta = Vector2.one * 34f;
+            alarm.localRotation = Quaternion.Euler(0f, 0f, 180f);
 
             Text Words(Transform on, int size, TextAnchor to, FontStyle how = FontStyle.Normal) { var t = UiKit.Label(on, "", size, UiKit.Ink, to, how); t.raycastTarget = false; return t; }
             var head = Words(root, 34, TextAnchor.UpperLeft, FontStyle.Bold);
@@ -189,7 +201,9 @@ namespace Spork.UI
             (wantMiddle, wantHigh) = (Flat(here.at), 96f);
             (over, down) = (null, false);
             canvas.enabled = true;
-            Choose(game.Course ?? here);
+            // (A raid comes first: that star, or the next one on the way to it.)
+            var raid = Raided;
+            Choose(game.Course ?? (raid != null && raid != here ? InReach(raid) ? raid : stars.NextOn(here, raid, game.space.Reach) : null) ?? here);
             note.text = $"Your engine reaches {game.space.Reach:0.#} light years.   You have been to {(game.space.stars.Count == 1 ? "one star" : game.space.stars.Count + " stars")}.";
             Step(0f);
         }
@@ -248,8 +262,11 @@ namespace Spork.UI
             }
             var who = Folk(s) >= 5 ? null : Folk(s) == 0 ? null : game.peoples.Of(s);
             string w = Folk(s) == 5 ? "Somebody lives here. Nobody knows who." : who == null ? "" : $"<b>{who.Big}</b> live here: {(game.space.Foe(who) && who.temper != Temper.Pirates ? "angry with you" : game.space.Mood(who) >= SpaceSave.Friend ? "your friends" : who.temper == Temper.Pirates && !game.space.Foe(who) ? "no longer pirates" : People.Word(who.temper))}" + (game.space.With(who).met ? $"\nThey make {Trade.Name(who.makes)}, and want {Trade.Name(who.wants)}." : "");
+            bool raided = s == Raided;
+            if (raided) w = $"<b>{game.raids.Name}</b> is raided by {game.raids.Who.Those}: " + (game.raids.There ? "they are there." : $"there in {SpaceHud.Clock(game.raids.Now.left)}.");
             if (folk.text != w) folk.text = w;
             folk.color = Folk(s) == 5 || who == null ? new Color(0.78f, 0.84f, 0.95f) : Color.Lerp(People.Light(Folk(s) == 6 ? Temper.Friendly : Folk(s) == 4 ? Temper.Pirates : (Temper)(Folk(s) - 1)), Color.white, 0.45f);
+            if (raided) folk.color = new Color(1f, 0.62f, 0.54f);
             float more = w == "" ? 0f : w.Contains("\n") ? 52f : 30f;
             float tall = 96f + n * 66f + 88f + more;
             folk.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(24f, 82f), new Vector2(-16f, 82f + more));
@@ -320,7 +337,22 @@ namespace Spork.UI
             }
             if (over != null) Name(over, true);
             if (chosen != null && chosen != over) Name(chosen, true);
-            if (high < 125f) foreach (var s in stars.all) if (s != over && s != chosen && (s == game.system.star || InReach(s))) Name(s, false);
+            var raid = Raided;
+            if (alarm.gameObject.activeSelf != (raid != null)) alarm.gameObject.SetActive(raid != null);
+            if (raid != null)
+            {
+                if (raid != over && raid != chosen) Name(raid, true);
+                float beat = Mathf.Sin(Time.unscaledTime * 5f);
+                // (Out of the picture, it points there from the edge.)
+                var at = Spot(raid);
+                var most = Size * 0.5f - new Vector2(60f, 90f);
+                var edge = new Vector2(Mathf.Clamp(at.x, -most.x, most.x), Mathf.Clamp(at.y, -most.y, most.y));
+                bool far = (at - edge).sqrMagnitude > 1f;
+                alarm.localRotation = Quaternion.Euler(0f, 0f, far ? Vector2.SignedAngle(Vector2.up, at - edge) : 180f);
+                alarm.anchoredPosition = far ? edge + (at - edge).normalized * 3f * beat : at + Vector2.up * ((raid == chosen ? 58f : 32f) + 3f * beat);
+                alarm.localScale = Vector3.one * (1f + 0.12f * beat);
+            }
+            if (high < 125f) foreach (var s in stars.all) if (s != over && s != chosen && s != raid && (s == game.system.star || InReach(s))) Name(s, false);
             for (int i = n; i < labels.Count; i++) if (labels[i].gameObject.activeSelf) labels[i].gameObject.SetActive(false);
             if (chosen != null) hand.anchoredPosition = Spot(chosen) + Vector2.up * (28f + 3f * Mathf.Sin(Time.unscaledTime * 3.5f));
         }

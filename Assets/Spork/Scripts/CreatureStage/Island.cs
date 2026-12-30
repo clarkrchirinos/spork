@@ -10,7 +10,7 @@ namespace Spork.CreatureStage
     /// forest in the middle and east, orange hills in the north and west), cliffs in the hills, a lake in the forest, and
     /// the sea all round. Trees and rocks stand on it. It also keeps creatures on the ground, out of deep water, off
     /// cliffs they can't climb and out of tree trunks and rocks.
-    public partial class Island : MonoBehaviour
+    public partial class Island : MonoBehaviour, IGround
     {
         /// The island's size: the coast is about this far from the middle (it wobbles in and out).
         public const float CoastRadius = 225f, SeaY = 0f, Extent = 270f;
@@ -837,6 +837,8 @@ namespace Spork.CreatureStage
             }
             return p;
         }
+
+        float IGround.HeightAt(float x, float z) => Height(x, z);
 
         /// Is something (a tree, a rock) between a and b? For the camera.
         public bool Blocked(Vector3 p, float radius)

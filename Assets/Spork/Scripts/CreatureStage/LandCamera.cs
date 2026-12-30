@@ -9,6 +9,9 @@ namespace Spork.CreatureStage
         public Camera Cam { get; private set; }
         public Transform target;
         public Island island;
+        /// Another ground than the island (see LandPlayer).
+        public IGround ground;
+        float HeightAt(float x, float z) => ground != null ? ground.HeightAt(x, z) : Island.Height(x, z);
         bool following = true;
         /// (While something else moves the camera it has its usual width.)
         public bool follow { get => following; set { following = value; if (!value && Cam != null && width > 0f) Cam.fieldOfView = width; } }
@@ -58,8 +61,9 @@ namespace Spork.CreatureStage
             var focus = Focus;
             float back = creatureSize * distance + 1.2f;
             var p = focus - Look * Vector3.forward * back;
-            if (island == null) return p;
-            p.y = Mathf.Max(p.y, Island.Height(p.x, p.z) + 0.6f);
+            IGround land = ground ?? island;
+            if (ground == null && island == null) return p;
+            p.y = Mathf.Max(p.y, HeightAt(p.x, p.z) + 0.6f);
             // Come in toward the creature until nothing solid is between them.
             var last = focus;
             bool clear = false;
@@ -67,11 +71,11 @@ namespace Spork.CreatureStage
             for (int i = 1; i <= steps; i++)
             {
                 var q = Vector3.Lerp(focus, p, i / (float)steps);
-                bool blocked = island.Blocked(q, CamRadius);
+                bool blocked = land.Blocked(q, CamRadius);
                 if (blocked && clear) { p = last; break; }
                 if (!blocked) { clear = true; last = q; }
             }
-            p.y = Mathf.Max(p.y, Island.Height(p.x, p.z) + 0.4f);
+            p.y = Mathf.Max(p.y, HeightAt(p.x, p.z) + 0.4f);
             return p;
         }
 
@@ -93,7 +97,7 @@ namespace Spork.CreatureStage
             if (!follow || Cam == null || target == null) return;
             Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, width + RushWidth * rush, 1f - Mathf.Exp(-5f * dt));
             var to = Wanted();
-            to.y = Mathf.Max(to.y - dip, Mathf.Min(to.y, Island.Height(to.x, to.z) + 0.4f));
+            to.y = Mathf.Max(to.y - dip, Mathf.Min(to.y, HeightAt(to.x, to.z) + 0.4f));
             dip *= Mathf.Exp(-7f * dt);
             Cam.transform.position = Vector3.Lerp(Cam.transform.position, to, 1f - Mathf.Exp(-Catch * dt));
             Cam.transform.rotation = Quaternion.Slerp(Cam.transform.rotation, Quaternion.LookRotation(Focus - Cam.transform.position, Vector3.up), 1f - Mathf.Exp(-Catch * 1.5f * dt));

@@ -16,6 +16,10 @@ namespace Spork.CreatureStage
         public CreatureDesign design;
         public LandCamera cam;
         public Island island;
+        /// Another ground than the island (a planet in the space stage), and how hard it pulls. In all other stages: none, and 1.
+        public IGround ground;
+        public float pull = 1f;
+        float HeightAt(float x, float z) => ground != null ? ground.HeightAt(x, z) : Island.Height(x, z);
 
         /// The controls this step: read in ReadInput, or set by the checks.
         public Vector2 move;
@@ -67,14 +71,14 @@ namespace Spork.CreatureStage
         public float MaxSpeed => stats.speed * Mathf.Lerp(1f, 1.3f, power - 1f);
         /// The take-off speed of a jump (stats.jump is the height-ish number from the legs and feet).
         public float JumpSpeed => stats.jump * Mathf.Lerp(1f, 1.15f, power - 1f);
-        public float GroundY => Island.Height(transform.position.x, transform.position.z);
+        public float GroundY => HeightAt(transform.position.x, transform.position.z);
 
         public void Apply(CreatureDesign d)
         {
             design = d;
             if (body == null) body = GetComponent<CreatureBody>();
             body.Build(d);
-            body.groundAt = p => Island.Height(p.x, p.z);
+            body.groundAt = p => HeightAt(p.x, p.z);
             stats = CreatureStats.From(d);
             transform.localScale = Vector3.one * size;
             FitCamera();
@@ -194,7 +198,7 @@ namespace Spork.CreatureStage
             else
             {
                 if (jumpPressed && stats.flap > 0f && !flapped && vy < 1f) { vy = FlapSpeed; flapped = true; }
-                vy -= Gravity * dt;
+                vy -= Gravity * pull * dt;
                 gliding = stats.CanGlide && jumpHeld && vy < 0f;
                 if (gliding) vy = Mathf.Max(vy, -GlideSink / stats.glide);
             }
@@ -203,11 +207,11 @@ namespace Spork.CreatureStage
             var from = transform.position;
             var to2 = from + velocity * dt;
             to2.y = from.y + vy * dt;
-            var pos = island != null ? island.Move(from, to2, Radius * 0.6f, !grounded) : to2;
+            var pos = ground != null ? ground.Move(from, to2, Radius * 0.6f, !grounded) : island != null ? island.Move(from, to2, Radius * 0.6f, !grounded) : to2;
             // Bumping takes the speed out of that direction.
             var blocked = new Vector3(to2.x - pos.x, 0f, to2.z - pos.z);
             if (blocked.sqrMagnitude > 1e-6f) velocity -= Vector3.Project(velocity, blocked.normalized);
-            float g = Island.Height(pos.x, pos.z);
+            float g = HeightAt(pos.x, pos.z);
             if (grounded)
             {
                 // Walking off a ledge: if the ground drops away fast, start falling instead of sticking to it.

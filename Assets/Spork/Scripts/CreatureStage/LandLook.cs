@@ -195,7 +195,8 @@ namespace Spork.CreatureStage
         /// What you see from close by: leaves on the trees, stones, plants, and low grass between the long blades.
         void CloseBy(Island island)
         {
-            leaves = Leaves.On(island);
+            // (A planet in the space stage has no trees of this kind.)
+            if (island != null) leaves = Leaves.On(island);
             var go = new GameObject("stones and plants");
             go.transform.SetParent(transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = Bits();

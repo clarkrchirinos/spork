@@ -38,6 +38,9 @@ namespace Spork.EditorTools
         /// How it ends, with the great ship: -speedEnding.
         const string Ending = "spork.playspeed.ending";
         static bool ending;
+        /// The space stage: over the ground of every planet, racing between them, and in the cockpit: -speedSpace.
+        const string Space = "Spork.PlaySpeed.Space";
+        static bool space;
         static readonly bool watch = System.Environment.GetCommandLineArgs().Contains("-speedScripts");
         static int zone;
         static double loadBegan, slowest;
@@ -79,9 +82,11 @@ namespace Spork.EditorTools
                 ending = SessionState.GetBool(Ending, false);
                 modern = opening || ending || SessionState.GetBool(Modern, false);
                 if (modern) scenes = new[] { "MainMenu", "ModernWarStage" };
+                space = SessionState.GetBool(Space, false);
+                if (space) scenes = new[] { "MainMenu", "SpaceStage" };
                 if (cell) scenes = new[] { "MainMenu", "CellStage", "FishStage", "CreatureStage", "TribeStage" };
                 if (own) scenes = new[] { "MainMenu", "CreatureStage", "FishStage", "WarStage" };
-                if (own || cell || modern)
+                if (own || cell || modern || space)
                 {
                     var some = new List<Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle>();
                     Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetAvailable(some);
@@ -110,6 +115,7 @@ namespace Spork.EditorTools
             SessionState.SetBool(Modern, args.Contains("-speedModern"));
             SessionState.SetBool(Opening, args.Contains("-speedOpening"));
             SessionState.SetBool(Ending, args.Contains("-speedEnding"));
+            SessionState.SetBool(Space, args.Contains("-speedSpace"));
             if (i >= 0) System.IO.File.Copy(args[i + 1], "Logs/test-save/speed-" + SaveGame.FileName, true);
             EditorSceneManager.OpenScene(PlayFromMenu.MenuScene, OpenSceneMode.Single);
             EditorSceneManager.playModeStartScene = null;
@@ -131,7 +137,7 @@ namespace Spork.EditorTools
                 EditorApplication.Exit(0);
                 return;
             }
-            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : ending ? 46f : 42f }[at] : 7f;
+            Long = own ? new[] { 1f, 22f, 8f, 8f }[at] : cell ? new[] { 1f, ZoneTime * Zones.All.Length, 1f, 1f, 1f }[at] : modern ? new[] { 1f, opening ? 58f : ending ? 46f : 42f }[at] : space ? new[] { 1f, SpacePart * 9f }[at] : 7f;
             if (own && scenes[at] is "CreatureStage" or "FishStage")
             {
                 // (As Continue does it.)
@@ -154,6 +160,7 @@ namespace Spork.EditorTools
                 StageHandoff.StoreWar(d, true);
             }
             if (scenes[at] == "ModernWarStage") { Spork.ModernWarStage.ModernWarGame.full = !opening && !ending; Spork.ModernWarStage.ModernWarGame.tells = ending ? false : (bool?)null; StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true); }
+            if (scenes[at] == "SpaceStage") StageHandoff.StoreSpace(WarStageGame.OnItsOwn(1), true);
             slowest = 0;
             // (Out of the pool the way a player goes: that is prepared, and has a fade.)
             if (cell && scenes[at] == "FishStage") Object.FindAnyObjectByType<CellStageGame>().SkipToFish();
@@ -168,6 +175,34 @@ namespace Spork.EditorTools
         static readonly float ZoneTime = System.Environment.GetCommandLineArgs().Contains("-speedLoad") ? 0.7f : 9f;
 
         static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
+
+        const float SpacePart = 4.5f;
+        /// Close over the ground of one planet after the other, then racing, then in the cockpit; each part is told by itself.
+        static void FlySpace(double now)
+        {
+            var g = Object.FindAnyObjectByType<Spork.SpaceStage.SpaceStageGame>();
+            if (g == null || g.view == null) return;
+            var all = g.system.star.planets;
+            int z = Mathf.Min((int)((now - began) / SpacePart), 8);
+            var f = g.flight;
+            if (z != zone)
+            {
+                if (zone >= 0) Report();
+                frames.Clear();
+                zone = z;
+                g.hud.lessons.End();
+                Debug.Log($"[Spork] play: zone {z}: " + (z < all.Count ? all[z].name + ", " + all[z].About : z == all.Count ? "racing" : z == all.Count + 1 ? "in the cockpit" : "a planet that fills the window"));
+                var p = all[z < all.Count ? z : 0];
+                var up = (-p.at.normalized + Vector3.up * 0.6f).normalized;
+                f.at = p.at + up * (p.radius * (z == 8 ? 2.1f : 1f) + 45f);
+                f.turn = z < all.Count || z == 8 ? Quaternion.LookRotation(p.at - f.at + Vector3.Cross(up, Vector3.right).normalized * (z == 8 ? 0f : p.radius * 1.2f), up) : Quaternion.LookRotation(up);
+                g.view.wantInside = z >= 7;
+                g.view.Snap();
+            }
+            // (The keys are read every frame, so it is pushed instead.)
+            if (z == 6) (f.boosting, f.speed) = (1f, Spork.SpaceStage.ShipFlight.Fastest);
+            if (z == 8) f.throttle = 0f;
+        }
 
         /// Swims round the pool, in one zone after the other, with a cell that has a bit of everything.
         static void Swim(double now)
@@ -298,6 +333,7 @@ namespace Spork.EditorTools
                 loadBegan = 0;
             }
             if (cell && scenes[at] == "CellStage" && frame > startFrame + 5) Swim(now);
+            if (space && scenes[at] == "SpaceStage" && frame > startFrame + 5) FlySpace(now);
             if (modern && scenes[at] == "ModernWarStage" && frame > startFrame + 5) Sail(now);
             var cam = Camera.main;
             double draw = 0;

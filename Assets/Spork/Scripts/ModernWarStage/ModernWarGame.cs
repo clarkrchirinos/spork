@@ -255,6 +255,8 @@ namespace Spork.ModernWarStage
             typed += char.ToLowerInvariant(ch);
             if (typed.Length > 16) typed = typed.Substring(typed.Length - 16);
             if (typed.EndsWith(LiftCode)) { typed = ""; LiftOff(true); }
+            // (Only to look at. Your own game is saved first, and goes on from there; what is only played for a try comes along, too.)
+            else if (typed.EndsWith(SpaceStage.SpaceStageGame.Code)) { typed = ""; Save(); Gather(); StageHandoff.StoreSpace(data, true); MainMenu.Load(StageHandoff.SpaceScene); }
         }
 
         // ---------- The opening ----------

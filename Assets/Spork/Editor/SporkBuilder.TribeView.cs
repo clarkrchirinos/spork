@@ -254,7 +254,7 @@ namespace Spork.EditorTools
             Directory.CreateDirectory(outDir);
             var game = OpenTribeStage();
             var scenes = EditorBuildSettings.scenes;
-            Expect("the tribe stage is in the build, right after the creature stage", scenes.Length == 7 && scenes[5].path == WarScenePath && scenes[6].path == ModernScenePath && scenes[3].path == CreatureScenePath && scenes[4].path == TribeScenePath && scenes[4].enabled);
+            Expect("the tribe stage is in the build, right after the creature stage", scenes.Length == 8 && scenes[5].path == WarScenePath && scenes[6].path == ModernScenePath && scenes[7].path == SpaceScenePath && scenes[3].path == CreatureScenePath && scenes[4].path == TribeScenePath && scenes[4].enabled);
             var view = game.view;
             var orders = game.orders;
             var cam = view.Cam;

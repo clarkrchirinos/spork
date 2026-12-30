@@ -285,6 +285,15 @@ namespace Spork.TribeStage
             MainMenu.Load(StageHandoff.ModernScene);
         }
 
+        /// The space stage, only to look at.
+        void ToSpace()
+        {
+            var s = Everything();
+            s.war = WarStage.WarSave.Of(home.Chief != null ? home.Chief.body.design : s.creature, home.colour);
+            StageHandoff.StoreSpace(s, true);
+            MainMenu.Load(StageHandoff.SpaceScene);
+        }
+
         /// Continue: carries on from a save.
         public void LoadSave(SaveData s)
         {
@@ -883,6 +892,7 @@ namespace Spork.TribeStage
             }
             if (typed.EndsWith(WarCode)) { typed = ""; ToWar(true); return; }
             if (typed.EndsWith(ModernWarStage.ModernWarGame.Code)) { typed = ""; ToModern(); return; }
+            if (typed.EndsWith(SpaceStage.SpaceStageGame.Code)) { typed = ""; ToSpace(); return; }
             if (typed.EndsWith(ModernWarStage.ModernWarGame.LiftCode)) { typed = ""; ModernWarStage.ModernWarGame.lifts = true; ToModern(); return; }
             if (typed.EndsWith(GiantCode)) { typed = ""; wild.Test(); return; }
             for (int i = 0; i < EndingCodes.Length; i++)

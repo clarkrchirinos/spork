@@ -26,5 +26,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Spork/Scenes/ModernWarStage.unity
     guid: 45bfec20c8924b54db2c95a6f6e28c4a
+  - enabled: 1
+    path: Assets/Spork/Scenes/SpaceStage.unity
+    guid: 73b1769b74f585a468d8d6cf812c0496
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

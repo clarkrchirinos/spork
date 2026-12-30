@@ -101,6 +101,7 @@ namespace Spork.EditorTools
             Stage("tribe", () => OpenTribeStage(), Finish.Kind.Land);
             Stage("war", () => OpenWarStage(), Finish.Kind.Land);
             Stage("modern war", () => OpenModernStage(), Finish.Kind.Land);
+            Stage("space", () => OpenSpaceStage(), Finish.Kind.Space);
             Stage("menu", () => { ReleaseUiInput(); Spork.Gameplay.SaveGame.pathOverride = TestSavePath(true); EditorSceneManager.OpenScene(MenuScenePath, OpenSceneMode.Single); Object.FindAnyObjectByType<Spork.Menu.MainMenu>().Build(); }, Finish.Kind.Space);
             Debug.Log("[Spork] real light: " + (fails == 0 ? "PASSED" : "FAILED (" + fails + ")"));
         }

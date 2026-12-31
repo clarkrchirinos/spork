@@ -1,0 +1,9 @@
+# Odd Breed visual detail
+
+Local request from Cris, December 31, 2026. Owner: Cris. This is an unpublished visual prototype on `feat/cris-visual-detail`. The current coordination board (#12) has no matching graphics ticket. Keep this local until a public issue is assigned and Clark reviews the proposal. Do not edit the ending, the last fight, SpaceStage scripts, SpaceHud, Works.shader, scene assets, ProjectSettings, save code, stage handoff or UI kit.
+
+The pool should feel like looking into sunlit water through a lens. Keep the translucent cells, designer's food and clear playable plane. Use a stronger cool depth gradient under the surface and warm, broken patterns near the sea floor. Respect purple plains, blue woodland and orange hills. Use wind, uneven tree silhouettes, mineral strata, irregular ground cover and local weathering to give those colors scale. Keep small silhouettes readable from above. Preserve the night sky, glowing settlements, player colors and foreground contrast in orbit.
+
+Start from the project's linear HDR sky capture and procedural material library. Use physically motivated direct light, ambient bounce, local illumination, occlusion and surface response. Preserve exposure for UI and cues. Reflect nearby scenery where it is visible, and fall back to the environment where it is absent. Use bounded, distance-aware effects. Offer a lighter graphics setting without changing gameplay simulation or hiding important objects.
+
+Preserve rules, controls, movement speed, camera behavior, design data, saves and audio. Use deterministic visual variation that never consumes simulation random numbers. Verify with repeatable screenshots, play routes, performance measurements at 1920 × 1080 on DarkOak (budget 16.67 ms per frame) and a Windows build. No outside artwork or music.

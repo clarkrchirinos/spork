@@ -185,6 +185,32 @@ namespace Spork.ModernWarStage
             at = was * Matrix4x4.TRS(foot, Quaternion.Euler(0f, turn, 0f), Vector3.one);
             float x = wide * 0.5f, z = deep * 0.5f;
             var m = Vector3.up * high * 0.5f;
+            // Cut the vertical corners and the top lip on solid pieces. Keep the footprint,
+            // roof height and anchor points, and leave thin trim and mapped panels intact.
+            float small = Mathf.Min(wide, Mathf.Min(high, deep));
+            if (small >= 0.18f && laid == null && !lamp && (kind == Craft.Kind.Stone ||
+                kind == Craft.Kind.Wood || kind == Craft.Kind.Iron || kind == Craft.Kind.Painted))
+            {
+                float b = Mathf.Min(small * 0.085f, 0.065f);
+                var rim = new Vector3[]
+                {
+                    new(-x + b, 0f, -z), new(-x, 0f, -z + b), new(-x, 0f, z - b), new(-x + b, 0f, z),
+                    new(x - b, 0f, z), new(x, 0f, z - b), new(x, 0f, -z + b), new(x - b, 0f, -z)
+                };
+                Vector3 Lid(Vector3 p) => new Vector3(p.x - Mathf.Sign(p.x) * b, high, p.z - Mathf.Sign(p.z) * b);
+                var top = new Vector3[8];
+                var rise = Vector3.up * (high - b);
+                for (int i = 0; i < rim.Length; i++)
+                {
+                    Vector3 a = rim[i], next = rim[(i + 1) % rim.Length];
+                    top[i] = Lid(a);
+                    Flat(m, a, a + rise, next + rise, next);
+                    Flat(m, a + rise, top[i], Lid(next), next + rise);
+                }
+                Flat(m, top);
+                at = was;
+                return;
+            }
             Vector3 P(int a, int b, int c) => new Vector3(a * x, b * high, c * z);
             Flat(m, P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1));
             Flat(m, P(-1, 0, -1), P(-1, 1, -1), P(1, 1, -1), P(1, 0, -1));

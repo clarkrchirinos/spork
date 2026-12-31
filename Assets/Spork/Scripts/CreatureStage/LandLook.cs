@@ -18,6 +18,7 @@ namespace Spork.CreatureStage
         public const int MostTreads = 48;
 
         public Puffs puffs;
+        Footprints prints;
         public Transform grass, motes;
         /// The leaves of the trees near you, and stones and plants on the ground (only where Rich was called).
         public Leaves leaves;
@@ -147,6 +148,9 @@ namespace Spork.CreatureStage
             look.puffs = new GameObject("Puffs").AddComponent<Puffs>();
             look.puffs.transform.SetParent(look.transform, false);
             look.puffs.Init(camera);
+            look.prints = new GameObject("Footprints").AddComponent<Footprints>();
+            look.prints.transform.SetParent(look.transform, false);
+            look.prints.Init(look, camera);
             look.grass = look.NewGrass();
             look.motes = Sea.Specks(look.transform, "LandMotes", 260, 30f, 5);
             look.Grade();
@@ -494,7 +498,7 @@ namespace Spork.CreatureStage
             {
                 // (Round your feet, and mostly ahead of you. From high up nobody sees it.)
                 Vector3 eye = cam.transform.position, ahead = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-                bool low = tall > 0.01f && eye.y - ground(eye.x, eye.z) < 14f;
+                bool low = !Menu.GameSettings.SimpleGraphics && tall > 0.01f && eye.y - ground(eye.x, eye.z) < 14f;
                 if (lawn.gameObject.activeSelf != low) lawn.gameObject.SetActive(low);
                 var feet = eye + ahead * (LawnBox * 0.32f);
                 Shader.SetGlobalVector(FeetId, new Vector4(feet.x, feet.z, 0f, 0f));
@@ -516,7 +520,7 @@ namespace Spork.CreatureStage
         static readonly Color Spray = new Color(0.92f, 0.98f, 1f, 0.7f);
 
         /// Somebody is here now: every few steps leaves a little dust, or spray in shallow water. fast: it runs.
-        public void Walk(Object who, Vector3 at, float size, bool fast)
+        public void Walk(Object who, Vector3 at, float size, bool fast, bool firstPerson = false)
         {
             if (!steps.TryGetValue(who, out var was)) { steps[who] = at; return; }
             float gone = new Vector2(at.x - was.x, at.z - was.z).magnitude;
@@ -533,10 +537,21 @@ namespace Spork.CreatureStage
                     puffs.Add(top + side, new Vector3(puffs.R(-1f, 1f), puffs.R(1.4f, 2.6f) * (fast ? 1.2f : 0.8f), puffs.R(-1f, 1f)), 0.55f, 0.05f * size, 0.13f * size, Spray, 7f);
                 return;
             }
+            if (firstPerson) prints?.FirstPerson(at, at - was);
             float bare = 1f - BakedGrass(at.x, at.z);
             float thick = (fast ? 0.42f : 0.2f) * (0.45f + 0.55f * bare);
             for (int i = 0; i < (fast ? 2 : 1); i++)
                 puffs.Add(at + side + Vector3.up * 0.08f, new Vector3(puffs.R(-0.4f, 0.4f), puffs.R(0.25f, 0.7f), puffs.R(-0.4f, 0.4f)), puffs.R(0.6f, 1f), 0.1f * size, (fast ? 0.42f : 0.28f) * size, Dust(at, thick));
+        }
+
+        /// A light, short-lived scattering of soil or spray at a hit.
+        public void Impact(Vector3 at, float radius)
+        {
+            if (puffs == null || cam == null || (at - cam.transform.position).sqrMagnitude > 50f * 50f) return;
+            float y = ground(at.x, at.z), water = Island.WaterY(at.x, at.z);
+            float size = Mathf.Clamp(radius, 0.25f, 1.5f);
+            at.y = Mathf.Max(y, water) + 0.03f;
+            puffs.Burst(at, size * 0.65f, 7, 1.8f + size, 0.48f, 0.14f * size, y < water ? Spray : Dust(at, 0.52f), 6f);
         }
 
         /// It comes down from a jump, this fast.

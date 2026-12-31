@@ -91,6 +91,26 @@ namespace Spork.FishStage
             var s = new Sculpt();
             var rnd = new System.Random((int)kind * 100 + look * 7 + 3);
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            // A low limestone holdfast nests colonies into sloping sand. Purely decorative,
+            // with a separate pattern so the garden layout and the shape seed are unchanged.
+            if (kind == Kind.Branch || kind == Kind.Tubes || kind == Kind.Fan || kind == Kind.Anemone)
+            {
+                for (int j = 0; j < 4 + look; j++)
+                {
+                    float angle = j * 2.4f + look, spread = Mathf.Sqrt(j) * 0.092f;
+                    float size = (0.185f - j * 0.017f) * (1f + Mathf.Sin(angle) * 0.16f);
+                    var center = P(Mathf.Cos(angle) * spread, -0.055f, Mathf.Sin(angle) * spread);
+                    var tint = Color.Lerp(C("#9b8769"), Soft[look], j * 0.067f);
+                    s.Patch(4, 10, (radial, u) =>
+                    {
+                        float v = 1f - radial;
+                        float a = -u * Mathf.PI * 2f;
+                        float lip = 1f + 0.14f * Mathf.Sin(3f * a + angle) + 0.12f * Mathf.Sin(5f * a - angle);
+                        float r = size * lip * Mathf.Sqrt(1f - v * v);
+                        return center + P(Mathf.Cos(a) * r, v * size * 0.72f * (1 + 0.14f * Mathf.Cos(a) * (1 - v)), Mathf.Sin(a) * r * 0.74f);
+                    }, (radial, u) => Paint(tint * (1.04f - 0.51f * radial + 0.12f * Mathf.Cos(u * 18.85f)), 0f));
+                }
+            }
             switch (kind)
             {
                 case Kind.Branch:
@@ -102,7 +122,7 @@ namespace Spork.FishStage
                         var end = at + dir * len;
                         float h0 = at.y, h1 = end.y;
                         s.Tube(new[] { at, at + dir * len * 0.5f + side * len * 0.09f, end }, new[] { r, r * 0.86f, r * (left == 0 ? 0.62f : 0.76f) },
-                            (k, o) => Paint(Color.Lerp(Color.Lerp(c * 0.55f, c, Mathf.Clamp01(Mathf.Lerp(h0, h1, k) * 1.6f)), Color.Lerp(c, Color.white, 0.75f), left == 0 ? k * k : 0f)), left > 1 ? 7 : 5, left > 1 ? 2 : 1);
+                            (k, o) => Paint(Color.Lerp(Color.Lerp(c * 0.55f, c, Mathf.Clamp01(Mathf.Lerp(h0, h1, k) * 1.6f)), Color.Lerp(c, Color.white, 0.75f), left == 0 ? k * k : 0f)), left > 1 ? 9 : 6, left > 1 ? 3 : 2);
                         if (left == 0) return;
                         int n = left == 3 ? 4 : 2 + rnd.Next(2);
                         for (int i = 0; i < n; i++)
@@ -304,7 +324,7 @@ namespace Spork.FishStage
                     {
                         float a = i * 2.39996f + R(-0.5f, 0.5f), d = 0.42f * Mathf.Sqrt((i + 0.3f) / 9f), r = R(0.05f, 0.15f) * (1.15f - d);
                         var c = Color.Lerp(Color.Lerp(C("#8a8f94"), C("#b09a80"), R(0f, 1f)), Color.Lerp(C("#5c6470"), C("#c9c2b4"), R(0f, 1f)), R(0f, 0.7f));
-                        s.Ball(P(Mathf.Cos(a) * d, r * 0.4f + 0.18f, Mathf.Sin(a) * d) - P(0f, 0.18f, 0f), P(r * R(1f, 1.5f), r * R(0.6f, 0.85f), r * R(0.9f, 1.3f)), Paint(c, 0.55f), 11, 7);
+                        s.Ball(P(Mathf.Cos(a) * d, r * 0.4f + 0.18f, Mathf.Sin(a) * d) - P(0f, 0.18f, 0f), P(r * R(1f, 1.5f), r * R(0.6f, 0.85f), r * R(0.9f, 1.3f)), d => Paint(c * (0.83f + 0.17f * d.y + 0.13f * Mathf.Cos(d.y * 12f + d.x * 3f)), 0.36f), 13, 8);
                     }
                     break;
                 }

@@ -625,13 +625,24 @@ namespace Spork.CreatureStage
             if (Land.kind != LandKind.Usual) { OwnCrown(root, kind, size, seed, trunkH, wide, leaves); return root; }
             for (int i = 0; i < blobs; i++)
             {
-                var mesh = LeafBlob((seed + i) % 6);
+                var mesh = LeafBlob((seed + i) % LeafShapes);
                 var blob = Piece(root, "leaves", mesh, Color.Lerp(leaves, i % 2 == 0 ? Color.white : Color.black, 0.08f * (i % 3)));
                 float a = i * 2.4f + seed;
                 float spread = (kind == 1 ? 1.3f : 1f) * Mathf.Lerp(1f, size, 0.75f);
                 blob.localPosition = new Vector3(Mathf.Cos(a) * spread * (i == 0 ? 0f : 1f), trunkH * (kind == 1 ? 0.92f : 0.95f) + (i == 0 ? 0.6f : 0f) * size, Mathf.Sin(a) * spread * (i == 0 ? 0f : 1f));
                 float r = wide * (i == 0 ? 1.15f : 0.85f);
-                blob.localScale = new Vector3(r, r * (kind == 2 ? 0.7f : 0.85f), r);
+                // Only the crown geometry varies. Keep fruit sockets, collision and clearances fixed.
+                float profile = Mathf.Sin(seed * 1.73f);
+                float tilt = Mathf.Cos(seed * 2.71f + i * 1.85f);
+                float reach = i == 0 ? 0f : 0.32f + 0.23f * tilt;
+                if (!fruit)
+                {
+                    blob.localPosition += size * new Vector3(Mathf.Cos(a) * reach, i == 0 ? 0.75f * profile : tilt * 0.67f, Mathf.Sin(a) * reach);
+                    blob.localRotation = Quaternion.Euler(12f * tilt, seed * 137.5f + i * 99f, 9f * profile);
+                }
+                float height = kind == 2 ? 0.7f : 0.85f;
+                blob.localScale = fruit ? new Vector3(r, r * height, r) :
+                    new Vector3(r * (1f - profile * 0.15f), r * height * (0.92f + profile * 0.24f), r * (1f + tilt * 0.16f));
                 if (i > 0) Branch(root, trunkH * (0.5f + 0.09f * i), blob.localPosition, trunkR * 0.42f);
             }
             return root;
@@ -692,7 +703,7 @@ namespace Spork.CreatureStage
                 var p = new Vector2(x, z);
                 float r = 1f + (float)rnd.NextDouble() * (area == Area.Hills ? 2.6f : 1.4f);
                 if (!Free(p, r + 2f)) continue;
-                var mesh = Boulder(made % 8);
+                var mesh = Boulder(made % 14);
                 var go = Piece(transform, "rock", mesh, Color.Lerp(Land.rock, area == Area.Hills ? HillGrass[2] : ForestFloor[0], 0.18f));
                 float h = r * (0.6f + (float)rnd.NextDouble() * 0.5f);
                 go.position = new Vector3(x, y + h * 0.25f, z);

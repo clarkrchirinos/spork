@@ -73,17 +73,19 @@ namespace Spork.CreatureStage
             for (int i = 0; i < bumps.Length; i++)
             {
                 float y = 1f - (i + 0.5f) * 2f / bumps.Length, a = i * 2.39996f + (float)rnd.NextDouble() * 0.8f, r = Mathf.Sqrt(1f - y * y);
-                bumps[i] = (new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), 0.16f + 0.2f * (float)rnd.NextDouble());
+                bumps[i] = (new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), 0.12f + 0.33f * (float)rnd.NextDouble());
             }
             return d =>
             {
                 float most = 0f;
                 foreach (var (way, big) in bumps) most = Mathf.Max(most, big * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 0.995f, Vector3.Dot(d, way))));
-                return 0.76f + most;
+                // Offset lobes leave notches between sprays, even after the individual leaves fade out.
+                float lobe = Mathf.Sin(d.x * 6f + which) * Mathf.Sin(d.z * 5f - which + d.y * 3f);
+                return 0.735f + most + 0.085f * lobe;
             };
         }
 
-        static Mesh LeafBlob(int which) => MeshKit.CachedMesh("leafBunch" + which, () => Lump(24, 15, Bunches(which)));
+        static Mesh LeafBlob(int which) => MeshKit.CachedMesh("leafBunch" + which, () => Lump(28, 18, Bunches(which)));
 
         /// The leaves that grow on such a bunch: each stands on a point of it. (LandLeaves.shader spreads them out.)
         /// TEXCOORD0: x across the leaf, y along it, and two random numbers.
@@ -118,7 +120,7 @@ namespace Spork.CreatureStage
         /// A trunk (1 high along z, 1 thick at the foot): roots that spread, grooves in the bark, a slight bend.
         static Mesh Trunk(int which) => MeshKit.CachedMesh("trunk" + which, () =>
         {
-            const int sides = 20;
+            const int sides = 24;
             var rows = new[] { 0f, 0.02f, 0.045f, 0.08f, 0.13f, 0.2f, 0.32f, 0.46f, 0.6f, 0.74f, 0.88f, 1f };
             var v = new List<Vector3>();
             var t = new List<int>();
@@ -127,7 +129,7 @@ namespace Spork.CreatureStage
                 {
                     float k = rows[j], a = i * 2f * Mathf.PI / sides;
                     float roots = Mathf.Exp(-k * 13f) * (0.5f + 0.55f * Mathf.Pow(0.5f + 0.5f * Mathf.Cos(a * (4 + which % 2) + which), 1.5f));
-                    float r = Mathf.Lerp(0.98f, 0.56f, k) + roots + 0.05f * Mathf.Cos(a * 7f + 2.5f * Mathf.Sin(k * 5f + which));
+                    float r = Mathf.Lerp(0.98f, 0.56f, k) + roots * (1.12f + 0.18f * Mathf.Cos(a * 3f + which)) + 0.05f * Mathf.Cos(a * 7f + 2.5f * Mathf.Sin(k * 5f + which));
                     v.Add(new Vector3(Mathf.Cos(a) * r + 0.3f * Mathf.Sin(k * 3.1f) * Mathf.Cos(which * 1.9f), Mathf.Sin(a) * r + 0.3f * Mathf.Sin(k * 3.1f) * Mathf.Sin(which * 1.9f), k));
                 }
             for (int j = 0; j < rows.Length - 1; j++)
@@ -188,7 +190,14 @@ namespace Spork.CreatureStage
                 float y = 1f - (i + 0.5f) * 2f / faces.Length, a = i * 2.39996f + (float)rnd.NextDouble() * 1.1f, r = Mathf.Sqrt(1f - y * y);
                 faces[i] = (new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), 0.66f + 0.34f * (float)rnd.NextDouble());
             }
-            return Lump(38, 26, d => Split(d, faces, 22f) * (1f + 0.07f * Rough(d * 2f + Vector3.one * which) + 0.05f * Rough(d * 5f)));
+            return Lump(44, 30, d =>
+            {
+                float bed = d.y + 0.17f * d.x + 0.06f * Rough(d * 1.6f);
+                float seam = Mathf.Abs(Mathf.Sin(bed * (7f + which % 3) + which));
+                float cut = Mathf.SmoothStep(0.057f, 0f, seam * 3f);
+                float wear = 0.11f * Rough(d * 2f + Vector3.one * which) + 0.06f * Rough(d * 5f);
+                return Split(d, faces, 18f) * (1f - cut + wear);
+            });
         });
 
         /// A slab that stands on its foot, 1 high, with its corners knocked off.

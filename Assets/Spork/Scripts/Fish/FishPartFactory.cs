@@ -22,6 +22,7 @@ namespace Spork.Fish
 
         public const float BiteTime = 0.35f, GulpTime = 0.45f, SquirtTime = 0.5f;
         public float actAt = -99f;
+        float finPhase, lastFinTime = float.NegativeInfinity;
         readonly List<Quaternion> rest = new List<Quaternion>();
 
         public void Act(float now) => actAt = now;
@@ -55,10 +56,15 @@ namespace Spork.Fish
                     break;
                 }
                 case Anim.Fin:
-                    // A slow paddle, quicker while swimming.
+                    // Integrate the fin beat. Multiplying elapsed game time by a changing
+                    // speed made the entire fin jump when the swimmer accelerated.
+                    float rate = 2.2f + 3.5f * swim;
+                    float dt = raw - lastFinTime;
+                    finPhase = dt < 0f || dt > 0.5f ? t * rate : finPhase + dt * rate;
+                    lastFinTime = raw;
                     for (int i = 0; i < joints.Count; i++)
                     {
-                        float a = Mathf.Sin(t * (2.2f + 3.5f * swim) + i * 0.5f) * (10f + 14f * swim);
+                        float a = Mathf.Sin(finPhase + i * 0.5f) * (10f + 14f * swim);
                         joints[i].localRotation = rest[i] * Quaternion.Euler(0f, mirrored ? -a : a, 0f);
                     }
                     break;

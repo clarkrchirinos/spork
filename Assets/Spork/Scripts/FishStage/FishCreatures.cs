@@ -203,6 +203,7 @@ namespace Spork.FishStage
         public void PlayerBit(FishCreature c, float damage)
         {
             if (c.role == FishCreature.Role.Friend) return;
+            Gameplay.Finish.Splash(c.transform.position, c.Radius);
             if (c.role == FishCreature.Role.Intruder)
             {
                 c.health -= damage;
@@ -486,6 +487,7 @@ namespace Spork.FishStage
 
         void PlayerBitByFriend(FishCreature target)
         {
+            Gameplay.Finish.Splash(target.transform.position, target.Radius);
             if (target.role == FishCreature.Role.Intruder) { Scare(target); return; }
             target.health -= PlayerBite * 0.5f;
             if (target.health <= 0f) Kill(target, true);

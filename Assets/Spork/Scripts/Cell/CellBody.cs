@@ -33,7 +33,11 @@ namespace Spork.Cell
         public const float HitTime = 0.55f, HitSway = 24f, HitStretch = 0.2f, HitPop = 0.16f;
         public float hitAt = -99f;
         /// Makes the body jump and shake now (on the clock Animate is given).
-        public void Jolt(float now) => hitAt = now;
+        public void Jolt(float now)
+        {
+            hitAt = now;
+            Gameplay.Finish.Splash(transform.position, Radius * transform.lossyScale.x);
+        }
         /// How strong the hit shake is at time t: 1 just after a hit, fading to 0.
         public float HitShake(float t)
         {

@@ -921,6 +921,7 @@ namespace Spork.CreatureStage
             sounds.Bite();
             player.body.MouthVisual?.Act(player.clock);
             float dmg = wild.Hit(w, AttackPower);
+            if (dmg > 0f) look?.Impact(w.Position, w.Height * 0.5f);
             hud.Damage(w.Position + Vector3.up * (w.Height + 0.4f), dmg, cam.Cam);
             // The hit knocks it back a little (giants don't budge).
             var away = w.Position - player.transform.position; away.y = 0f;
@@ -936,6 +937,7 @@ namespace Spork.CreatureStage
         public void WildHitsPlayer(WildCreature w)
         {
             HurtPlayer(w.Damage);
+            look?.Impact(player.transform.position, player.Radius);
             if (wild.packTarget == null || !wild.packTarget.Awake) wild.packTarget = w;
             if (player.stats.spikes > 0f && w.Awake) wild.Hit(w, 0.4f * player.stats.spikes);
             fighting = w;

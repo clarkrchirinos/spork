@@ -54,6 +54,7 @@ namespace Spork.WarStage
             health = Mathf.Max(0f, health - damage);
             sinceHurt = 0f;
             game.noises.Play(Noise.Youhit);
+            game.look?.Impact(transform.position, 0.65f);
             kick += Mathf.Min(3f, damage * 0.12f);
             blows.RemoveAll(b => (b.from - from).magnitude < 2f || clock - b.at > 2f);
             blows.Add((from, clock));
@@ -188,7 +189,7 @@ namespace Spork.WarStage
                 bob += gone / StepEvery * Mathf.PI;
                 if (walked >= StepEvery) { walked = 0f; steps++; game.sounds?.Step(); }
                 // (The dust is behind it, not in its eyes.)
-                game.look.Walk(this, to - flat * Vector3.forward * 0.6f, 1f, Running);
+                game.look.Walk(this, to - flat * Vector3.forward * 0.6f, 1f, Running, firstPerson: true);
             }
             View(dt);
         }

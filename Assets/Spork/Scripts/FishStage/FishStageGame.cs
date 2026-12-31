@@ -483,6 +483,7 @@ namespace Spork.FishStage
         {
             if (Dying || mode != Mode.Swimming) return;
             player.Hurt(damage);
+            Gameplay.Finish.Splash(player.transform.position, player.Radius);
             hud.Hurt();
             hud.SetHealth(player.health);
         }

@@ -29,6 +29,12 @@ namespace Spork.Creature
         /// How many whole steps each foot has taken (for footstep sounds).
         public int steps;
 
+        // Only for drawing. Foot placement must never feed movement, collisions or step sounds.
+        public static event System.Action<CreatureBody, Vector3> FootDown;
+        Vector3 lastPosition, stepDirection;
+        float effort, lastYaw, lag, settle, ease;
+        bool walkingPose, wasInAir;
+
         public const float StepHeight = 0.12f, AirTuck = 0.25f;
 
         /// The one material the whole creature is drawn with.
@@ -52,7 +58,9 @@ namespace Spork.Creature
             public Transform hipBall, thigh, kneeBall, shin, foot;
             public Vector3 hip;
             public float phase;
-            public Vector3 footNow;
+            public Vector3 footNow, anchor, previous;
+            public bool planted, tracking;
+            public float previousPhase;
         }
 
         readonly List<(Transform t, FishPartVisual v, CreaturePart p, Vector3 pos, Quaternion rot)> parts = new List<(Transform, FishPartVisual, CreaturePart, Vector3, Quaternion)>();
@@ -78,6 +86,8 @@ namespace Spork.Creature
             bending = null;
             nodded = 0f;
             legs.Clear();
+            wasInAir = walkingPose = false;
+            effort = lag = settle = ease = 0f;
             eyes.Clear();
             SkinMaterial = CreatureSkins.Of(d);
             Torso = new GameObject("torso").transform;
@@ -410,6 +420,25 @@ namespace Spork.Creature
                 return;
             }
             Skin.wiggle = false;
+            if (groundAt != null)
+            {
+                // Follow the actual path, even when backing up or turning in place.
+                var delta = transform.position - lastPosition;
+                delta.y = 0f;
+                float yaw = transform.eulerAngles.y;
+                ease = 1f - Mathf.Exp(-18f * dt);
+                float turn = walkingPose ? Mathf.Clamp(Mathf.DeltaAngle(lastYaw, yaw), -18f, 18f) : 0f;
+                lag = Mathf.Clamp((lag - turn) * Mathf.Exp(-7f * dt), -24f, 24f);
+                stepDirection = walkingPose && delta.sqrMagnitude > 1e-8f ? delta.normalized : transform.forward;
+                effort = Mathf.Lerp(effort, walk, ease);
+                // A brief compression on touchdown, then the weight returns to the hips.
+                settle = wasInAir && !airborne ? 1f : settle * Mathf.Exp(-14f * dt);
+                wasInAir = airborne;
+                lastPosition = transform.position;
+                lastYaw = yaw;
+                walkingPose = true;
+            }
+            else walkingPose = false;
             if (airborne || StepLength <= 0f) return;
             int before = Mathf.FloorToInt(stride / Mathf.PI);
             // One full cycle moves the body two step lengths forward... each foot is planted for half of it.
@@ -477,6 +506,8 @@ namespace Spork.Creature
         {
             if (Skin == null) return;
             float bob = legs.Count > 0 && !airborne ? Mathf.Abs(Mathf.Sin(stride)) * 0.025f * walk : 0f;
+            if (walkingPose && !airborne && move == 0)
+                bob = Mathf.Min(0.045f, Lift * 0.08f) * (Mathf.Pow(Mathf.Sin(stride - 0.18f), 2f) * effort - settle);
             bobNow = bob;
             Torso.localPosition = new Vector3(0f, Lift + bob + (airborne ? AirTuck * 0.3f : 0f), 0f);
             ActMove(t);
@@ -506,13 +537,26 @@ namespace Spork.Creature
                     e.t.localPosition = e.pos + new Vector3(x, 0f, 0f);
                     e.t.localRotation = Quaternion.Euler(0f, yaw, 0f) * e.rot;
                 }
-                if (e.v != null) e.v.Animate(t, walk, stride);
+                if (e.v != null)
+                {
+                    e.v.Animate(t, walkingPose ? effort : walk, stride);
+                    // The tail fan and crest catch up with the turn a little after the spine.
+                    if (walkingPose && (e.p.id == "plume" || e.p.id == "crest"))
+                    {
+                        for (int i = 0; i < e.v.joints.Count; i++)
+                        {
+                            var feather = e.v.joints[i];
+                            float swing = lag * (e.p.id == "crest" ? 0.35f : 0.52f + i * 0.1f);
+                            feather.localRotation *= Quaternion.Euler(0f, swing, -4f * settle);
+                        }
+                    }
+                }
                 if (CreaturePartCatalog.Get(e.p.id).grab)
                 {
                     var swing = e.t.Find("swing");
                     bool left = Mathf.DeltaAngle(0f, e.p.around) < -1f;
                     // Swinging forward with the walk, or reaching up.
-                    float sway = Mathf.Sin(stride + (left ? Mathf.PI : 0f)) * 20f * walk * (1f - armReach);
+                    float sway = Mathf.Sin(stride + (left ? Mathf.PI : 0f)) * 20f * (walkingPose ? effort : walk) * (1f - armReach);
                     float reach = move == Together ? (left ? step.leftArm : step.rightArm) : armReach;
                     if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, (left ? 1f : -1f) * (ArmSwing * reach + sway));
                 }
@@ -524,6 +568,7 @@ namespace Spork.Creature
         {
             if (holds != null && holds(l.d) is (Vector3 at, Quaternion turn))
             {
+                l.tracking = l.planted = false;
                 var hand = Torso.InverseTransformPoint(at);
                 Bend(l, hand, Quaternion.Inverse(Torso.rotation) * turn);
                 return;
@@ -531,6 +576,12 @@ namespace Spork.Creature
             var rest = RestFoot(l);
             // Planted feet stay on the ground while the torso bobs.
             Vector3 target = rest - new Vector3(0f, bobNow, 0f);
+            if (walkingPose && l.d.planted && groundAt != null && !airborne && move == 0 && (walk > 0.01f || l.tracking))
+            {
+                Plant(l, rest);
+                return;
+            }
+            l.tracking = l.planted = false;
             if (airborne)
             {
                 // Tucked: the foot pulled up toward the hip.
@@ -567,6 +618,55 @@ namespace Spork.Creature
             // (Leaning over, its feet stay behind.)
             if (move == 0 && lean != Vector3.zero) target = Quaternion.Inverse(Torso.localRotation) * target;
             Bend(l, target, Quaternion.identity);
+        }
+
+        // Keep the support foot in world space. During recovery, swing from the last contact
+        // to the next foothold. The root and the authored gait timing stay untouched.
+        void Plant(Leg l, Vector3 rest)
+        {
+            float phase = Mathf.Repeat((stride + l.phase) / (2f * Mathf.PI), 1f);
+            float scale = Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.z));
+            float reach = StepLength * scale;
+            Vector3 center = transform.TransformPoint(rest + Vector3.up * Lift);
+            if ((center - l.previous).sqrMagnitude > (reach + scale * 0.35f) * (reach + scale * 0.35f))
+                l.tracking = l.planted = false; // A cut, a teleport, or the body was out of view.
+            bool contact = false;
+            float lift = 0f;
+            Vector3 foot;
+            if (walk <= 0.01f)
+            {
+                foot = l.tracking ? Vector3.Lerp(l.previous, center, ease) : center;
+                l.tracking = effort > 0.015f;
+                l.planted = false;
+            }
+            else
+            {
+                var half = stepDirection * (0.5f * reach * Mathf.Clamp01(walk * 2f));
+                if (phase < 0.5f)
+                {
+                    if (!l.planted || phase < l.previousPhase)
+                    {
+                        l.anchor = center + half * (1f - 4f * phase);
+                        contact = true;
+                    }
+                    foot = l.anchor;
+                    l.planted = true;
+                }
+                else
+                {
+                    if (!l.tracking) l.anchor = center - half;
+                    float u = phase * 2f - 1f;
+                    foot = Vector3.Lerp(l.anchor, center + half, Mathf.SmoothStep(0f, 1f, u));
+                    lift = Mathf.Sin(u * Mathf.PI) * StepHeight * scale * Mathf.Clamp01(walk * 1.5f);
+                    l.planted = false;
+                }
+                l.tracking = true;
+            }
+            foot.y = groundAt(foot) + lift;
+            if (contact) FootDown?.Invoke(this, foot);
+            l.previous = foot;
+            l.previousPhase = phase;
+            Bend(l, Torso.InverseTransformPoint(foot), Quaternion.identity);
         }
 
         void Bend(Leg l, Vector3 target, Quaternion turn)

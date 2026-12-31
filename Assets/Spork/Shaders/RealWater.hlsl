@@ -20,9 +20,9 @@ half3 WaterMirror(float3 w, float3 r, float2 pixel, half rough)
     half3 sky = RealSky(normalize(float3(r.x, max(r.y, 0.02), r.z)), rough) * _SporkSkyOn.x;
     float far = distance(w, _WorldSpaceCameraPos);
     if (far > 160 || r.y < 0.005) return sky;
-    const int steps = 18;
+    int steps = _SporkSimple > 0.5 ? 7 : 18;
     float reach = clamp(far * 2.2, 14, 90), last = 0, jump = RealDither(pixel);
-    for (int i = 0; i < steps; i++)
+    [loop] for (int i = 0; i < steps; i++)
     {
         float t = (i + jump) / steps;
         t = t * t * reach + 0.05;
@@ -34,7 +34,7 @@ half3 WaterMirror(float3 w, float3 r, float2 pixel, half rough)
         if (over > 0 && over < (t - last) * 1.6 + 0.25)
         {
             float a = last, b = t;
-            for (int k = 0; k < 4; k++)
+            [loop] for (int k = 0; k < (_SporkSimple > 0.5 ? 2 : 4); k++)
             {
                 float m = (a + b) * 0.5;
                 c = TransformWorldToHClip(w + r * m);

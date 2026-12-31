@@ -30,7 +30,7 @@ Shader "Spork/LandGround"
             {
                 float up = max(0, w.y - LandHeight(w.xz));
                 float bend = kind.x > 0.75 ? min(0.35, up * up * 0.7) : min(0.16, up * up * 0.0016);
-                w.xz += LandWind(w.xz, frac(floor(w.x * 0.2) * 0.37)) * bend;
+                w.xz += BranchWind(w.xz, up) * bend;
             }
             return w;
         }
@@ -92,6 +92,12 @@ Shader "Spork/LandGround"
                 float broad = SeaCloud(p * 0.055), clump = SeaCloud(p * 0.42 + 9);
                 half3 g = c * LandMood(p) * (1 + (broad - 0.5) * 0.55 + (clump - 0.5) * 0.6 * mid);
                 g *= lerp(half3(0.95, 0.95, 1.06), half3(1.07, 1.02, 0.93), saturate(broad * 1.6 - 0.3));
+                // Broad meadows remain textured even when seen beyond the last individual blade.
+                float swath = SeaNoise(p * 0.17 + broad * 3.8);
+                float fleck = SeaNoise(p * 1.24 + swath * 3.5);
+                g *= lerp(half3(0.68, 0.73, 0.93), half3(1.14, 1.07, 0.96),
+                    smoothstep(0.28, 0.75, swath * 0.68 + clump * 0.32));
+                g *= 1 + (fleck - 0.5) * 0.44 * saturate(1.3 - far * 0.006);
                 if (near > 0 && grass > 0.01)
                 {
                     // Short strokes, combed one way here and another way there.
@@ -163,7 +169,8 @@ Shader "Spork/LandGround"
                 }
                 // Wet along the water: darker, and it shines.
                 half wet = saturate(1 - (w.y - WaterLine(p)) / 0.28) * max(sand, worn) * step(0.5, _SporkLand.w);
-                all *= lerp(1, 0.55, wet);
+                wet *= saturate(1.1 + (clump - 0.5) * 0.62);
+                all *= lerp(1, half3(0.42, 0.52, 0.63), wet);
                 rough = lerp(rough, 0.16, wet);
                 n = normalize(lerp(n, flat_, wet * 0.75));
                 return all;
@@ -186,7 +193,8 @@ Shader "Spork/LandGround"
                     float a = SpaceNoise(w * 1.9), b = SpaceNoise(w * 5.3 + 7);
                     float3 lean = float3(SpaceNoise(w * 4.1 + 13), SpaceNoise(w * 4.1 + 29), SpaceNoise(w * 4.1 + 47)) - 0.42;
                     n = normalize(n + lean * 0.9);
-                    c *= (0.62 + a * 0.5 + b * 0.55) * lerp(0.74, 1.12, saturate(n.y * 0.6 + 0.5));
+                    c *= (0.47 + a * 0.66 + b * 0.59) * lerp(half3(0.43, 0.48, 0.7),
+                        half3(1.18, 1.13, 1.02), saturate(n.y * 0.68 + 0.48));
                     // Under the leaves that stand out from it (see LandLeaves): dark, with the shapes of more leaves.
                     float far = distance(w, _WorldSpaceCameraPos), under = saturate((_SporkLeafReach - far) / 26);
                     c *= lerp(1, LeafShapes(w * 3.6, n), under * smoothstep(60, 25, far));
@@ -231,7 +239,7 @@ Shader "Spork/LandGround"
 
                 // (A fire at its foot blackens a tree.)
                 if (scenery) c = lerp(c, half3(0.04, 0.03, 0.028), fire.x * 0.88 * saturate(1.6 - (w.y - LandHeight(w.xz)) / 7));
-                Light sun = GetMainLight(TransformWorldToShadowCoord(w));
+                Light sun = SurfaceSun(w);
                 Real s = RealSurface(c, n, w, i.positionCS.xy, rough);
                 s.thin = leaves * 0.55;
                 s.wrap = leaves * 0.35;

@@ -38,6 +38,17 @@ float SeaWeb(float2 p, float t)
     return web * web;
 }
 
+// Wavelength-dependent absorption on the path from the surface to the reef.
+// Keep some red in deep water so species markings stay recognizable.
+half3 SeaDaylight(float3 world)
+{
+    float depth = max(0, _SporkSea.y - world.y);
+    float2 p = (world.xz + world.y * float2(0.35, 0.2)) * 0.13;
+    float sunlight = smoothstep(0.23, 0.76, SeaCloud(p + _Time.y * float2(0.025, -0.018)));
+    half3 through = 0.24 + 0.76 * exp(-depth * half3(0.084, 0.029, 0.009));
+    return lerp(1, through * lerp(0.62, 1.28, sunlight), smoothstep(0, 1.6, depth) * step(0.001, _SporkSea.x));
+}
+
 // The rippling sunlight at a point in the world, on a surface facing n.
 half3 SeaSun(float3 world, float3 n, half3 sun)
 {

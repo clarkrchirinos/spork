@@ -5,6 +5,8 @@ using System.Linq;
 using Spork.CreatureStage;
 using Spork.FishStage;
 using Spork.Gameplay;
+using CityGame = Spork.ModernWarStage.ModernWarGame;
+using FlightGame = Spork.SpaceStage.SpaceStageGame;
 using Spork.TribeStage;
 using Spork.WarStage;
 using UnityEditor;
@@ -29,6 +31,7 @@ namespace Spork.EditorTools
         class Spot { public string name, scene; public Action begin, hold; public int wait = Settle; }
         static readonly List<Spot> spots = new List<Spot>();
         static int at = -1, frame, since;
+        static double landingStarted;
         static string scene, to;
         static RenderTexture rt;
         static Texture2D copy;
@@ -77,6 +80,14 @@ namespace Spork.EditorTools
             foreach (int z in new[] { 0, 2 })
                 Add("CellStage", $"1{z}-cell", () => { Find<CellStageGame>().LoadSave(Swimmer(z)); }, () => { var g = Find<CellStageGame>(); g.player.transform.position = Vector3.zero; g.player.Heal(); g.safeUntil = Time.time + 5f; });
 
+            Add("CellStage", "13-jolt", () => Find<CellStageGame>().LoadSave(Swimmer(0)), () =>
+            {
+                var g = Find<CellStageGame>();
+                g.player.transform.position = Vector3.zero;
+                g.safeUntil = Time.time + 5f;
+                if (since == Settle - 9) g.player.body.Jolt(Time.time);
+            });
+
             // Under the sea.
             void Sea(string name, Func<Vector3> from, Func<Vector3> look) => Add("FishStage", name, () => Find<FishCamera>().enabled = false, () =>
             {
@@ -114,6 +125,22 @@ namespace Spork.EditorTools
             Land("33-evening", g => Place(g, "the purple beach") + new Vector3(14f, 0f, 22f), -120f, DayCycle.SunsetAt, 8f);
             Land("34-night", g => Place(g, "the purple beach") + new Vector3(14f, 0f, 22f), -30f, DayCycle.MidnightAt, 2f);
 
+            // Follow a real walk on the shore long enough for a line of impressions.
+            Add("CreatureStage", "35-trail", () =>
+            {
+                var g = Find<CreatureStageGame>();
+                var p = Place(g, "the lake") + new Vector3(-4f, 0f, -Island.LakeRadius * 1.265f);
+                p.y = Island.Height(p.x, p.z);
+                g.player.scripted = true;
+                g.player.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, 90f, 0f));
+                g.player.velocity = Vector3.zero;
+                g.player.move = Vector2.up;
+                g.player.health = 1f;
+                g.cam.yaw = 90f;
+                g.cam.pitch = 24f;
+                g.day.time = 0.05f;
+            });
+
             // The village from above.
             void Tribe(string name, float distance, float time) => Add("TribeStage", name, () => { }, () =>
             {
@@ -124,6 +151,7 @@ namespace Spork.EditorTools
             });
             Tribe("40-village", 24f, 0.05f);
             Tribe("41-village-high", 60f, 0.05f);
+            Tribe("42-firelight", 16f, DayCycle.MidnightAt);
 
             // The war stage, through the chief's eyes.
             void War(string name, Func<WarStageGame, (Vector3 from, Vector3 at)> look, float time) => Add("WarStage", name, () => { }, () =>
@@ -143,6 +171,48 @@ namespace Spork.EditorTools
             War("52-war-town", g => { var t = g.camps.town.at; return (g.Ground(t + Flat(g.startAt - t).normalized * 26f), t + Vector3.up * 2f); }, 0.05f);
             War("53-war-sea", g => (g.Ground(g.boat.beach), new Vector3(g.boat.beach.x * 2f, 1f, g.boat.beach.z * 2f)), 0.05f);
             War("54-war-evening", g => (g.startAt, g.Ground(g.fireAt) + Vector3.up * 1.2f), DayCycle.SunsetAt);
+
+            void City(string name, float height, float time) => Add("ModernWarStage", name, () => { }, () =>
+            {
+                var g = Find<CityGame>();
+                g.day.time = time;
+                g.view.LookAt(g.pretend.cities[0].at, height);
+                g.view.Snap();
+            });
+            City("60-city", 32f, 0.05f);
+            City("61-harbor", 110f, DayCycle.SunsetAt);
+            City("62-lamps", 28f, DayCycle.MidnightAt);
+
+            Add("SpaceStage", "70-orbit", () => Find<FlightGame>().hud.lessons.End());
+            void Fly(string name, bool inside) => Add("SpaceStage", name, () => { }, () =>
+            {
+                var g = Find<FlightGame>();
+                var p = g.system.star.planets[3];
+                var up = (-p.at.normalized + Vector3.up * 0.6f).normalized;
+                g.flight.at = p.at + up * (p.radius * 2.1f + 45f);
+                g.flight.turn = Quaternion.LookRotation(p.at - g.flight.at, Vector3.up);
+                g.view.wantInside = inside;
+                g.view.Snap();
+            });
+            Fly("71-planet", false);
+            Fly("72-cockpit", true);
+            Add("SpaceStage", "73-landing", () =>
+            {
+                var g = Find<FlightGame>();
+                var p = g.system.star.planets[3];
+                g.view.wantInside = false;
+                g.flight.at = p.at + (-p.at.normalized + Vector3.up * 0.6f).normalized * (p.radius + 60f);
+                if (!g.Land()) throw new InvalidOperationException("Could not start the test landing");
+                landingStarted = EditorApplication.timeSinceStartup;
+            }, () =>
+            {
+                // Site creation is asynchronous. Counting frames from orbit can capture the cloud cover.
+                var visit = Find<FlightGame>().visit;
+                if (visit?.part == Spork.SpaceStage.Visit.Part.Walk) return;
+                if (EditorApplication.timeSinceStartup - landingStarted > 45)
+                    throw new TimeoutException("The test landing did not finish");
+                since = 5;
+            });
         }
 
         static SaveData Swimmer(int z) => new SaveData { stage = "CellStage", cell = Spork.Cell.CellDesign.Starter(), dna = 50, zone = z, progress = (z + 0.1f) / Zones.All.Length };
@@ -174,6 +244,12 @@ namespace Spork.EditorTools
                 StageHandoff.StoreWar(d, true);
             }
             else if (scene == "TribeStage") StageHandoff.StoreTribe(Spork.Creature.CreatureDesign.Starter(), 0, 0, new List<Spork.Creature.SpeciesEntry>());
+            else if (scene == "ModernWarStage")
+            {
+                CityGame.full = true;
+                StageHandoff.StoreModern(WarStageGame.OnItsOwn(1), true);
+            }
+            else if (scene == "SpaceStage") StageHandoff.StoreSpace(WarStageGame.OnItsOwn(1), true);
             if (scene != "MainMenu") SceneManager.LoadScene(scene);
         }
 
@@ -201,7 +277,7 @@ namespace Spork.EditorTools
             copy.Apply();
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine(to, s.name + ".jpg"), copy.EncodeToJPG(92));
-            Debug.Log("[Spork] spots: " + s.name);
+            Debug.Log($"[Spork] spots: {s.name} (scene reflections: {Find<Finish>()?.HasReflections})");
             Next();
         }
     }

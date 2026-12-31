@@ -88,7 +88,8 @@ Shader "Spork/LandWater"
                 c = lerp(c, WaterMirror(i.world, r, i.pos.xy, 0.08), share * saturate(depth * 5));
                 // The sun's path on it.
                 c += min(RealGleam(0.02, 0.13 + 0.12 * saturate(far / 150), small, v, sun.direction) * sun.color * cloud, 5) * saturate(depth * 6);
-                c += _SporkFireColor.rgb * FireLight(i.world, n) * 0.05;
+                // FireLight already contains the colors of the nearby lamps, even without a campfire.
+                c += FireLight(i.world, n) * (0.07 + 0.16 * share);
                 half a = smoothstep(-0.03, 0.02, depth);
 
                 // Foam: lines of it wash in and out along the edge.
@@ -97,7 +98,7 @@ Shader "Spork/LandWater"
                 float foam = smoothstep(reach, reach * 0.4, wash) * smoothstep(-0.2, -0.04, depth) * (0.35 + 0.65 * smoothstep(0.36, 0.56, SeaNoise(p * 3.1 - t * 0.1) * 0.6 + lace * 0.4));
                 foam = max(foam, smoothstep(0.07, 0, abs(wash - reach - 0.24)) * 0.55 * smoothstep(0.35, 0.6, lace));
                 foam = max(foam, saturate(rings) * 0.45 * smoothstep(0.02, 0.15, depth));
-                c = lerp(c, half3(0.9, 0.93, 0.93) * day * lerp(0.75, 1, cloud) * 1.45, saturate(foam) * 0.92);
+                c = lerp(c, half3(0.9, 0.93, 0.93) * day * lerp(0.75, 1, cloud) * 1.45, saturate(foam) * (0.58 + 0.35 * SeaNoise(p * 13 + lace * 3)));
                 a = max(a, saturate(foam) * 0.9);
                 float fog = _TrueFog > 0.5 ? ComputeFogFactor(TransformWorldToHClip(i.world).z) : i.fog;
                 return half4(RealAir(c, i.world, fog), a);

@@ -181,7 +181,7 @@ Shader "Spork/CreatureSkin"
                     c = lerp(c, half3(0.022, 0.02, 0.024) * (0.7 + 0.8 * Noise(i.rest.xyz * 31)), thick);
                     shine *= 1 - 0.7 * _Soot;
                 }
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                Light sun = SurfaceSun(i.positionWS);
                 // Skin: fine cushions and pores, wet or dry. Eyes, teeth and claws stay smooth.
                 half rough = lerp(0.62, 0.2, saturate(shine));
                 float3 fine = n;
@@ -199,9 +199,9 @@ Shader "Spork/CreatureSkin"
                 {
                     float3x3 turned = (float3x3)GetObjectToWorldMatrix();
                     float3 rm = normalize(mul(n, turned));
-                    half2 k = RealMap(REAL_SKIN, i.rest.xyz, rm, 0.62, 0.42 * i.color.a, turned / max(length(turned._m00_m10_m20), 1e-4), fine);
-                    rough = saturate(rough + (k.x - 0.5) * 0.35);
-                    c *= lerp(1, 0.8 + 0.36 * k.y, i.color.a);
+                    half2 k = RealMap(REAL_SKIN, i.rest.xyz, rm, 0.48, 0.26 * i.color.a, turned / max(length(turned._m00_m10_m20), 1e-4), fine);
+                    rough = clamp(rough + (k.x - 0.5) * 0.24 - 0.045, 0.16, 0.87);
+                    c *= lerp(1, 0.88 + 0.22 * k.y, i.color.a);
                 }
                 Real s = RealSurface(c * lerp(1, 0.8, i.color.a), fine, i.positionWS, i.positionCS.xy, rough);
                 s.wrap = 0.28 * i.color.a;
@@ -212,6 +212,10 @@ Shader "Spork/CreatureSkin"
                 half3 around = RealAround(n);
                 float3 h = normalize(sun.direction + v);
                 half3 lit = RealLight(s, sun, shade);
+                // Backlit skin transmits a little warmth along thin silhouettes, never through eyes or claws.
+                float rim = pow(1 - saturate(dot(n, v)), 2);
+                half transmit = rim * saturate(-nl + 0.15) * i.color.a * sun.shadowAttenuation;
+                lit += sqrt(max(c, 0)) * sun.color * half3(0.24, 0.095, 0.065) * transmit;
 
                 lit += SeaSun(i.positionWS, n, sun.color) * c * (0.4 + 0.6 * sun.shadowAttenuation);
                 // Scales flash silver as the fish turns.

@@ -66,7 +66,7 @@ Shader "Spork/LandFlower"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
                 Real s = RealSurface(i.color, float3(0, 1, 0), i.world, i.pos.xy, 0.6);
                 s.thin = 0.5;
                 s.wrap = 0.3;

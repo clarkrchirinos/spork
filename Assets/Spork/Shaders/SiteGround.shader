@@ -401,7 +401,7 @@ Shader "Spork/SiteGround"
                     thin *= 1 - felt;
                     wrap = lerp(wrap, 0.3, felt);
                 }
-                Light sun = GetMainLight(TransformWorldToShadowCoord(w));
+                Light sun = SurfaceSun(w);
                 Real s = RealSurface(c, n, w, i.pos.xy, rough);
                 s.thin = thin;
                 s.wrap = wrap;

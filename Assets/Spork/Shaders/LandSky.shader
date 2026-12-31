@@ -29,7 +29,7 @@ Shader "Spork/LandSky"
             half3 FineClouds(half3 c, float3 d, float3 sd, float sun, float night, half3 warm)
             {
                 half3 white = lerp(lerp(half3(1.4, 1.4, 1.42), _SporkSunColor.rgb * 0.85, 0.4), _SporkSkyLow.rgb * 1.7, night);
-                half3 grey = lerp(_SporkSkyMid.rgb, _SporkSkyLow.rgb, 0.5) * lerp(0.74, 0.8, night);
+                half3 grey = lerp(_SporkSkyMid.rgb, _SporkSkyLow.rgb, 0.52) * lerp(half3(0.48, 0.55, 0.66), 0.8, night);
                 float up = max(d.y, 0);
                 // Far off.
                 float2 flat_ = normalize(d.xz + 1e-5);
@@ -55,7 +55,9 @@ Shader "Spork/LandSky"
                 {
                     float2 way = sd.xz / (sd.y + 0.35);
                     float shadow = max(0, Thick(q + float3(way * 0.11, 0))) + max(0, Thick(q + float3(way * 0.26, 0))) * 0.7;
-                    half lit = exp(-shadow * 5.5) * (1 - 0.35 * smoothstep(0.05, 0.3, k));
+                    // Slant optical depth across the illuminated face, and soft multiple scattering underneath.
+                    float rim = saturate((k - Thick(q + float3(way * 0.055, 0.045))) * 6);
+                    half lit = exp(-shadow * 6.7) * (1 - 0.4 * smoothstep(0.05, 0.3, k)) + rim * 0.24;
                     half3 cc = lerp(grey, white, saturate(lit * 1.15));
                     // The sun through the thin edges.
                     cc += warm * (pow(sun, 10) * 0.6 + pow(sun, 60)) * smoothstep(0.16, 0.0, k) * 0.7;
@@ -84,6 +86,10 @@ Shader "Spork/LandSky"
                 }
                 half3 warm = _SporkSunColor.rgb * (1 - night);
                 c += warm * (pow(sun, 8) * 0.12 + pow(sun, 90) * 0.3) + warm * smoothstep(0.9991, 0.9995, sun) * 2.5;
+                // The opposite side of the sky stays cool. A lower sun leaves a band of amber in the haze.
+                half sunset = (1 - smoothstep(0.12, 0.47, sd.y)) * (1 - night);
+                c *= lerp(half3(0.8, 0.9, 1.03), 1, saturate(night + sun * sun));
+                c += half3(0.78, 0.26, 0.085) * sunset * exp(-up * 5) * (0.35 + sun * sun);
                 return half4(FineClouds(c, d, sd, sun, night, warm), 1);
             }
             ENDHLSL

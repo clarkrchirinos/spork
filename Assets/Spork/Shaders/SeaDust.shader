@@ -47,7 +47,10 @@ Shader "Spork/SeaDust"
                 float3 world = mid + p;
                 float d = distance(world, _WorldSpaceCameraPos);
                 o.fade = saturate((1 - max(e.x, max(e.y, e.z))) * 5) * saturate(d * 0.7 - 0.5) * (0.35 + 0.65 * frac(r * 7.3));
-                o.fade *= 0.75 + 0.25 * sin(t * (0.6 + r) + r * 90);
+                o.fade *= 0.72 + 0.28 * sin(t * (0.6 + r) + r * 90);
+                // Fine particles are most visible when backlit.
+                float facing = saturate(dot((world - _WorldSpaceCameraPos) / max(d, 0.01), _MainLightPosition.xyz));
+                o.fade *= 0.9 + 1.65 * pow(facing, 5);
                 if (world.y > _Top) o.fade = 0;
                 float size = lerp(_Size.x, _Size.y, r * r * r) * (o.fade > 0);
                 float3 view = mul(UNITY_MATRIX_V, float4(world, 1)).xyz;

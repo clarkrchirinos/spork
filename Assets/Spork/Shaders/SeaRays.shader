@@ -53,7 +53,9 @@ Shader "Spork/SeaRays"
             half4 frag(Varyings i) : SV_Target
             {
                 float x = 1 - i.uv.x * i.uv.x, y = 1 - i.uv.y;
-                return half4(_BaseColor.rgb, _BaseColor.a * x * x * y * sqrt(y) * smoothstep(0, 0.06, i.uv.y) * i.fade);
+                float bend = i.uv.x + 0.06 * sin(i.uv.y * 6 + _Time.y * 0.24);
+                float bands = 0.94 + 0.34 * sin(bend * 12 - _Time.y * 0.42) + 0.21 * sin(bend * 24 + _Time.y * 0.31);
+                return half4(_BaseColor.rgb * half3(0.76, 1.08, 1.12), _BaseColor.a * x * x * y * sqrt(y) * smoothstep(0, 0.06, i.uv.y) * i.fade * bands * 1.7);
             }
             ENDHLSL
         }

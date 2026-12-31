@@ -32,7 +32,8 @@ Shader "Spork/LandPuff"
             {
                 float2 q = i.uv.xy;
                 float r = length(q), n = SeaCloud(q * 1.6 + i.uv.z * 40);
-                float soft = smoothstep(1, 0.25, r + (n - 0.5) * 0.7 * (1 - i.uv.w));
+                float wisp = SeaNoise(q * 5.7 + n * 1.6 + i.uv.z * 21 + _Time.y * float2(0.22, -0.6));
+                float soft = smoothstep(1, 0.25, r + ((n - 0.5) * 0.81 + (wisp - 0.5) * 0.23) * (1 - i.uv.w));
                 half3 c = i.color.rgb * i.light * lerp(0.82 + 0.3 * (q.y * 0.5 + 0.5), 1, i.uv.w);
                 return half4(MixFog(c, i.fog), soft * i.color.a);
             }

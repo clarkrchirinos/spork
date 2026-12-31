@@ -87,8 +87,11 @@ Shader "Spork/SeaGround"
             {
                 float3 p = world * 0.6;
                 float h = Crag(p), up = h - Crag(p + float3(0, 0.05, 0)), side = h - Crag(p + float3(0.05, 0, 0.05));
-                n = normalize(n + float3(side, up, side) * 3.2 * near);
-                return half3(0.36, 0.33, 0.33) * (0.55 + 0.85 * h) * lerp(half3(0.8, 0.84, 0.96), half3(1.25, 1.08, 0.9), SeaNoise(float2(world.y * 0.9 + SeaNoise3(world * 0.25) * 3, 1)));
+                float joint = SeaNoise3(world * float3(0.58, 0.11, 0.58) + SeaNoise3(p * 0.29));
+                float split = 1 - smoothstep(0.0, 0.08, abs(joint - 0.52));
+                h *= lerp(0.42, 1.17, smoothstep(0.24, 0.78, joint)) * (1 - split * 0.32);
+                n = normalize(n + float3(side, up, side) * 2.4 * max(near, 0.35));
+                return half3(0.285, 0.26, 0.285) * (0.42 + 0.92 * h) * lerp(half3(0.8, 0.84, 0.96), half3(1.25, 1.08, 0.9), SeaNoise(float2(world.y * 0.9 + SeaNoise3(world * 0.25) * 3, 1)));
             }
 
             half3 Rock(float3 own, float3 face, float3 world, inout float3 n, half3 tint, half weedy, float far, out half glow)
@@ -157,6 +160,24 @@ Shader "Spork/SeaGround"
                     float broad = dot(w, float2(0.33, 0.94)) * 3.1, busy = smoothstep(0.34, 0.6, SeaCloud(q * 0.09 + 5));
                     float tight = dot(w, float2(-0.16, 0.98)) * 15.5 + SeaNoise(q * 1.1) * 2.4;
                     float near = saturate(1.35 - far * 0.026), close = saturate(1.35 - far * 0.075) * busy;
+                    // The current sorts warm, clean crests from cool troughs and banks of coarse shell grit.
+                    float bank = smoothstep(0.36, 0.68, SeaCloud(q * 0.39 + 17) + 0.12 * sin(broad));
+                    float trough = smoothstep(0.18, 0.96, -sin(broad)) * near;
+                    c *= lerp(half3(0.66, 0.78, 0.83), half3(1.08, 1.035, 0.93), bank);
+                    c *= lerp(1, half3(0.66, 0.78, 0.89), trough * (1 - bank * 0.5));
+                    if (far < 24)
+                    {
+                        float2 grid = q * 7.6 + float2(SeaNoise(q * 2), SeaNoise(q * 2 + 19)) * 0.52;
+                        float2 tile = floor(grid);
+                        float2 local = frac(grid) - 0.26 - 0.48 * float2(SeaHash(tile), SeaHash(tile + 5));
+                        float seed = SeaHash(tile + 71);
+                        float2 axis = float2(cos(seed * 23), sin(seed * 23));
+                        float2 chip = float2(dot(local, axis), dot(local, float2(-axis.y, axis.x)) * 1.68);
+                        float mask = (1 - smoothstep(0.045, 0.165, length(chip))) * smoothstep(0.52, 0.72, seed + trough * 0.3 - bank * 0.28);
+                        mask *= (1 - smoothstep(5, 16, far)) * (1 - steep) * lerp(0.24, 0.76, SeaNoise(q * 1.25));
+                        c = lerp(c, lerp(half3(0.12, 0.1, 0.09), half3(0.92, 0.75, 0.59), step(0.85, seed)), mask);
+                        n = normalize(n + float3(local.x, 0, local.y) * mask * 4);
+                    }
                     float2 along = float2(0.33, 0.94) * (cos(broad) + 0.35 * cos(broad * 2)) * 0.15 * near + float2(-0.16, 0.98) * (cos(tight) + 0.4 * cos(tight * 2 + 0.6)) * 0.24 * close;
                     n = normalize(n - float3(along.x, 0, along.y) * _Sand * (1 - steep));
                     c *= 1 - 0.13 * close * saturate(-sin(tight)) - 0.07 * near * saturate(-sin(broad));
@@ -191,7 +212,8 @@ Shader "Spork/SeaGround"
                         if (steep > 0) { float3 rn = n; half3 stone = Cliff(i.world, rn, 1) * half3(1.5, 1.3, 1.45); c = lerp(c, stone, steep); n = normalize(lerp(n, rn, steep)); }
                     }
                 }
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
+                sun.color *= SeaDaylight(i.world);
                 float nl = dot(n, sun.direction);
                 half wrap = saturate((nl + 0.15) / 1.15);
                 half shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.5));
@@ -205,7 +227,8 @@ Shader "Spork/SeaGround"
                     half on = saturate(1.3 - far / 46);
                     half2 k = RealMapWorld(sandy ? REAL_SAND : REAL_STONE, i.world, facing, sandy ? 2.2 : 2.6, on * (sandy ? 0.4 : 0.8), n);
                     c *= lerp(1, sandy ? 0.78 + 0.44 * k.y : 0.62 + 0.76 * k.y, on);
-                    rough = sandy ? 0.75 : saturate(k.x * 0.8 + 0.2);
+                    half damp = 1 - smoothstep(0.02, 0.43, abs(i.world.y - _SporkSea.y));
+                    rough = sandy ? lerp(0.55 + 0.34 * k.x, 0.16, damp) : saturate(k.x * 0.8 + 0.2);
                 }
                 Real s = RealSurface(c, n, i.world, i.pos.xy, rough);
                 s.wrap = 0.1;

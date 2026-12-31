@@ -49,7 +49,8 @@ Shader "Spork/LandGrass"
                 float t = v.pos.y;
                 float edge = saturate((1 - length(p - mid) / (_Box * 0.5)) * 3.5);
                 // Longer in some places and shorter in others.
-                float patch = 0.55 + 0.75 * SeaNoise(p * 0.16 + 4);
+                float tuft = SeaNoise(p * 0.72 + 7);
+                float patch = 0.60 + 0.64 * smoothstep(0.18, 0.8, SeaNoise(p * 0.16 + 4)) + 0.22 * tuft;
                 float tall = lerp(_Tall.x, _Tall.y, v.at.z * v.at.z) * patch * edge * smoothstep(0.45, 0.95, g.a) * _SporkView.z;
                 if (_SporkWornOn > 0.5) tall *= 1 - LandWorn(p);
                 tall *= 1 - LandBurnt(p).x;
@@ -69,12 +70,12 @@ Shader "Spork/LandGrass"
                     }
                 }
                 if (tall < 0.03) { o.pos = float4(0, 0, -10, 1); return o; }
-                float turn = v.at.w * 6.283;
+                float turn = v.at.w * 6.283 + tuft * 2.35;
                 float3 world = float3(p.x, LandHeight(p) - 0.04, p.y);
                 float far = distance(world, _WorldSpaceCameraPos);
                 // Far blades are drawn wider, or they would flicker.
-                float2 side = float2(cos(turn), sin(turn)) * _Wide * (1 + v.at.z * 0.6) * max(1, far / 11);
-                float2 bend = LandWind(p, v.at.w) * 0.8 + normalize(float2(-side.y, side.x)) * (0.12 + 0.35 * v.at.z) + press * 1.5;
+                float2 side = float2(cos(turn), sin(turn)) * _Wide * (0.73 + v.at.z * 0.52 + tuft * 0.25) * max(1, far / 11);
+                float2 bend = LandWind(p, v.at.w) * 0.8 + normalize(float2(-side.y, side.x)) * (0.08 + 0.49 * v.at.z) + press * 1.5;
                 world.xz += side * v.pos.x * (1 - t * 0.8) + bend * tall * t * t;
                 world.y += tall * t * (1 - 0.65 * crush) * (1 - 0.18 * saturate(dot(bend, bend)));
                 o.world = world;
@@ -88,6 +89,7 @@ Shader "Spork/LandGrass"
                 o.color = lerp(o.color, o.color * half3(1.4, 1.16, 0.86) + 0.03, t * t);
                 // Darker between the blades, and here and there a dry or a young one.
                 o.color *= lerp(0.68, 1.18, t) * lerp(half3(0.88, 0.96, 1.08), half3(1.22, 1.08, 0.82), frac(v.at.w * 17.3) * frac(v.at.w * 5.1));
+                o.color *= lerp(half3(0.64, 0.76, 0.95), half3(1.18, 1.09, 0.91), smoothstep(0.48, 1.19, patch));
                 o.felt = FeltAt(float3(p.x, 0, p.y));
                 o.color = FeltPlant(o.color, float3(p.x, 0, p.y), t);
                 o.fog = ComputeFogFactor(o.pos.z);
@@ -96,7 +98,7 @@ Shader "Spork/LandGrass"
 
             half4 frag(Varyings i) : SV_Target
             {
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
                 Real s = RealSurface(i.color, normalize(i.n), i.world, i.pos.xy, 0.55);
                 s.thin = i.up * 1.1;
                 s.wrap = 0.35;

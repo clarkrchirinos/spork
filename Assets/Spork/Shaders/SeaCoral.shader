@@ -63,7 +63,8 @@ Shader "Spork/SeaCoral"
                 c *= 0.8 + 0.4 * SeaNoise3(i.rest.xyz * 3.1 + 4);
                 // Little light gets in between the things at the foot.
                 c *= lerp(0.55, 1, smoothstep(0, 0.24, i.rest.y));
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
+                sun.color *= SeaDaylight(i.world);
                 float nl = dot(n, sun.direction);
                 half wrap = saturate((nl + 0.35) / 1.35), shade = lerp(1, sun.shadowAttenuation, saturate(nl * 4 + 0.6));
                 half deep = _SporkSea.x > 0 ? SeaDeepness(i.world.y) : 1;

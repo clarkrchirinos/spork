@@ -1,0 +1,261 @@
+{
+    "fish": [
+        {
+            "design": {
+                "name": "Minnow",
+                "bodyColor": {
+                    "r": 0.7200000286102295,
+                    "g": 0.8199999928474426,
+                    "b": 0.8799999952316284,
+                    "a": 1.0
+                },
+                "bodyTexture": 0,
+                "shape": 0,
+                "sections": [
+                    {
+                        "width": 0.2687724232673645,
+                        "height": 0.32252684235572817
+                    },
+                    {
+                        "width": 0.2487819641828537,
+                        "height": 0.2985383868217468
+                    },
+                    {
+                        "width": 0.2230977565050125,
+                        "height": 0.26771730184555056
+                    }
+                ],
+                "parts": [
+                    {
+                        "uid": 1,
+                        "id": "lips",
+                        "along": 1.0,
+                        "around": 0.0,
+                        "scale": 1.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 5,
+                        "id": "tailfin",
+                        "along": 0.0,
+                        "around": 0.0,
+                        "scale": 1.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 12,
+                        "id": "fisheye",
+                        "along": 0.9700000286102295,
+                        "around": -55.516666412353519,
+                        "scale": 0.7999997138977051,
+                        "pairUid": 13
+                    },
+                    {
+                        "uid": 13,
+                        "id": "fisheye",
+                        "along": 0.9700000286102295,
+                        "around": 55.516666412353519,
+                        "scale": 0.7999997138977051,
+                        "pairUid": 12
+                    }
+                ],
+                "nextUid": 14
+            },
+            "kind": 0
+        },
+        {
+            "design": {
+                "name": "Stripefin",
+                "bodyColor": {
+                    "r": 0.949999988079071,
+                    "g": 0.6000000238418579,
+                    "b": 0.2800000011920929,
+                    "a": 1.0
+                },
+                "bodyTexture": 0,
+                "shape": 0,
+                "sections": [
+                    {
+                        "width": 0.3568061888217926,
+                        "height": 0.4281674027442932
+                    },
+                    {
+                        "width": 0.47201067209243777,
+                        "height": 0.5664128065109253
+                    },
+                    {
+                        "width": 0.49663132429122927,
+                        "height": 0.5959575772285461
+                    },
+                    {
+                        "width": 0.4224691092967987,
+                        "height": 0.5069629549980164
+                    },
+                    {
+                        "width": 0.27422118186950686,
+                        "height": 0.32906538248062136
+                    }
+                ],
+                "parts": [
+                    {
+                        "uid": 1,
+                        "id": "snout",
+                        "along": 1.0,
+                        "around": 0.0,
+                        "scale": 1.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 2,
+                        "id": "tailfin",
+                        "along": 0.0,
+                        "around": 0.0,
+                        "scale": 1.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 3,
+                        "id": "sidefins",
+                        "along": 0.6000000238418579,
+                        "around": 105.0,
+                        "scale": 1.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "sidefins",
+                        "along": 0.6000000238418579,
+                        "around": -105.0,
+                        "scale": 1.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "backfin",
+                        "along": 0.5,
+                        "around": 0.0,
+                        "scale": 1.0,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "fisheye_brown",
+                        "along": 0.8600000143051148,
+                        "around": 60.0,
+                        "scale": 1.0,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "fisheye_brown",
+                        "along": 0.8600000143051148,
+                        "around": -60.0,
+                        "scale": 1.0,
+                        "pairUid": 6
+                    }
+                ],
+                "nextUid": 8
+            },
+            "kind": 1
+        },
+        {
+            "design": {
+                "name": "Gulper",
+                "bodyColor": {
+                    "r": 0.3199999928474426,
+                    "g": 0.4000000059604645,
+                    "b": 0.36000001430511477,
+                    "a": 1.0
+                },
+                "bodyTexture": 2,
+                "shape": 0,
+                "sections": [
+                    {
+                        "width": 0.3568061888217926,
+                        "height": 0.4281674027442932
+                    },
+                    {
+                        "width": 0.4553680419921875,
+                        "height": 0.5464416742324829
+                    },
+                    {
+                        "width": 0.4989382028579712,
+                        "height": 0.5987258553504944
+                    },
+                    {
+                        "width": 0.4781341552734375,
+                        "height": 0.573760986328125
+                    },
+                    {
+                        "width": 0.39743587374687197,
+                        "height": 0.47692301869392397
+                    },
+                    {
+                        "width": 0.27422118186950686,
+                        "height": 0.32906538248062136
+                    }
+                ],
+                "parts": [
+                    {
+                        "uid": 1,
+                        "id": "fangs",
+                        "along": 1.0,
+                        "around": 0.0,
+                        "scale": 1.399999976158142,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 2,
+                        "id": "tailfin",
+                        "along": 0.0,
+                        "around": 0.0,
+                        "scale": 1.2000000476837159,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 3,
+                        "id": "sidefins",
+                        "along": 0.6499999761581421,
+                        "around": 110.0,
+                        "scale": 1.0,
+                        "pairUid": 4
+                    },
+                    {
+                        "uid": 4,
+                        "id": "sidefins",
+                        "along": 0.6499999761581421,
+                        "around": -110.0,
+                        "scale": 1.0,
+                        "pairUid": 3
+                    },
+                    {
+                        "uid": 5,
+                        "id": "spines",
+                        "along": 0.550000011920929,
+                        "around": 0.0,
+                        "scale": 1.2999999523162842,
+                        "pairUid": 0
+                    },
+                    {
+                        "uid": 6,
+                        "id": "fisheye",
+                        "along": 0.8799999952316284,
+                        "around": 58.0,
+                        "scale": 0.800000011920929,
+                        "pairUid": 7
+                    },
+                    {
+                        "uid": 7,
+                        "id": "fisheye",
+                        "along": 0.8799999952316284,
+                        "around": -58.0,
+                        "scale": 0.800000011920929,
+                        "pairUid": 6
+                    }
+                ],
+                "nextUid": 8
+            },
+            "kind": 2
+        }
+    ]
+}

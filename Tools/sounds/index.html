@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spork sound picker</title>
+<meta name="claude:search" content="A listening page for game sound effects: nine swimming sounds, three real orca recordings, five cell blub sounds and six bubble pops, three rushing-water current sounds and twelve hurt sounds, three mating calls, three calm 16-second space music loops, and three playful 16-second loops for the creature creator, most synthesized live in the browser. Each sound plays with small random changes in pitch and depth, which can be switched on or off, and one of each kind can be picked. It looks like deep blue water with glowing wave scopes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff4f1,#06221f);--ink:light-dark(#0c2b28,#e3f7f3);--card:light-dark(#ffffff,#0d3530);--rim:light-dark(#9fd9cf,#1f5c54);--mut:light-dark(#3f6863,#9cc7c0);--acc:#ff5a7a;--sea:light-dark(#0a4f5c,#03161a);--glow:#7ff0d8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+header{background:radial-gradient(circle at 70% 120%,#1a8f8a,var(--sea) 60%);color:#e3f7f3;padding:28px max(16px,4vw) 22px}
+header>div,main{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(32px,5vw,48px)/1.05 "Baloo 2",system-ui,sans-serif;margin:0 0 6px}
+header p{margin:0;max-width:66ch;color:#b9e6dd}
+main{padding:8px max(16px,4vw) 40px}
+.picks{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--card);border:2px solid var(--rim);border-radius:18px;padding:10px 14px;margin:16px 0}
+.picks b{font-weight:700}
+.picks span{color:var(--mut)}
+section{margin-top:26px}
+h2{font:800 28px/1.1 "Baloo 2",system-ui,sans-serif;margin:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between}
+.head p{margin:2px 0 0;color:var(--mut);flex-basis:100%}
+.vary{display:flex;gap:14px;flex-wrap:wrap}
+.vary label{display:flex;gap:6px;align-items:center;font-weight:700;min-height:44px}
+.vary input{width:20px;height:20px;accent-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:12px}
+.card{background:var(--card);border:2px solid var(--rim);border-radius:24px;padding:14px;display:grid;gap:10px}
+.card.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.card h3{font:800 22px/1.1 "Baloo 2",system-ui,sans-serif;margin:0}
+.card p{margin:0;color:var(--mut);font-size:15px}
+canvas{width:100%;height:84px;display:block;border-radius:14px;background:var(--sea)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:700 15px Nunito,system-ui,sans-serif;min-height:44px;border-radius:12px;border:2px solid var(--rim);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button.main{background:var(--ink);color:var(--card);border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.st{font-size:13px;color:var(--mut);min-height:1.4em}
+footer{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw) 32px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Spork sound picker</h1>
+<p>Sounds for the game: swimming, cell, bubble-pop, current, hurt and mating-call sounds, calm space music and playful creature creator music, made from scratch, plus real orca recordings. Press Play to hear one with a small random change, or Play 3 to hear how much it varies. Pick one of each kind, then tell Claude your picks.</p>
+</div></header>
+<main>
+<div class="picks" aria-live="polite" id="picks"></div>
+<div id="sections"></div>
+</main>
+<footer>Each Play is slightly different when its kind's variation boxes are ticked. Swimming sounds always keep the same length (Swish, slower is longer on purpose); only their pitch and depth change.</footer>
+<script>
+{
+const kinds=[
+{id:'swim',name:'Swimming',about:'Plays with each stroke while your cell swims. Always the same length.',vary:{pitch:true,depth:true},sounds:[
+{id:'swish',name:'Swish',about:'A soft rush of water that rises and falls, like a fin sweeping through.'},
+{id:'paddle',name:'Paddle and bubbles',about:'A low push of water with a few tiny bubbles trailing off it.'},
+{id:'gloop',name:'Gloop pulse',about:'A rounded, wet thump, like the whole cell squeezing forward.'},
+{id:'swishslow',name:'Swish, slower',about:'The same swish, stretched out: a lazier, longer sweep (0.9 s).',len:0.92},
+{id:'swishdeep',name:'Swish, deeper',about:'The same swish, lower and darker, like a bigger push of water.'},
+{id:'swishtwin',name:'Swish, same',about:'Another take on Swish: same length and pitch, slightly different water texture.'},
+{id:'stroke',name:'New: soft stroke',about:'A muffled push of water that swells and fades, like a hand drawn slowly through a pool.',len:0.8},
+{id:'ripple',name:'New: ripple',about:'Three soft little splashes in a row, like a tail flicking the water.',len:0.7},
+{id:'swirl',name:'New: swirl',about:'Water that turns and wobbles as it moves, like a small eddy behind the cell.',len:0.9}]},
+{id:'orca',name:'Orca',about:'Real wild orcas, recorded underwater in Alaska by the U.S. National Park Service (public domain). Good for the big cells.',vary:{pitch:true,depth:true},sounds:[
+{id:'long',name:'Long call',about:'A mid call that breaks into a high squeal at the end.',clip:'orca-long',len:2.5},
+{id:'low',name:'Low falling call',about:'A low, mournful call that slides downward.',clip:'orca-low',len:1.8},
+{id:'whistle',name:'High whistle',about:'A steady, bright whistle with a crackle of clicks.',clip:'orca-whistle',len:2.4}]},
+{id:'cell',name:'Cell',about:'The cell itself: a blub blub when it eats, bumps or makes a noise.',vary:{pitch:true,depth:false},sounds:[
+{id:'bubble',name:'Bubble blub',about:'Two bright bubbles popping up through water: blub blub.'},
+{id:'bubbledamp',name:'Bubble blub, dampened',about:'The same blub blub, muffled and softer, like it is under more water.'},
+{id:'bubbleslow',name:'Bubble blub, slower',about:'The same blub blub, each bubble rising more slowly with more space between them.',len:0.7},
+{id:'gulp',name:'Wet gulp',about:'Two thick, squishy gulps, lower and juicier.'},
+{id:'jelly',name:'Jelly wobble',about:'Two soft, wobbly boings, like poking jelly.'}]},
+{id:'pop',name:'Bubble pop',about:'When a spike pops a bubble.',vary:{pitch:true,depth:true},sounds:[
+{id:'snap',name:'Quick pop',about:'A short, bright pop with a tiny click, like a soap bubble.'},
+{id:'plip',name:'Wet plip',about:'A rounder, watery plip with a small bubble after it.'},
+{id:'fizz',name:'Pop and fizz',about:'A soft burst followed by a fading fizz of tiny bubbles.',len:0.5},
+{id:'tiny',name:'Tiny pop',about:'Just a pop: very short and high, like a little bubble.'},
+{id:'round',name:'Round pop',about:'Just a pop: lower and fuller, like a big bubble.'},
+{id:'thock',name:'Soft pop',about:'Just a pop: a dull, muffled pop with no ring.'}]},
+{id:'current',name:'Current',about:'Loops quietly while you are near a current. Three takes on rushing water (3 s each here).',vary:{pitch:true,depth:true},sounds:[
+{id:'stream',name:'Rushing stream',about:'A steady, airy rush of water that swells and eases, like a fast stream.',len:3},
+{id:'deep',name:'Deep rush',about:'A low, heavy rumble of water that rolls past, like a strong undertow.',len:3},
+{id:'rapids',name:'Bubbly rapids',about:'Rushing water with little bubbles tumbling through it.',len:3}]},
+{id:'hurt',name:'Hurt',about:'When a cell gets hit (bitten, spiked, stung or zapped). Short and high so it cuts through.',vary:{pitch:true,depth:true},sounds:[
+{id:'squeak',name:'Squeak',about:'A quick, high squeak that jumps up then drops, like a little "eek!".',len:0.22},
+{id:'squeaksharp',name:'Squeak, sharper',about:'Squeak, but higher and snappier: a quick, piercing "ip!".',len:0.16},
+{id:'squeakwobble',name:'Squeak, wobbly',about:'Squeak with a shaky, trembling wobble, a little longer: "eee-ee!".',len:0.3},
+{id:'squeaksoft',name:'Squeak, softer',about:'Squeak, but lower and rounder, with the edge taken off: a muffled "eek".',len:0.24},
+{id:'softmuffled',name:'Softer, more muffled',about:'Squeak, softer with even more of the edge taken off, like it came through a pillow.',len:0.26},
+{id:'softquick',name:'Softer, quicker',about:'Squeak, softer but shorter and a touch brighter: a little "ip".',len:0.17},
+{id:'softdroop',name:'Softer, droopy',about:'Squeak, softer that sags down at the end with a slight wobble: a sad "eeuu".',len:0.32},
+{id:'squeaklow',name:'Squeak, lower',about:'Squeak about an octave down: still a quick "eek", but less shrill.',len:0.24},
+{id:'squeakgrunt',name:'Squeak, grunt',about:'Lower still and muffled: a short, squashed "uhk!".',len:0.22},
+{id:'squeaklowwobble',name:'Squeak, low wobble',about:'A lower squeak with a slow wobble: a wavering "ooo-oo".',len:0.3},
+{id:'yelp',name:'Double yelp',about:'Two fast rising chirps, one after the other: "yip-yip!".',len:0.3},
+{id:'squish',name:'Squishy squeal',about:'A wet squish with a thin squeal falling out of it.',len:0.3}]},
+{id:'mate',name:'Mating call',about:'When you press Call Mate: your cell calls out for a partner. Longer and more musical than the other sounds.',vary:{pitch:true,depth:true},sounds:[
+{id:'coo',name:'Soft coo',about:'Two gentle, rounded hoots, the second dipping down: "hoo-hooo".',len:1.0},
+{id:'trill',name:'Warbling trill',about:'A bubbly, fluttering trill that rises and falls, like a cheerful little bird underwater.',len:0.95},
+{id:'song',name:'Three-note song',about:'A sweet whistle that slides through three notes: up, higher, then settling back.',len:1.0},
+{id:'songlong',name:'Three-note song, longer (in the game)',about:'The Three-note song with each note held longer and a longer fade: the one the game plays when you press Call Mate.',len:1.5}]},
+{id:'music',name:'Music',about:'Calm space tunes for the main menu and the opening cutscene. Each one is a 16-second loop that plays on and on (Play 3 plays it three times, so you can hear the loop join up). Built note by note, exactly as the game builds them. Pressing Play again stops the tune that was playing.',vary:{pitch:false,depth:false},sounds:[
+{id:'orbit',name:'Slow orbit',about:'Soft chords in a minor key, one every four seconds, with a slow bell tune drifting over the top.',len:16},
+{id:'starlight',name:'Starlight',about:'A twinkly music-box pattern over warm, gentle chords: bright and hopeful.',len:16},
+{id:'deep',name:'Deep space',about:'A low hum and two long swelling chords, with a few far-off bells: the calmest and darkest.',len:16}]},
+{id:'creator',name:'Creature creator music',about:'Music for the creature creator, where you build and change your cell. Lighter and more playful than the space music, so building feels fun. Each one is a 16-second loop, built note by note the same way as the menu music. Pressing Play again stops the tune that was playing.',vary:{pitch:false,depth:false},sounds:[
+{id:'tinker',name:'Tinker',about:'Bouncy and cheerful: a hopping bass and a happy little bell tune, like putting something together on a workbench.',len:16},
+{id:'garden',name:'Bubble garden',about:'Gentle and dreamy: soft chords with sparkly bells rippling up and down like rising bubbles.',len:16},
+{id:'curious',name:'Curious',about:'Sneaky and wondering: a walking bass and bells that ask little questions, with a few odd, surprising notes.',len:16}]}];
+
+let saved={};try{saved=JSON.parse(localStorage.getItem('spork-sound-picks')||'{}')}catch(e){}
+const picks={swim:saved.swim||null,orca:saved.orca||null,cell:saved.cell||null,pop:saved.pop||null,current:saved.current||null,hurt:saved.hurt||null,mate:saved.mate||null,music:saved.music||null,creator:saved.creator||null};
+const $=i=>document.getElementById(i);
+$('sections').innerHTML=kinds.map(k=>`<section aria-labelledby="h-${k.id}"><div class="head"><h2 id="h-${k.id}">${k.name}</h2><div class="vary"><label><input type="checkbox" id="vp-${k.id}" ${k.vary.pitch?'checked':''}>Vary pitch</label><label><input type="checkbox" id="vd-${k.id}" ${k.vary.depth?'checked':''}>Vary depth</label></div><p>${k.about}</p></div><div class="grid">${k.sounds.map(s=>`<div class="card" id="card-${k.id}-${s.id}"><h3>${s.name}</h3><p>${s.about}</p><canvas id="cv-${k.id}-${s.id}" aria-hidden="true"></canvas><div class="row"><button class="main" data-play="${k.id}/${s.id}">Play</button><button data-three="${k.id}/${s.id}">Play 3</button><button data-pick="${k.id}/${s.id}" aria-pressed="false">Pick</button></div><div class="st" id="st-${k.id}-${s.id}"></div></div>`).join('')}</div></section>`).join('');
+
+const drawPicks=()=>{
+$('picks').innerHTML='<b>Your picks:</b> '+kinds.map(k=>{const s=k.sounds.find(x=>x.id===picks[k.id]);return `${k.name} <span>${s?s.name:'none yet'}</span>`}).join(' · ');
+for(const k of kinds)for(const s of k.sounds){const on=picks[k.id]===s.id;$(`card-${k.id}-${s.id}`).classList.toggle('on',on);document.querySelector(`[data-pick="${k.id}/${s.id}"]`).ariaPressed=on}
+try{localStorage.setItem('spork-sound-picks',JSON.stringify(picks))}catch(e){}};
+drawPicks();
+
+// ---------- Audio ----------
+let ctx,master,analyser,space;
+const ready=()=>{if(ctx)return Promise.all([ctx.resume(),loadClips()]);ctx=new AudioContext();master=ctx.createGain();master.gain.value=0.8;
+analyser=ctx.createAnalyser();analyser.fftSize=1024;master.connect(analyser);analyser.connect(ctx.destination);
+// "Depth" sends sound into a long dark water echo.
+space=ctx.createConvolver();const len=ctx.sampleRate*2.6,ir=ctx.createBuffer(2,len,ctx.sampleRate);
+for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}
+space.buffer=ir;const sp=ctx.createBiquadFilter();sp.type='lowpass';sp.frequency.value=1800;space.connect(sp);sp.connect(master);return Promise.all([ctx.resume(),loadClips()])};
+// Recorded clips sit beside the page.
+const clips={};let clipLoad=null;
+const loadClips=()=>clipLoad||(clipLoad=Promise.all(['orca-long','orca-low','orca-whistle'].map(async n=>{try{clips[n]=await ctx.decodeAudioData(await (await fetch('clips/'+n+'.wav')).arrayBuffer())}catch(e){}})));
+const noise=(sec)=>{const b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*sec),ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource();s.buffer=b;return s};
+const env=(g,t,pts)=>{g.gain.setValueAtTime(0,t);for(const[at,v]of pts)g.gain.linearRampToValueAtTime(v,t+at)};
+const ramp=(p,t,pts)=>{p.setValueAtTime(pts[0][1],t+pts[0][0]);for(const[at,v]of pts.slice(1))p.exponentialRampToValueAtTime(v,t+at)};
+
+// One voice bus per play: a darkening lowpass and an echo send, both set by depth (0 shallow ... 1 deep).
+const bus=(t,depth)=>{const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=9000*Math.pow(2,-depth*3.2);lp.Q.value=0.5;
+const dry=ctx.createGain(),wet=ctx.createGain();dry.gain.value=1-depth*0.35;wet.gain.value=0.12+depth*0.55;lp.connect(dry);lp.connect(wet);dry.connect(master);wet.connect(space);return lp};
+
+// Swish: filtered noise whose band sweeps up then down. d stretches time, f shifts the band, tex picks the noise grain.
+const swish=(t,p,out,d=1,f=1,tex=1)=>{const n=noise(0.7*d),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.Q.value=1.1*tex;ramp(bp.frequency,t,[[0,380*p*f],[0.25*d,1400*p*f],[0.6*d,480*p*f]]);env(g,t,[[0.18*d,0.9],[0.6*d,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+0.65*d)};
+// Bubble blub: two rising sine bubbles. lp muffles it, d slows each bubble and the gap.
+const blub=(t,p,out,lp=0,d=1)=>{let dest=out;if(lp){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;f.Q.value=0.3;f.connect(out);dest=f}
+[[0,230,540],[0.17*d,190,450]].forEach(([at,f0,f1])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,f0*p],[at+0.075*d,f1*p]]);env(g,t,[[at,0],[at+(lp?0.03:0.01)*d,lp?0.9:0.8],[at+0.13*d,0]]);o.connect(g);g.connect(dest);o.start(t+at);o.stop(t+at+0.15*d)})};
+// Squeak: a sine that jumps up then drops, with a fast wobble. a/b/c are the start, top and end pitches, d the length,
+// vr/vd the wobble's speed and depth, lp an optional muffling filter.
+const squeak=(t,p,out,a,b,c,d,vr,vd,lp=0)=>{let dest=out;if(lp){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;f.Q.value=0.5;f.connect(out);dest=f}
+const o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,a*p],[d*0.25,b*p],[d,c*p]]);v.frequency.value=vr;vg.gain.value=vd*p;v.connect(vg);vg.connect(o.frequency);
+env(g,t,[[d*(lp?0.12:0.04),0.75],[d*0.6,0.5],[d,0]]);o.connect(g);g.connect(dest);o.start(t);o.stop(t+d+0.02);v.start(t);v.stop(t+d+0.02)};
+const recipes={
+'swim/swishslow':(t,p,out)=>swish(t,p,out,1.5),
+'swim/swishdeep':(t,p,out)=>swish(t,p,out,1,0.55),
+'swim/swishtwin':(t,p,out)=>swish(t,p,out,1,1.05,1.8),
+'swim/stroke':(t,p,out)=>{const n=noise(0.85),lp=ctx.createBiquadFilter(),g=ctx.createGain();lp.type='lowpass';lp.Q.value=0.8;ramp(lp.frequency,t,[[0,220*p],[0.3,700*p],[0.8,180*p]]);env(g,t,[[0.3,1],[0.8,0]]);n.connect(lp);lp.connect(g);g.connect(out);n.start(t);n.stop(t+0.85)},
+'swim/ripple':(t,p,out)=>{[[0,1],[0.19,0.75],[0.36,0.5]].forEach(([at,v])=>{const n=noise(0.3),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.Q.value=2.2;ramp(bp.frequency,t,[[at,1500*p],[at+0.22,420*p]]);env(g,t,[[at,0],[at+0.02,0.85*v],[at+0.25,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t+at);n.stop(t+at+0.3)})},
+'swim/swirl':(t,p,out)=>{const n=noise(0.95),bp=ctx.createBiquadFilter(),g=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();bp.type='bandpass';bp.Q.value=3;bp.frequency.value=650*p;lfo.frequency.value=6;lg.gain.value=260*p;lfo.connect(lg);lg.connect(bp.frequency);env(g,t,[[0.25,0.95],[0.6,0.6],[0.9,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+0.95);lfo.start(t);lfo.stop(t+0.95)},
+'cell/bubbledamp':(t,p,out)=>blub(t,p*0.9,out,520),
+'cell/bubbleslow':(t,p,out)=>blub(t,p,out,0,1.6),
+// --- swimming (fixed 0.6 s) ---
+'swim/swish':(t,p,out)=>{const n=noise(0.7),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.Q.value=1.1;ramp(bp.frequency,t,[[0,380*p],[0.25,1400*p],[0.6,480*p]]);env(g,t,[[0.18,0.9],[0.6,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+0.65)},
+'swim/paddle':(t,p,out)=>{const n=noise(0.7),lp=ctx.createBiquadFilter(),g=ctx.createGain();lp.type='lowpass';lp.frequency.value=650*p;lp.Q.value=2;env(g,t,[[0.07,1],[0.6,0]]);n.connect(lp);lp.connect(g);g.connect(out);n.start(t);n.stop(t+0.65);
+[[0.16,520],[0.27,700],[0.37,610]].forEach(([at,f])=>{const o=ctx.createOscillator(),bg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,f*p],[at+0.045,f*1.9*p]]);env(bg,t,[[at,0],[at+0.006,0.22],[at+0.07,0]]);o.connect(bg);bg.connect(out);o.start(t+at);o.stop(t+at+0.08)})},
+'swim/gloop':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,95*p],[0.12,130*p],[0.6,55*p]]);env(g,t,[[0.05,1],[0.22,0.55],[0.6,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.62);
+const n=noise(0.7),lp=ctx.createBiquadFilter(),ng=ctx.createGain();lp.type='lowpass';ramp(lp.frequency,t,[[0,250*p],[0.15,900*p],[0.6,200*p]]);lp.Q.value=6;env(ng,t,[[0.06,0.45],[0.6,0]]);n.connect(lp);lp.connect(ng);ng.connect(out);n.start(t);n.stop(t+0.62)},
+// --- current: rushing water (3 s) ---
+'current/stream':(t,p,out)=>{const n=noise(3.1),bp=ctx.createBiquadFilter(),g=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();bp.type='bandpass';bp.frequency.value=1100*p;bp.Q.value=0.7;
+env(g,t,[[0.5,0.8],[2.6,0.8],[3,0]]);lfo.frequency.value=0.7;lg.gain.value=0.22;lfo.connect(lg);lg.connect(g.gain);
+const h=noise(3.1),hp=ctx.createBiquadFilter(),hg=ctx.createGain();hp.type='highpass';hp.frequency.value=3200*p;env(hg,t,[[0.5,0.18],[2.6,0.18],[3,0]]);
+n.connect(bp);bp.connect(g);g.connect(out);h.connect(hp);hp.connect(hg);hg.connect(out);n.start(t);n.stop(t+3.05);h.start(t);h.stop(t+3.05);lfo.start(t);lfo.stop(t+3.05)},
+'current/deep':(t,p,out)=>{const n=noise(3.1),lp=ctx.createBiquadFilter(),g=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();lp.type='lowpass';lp.frequency.value=420*p;lp.Q.value=0.9;
+lfo.frequency.value=0.45;lg.gain.value=160*p;lfo.connect(lg);lg.connect(lp.frequency);env(g,t,[[0.5,1],[2.6,1],[3,0]]);
+n.connect(lp);lp.connect(g);g.connect(out);n.start(t);n.stop(t+3.05);lfo.start(t);lfo.stop(t+3.05)},
+'current/rapids':(t,p,out)=>{const n=noise(3.1),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.frequency.value=800*p;bp.Q.value=0.5;env(g,t,[[0.5,0.65],[2.6,0.65],[3,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+3.05);
+for(let i=0;i<26;i++){const at=0.3+Math.random()*2.4,f=(600+Math.random()*1000)*p,o=ctx.createOscillator(),bg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,f],[at+0.03,f*1.8]]);env(bg,t,[[at,0],[at+0.004,0.16],[at+0.045,0]]);o.connect(bg);bg.connect(out);o.start(t+at);o.stop(t+at+0.06)}},
+// --- hurt: short and high ---
+'hurt/squeak':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,950*p],[0.05,1500*p],[0.2,780*p]]);v.frequency.value=32;vg.gain.value=40*p;v.connect(vg);vg.connect(o.frequency);env(g,t,[[0.008,0.75],[0.12,0.5],[0.2,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.22);v.start(t);v.stop(t+0.22)},
+'hurt/squeaksharp':(t,p,out)=>squeak(t,p,out,1250,1950,1050,0.14,40,45),
+'hurt/squeakwobble':(t,p,out)=>squeak(t,p,out,950,1450,760,0.28,20,110),
+'hurt/squeaksoft':(t,p,out)=>squeak(t,p,out,780,1200,620,0.22,28,30,1400),
+'hurt/softmuffled':(t,p,out)=>squeak(t,p,out,760,1150,600,0.24,24,25,950),
+'hurt/softquick':(t,p,out)=>squeak(t,p,out,850,1300,700,0.15,30,30,1700),
+'hurt/softdroop':(t,p,out)=>squeak(t,p,out,780,1150,460,0.3,20,45,1300),
+'hurt/squeaklow':(t,p,out)=>squeak(t,p,out,520,820,420,0.22,26,30),
+'hurt/squeakgrunt':(t,p,out)=>squeak(t,p,out,380,600,300,0.2,18,25,1200),
+'hurt/squeaklowwobble':(t,p,out)=>squeak(t,p,out,600,900,480,0.28,16,70),
+'hurt/yelp':(t,p,out)=>{[[0,1100],[0.13,1250]].forEach(([at,f])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';ramp(o.frequency,t,[[at,f*p],[at+0.07,f*1.55*p],[at+0.11,f*1.3*p]]);env(g,t,[[at,0],[at+0.006,0.6],[at+0.11,0]]);o.connect(g);g.connect(out);o.start(t+at);o.stop(t+at+0.13)})},
+'hurt/squish':(t,p,out)=>{const n=noise(0.12),bp=ctx.createBiquadFilter(),ng=ctx.createGain();bp.type='bandpass';bp.Q.value=2.5;ramp(bp.frequency,t,[[0,2400*p],[0.1,900*p]]);env(ng,t,[[0.005,0.7],[0.1,0]]);n.connect(bp);bp.connect(ng);ng.connect(out);n.start(t);n.stop(t+0.12);
+const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0.03,1700*p],[0.28,1050*p]]);env(g,t,[[0.03,0],[0.05,0.45],[0.28,0]]);o.connect(g);g.connect(out);o.start(t+0.03);o.stop(t+0.3)},
+// --- mating calls: longer and musical ---
+'mate/coo':(t,p,out)=>{const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1500;lp.Q.value=0.5;lp.connect(out);
+[[0,480,560,520,0.36],[0.45,560,600,430,0.52]].forEach(([at,a,b,c,d])=>{const o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,a*p],[at+d*0.3,b*p],[at+d,c*p]]);v.frequency.value=5.5;vg.gain.value=9*p;v.connect(vg);vg.connect(o.frequency);
+env(g,t,[[at,0],[at+0.06,0.6],[at+d*0.6,0.5],[at+d,0]]);o.connect(g);g.connect(lp);o.start(t+at);o.stop(t+at+d+0.02);v.start(t+at);v.stop(t+at+d+0.02)})},
+'mate/trill':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain(),am=ctx.createOscillator(),ag=ctx.createGain(),tr=ctx.createGain();o.type='triangle';
+ramp(o.frequency,t,[[0,620*p],[0.45,900*p],[0.9,700*p]]);v.frequency.value=13;vg.gain.value=70*p;v.connect(vg);vg.connect(o.frequency);
+am.frequency.value=13;ag.gain.value=0.35;am.connect(ag);ag.connect(tr.gain);tr.gain.value=0.65;env(g,t,[[0.05,0.5],[0.7,0.45],[0.92,0]]);
+o.connect(tr);tr.connect(g);g.connect(out);[o,v,am].forEach(x=>{x.start(t);x.stop(t+0.95)})},
+'mate/song':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain();o.type='sine';
+o.frequency.setValueAtTime(660*p,t);o.frequency.setTargetAtTime(880*p,t+0.28,0.03);o.frequency.setTargetAtTime(740*p,t+0.58,0.04);
+v.frequency.value=6;vg.gain.value=0;vg.gain.setValueAtTime(0,t);vg.gain.linearRampToValueAtTime(14*p,t+0.9);v.connect(vg);vg.connect(o.frequency);
+env(g,t,[[0.04,0.55],[0.26,0.5],[0.29,0.35],[0.33,0.55],[0.56,0.5],[0.59,0.35],[0.63,0.55],[0.85,0.45],[1.0,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.02);v.start(t);v.stop(t+1.02)},
+'mate/songlong':(t,p,out)=>{const n=0.4,T=n*3+0.3,o=ctx.createOscillator(),g=ctx.createGain(),v=ctx.createOscillator(),vg=ctx.createGain();o.type='sine';
+o.frequency.setValueAtTime(660*p,t);o.frequency.setTargetAtTime(880*p,t+n,0.03);o.frequency.setTargetAtTime(740*p,t+2*n,0.04);
+v.frequency.value=6;vg.gain.setValueAtTime(0,t);vg.gain.linearRampToValueAtTime(14*p,t+T);v.connect(vg);vg.connect(o.frequency);
+env(g,t,[[0.04,0.55],[n-0.02,0.5],[n+0.01,0.35],[n+0.05,0.55],[2*n-0.02,0.5],[2*n+0.01,0.35],[2*n+0.05,0.55],[T-0.25,0.45],[T,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+T+0.02);v.start(t);v.stop(t+T+0.02)},
+// --- orca: real recordings; pitch changes the playback speed a little ---
+...['long','low','whistle'].map(id=>['orca/'+id,(t,p,out)=>{const b=clips['orca-'+id];if(!b)return;const s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=p;s.connect(out);s.start(t)}]).reduce((o,[k,v])=>(o[k]=v,o),{}),
+// --- cell blub blub ---
+'cell/bubble':(t,p,out)=>{[[0,230,540],[0.17,190,450]].forEach(([at,f0,f1])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,f0*p],[at+0.075,f1*p]]);env(g,t,[[at,0],[at+0.01,0.8],[at+0.13,0]]);o.connect(g);g.connect(out);o.start(t+at);o.stop(t+at+0.15)})},
+'cell/gulp':(t,p,out)=>{[[0,150],[0.2,120]].forEach(([at,f])=>{const o=ctx.createOscillator(),lp=ctx.createBiquadFilter(),g=ctx.createGain();o.type='square';ramp(o.frequency,t,[[at,f*p],[at+0.16,f*0.62*p]]);lp.type='lowpass';lp.Q.value=9;ramp(lp.frequency,t,[[at,1300*p],[at+0.16,380*p]]);env(g,t,[[at,0],[at+0.015,0.35],[at+0.18,0]]);o.connect(lp);lp.connect(g);g.connect(out);o.start(t+at);o.stop(t+at+0.2)})},
+// --- bubble pops ---
+'pop/snap':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,500*p],[0.03,2600*p]]);env(g,t,[[0.002,0.9],[0.06,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.07);
+const n=noise(0.02),hp=ctx.createBiquadFilter(),ng=ctx.createGain();hp.type='highpass';hp.frequency.value=2000*p;env(ng,t,[[0.001,0.4],[0.015,0]]);n.connect(hp);hp.connect(ng);ng.connect(out);n.start(t);n.stop(t+0.02)},
+'pop/plip':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,700*p],[0.05,1800*p]]);env(g,t,[[0.004,0.85],[0.12,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.13);
+const b=ctx.createOscillator(),bg=ctx.createGain();b.type='sine';ramp(b.frequency,t,[[0.06,400*p],[0.12,800*p]]);env(bg,t,[[0.06,0],[0.07,0.3],[0.16,0]]);b.connect(bg);bg.connect(out);b.start(t+0.06);b.stop(t+0.17)},
+'pop/fizz':(t,p,out)=>{const n=noise(0.06),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.frequency.value=1800*p;bp.Q.value=0.8;env(g,t,[[0.003,1],[0.05,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+0.06);
+for(let i=0;i<18;i++){const at=0.05+Math.random()*0.4,c=noise(0.006),cb=ctx.createBiquadFilter(),cg=ctx.createGain();cb.type='bandpass';cb.frequency.value=(3000+Math.random()*2500)*p;cb.Q.value=3;env(cg,t,[[at,0],[at+0.001,0.5*(1-(at-0.05)/0.45)],[at+0.006,0]]);c.connect(cb);cb.connect(cg);cg.connect(out);c.start(t+at);c.stop(t+at+0.007)}},
+'pop/tiny':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,900*p],[0.015,3000*p]]);env(g,t,[[0.001,0.9],[0.03,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.035)},
+'pop/round':(t,p,out)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[0,300*p],[0.025,1400*p]]);env(g,t,[[0.002,1],[0.05,0]]);o.connect(g);g.connect(out);o.start(t);o.stop(t+0.055)},
+'pop/thock':(t,p,out)=>{const n=noise(0.04),bp=ctx.createBiquadFilter(),g=ctx.createGain();bp.type='bandpass';bp.frequency.value=900*p;bp.Q.value=6;env(g,t,[[0.002,1],[0.03,0]]);n.connect(bp);bp.connect(g);g.connect(out);n.start(t);n.stop(t+0.035)},
+'cell/jelly':(t,p,out)=>{[[0,320,190],[0.21,260,150]].forEach(([at,f0,f1])=>{const o=ctx.createOscillator(),g=ctx.createGain(),trem=ctx.createGain(),lfo=ctx.createOscillator(),lg=ctx.createGain();o.type='sine';ramp(o.frequency,t,[[at,f0*p],[at+0.2,f1*p]]);lfo.frequency.value=19;lg.gain.value=0.45;trem.gain.value=0.55;lfo.connect(lg);lg.connect(trem.gain);env(g,t,[[at,0],[at+0.012,0.8],[at+0.22,0]]);o.connect(trem);trem.connect(g);g.connect(out);[o,lfo].forEach(x=>{x.start(t+at);x.stop(t+at+0.24)})})}};
+
+// --- music: calm space tunes, built sample by sample exactly as the game builds them (MenuSounds.cs) ---
+const RATE=44100,TUNE_LEN=16,PAD=0,BELL=1,BASS=2,TAU=Math.PI*2;
+// Each note: [start (s), held for (s), MIDI note, voice, loudness]. The same lists as MenuSounds.TuneNotes.
+const tuneNotes=w=>{const n=[],chord=(at,len,vel,...m)=>m.forEach(x=>n.push([at,len,x,PAD,vel]));
+if(w===0){chord(0,3.6,0.8,57,60,64);chord(4,3.6,0.8,53,57,60,64);chord(8,3.6,0.8,48,55,60,64);chord(12,3.6,0.8,55,59,62,67);
+[45,41,36,43].forEach((m,i)=>n.push([i*4,3.6,m,BASS,0.8]));
+const at=[0,1,2,3.5,4,5,6,7.5,8,9,10,11.5,12,13,14,15],mel=[76,72,69,71,72,69,65,67,67,72,76,74,74,71,67,69];at.forEach((a,i)=>n.push([a,1,mel[i],BELL,i%4===0?0.75:0.55]))}
+else if(w===1){const ch=[[62,66,69,73],[59,62,66,69],[55,59,62,66],[57,62,64,69]],bass=[50,47,43,45],pat=[0,1,2,3,2,1,2,3];
+for(let c=0;c<4;c++){ch[c].forEach(m=>n.push([c*4,3.7,m-12,PAD,0.55]));n.push([c*4,3.7,bass[c],BASS,0.7]);for(let k=0;k<8;k++)n.push([c*4+k*0.5,0.5,ch[c][pat[k]]+12,BELL,k%2===0?0.55:0.4])}}
+else if(w===2){[0,8].forEach(a=>{n.push([a,7.6,38,BASS,0.8]);n.push([a,7.6,45,BASS,0.5])});chord(0,7,0.7,50,57,62,65,69);chord(8,7,0.7,48,55,60,64,67);
+const at=[1,3,4.5,7,9,11,12.5,14.5],b=[74,69,72,67,76,74,69,72];at.forEach((a,i)=>n.push([a,1,b[i],BELL,0.5]))}
+// The creature creator tunes. "Tinker": F major, a hopping bass and a bouncy bell tune.
+else if(w===3){const ch=[[53,57,60],[50,53,57],[46,50,53],[48,52,55]],root=[41,38,34,36],fifth=[48,45,41,43],
+mel=[[72,74,77,74,72,69,72],[74,77,81,77,74,72,74],[70,74,77,74,72,70,69],[72,76,79,76,74,72,67]];
+for(let c=0;c<4;c++){ch[c].forEach(m=>n.push([c*4,3.7,m,PAD,0.45]));for(let k=0;k<8;k++)n.push([c*4+k*0.5,0.35,k%2?fifth[c]:root[c],BASS,0.6]);
+mel[c].forEach((m,k)=>n.push([c*4+k*0.5,0.4,m,BELL,k===0?0.6:0.5]))}}
+// "Bubble garden": G major, soft chords, bells rippling up the chord and back like rising bubbles.
+else if(w===4){const ch=[[55,59,62],[52,55,59],[48,52,55],[50,54,57]],bass=[43,40,36,38];
+for(let c=0;c<4;c++){ch[c].forEach(m=>n.push([c*4,3.8,m,PAD,0.5]));n.push([c*4,3.8,bass[c],BASS,0.6]);
+for(let k=0;k<12;k++){const up=Math.floor(k/3)%2;n.push([c*4+k/3,0.3,ch[c][up?2-k%3:k%3]+12+12*up,BELL,0.3])}}}
+// "Curious": A minor, a walking bass, and bells asking little questions with a few odd notes in them.
+else{const ch=[[57,60,64],[50,54,57],[57,60,64],[52,56,59,62]],bass=[[45,47,48,50],[50,52,54,52],[45,43,41,40],[40,44,47,50]],
+bells=[[0.5,72],[1,75],[1.5,76],[4.5,78],[5,76],[6,74],[8.5,72],[9,75],[9.5,76],[10.5,79],[12.5,80],[13,79],[13.5,76],[14.5,74]];
+for(let c=0;c<4;c++){ch[c].forEach(m=>n.push([c*4,3.7,m,PAD,0.4]));bass[c].forEach((m,k)=>n.push([c*4+k,0.8,m,BASS,0.65]))}
+bells.forEach(([a,m])=>n.push([a,0.5,m,BELL,0.55]))}
+return n};
+const ring=([,len,,voice])=>voice===BELL?6:len+(voice===PAD?1.5:1);
+// One sample of a note, t seconds after it starts: a soft detuned pad, a bell, or a round bass.
+const voice=([,L,midi,v,vel],t)=>{const f=440*Math.pow(2,(midi-69)/12);
+if(v===PAD){const env=Math.min(1,t/1.2)*(t<L?1:Math.max(0,1-(t-L)/1.5));return((Math.sin(TAU*f*t)+Math.sin(TAU*f*1.004*t)+Math.sin(TAU*f*0.996*t))/3*0.8+0.25*Math.sin(TAU*2*f*t))*env*vel*0.22}
+if(v===BELL){const env=(1-Math.exp(-t/0.004))*Math.exp(-t/1.4);return(Math.sin(TAU*f*t)+0.3*Math.sin(TAU*2.76*f*t)*Math.exp(-t/0.4)+0.12*Math.sin(TAU*5.4*f*t)*Math.exp(-t/0.2))*env*vel*0.3}
+const env=Math.min(1,t/0.4)*(t<L?1:Math.max(0,1-(t-L)/1));return(Math.sin(TAU*f*t)+0.15*Math.sin(TAU*2*f*t))*env*vel*0.3};
+// The game's two-pole lowpass and its small water echo (CellSounds.Biquad and CellSounds.Echo).
+const lowpass=(f,q)=>{const w=TAU*Math.min(Math.max(f,10),RATE*0.45)/RATE,cos=Math.cos(w),al=Math.sin(w)/(2*q),a0=1+al,b0=(1-cos)*0.5/a0,b1=(1-cos)/a0,b2=b0,a1=-2*cos/a0,a2=(1-al)/a0;let x1=0,x2=0,y1=0,y2=0;
+return x=>{const y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y}};
+const echo=()=>{const comb=[1557,1617,1491,1422].map(n=>new Float32Array(n)),pass=[556,225].map(n=>new Float32Array(n)),ci=[0,0,0,0],pi=[0,0];
+return x=>{let sum=0;for(let k=0;k<4;k++){const b=comb[k],y=b[ci[k]];b[ci[k]]=x+y*0.84;ci[k]=(ci[k]+1)%b.length;sum+=y}sum*=0.25;
+for(let k=0;k<2;k++){const b=pass[k],y=b[pi[k]];b[pi[k]]=sum+y*0.5;pi[k]=(pi[k]+1)%b.length;sum=y-sum*0.5}return sum}};
+// A whole tune: every note added up, softened, a gentle echo, then folded into one seamless 16 s loop.
+const tuneBuffers={};
+const tuneBuffer=w=>{if(tuneBuffers[w])return tuneBuffers[w];const n=Math.round(TUNE_LEN*RATE),raw=new Float32Array(n+7*RATE);
+for(const note of tuneNotes(w)){const s=Math.round(note[0]*RATE),e=Math.min(raw.length,s+Math.ceil(ring(note)*RATE));for(let i=s;i<e;i++)raw[i]+=voice(note,(i-s)/RATE)}
+const lp=lowpass(3200,0.6),ec=echo();for(let i=0;i<raw.length;i++){const x=lp(raw[i]);raw[i]=x*0.8+ec(x)*0.45}
+const b=ctx.createBuffer(1,n,RATE),o=b.getChannelData(0);for(let i=0;i<raw.length;i++)o[i%n]+=raw[i];
+let peak=1e-6;for(let i=0;i<n;i++)peak=Math.max(peak,Math.abs(o[i]));for(let i=0;i<n;i++)o[i]*=0.8/peak;return tuneBuffers[w]=b};
+let musicPlaying=[];
+['orbit','starlight','deep'].forEach((id,w)=>{recipes['music/'+id]=(t,p,out)=>{const s=ctx.createBufferSource();s.buffer=tuneBuffer(w);s.connect(master);s.start(t);musicPlaying.push(s)}});
+['tinker','garden','curious'].forEach((id,w)=>{recipes['creator/'+id]=(t,p,out)=>{const s=ctx.createBufferSource();s.buffer=tuneBuffer(3+w);s.connect(master);s.start(t);musicPlaying.push(s)}});
+const stopMusic=()=>{for(const s of musicPlaying){try{s.stop()}catch(e){}}musicPlaying=[]};
+
+const length={swim:0.62,orca:1.45,cell:0.45,pop:0.3,current:3,hurt:0.3,mate:1.55,music:16,creator:16};
+// Small changes: pitch within about a semitone and a half either way, depth around the middle.
+const variation=kind=>{const vp=$('vp-'+kind).checked,vd=$('vd-'+kind).checked;return{p:vp?Math.pow(2,(Math.random()*2-1)*0.12):1,d:vd?0.45+(Math.random()*2-1)*0.25:0.45}};
+
+let scope=null;
+const play=async(key,count)=>{await ready();const[kind,id]=key.split('/');if(kind==='music'||kind==='creator')stopMusic();let t=ctx.currentTime+0.05;const notes=[];
+for(let i=0;i<count;i++){const v=variation(kind);recipes[key](t,v.p,bus(t,v.d));notes.push(kind==='music'||kind==='creator'?'one 16 s loop':`pitch ${v.p>=1?'+':''}${(12*Math.log2(v.p)).toFixed(1)} semitones, depth ${Math.round(v.d*100)}`);t+=(kinds.find(k=>k.id===kind).sounds.find(s=>s.id===id).len||length[kind])+(kind==='music'||kind==='creator'?0:0.25)}
+$(`st-${kind}-${id}`).textContent=notes.join(' · ');if(scope){const o=scope.cv;o.getContext('2d').clearRect(0,0,o.width,o.height)}const running=!!scope;scope={cv:$(`cv-${kind}-${id}`),until:performance.now()+(t-ctx.currentTime)*1000+600};if(!running)draw()};
+const buf=new Uint8Array(1024);
+const draw=()=>{if(!scope)return;const cv=scope.cv,w=cv.width=cv.clientWidth*devicePixelRatio,h=cv.height=cv.clientHeight*devicePixelRatio,g=cv.getContext('2d');analyser.getByteTimeDomainData(buf);
+g.clearRect(0,0,w,h);g.lineWidth=2.5*devicePixelRatio;g.strokeStyle='#7ff0d8';g.shadowColor='#7ff0d8';g.shadowBlur=10;g.beginPath();for(let i=0;i<buf.length;i++){const x=i/(buf.length-1)*w,y=(buf[i]/255)*h;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+if(performance.now()<scope.until)requestAnimationFrame(draw);else{g.clearRect(0,0,w,h);scope=null}};
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.dataset.play)play(b.dataset.play,1);else if(b.dataset.three)play(b.dataset.three,3);
+else if(b.dataset.pick){const[k,id]=b.dataset.pick.split('/');picks[k]=picks[k]===id?null:id;drawPicks()}});
+}
+</script>
+</body>
+</html>

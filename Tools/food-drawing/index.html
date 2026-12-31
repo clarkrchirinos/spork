@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spork food and obstacle drawing</title>
+<meta name="claude:search" content="A drawing pad for game art: square canvases for plant food, meat food and two obstacles, with brush, eraser, colour swatches, sizes, undo and clear. Drawings have transparent backgrounds and can be saved or downloaded as PNG images. It looks like a petri dish under a microscope, in deep water blues.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff4f1,#06221f);--ink:light-dark(#0c2b28,#e3f7f3);--dish:light-dark(#ffffff,#0d3530);--rim:light-dark(#9fd9cf,#1f5c54);--acc:#ff5a7a;--plant:#3fae5a;--meat:#d6453d;--obst:#7a8a99;--mut:light-dark(#3f6863,#9cc7c0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(circle at 20% 0%,light-dark(#f2fffc,#0b3a34),var(--bg) 60%);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+header,main{max-width:1240px;margin:0 auto;padding:20px max(16px,4vw)}
+h1{font:800 clamp(32px,5vw,48px)/1.05 "Baloo 2",system-ui,sans-serif;margin:0 0 4px}
+header p{margin:0;color:var(--mut);max-width:62ch}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--dish);border:2px solid var(--rim);border-radius:18px;padding:10px 12px;position:sticky;top:8px;z-index:2}
+.tools label{font-weight:700;font-size:14px;color:var(--mut)}
+button,select,input[type=color]{font:700 15px Nunito,system-ui,sans-serif;min-height:44px;border-radius:12px;border:2px solid var(--rim);background:var(--dish);color:var(--ink);padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--dish);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sw{display:flex;gap:6px;flex-wrap:wrap}
+.sw button{width:34px;min-height:34px;padding:0;border-radius:50%;border:3px solid var(--dish);box-shadow:0 0 0 2px var(--rim)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--acc)}
+input[type=color]{width:52px;padding:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;margin-top:20px}
+.card{background:var(--dish);border:2px solid var(--rim);border-radius:28px;padding:16px;display:grid;gap:12px}
+.card h2{font:800 26px/1.1 "Baloo 2",system-ui,sans-serif;margin:0;display:flex;align-items:center;gap:10px}
+.card h2 i{width:16px;height:16px;border-radius:50%;display:inline-block}
+.wrap{aspect-ratio:1;border-radius:50%;overflow:hidden;border:6px solid var(--rim);background:conic-gradient(light-dark(#e9efee,#163f3a) 25%,transparent 0 50%,light-dark(#e9efee,#163f3a) 0 75%,transparent 0) 0 0/24px 24px,light-dark(#fff,#0f2f2b);touch-action:none}
+canvas{width:100%;height:100%;display:block;cursor:crosshair}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.st{font-size:14px;color:var(--mut);min-height:1.5em}
+footer{max-width:1240px;margin:0 auto;padding:8px max(16px,4vw) 32px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<h1>Spork food and obstacle drawing</h1>
+<p>Draw the cell stage food and obstacles (things in the water that cells bump into and have to swim around). The checkered area is see-through, so leave it empty around your shape. When you're done, press Save to Spork and tell Claude.</p>
+</header>
+<main>
+<div class="tools" role="toolbar" aria-label="Drawing tools">
+<button id="t-brush" aria-pressed="true">Brush</button>
+<button id="t-erase" aria-pressed="false">Eraser</button>
+<label for="size">Size</label>
+<select id="size"><option value="4">Fine</option><option value="10" selected>Medium</option><option value="22">Thick</option><option value="44">Huge</option></select>
+<div class="sw" id="sw" aria-label="Colours"></div>
+<input type="color" id="pick" value="#3fae5a" aria-label="Custom colour">
+</div>
+<div class="grid" id="grid"></div>
+</main>
+<footer>Drawings are 512 by 512 pixels with transparent backgrounds. Saving replaces the earlier saved version of that drawing.</footer>
+<script>
+{
+const items=[{id:'plant',name:'Plant food',dot:'var(--plant)'},{id:'meat',name:'Meat food',dot:'var(--meat)'},{id:'obstacle1',name:'Obstacle 1',dot:'var(--obst)'},{id:'obstacle2',name:'Obstacle 2',dot:'var(--obst)'}];
+const cols=['#1d1d1d','#ffffff','#3fae5a','#8fd14f','#1f7a3a','#f2c94c','#d6453d','#ff8fa3','#8a3b2a','#4fb3e8','#9b5de5','#ff8c42'];
+const N=512,st={tool:'brush',color:'#3fae5a',size:10};
+const $=i=>document.getElementById(i);
+$('grid').innerHTML=items.map(f=>`<section class="card" aria-labelledby="h-${f.id}"><h2 id="h-${f.id}"><i style="background:${f.dot}"></i>${f.name}</h2><div class="wrap"><canvas id="c-${f.id}" width="${N}" height="${N}" aria-label="${f.name} canvas"></canvas></div><div class="row"><button id="u-${f.id}">Undo</button><button id="x-${f.id}">Clear</button><button id="s-${f.id}">Save to Spork</button><button id="d-${f.id}" hidden>Download PNG</button></div><div class="st" id="m-${f.id}" aria-live="polite"></div></section>`).join('');
+$('sw').innerHTML=cols.map(c=>`<button data-c="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c===st.color}"></button>`).join('');
+const setTool=t=>{st.tool=t;$('t-brush').ariaPressed=t==='brush';$('t-erase').ariaPressed=t==='erase'};
+$('t-brush').onclick=()=>setTool('brush');$('t-erase').onclick=()=>setTool('erase');
+$('size').onchange=e=>st.size=+e.target.value;
+const setColor=c=>{st.color=c;$('pick').value=c;for(const b of $('sw').children)b.ariaPressed=b.dataset.c===c;setTool('brush')};
+$('sw').onclick=e=>{const c=e.target.dataset?.c;if(c)setColor(c)};
+$('pick').oninput=e=>setColor(e.target.value);
+const pads={};
+const key=id=>'spork-food-'+id;
+for(const f of items){
+const cv=$('c-'+f.id),cx=cv.getContext('2d'),hist=[];
+const msg=t=>$('m-'+f.id).textContent=t;
+const snap=()=>{hist.push(cx.getImageData(0,0,N,N));if(hist.length>40)hist.shift()};
+const local=()=>{try{localStorage.setItem(key(f.id),cv.toDataURL('image/png'))}catch(e){}};
+const load=url=>new Promise(r=>{const im=new Image();im.onload=()=>{cx.clearRect(0,0,N,N);cx.drawImage(im,0,0,N,N);r(true)};im.onerror=()=>r(false);im.src=url});
+let last=null;
+const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*N/r.width,(e.clientY-r.top)*N/r.height]};
+const line=(a,b)=>{cx.globalCompositeOperation=st.tool==='erase'?'destination-out':'source-over';cx.strokeStyle=cx.fillStyle=st.color;cx.lineWidth=st.size*2;cx.lineCap=cx.lineJoin='round';cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke()};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);snap();last=pt(e);line(last,last)};
+cv.onpointermove=e=>{if(!last)return;const p=pt(e);line(last,p);last=p};
+cv.onpointerup=cv.onpointercancel=()=>{if(last){last=null;local();msg('Not saved yet')}};
+$('u-'+f.id).onclick=()=>{const h=hist.pop();if(h){cx.putImageData(h,0,0);local();msg('Not saved yet')}};
+$('x-'+f.id).onclick=()=>{snap();cx.clearRect(0,0,N,N);local();msg('Cleared. Not saved yet')};
+pads[f.id]={cv,cx,load,msg};
+try{const d=localStorage.getItem(key(f.id));if(d)load(d)}catch(e){}
+}
+(async()=>{
+const dl=await window.claude?.use?.('downloads');
+for(const f of items){const b=$('d-'+f.id);if(dl){b.hidden=false;b.onclick=async()=>{try{await dl.save({filename:`spork-food-${f.id}.png`,data:await new Promise(r=>pads[f.id].cv.toBlob(r,'image/png'))});pads[f.id].msg('Downloaded')}catch(e){pads[f.id].msg('Download was cancelled')}}}}
+})();
+(async()=>{
+const db=await window.claude?.use?.('db');
+for(const f of items){
+const p=pads[f.id],b=$('s-'+f.id);
+if(!db){b.onclick=()=>p.msg('Saving is not available here. Use Download PNG instead.');continue}
+const ref=db.doc('food/'+f.id);
+try{const s=await ref.get();if(s.exists&&s.data().png){let has=false;try{has=!!localStorage.getItem(key(f.id))}catch(e){}if(!has)await p.load(s.data().png);p.msg('Saved version loaded')}}catch(e){}
+b.onclick=async()=>{b.disabled=true;p.msg('Saving…');try{await ref.set({name:f.name,png:p.cv.toDataURL('image/png'),size:N,savedAt:new Date().toISOString()});p.msg('Saved to Spork. Tell Claude it is ready.')}catch(e){p.msg('Could not save: '+(e?.message||'error'))}b.disabled=false};
+}
+})();
+}
+</script>
+</body>
+</html>

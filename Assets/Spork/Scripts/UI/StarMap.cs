@@ -72,7 +72,8 @@ namespace Spork.UI
             foreach (var x in smother.Holds.GroupBy(o => o.key / 8))
             {
                 bool core = x.Any(o => o.key == smother.Heart);
-                float half = (core ? 58f : 21f + 2f * x.Max(o => o.Size)) * zoom;
+                bool nest = x.Any(o => smother.GuardOf(o.key) > 0);
+                float half = (core ? 58f : nest ? 42f : 21f + 2f * x.Max(o => o.Size)) * zoom;
                 int k = vh.currentVertCount;
                 for (int i = 0; i < 4; i++)
                 {
@@ -260,7 +261,7 @@ namespace Spork.UI
             // (A raid comes first: that star, or the next one on the way to it.)
             var raid = Raided;
             Choose(game.Course ?? (raid != null && raid != here ? InReach(raid) ? raid : stars.NextOn(here, raid, game.space.Reach) : null) ?? here);
-            string main = game.smother.Beaten ? "The Smother is gone." : $"<color=#C8CAD8>Main goal: wipe out the Smother. It holds {(game.smother.Count == 1 ? "one world" : game.smother.Count + " worlds")}, and its heart is at {game.smother.HeartStar.name}.</color>";
+            string main = game.smother.Beaten ? "The Smother is gone." : $"<color=#C8CAD8>Main goal: wipe out the Smother. It holds {(game.smother.Count == 1 ? "one world" : game.smother.Count + " worlds")}, and its heart is at {game.smother.HeartStar.name}.{(game.smother.Guarding.Any() ? " Guarded by " + string.Join(" and ", game.smother.Guarding.Select(o => $"{Smother.GuardName(o.kind)} at {stars.all[o.key / 8].name}")) + "." : "")}</color>";
             note.text = main + $"\nYour engine reaches {game.space.Reach:0.#} light years.   You have been to {(game.space.stars.Count == 1 ? "one star" : game.space.stars.Count + " stars")}.";
             Step(0f);
         }
@@ -307,7 +308,7 @@ namespace Spork.UI
                 names[i].interactable = !p.home;
                 var change = game.worlds.Of(p);
                 int left = Waking.Can(p) ? Waking.Missing(p, change) : 9;
-                r.about.text = p.home ? "home" : p.core ? "the heart of the Smother" : p.felt == 1 ? "a sprout of the Smother" : p.felt > 0 ? "covered by the Smother" : p.houses > 0 ? $"your town, {p.houses} houses" : left == 0 ? "awake, room for a town" : change != null ? $"wakes: {4 - left} of 4" : p.About;
+                r.about.text = p.home ? "home" : p.core ? "the heart of the Smother" : p.guard > 0 ? "nest of " + Smother.GuardName(p.guard) : p.felt == 1 ? "a sprout of the Smother" : p.felt > 0 ? "covered by the Smother" : p.houses > 0 ? $"your town, {p.houses} houses" : left == 0 ? "awake, room for a town" : change != null ? $"wakes: {4 - left} of 4" : p.About;
                 r.look.SetColor("_A", p.low);
                 r.look.SetColor("_B", p.mid);
                 r.look.SetColor("_C", p.high);
@@ -326,7 +327,7 @@ namespace Spork.UI
             if (!raided && held > 0)
             {
                 var theirs = game.peoples.Of(s) != null ? game.smother.Of(stars.WorldOf(s)) : null;
-                string how = game.smother.HeartStar == s ? "The heart of the Smother is here." : theirs != null && theirs.worship && Folk(s) != 5 ? "They pray to the Smother. Now they are smombies." : theirs != null && Folk(s) != 5 ? "The Smother is on their world." : held == n ? "The Smother holds all of it." : $"The Smother holds {(held == 1 ? "one of its worlds" : held + " of its worlds")}.";
+                string how = game.smother.HeartStar == s ? "The heart of the Smother is here." : game.smother.At(s).FirstOrDefault(o => game.smother.GuardOf(o.key) > 0) is Hold lair ? $"Here {Smother.GuardName(game.smother.GuardOf(lair.key))} {(game.smother.GuardOf(lair.key) == Smother.ManyHeads ? "guard" : "guards")} the heart of the Smother." : theirs != null && theirs.worship && Folk(s) != 5 ? "They pray to the Smother. Now they are smombies." : theirs != null && Folk(s) != 5 ? "The Smother is on their world." : held == n ? "The Smother holds all of it." : $"The Smother holds {(held == 1 ? "one of its worlds" : held + " of its worlds")}.";
                 w = (w == "" ? "" : w + "\n") + $"<color=#C8CAD8>{how}</color>";
             }
             if (folk.text != w) folk.text = w;

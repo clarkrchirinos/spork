@@ -14,7 +14,7 @@ namespace Spork.SpaceStage
         /// By its size: how far it reaches (meters), roots, wardens, how much the knot takes and how big it is, and how many tufts stand about.
         static readonly float[] Reaches = { 0f, 2.6f, 14f, 80f, 180f, 720f }, Tough = { 0f, 4f, 11f, 16f, 20f, 26f }, Big = { 0f, 0.55f, 1.1f, 1.5f, 1.9f, 2.4f };
         static readonly int[] Roots = { 0, 0, 1, 2, 3, 3 }, Guards = { 0, 0, 2, 4, 6, 8 }, Tufts = { 0, 2, 8, 30, 50, 75 }, Vines = { 0, 1, 6, 26, 44, 66 };
-        const float RootTough = 8f, HeartTough = 60f, HeartBig = 5.2f, StandsUp = 24f, Withdraws = 5f, FallsFor = 3.4f;
+        const float RootTough = 8f, HeartTough = 60f, HeartBig = 5.2f, GuardTough = 56f, GuardBig = 3.2f, StandsUp = 24f, Withdraws = 5f, FallsFor = 3.4f;
         public const int MostAllies = 2;
 
         /// A root, or the knot.
@@ -45,9 +45,11 @@ namespace Spork.SpaceStage
         PlanetPlan plan;
         int size;
         public bool heart, worship, done;
+        /// Which of its guards is here (0: none).
+        public int guard;
         public Part knot;
-        /// The heart's world: the giant it turns into, once its roots are burnt.
-        public SmotherBoss boss;
+        /// The heart's world: the giant it turns into, once its roots are burnt. Or the guard that waits here.
+        public Giant boss;
         public readonly List<Part> roots = new List<Part>();
         public readonly List<Beast> wardens = new List<Beast>(), smombies = new List<Beast>();
         readonly List<Ally> allies = new List<Ally>();
@@ -79,6 +81,7 @@ namespace Spork.SpaceStage
             var g = new GameObject("The Smother").AddComponent<SmotherGround>();
             g.transform.SetParent(x.transform, false);
             (g.x, g.game, g.plan, g.size, g.heart, g.worship) = (x, x.game, p, Mathf.Clamp(p.felt, 1, Smother.Sizes), p.core, p.worship);
+            g.guard = p.guard;
             g.dice = new System.Random(p.Key * 61 + 19);
             g.reach = Reaches[g.size];
             g.moves = g.Own(SmotherShapes.Look(2));
@@ -92,12 +95,13 @@ namespace Spork.SpaceStage
         {
             var s = x.site;
             Vector3? round = s.land.hasTown && size > 1 ? new Vector3(s.land.town.x, 0f, s.land.town.y) : (Vector3?)null;
-            float wide = heart ? 7f : 2.5f;
-            var at = (round != null ? Explore.Spot(s, dice, 34f, 56f, wide, round) : Explore.Spot(s, dice, size == 1 ? 27f : heart ? 85f : 52f, size == 1 ? 44f : heart ? 130f : 92f, wide)) ?? Explore.Spot(s, dice, 30f, 150f, 1.5f) ?? Explore.Spot(s, dice, 22f, 230f, 0.4f)
+            float wide = heart || guard > 0 ? 7f : 2.5f;
+            var at = (guard > 0 ? Arena() : round != null ? Explore.Spot(s, dice, 34f, 56f, wide, round) : Explore.Spot(s, dice, size == 1 ? 27f : heart ? 85f : guard > 0 ? 65f : 52f, size == 1 ? 44f : heart ? 130f : guard > 0 ? 120f : 92f, wide)) ?? Explore.Spot(s, dice, 30f, 150f, 1.5f) ?? Explore.Spot(s, dice, 22f, 230f, 0.4f)
                 ?? new Vector3(0f, s.land.Height(0f, -34f), -34f);
-            float big = heart ? HeartBig : Big[size];
-            knot = Stand(at, false, big, heart ? HeartTough : Tough[size]);
-            int many = Roots[size], burnt = Mathf.FloorToInt(game.smother.Of(plan)?.burnt ?? 0f);
+            float big = heart ? HeartBig : guard > 0 ? GuardBig : Big[size];
+            knot = Stand(at, false, big, heart ? HeartTough : guard > 0 ? GuardTough : Tough[size]);
+            // (A guard needs no roots, and wants no wardens.)
+            int many = guard > 0 ? 0 : Roots[size], burnt = Mathf.FloorToInt(game.smother.Of(plan)?.burnt ?? 0f);
             for (int i = 0; i < many; i++)
             {
                 Vector3? spot = null;
@@ -108,13 +112,14 @@ namespace Spork.SpaceStage
                 }
                 if (spot != null) roots.Add(Stand(spot.Value, true, heart ? 1.35f : 1f, RootTough * (heart ? 1.4f : 1f)));
             }
-            int guards = Guards[size];
+            int guards = guard > 0 ? 0 : Guards[size];
             foreach (var r in roots) { r.guards = Mathf.Max(1, guards / (many + 1)); guards -= r.guards; }
             knot.guards = Mathf.Max(0, guards);
             for (int i = 0; i < burnt && i < roots.Count; i++) { roots[i].health = 0f; roots[i].guards = 0; }
 
             waiting.Enqueue(() => Show(knot, 1));
             if (heart) boss = SmotherBoss.Make(this, waiting.Enqueue);
+            else if (guard > 0) boss = MiniBoss.Make(this, waiting.Enqueue);
             foreach (var r in roots) if (r.health > 0f) { var one = r; waiting.Enqueue(() => Show(one, 2 + roots.IndexOf(one))); }
             for (int i = 0; i < Tufts[size]; i += 8) { int n = Mathf.Min(8, Tufts[size] - i); waiting.Enqueue(() => Put(n)); }
             // (One vine at a time, or one would feel it while landing; every three are one piece.)
@@ -132,6 +137,31 @@ namespace Spork.SpaceStage
                 for (int i = 0; i < (size > 2 ? 11 : 7); i++) { int n = i; groans.Add(R(0f, 5f)); waiting.Enqueue(() => smombies.Add(x.beasts.Add(kind, n % 4 == 3 ? 0.72f : R(0.94f, 1.06f), Round(round ?? at, 9f, 30f)))); }
             }
         }
+
+        /// Where a guard has its nest: the flattest and emptiest place of many.
+        const float ArenaWide = 24f;
+        Vector3? Arena()
+        {
+            var l = x.site.land;
+            Vector3? best = null;
+            float least = float.MaxValue;
+            for (int i = 0; i < 70; i++)
+            {
+                if (!(Explore.Spot(x.site, dice, 55f, Landforms.Walk - 30f, 3.5f) is Vector3 p)) continue;
+                float bad = 0f;
+                for (int k = 0; k < 24; k++)
+                {
+                    float a = k * 0.7854f, r = 7f + 7f * (k / 8);
+                    var q = p + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * r;
+                    bad += Mathf.Abs(l.Height(q.x, q.z) - p.y) * (8f / r) + (l.Depth(q.x, q.z) > 0f ? 9f : 0f);
+                }
+                foreach (var o in l.rocks) { float off = (o.at - new Vector2(p.x, p.z)).magnitude - o.radius; if (off < 20f && o.top - o.foot > 1.2f) bad += (1.5f + o.radius) * (1.3f - off / 20f); }
+                if (bad < least) (least, best) = (bad, p);
+            }
+            return best;
+        }
+        /// Nothing high grows there, so that one sees it and what it does.
+        bool Clear(Vector3 p) => guard == 0 || Flat(p - knot.at).magnitude > ArenaWide;
 
         Part Stand(Vector3 at, bool root, float big, float tough)
         {
@@ -160,7 +190,7 @@ namespace Spork.SpaceStage
             {
                 float a = R(0f, 6.283f), r = knot.r * 1.4f + 0.6f + (far - knot.r) * Mathf.Pow(R(0f, 1f), 0.75f);
                 var p = new Vector3(knot.at.x + Mathf.Cos(a) * r, 0f, knot.at.z + Mathf.Sin(a) * r);
-                if (Flat(p).magnitude < 23f || Flat(p).magnitude > Landforms.Walk + 15f || l.Depth(p.x, p.z) > -0.05f || l.InTown(p.x, p.z, -14f)) continue;
+                if (Flat(p).magnitude < 23f || Flat(p).magnitude > Landforms.Walk + 15f || l.Depth(p.x, p.z) > -0.05f || l.InTown(p.x, p.z, -14f) || !Clear(p)) continue;
                 p.y = l.Height(p.x, p.z);
                 SmotherShapes.Tuft(w, p, size == 1 ? R(0.2f, 0.35f) : R(0.35f, size > 3 ? 1.9f : 1.2f), dice, 1 + dice.Next(3));
                 i++;
@@ -182,6 +212,7 @@ namespace Spork.SpaceStage
                 if (!Free(p)) continue;
                 float turn = R(0f, 6.283f);
                 var on = new List<Vector3>();
+                if (!Clear(p) && sort % 4 != 0) continue;
                 switch (size == 1 ? 0 : sort % 4)
                 {
                     case 1:
@@ -199,7 +230,7 @@ namespace Spork.SpaceStage
                     case 2:
                     {
                         // Up a rock or a plant, round and round.
-                        var near = l.rocks.Where(o => o.radius > 0.25f && o.radius < 3.2f && o.top - o.foot > 1.6f && Free(On(o.at.x, o.at.y, 0f)) && (o.at - new Vector2(knot.at.x, knot.at.z)).magnitude is var m && m > knot.r + 2f && m < far && !roots.Exists(q => (o.at - new Vector2(q.at.x, q.at.z)).magnitude < 2f)).ToList();
+                        var near = l.rocks.Where(o => o.radius > 0.25f && o.radius < 3.2f && o.top - o.foot > 1.6f && Free(On(o.at.x, o.at.y, 0f)) && Clear(On(o.at.x, o.at.y, 0f)) && (o.at - new Vector2(knot.at.x, knot.at.z)).magnitude is var m && m > knot.r + 2f && m < far && !roots.Exists(q => (o.at - new Vector2(q.at.x, q.at.z)).magnitude < 2f)).ToList();
                         if (near.Count == 0) goto default;
                         var rock = near[dice.Next(near.Count)];
                         float ground = l.Height(rock.at.x, rock.at.y), top = Mathf.Min(rock.top, ground + 7f), rounds = Mathf.Clamp((top - ground) / (1.1f + rock.radius), 0.8f, 3f);
@@ -259,6 +290,8 @@ namespace Spork.SpaceStage
                 float a = from + (many == 1 ? 0.35f : i * 6.283f / many + 0.5f);
                 var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
                 var foot = knot.at + Vector3.up * knot.high * 0.45f;
+                // (Behind the nest of a guard, or it would stand in the middle of the fight.)
+                if (guard > 0) { foot += Flat(knot.at).normalized * 27f; foot.y = x.site.land.Height(foot.x, foot.z) - 1f; }
                 SmotherShapes.Strand(w, t => foot + Vector3.up * (620f * t * t + 90f * t) + d * (260f * t + 30f * Mathf.Sin(t * 5f)), t => thick * Mathf.Lerp(1f, 1.7f, t) * (1f + 0.8f * Mathf.Exp(-t * 60f)), 5, 3.5f, 60, 8, plan.Key % 11 + i);
             }
             sky = Piece("great strand", w, Own(SmotherShapes.Look(3, 1.6f)));
@@ -303,7 +336,7 @@ namespace Spork.SpaceStage
                 return best ?? knot;
             }
         }
-        public string Goal => heart ? "Put out the heart of the Smother" : $"Free {game.space.NameOf(game.visit.plan)}";
+        public string Goal => guard > 0 ? $"Beat {Smother.GuardName(guard)}" : heart ? "Put out the heart of the Smother" : $"Free {game.space.NameOf(game.visit.plan)}";
         public string Way
         {
             get
@@ -312,6 +345,8 @@ namespace Spork.SpaceStage
                 if (done) return "The felt draws back.";
                 if (boss != null && boss.On) return boss.Way();
                 int ties = game.smother.TiesOf(plan.Key);
+                if (Closed && game.smother.Guarding.Any()) return $"{string.Join(" and ", game.smother.Guarding.Select(o => Smother.GuardName(o.kind))).Replace("the ", "The ")} still {(game.smother.Guarding.Count() == 1 && game.smother.Guarding.First().kind == Smother.Spider ? "guards" : "guard")} it. {(ties == 1 ? "One strand feeds" : ties + " strands feed")} it.";
+                if (guard > 0) return "No root feeds it. Go to its nest.";
                 if (Closed) return $"{(ties == 1 ? "One strand still feeds" : ties + " strands still feed")} it. First free the worlds at their other ends.";
                 if (Left > 0) return roots.Count == 1 ? "Burn its root." + burn : $"Burn its roots: {roots.Count - Left} of {roots.Count}." + burn;
                 return heart ? "Its roots are burnt. Go to the heart itself!" : size == 1 ? "It is only a sprout. Burn it." + burn : "Its roots are burnt. Now burn the knot.";
@@ -322,14 +357,14 @@ namespace Spork.SpaceStage
         {
             if (!p.There) return;
             // Whoever shoots at the sleeping heart wakes it.
-            if (boss != null && !p.root && Left == 0 && !Closed && boss.state == SmotherBoss.State.Sleeps) { boss.Wake(); return; }
+            if (boss != null && !p.root && Left == 0 && !Closed && boss.state == Giant.State.Sleeps) { boss.Wake(); return; }
             if (boss != null && !p.root && boss.Gapes) { boss.Choke(power); return; }
             if (p.Shut)
             {
                 p.hit = Mathf.Max(p.hit, 0.25f);
                 if (clock - told < 7f) return;
                 told = clock;
-                game.hud.events.Add(boss != null && boss.On ? "Its mouth is shut. Burn the <b>bulbs at the ends of its arms</b>." : Closed ? "Nothing burns here as long as strands feed it." : $"The {(heart ? "heart" : "knot")} doesn't burn yet. Burn its roots first.", 6f);
+                game.hud.events.Add(boss != null && boss.On ? boss.ShutSays : Closed ? "Nothing burns here as long as strands feed it." : $"The {(heart ? "heart" : "knot")} doesn't burn yet. Burn its roots first.", 6f);
                 return;
             }
             p.health -= power;
@@ -424,7 +459,7 @@ namespace Spork.SpaceStage
         void Beat(Part p, float dt, Vector3 eye)
         {
             p.hit = Mathf.Max(0f, p.hit - dt * 3f);
-            if (p.t == null || boss != null && !p.root && boss.state != SmotherBoss.State.Sleeps) return;
+            if (p.t == null || boss != null && !p.root && boss.state != Giant.State.Sleeps) return;
             float whole = p.health / p.most, pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(clock * (heart && !p.root ? 3.1f : 1.8f) + p.at.x), 5f), s = p.size * (0.72f + 0.28f * whole);
             p.t.localScale = new Vector3(s * (1f + 0.045f * pulse), s * (1f - 0.03f * pulse), s * (1f + 0.045f * pulse));
             p.t.position = p.at + (p.hit > 0f ? new Vector3(Mathf.Sin(clock * 61f), 0f, Mathf.Cos(clock * 53f)) * 0.05f * p.hit * p.size : Vector3.zero);
@@ -487,7 +522,7 @@ namespace Spork.SpaceStage
                 if (!done && x.faint <= 0f)
                     foreach (var o in x.Targets())
                     {
-                        if (!o.There || o is Beast b && !b.kind.fierce || o is Part q && q.Shut || !(o is Beast) && !(o is Part) && !(o is SmotherBoss.Arm)) continue;
+                        if (!o.There || o is Beast b && !b.kind.fierce || o is Part q && q.Shut || !(o is Beast) && !(o is Part) && !(o is Giant.ILimb)) continue;
                         // (They don't run ahead of you.)
                         float d = Flat(o.Middle - x.Feet).magnitude - o.Round;
                         if (d < least) (least, prey) = (d, o);

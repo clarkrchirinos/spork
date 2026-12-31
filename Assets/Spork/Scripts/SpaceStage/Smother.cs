@@ -27,6 +27,9 @@ namespace Spork.SpaceStage
         public bool Has(int key) => a == key || b == key;
         public int Other(int key) => a == key ? b : a;
     }
+    /// One of the two small worlds that guard its heart (kind: see Smother.GuardName).
+    [System.Serializable]
+    public class Guard { public int key, kind; public bool beaten; }
     /// What is saved of it.
     [System.Serializable]
     public class SmotherSave
@@ -36,6 +39,7 @@ namespace Spork.SpaceStage
         public bool beaten;
         public List<Hold> holds = new List<Hold>();
         public List<Strand> strands = new List<Strand>();
+        public List<Guard> guards = new List<Guard>();
         /// Worlds that were freed, and how long it leaves them alone (seconds).
         public List<Peace> peace = new List<Peace>();
         [System.Serializable] public class Peace { public int key; public float left; }
@@ -52,7 +56,7 @@ namespace Spork.SpaceStage
     public class Smother
     {
         public enum Grown { None, Sprout, Patch, Thicket, Blanket, Smothered }
-        public const int Sizes = 5, Most = 60, Ties = 4, HeartTies = 5, AtFirst = 4, Worshippers = 3;
+        public const int Sizes = 5, Most = 60, Ties = 4, HeartTies = 5, AtFirst = 2, Guards = 2, Worshippers = 3;
         /// How old it is when it gets to the next size (seconds).
         public static readonly float[] After = { 0f, 180f, 420f, 660f, 900f };
         /// How often it takes another world, how far it reaches (light years), how long a freed world has peace, how long the worlds round its heart have.
@@ -61,7 +65,9 @@ namespace Spork.SpaceStage
         public const float Stunned = 900f;
         /// What freeing a world of each size brings.
         public static readonly int[] Pays = { 0, 60, 120, 220, 350, 500 };
-        public const int HeartPays = 5000;
+        public const int HeartPays = 5000, GuardPays = 1500;
+        public const int ManyHeads = 1, Spider = 2;
+        public static string GuardName(int kind) => kind == ManyHeads ? "the Many Heads" : "the Spider";
 
         readonly SpaceStageGame game;
         SpaceSave S => game.space;
@@ -86,6 +92,9 @@ namespace Spork.SpaceStage
         public int TiesOf(int key) { int n = 0; foreach (var s in M.strands) if (s.Has(key)) n++; return n; }
         /// Its heart can't be hurt as long as a strand feeds it.
         public bool Closed => TiesOf(M.heart) > 0;
+        /// Who guards the heart on that world (0: nobody, or it is beaten); and those that are still there.
+        public int GuardOf(int key) => M.guards.Find(o => !o.beaten && o.key == key)?.kind ?? 0;
+        public IEnumerable<Guard> Guarding => M.guards.Where(o => !o.beaten);
         public int Allies { get { int n = 0; foreach (var b in S.bonds) if (b.sworn) n++; return n; } }
         PlanetPlan Plan(int key) => game.worlds.Plan(key);
         string Name(int key) => S.NameOf(Plan(key));
@@ -96,12 +105,13 @@ namespace Spork.SpaceStage
         /// The game begins: everything lies as it was saved, or the Smother begins.
         public void Begin()
         {
-            foreach (var s in game.stars.all) foreach (var p in s.planets) (p.felt, p.worship, p.core) = (0, false, false);
+            foreach (var s in game.stars.all) foreach (var p in s.planets) (p.felt, p.worship, p.core, p.guard) = (0, false, false, 0);
             dice = new System.Random(S.seed * 193 + 11 + M.taken * 7);
             // (What is odd in a saved game, or was never there.)
             M.holds.RemoveAll(h => h == null || !Fits(h.key) || M.holds.Find(o => o != null && o.key == h.key) != h);
             M.strands.RemoveAll(s => s == null || s.a == s.b || Of(s.a) == null || Of(s.b) == null);
-            if (!M.beaten && (M.heart < 0 || Of(M.heart) == null)) First();
+            M.guards.RemoveAll(o => o == null || o.kind < 1 || o.kind > Guards || !Fits(o.key) || M.guards.Find(q => q != null && q.kind == o.kind) != o);
+            if (!M.beaten) { if (M.heart < 0 || Of(M.heart) == null) First(); else Post(); }
             Link();
             foreach (var h in M.holds) Mark(h);
             stamp++;
@@ -119,13 +129,14 @@ namespace Spork.SpaceStage
         {
             M.holds.Clear();
             M.strands.Clear();
+            M.guards.Clear();
             var star = Across(game.stars);
             var core = game.stars.Open(star.id).planets.Where(p => p.kind != PlanetKind.Storm).OrderByDescending(p => p.radius).First();
             M.heart = core.Key;
             Put(core.Key, false);
             // Those who prayed to it live nearest.
             var pray = game.stars.all.Where(s => s.people >= 0 && Prays(game.peoples.Of(s))).OrderBy(s => (s.at - star.at).sqrMagnitude).Take(Worshippers).ToList();
-            Link();
+            Post();
             for (int i = 0; i < AtFirst; i++) Spread(false);
             foreach (var s in pray)
             {
@@ -138,6 +149,28 @@ namespace Spork.SpaceStage
             }
             foreach (var h in M.holds) h.grown = After[Sizes - 1];
             M.taken = 0;
+        }
+        /// Its two guards: each on a small world of a star near the heart, where nobody lives, and each feeds it by a strand of its own. (Also in games that were saved before there were any.)
+        void Post()
+        {
+            var heart = HeartStar;
+            for (int kind = 1; kind <= Guards; kind++)
+            {
+                var old = M.guards.Find(o => o.kind == kind);
+                if (old != null && old.beaten) continue;
+                if (old == null)
+                {
+                    bool May(PlanetPlan p) => p.kind != PlanetKind.Storm && p.people < 0 && !S.changed.Exists(c => c.key == p.Key);
+                    var world = game.stars.all.Where(s => s.id > 0 && s.people < 0 && s != heart && !M.guards.Exists(o => o.key / 8 == s.id)).OrderBy(s => (s.at - heart.at).sqrMagnitude)
+                        .Where(s => game.stars.Open(s.id).planets.Any(May)).Take(4).SelectMany(s => s.planets.Where(May)).OrderBy(p => p.radius).First();
+                    M.guards.Add(old = new Guard { key = world.Key, kind = kind });
+                    M.peace.RemoveAll(p => p.key == world.Key);
+                }
+                var h = Of(old.key) ?? Put(old.key, false);
+                (h.grown, h.worship) = (After[Sizes - 1], false);
+                Tie(M.heart, old.key);
+            }
+            Link();
         }
         /// (Pirates believe in nothing, and yours not in this.)
         static bool Prays(People p) => p.temper != Temper.Pirates && !p.yours;
@@ -162,8 +195,8 @@ namespace Spork.SpaceStage
         }
 
         /// The planet knows how it is with it, and its globe is drawn like that.
-        void Mark(Hold h) { var p = Plan(h.key); (p.felt, p.worship, p.core) = (h.Size, h.worship, h.key == M.heart); Paint(p); }
-        void Clean(int key) { var p = Plan(key); (p.felt, p.worship, p.core) = (0, false, false); Paint(p); }
+        void Mark(Hold h) { var p = Plan(h.key); (p.felt, p.worship, p.core, p.guard) = (h.Size, h.worship, h.key == M.heart, GuardOf(h.key)); Paint(p); }
+        void Clean(int key) { var p = Plan(key); (p.felt, p.worship, p.core, p.guard) = (0, false, false, 0); Paint(p); }
         void Paint(PlanetPlan p) { if (game.system != null && p.star == game.system.star.id) game.system.Of(p).Paint(); }
 
         // ---------- How it spreads ----------
@@ -313,7 +346,9 @@ namespace Spork.SpaceStage
         {
             var h = Of(p);
             if (h == null) return;
-            int size = h.Size, pays = Pays[size], before = M.holds.Count(o => !o.linked);
+            var guard = M.guards.Find(o => !o.beaten && o.key == h.key);
+            if (guard != null) guard.beaten = true;
+            int size = h.Size, pays = Pays[size] + (guard != null ? GuardPays : 0), before = M.holds.Count(o => !o.linked);
             bool worship = h.worship, heart = h.key == M.heart, fed = M.strands.Exists(s => s.Has(h.key) && s.Has(M.heart));
             Gone(h, fed ? LongPeace : Peace);
             M.freed++;
@@ -329,7 +364,8 @@ namespace Spork.SpaceStage
                 return;
             }
             S.shells += pays;
-            game.hud.events.Add($"<b>{p.name}</b> is free of the Smother.  +{pays} shells", 11f);
+            string name = guard != null ? GuardName(guard.kind) : "";
+            game.hud.events.Add(guard != null ? $"<b>{char.ToUpper(name[0]) + name.Substring(1)} {(guard.kind == ManyHeads ? "are" : "is")} beaten!</b> {p.name} is free, and the heart has {(Guarding.Any() ? "only one guard left" : "no guard any more")}.  +{pays:#,0} shells" : $"<b>{p.name}</b> is free of the Smother.  +{pays} shells", 11f);
             if (p.people >= 0)
             {
                 var who = game.peoples.Of(p);
@@ -373,7 +409,9 @@ namespace Spork.SpaceStage
             {
                 if (h.key == M.heart || !open.Contains(h.key / 8)) continue;
                 bool feeds = M.strands.Exists(s => s.Has(h.key) && s.Has(M.heart));
-                float v = (StarOf(h.key).at - here.at).magnitude + h.Size * 2f + (h.linked ? 0f : 30f) - (feeds ? M.freed > 0 ? 45f : 6f : 0f);
+                float v = (StarOf(h.key).at - here.at).magnitude + h.Size * 2f + (h.linked ? 0f : 30f) - (feeds ? M.freed > 0 ? 45f : 6f : 0f)
+                    // (Its guards after whatever else feeds it, and never the first world of all.)
+                    + (GuardOf(h.key) == 0 ? 0f : M.freed > 0 ? 25f : 500f);
                 if (v < least) (least, best) = (v, h);
             }
             return best;
@@ -394,9 +432,27 @@ namespace Spork.SpaceStage
             M.heart = h.key;
             M.strands.RemoveAll(s => s.Has(h.key));
             (h.burnt, h.worship) = (9f, false);
+            foreach (var u in M.guards) u.beaten = true;
+            foreach (var u in M.holds) Mark(u);
             if (Of(old) is Hold o) Mark(o);
             Link();
             Mark(h);
+            stamp++;
+            return h;
+        }
+        /// (To try out one of its guards.) It is on the nearest world now.
+        public Hold TryGuard(int kind)
+        {
+            var h = Try(Sizes);
+            return h == null ? null : Post(h, kind);
+        }
+        /// That guard is there now, and nowhere else.
+        public Hold Post(Hold h, int kind)
+        {
+            M.guards.RemoveAll(o => o.kind == kind || o.key == h.key);
+            M.guards.Add(new Guard { key = h.key, kind = kind });
+            h.worship = false;
+            foreach (var o in M.holds) Mark(o);
             stamp++;
             return h;
         }

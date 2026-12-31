@@ -62,6 +62,8 @@ namespace Spork.SpaceStage
         /// How much of it the Smother covers (0: nothing, to 5: all, see Smother.Grown), whether those who live there let it in, and whether its heart is there.
         public int felt;
         public bool worship, core;
+        /// Who guards the heart there (0: nobody, see Smother.GuardName).
+        public int guard;
         /// As it is right now, for good. (Other cores work with it, while the planet goes on changing.)
         public PlanetPlan Copy() => (PlanetPlan)MemberwiseClone();
         /// Looks and is again like that one.

@@ -11,10 +11,9 @@ namespace Spork.SpaceStage
     /// The last fight: the heart of the Smother bursts out of the ground as a great flower of vines, fifty feet high, with teeth in its mouth and six arms round it.
     /// Three stages, and in each it does something new: burn the bulbs at the ends of its arms, then the flower sinks down, its mouth opens, and the heart can be burnt.
     /// (Everything it does is shown on the ground first. See plans/space-boss.md.)
-    public partial class SmotherBoss : MonoBehaviour
+    public partial class SmotherBoss : Giant
     {
-        /// Arms and trunk are drawn along so many points (see WorksBend in Works.shader).
-        public const int Points = 17, Slots = 6, Rounds = 3;
+        public const int Slots = 6, Rounds = 3;
         /// How high it stands (meters), how much an arm takes, how long the mouth stays open, from how near it wakes, and how far it fights.
         public const float High = 15.2f, ArmTough = 9.5f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
         static readonly int[] Many = { 4, 5, 6 };
@@ -27,14 +26,11 @@ namespace Spork.SpaceStage
         public static readonly string[] Stages = { "The ground wakes", "The bulbs burn", "The flower hunts" };
         /// Where its arms stand (degrees, from where it looks), how far out their bulbs hang, and how high.
         static readonly float[] Stand = { 66f, -66f, 96f, -96f, 128f, -128f }, Out = { 11.5f, 11.5f, 10f, 10f, 7.5f, 7.5f }, Up = { 4.6f, 5.2f, 8.6f, 9.2f, 12.6f, 13.2f };
-        /// Where to burn, and where it will hit: rose, not yellow.
-        static readonly Color Rose = new Color(1f, 0.36f, 0.46f), Pale = new Color(0.78f, 0.8f, 0.92f), Smoke = new Color(0.12f, 0.12f, 0.14f, 0.7f);
 
-        public enum State { Sleeps, Rises, Fights, Sinks, Open, Shuts, Dies }
         public enum Does { Hidden, Grows, Waits, Rears, Strikes, Lies, Lifts, Aims, Shoots, Hovers, Grabs, Holds, Throws, Withers, Winds, Sweeps }
 
         /// One of its arms: the big bulb at its end is what your weapons can reach.
-        public class Arm : ITarget
+        public class Arm : ILimb
         {
             public SmotherBoss all;
             public int slot;
@@ -60,91 +56,49 @@ namespace Spork.SpaceStage
             public void Go(Does d) { (does, clock) = (d, 0f); }
         }
 
-        /// A mesh that is bent along points.
-        public class Bent
-        {
-            public MeshRenderer r;
-            readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
-            readonly Vector4[] bones = new Vector4[Points], sides = new Vector4[Points];
-            static readonly int BonesId = Shader.PropertyToID("_Bones"), SidesId = Shader.PropertyToID("_Sides");
-            public void Show(bool on) { if (r.enabled != on) r.enabled = on; }
-            public void Put(Vector3[] at, System.Func<float, float> thick, Vector3 side, Vector3 mid)
-            {
-                for (int i = 0; i < Points; i++)
-                {
-                    var up = (at[Mathf.Min(i + 1, Points - 1)] - at[Mathf.Max(i - 1, 0)]).normalized;
-                    var s = Vector3.ProjectOnPlane(side, up);
-                    if (s.sqrMagnitude > 1e-5f) side = s.normalized;
-                    sides[i] = side;
-                    bones[i] = new Vector4(at[i].x, at[i].y, at[i].z, thick(i / (Points - 1f)));
-                }
-                block.SetVectorArray(BonesId, bones);
-                block.SetVectorArray(SidesId, sides);
-                r.SetPropertyBlock(block);
-                r.localBounds = new Bounds(mid, Vector3.one * 60f);
-            }
-        }
-
         /// follows: it comes up where you are at that moment.
         class Thorn { public Transform t; public Vector3 at, off; public float age = 99f; public bool hit, follows; }
         /// A wave in the ground, running out from where an arm came down.
         class Wave { public Vector3 at; public float age; public bool hit; }
 
-        SmotherGround all;
-        Explore x;
-        SmotherGround.Part knot;
-        public State state;
-        public int round;
-        public float clock;
         public readonly List<Arm> arms = new List<Arm>();
         readonly List<Wave> waves = new List<Wave>();
         readonly List<Thorn> thorns = new List<Thorn>();
-        readonly List<Object> made = new List<Object>();
         readonly List<Transform> petals = new List<Transform>(), teeth = new List<Transform>();
         readonly Vector3[] spine = new Vector3[Points];
         Bent trunk;
         Transform head, core;
         /// The arm that has you.
         public Arm holder;
-        HoldToSkip skip;
-        System.Random dice;
-        float all_, next, face, open, grown, bloom, roar, thin = 1f, hurtAt = -9f;
+        float next, open, grown, bloom, thin = 1f;
         int turns;
-        /// (For the checks and the pictures: it does nothing by itself.)
-        public bool still;
-        Vector3 end, neck, lowTo, looks = Vector3.up, view, viewTo;
+        Vector3 end, neck, lowTo, looks = Vector3.up;
         bool wasOut, toldArms;
-        readonly HashSet<char> told = new HashSet<char>();
 
-        float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
-        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
-        static Vector3 Way(float a) => new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-        Vector3 C => knot.at;
-        /// It is awake, and the fight goes on.
-        public bool On => state != State.Sleeps && state != State.Dies;
+        public override string Title => "The Smother";
+        public override IReadOnlyList<string> StageNames => Stages;
+        public override float NameAt => Named;
+        protected override float Hard => Harsh[round];
+        protected override bool Held => holder != null;
+        public override string ShutSays => "Its mouth is shut. Burn the <b>bulbs at the ends of its arms</b>.";
+        public override void Reach_(List<ITarget> to) { to.AddRange(arms); to.AddRange(sprouts); }
         /// It is awake, and you are where it can get at you.
-        public bool Near => Scene ? clock > Bursts : On && x.CanAct && Flat(x.Feet - C).magnitude < Fights + 12f;
-        /// It bursts out of the ground, and you can only watch.
-        public bool Scene { get; private set; }
+        public override bool Near => Scene ? clock > Bursts : On && x.CanAct && Flat(x.Feet - C).magnitude < Fights + 12f;
         public const float SceneTakes = 10.2f, Bursts = 3.4f, Blooms = 6.4f, Named = 7.6f;
-        /// Its name and how much of it is left are to be seen.
-        public bool Shown => On && (state != State.Rises || clock > Named);
         /// Its heart can be burnt.
-        public bool Bare => state == State.Open && open > 0.5f;
+        public override bool Bare => state == State.Open && open > 0.5f;
         /// The fewer arms it has left, the wilder it gets (0..1).
         public float Wild => state != State.Fights ? 0f : 1f - Mathf.Clamp01((Left - 1f) / (Many[round] - 1f));
         public int Left { get { int n = 0; foreach (var a in arms) if (a.Lives) n++; return n; } }
-        /// How much of it is left.
-        public float Health => knot.health / knot.most;
         /// It can't be brought lower than this in this round.
-        public float Floor => round >= Rounds - 1 ? 0f : knot.most * (1f - (round + 1f) / Rounds);
+        public override float Floor => round >= Rounds - 1 ? 0f : knot.most * (1f - (round + 1f) / Rounds);
         /// Its trunk and its flower are to be seen. (For the checks.)
         public bool Seen => trunk != null && trunk.r.enabled && head.gameObject.activeInHierarchy && head.localScale.x > 0.9f && petals.All(p => p.gameObject.activeInHierarchy);
         /// The highest point of it above the ground: the tip of its uppermost petal.
         public float Tall => end.y + 6f * Flat(looks).magnitude * Mathf.Clamp01(bloom) - C.y;
 
         /// What to do now, for the top of the screen.
-        public string Way() => state == State.Rises ? "" : state == State.Open || state == State.Sinks ? "Its mouth is open. <b>Burn the heart!</b>" : state == State.Shuts && Left == 0 ? "" : Inhales ? "It breathes in! <b>Run away, or shoot into its mouth.</b>" : holder != null ? "It has you! <b>Burn the bulb that holds you.</b>" : $"Burn the glowing bulbs at the ends of its arms: {Left} left.";
+        public override string Way() => state == State.Rises ? "" : state == State.Open || state == State.Sinks ? "Its mouth is open. <b>Burn the heart!</b>" : state == State.Shuts && Left == 0 ? "" : Inhales ? "It breathes in! <b>Run away, or shoot into its mouth.</b>" : holder != null ? "It has you! <b>Burn the bulb that holds you.</b>" : $"Burn the glowing bulbs at the ends of its arms: {Left} left.";
 
         // ---------- Getting ready ----------
 
@@ -188,35 +142,12 @@ namespace Spork.SpaceStage
             });
             return b;
         }
-        T Own<T>(T o) where T : Object { if (!made.Contains(o)) made.Add(o); return o; }
-        Bent Bend(string name, Mesh m, Material look)
-        {
-            var o = new GameObject(name);
-            o.transform.SetParent(transform, false);
-            o.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            o.AddComponent<MeshFilter>().sharedMesh = Own(m);
-            var r = o.AddComponent<MeshRenderer>();
-            r.sharedMaterial = look;
-            r.enabled = false;
-            // (Its points move, not the thing itself.)
-            r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
-            return new Bent { r = r };
-        }
-        Transform Stiff(string name, Mesh m, Material look, Transform under)
-        {
-            var t = new GameObject(name).transform;
-            t.SetParent(under, false);
-            t.gameObject.AddComponent<MeshFilter>().sharedMesh = Own(m);
-            t.gameObject.AddComponent<MeshRenderer>().sharedMaterial = look;
-            return t;
-        }
         void Show(bool on) { trunk.Show(on); head.gameObject.SetActive(on); }
-        void Go(State s) { (state, clock) = (s, 0f); }
 
         // ---------- What happens to it ----------
 
         /// Its roots are burnt and you are near, or you shoot at it.
-        public void Wake()
+        public override void Wake()
         {
             if (state != State.Sleeps || trunk == null || sprouts.Count == 0) return;
             Go(State.Rises);
@@ -236,23 +167,6 @@ namespace Spork.SpaceStage
             skip.Reset();
         }
 
-        /// A place to look at it from, with nothing in between: so far away on your side of it, and so high.
-        Vector3 From(float far, float high, float turn)
-        {
-            Vector3 best = Vector3.zero;
-            foreach (float more in new[] { 0f, 25f, -25f, 50f, -50f, 80f, -80f, 120f, -120f, 180f })
-            {
-                var d = Way(face + (turn + more) * Mathf.Deg2Rad);
-                var p = C + d * far;
-                p.y = Mathf.Max(x.site.land.Height(p.x, p.z), C.y - 2f) + high;
-                bool free = true;
-                var to = C + Vector3.up * 5f;
-                for (float t = 0f; t < 0.72f && free; t += 0.06f) { var q = Vector3.Lerp(p, to, t); free = q.y > x.site.land.Height(q.x, q.z) + 0.7f && !x.site.Blocked(q, 0.5f); }
-                if (best == Vector3.zero || free) best = p;
-                if (free) break;
-            }
-            return best;
-        }
         Vector3 low, wide;
 
         /// It rumbles, it bursts out of the ground, its arms shoot up, it blooms and shows its teeth, and then it has a name.
@@ -313,11 +227,6 @@ namespace Spork.SpaceStage
             eye.SetPositionAndRotation(view, Quaternion.LookRotation(viewTo - view) * Quaternion.Euler(Mathf.Sin(all_ * 53f) * shake, Mathf.Sin(all_ * 41f + 1f) * shake * 0.8f, Mathf.Sin(all_ * 37f) * shake * 0.5f));
             if (t >= SceneTakes) EndScene();
         }
-        void Look(Vector3 from, Vector3 to, float quick, float dt)
-        {
-            float k = 1f - Mathf.Exp(-quick * dt);
-            (view, viewTo) = (Vector3.Lerp(view, from, k), Vector3.Lerp(viewTo, to, k));
-        }
         /// (Also when you skip the rest of it.)
         void EndScene()
         {
@@ -375,7 +284,7 @@ namespace Spork.SpaceStage
         }
 
         /// (Its heart has just been burnt a little.)
-        public void Burnt() { if (state == State.Open && round < Rounds - 1 && knot.health <= Floor + 0.001f) NextRound(); }
+        public override void Burnt() { if (state == State.Open && round < Rounds - 1 && knot.health <= Floor + 0.001f) NextRound(); }
 
         void NextRound()
         {
@@ -420,7 +329,7 @@ namespace Spork.SpaceStage
         }
 
         /// Its heart is out.
-        public void Die()
+        public override void Die()
         {
             Go(State.Dies);
             LetGo();
@@ -432,25 +341,9 @@ namespace Spork.SpaceStage
             lowTo.y = x.site.land.Height(lowTo.x, lowTo.z) + 1.6f;
         }
 
-        /// The dust it throws up: dark, as the ground is here.
-        static Color Earth(float thick) => new Color(0.24f, 0.2f, 0.24f, thick);
-        /// How much each of its attacks has hurt you. (For the checks.)
-        public readonly Dictionary<string, float> hurts = new Dictionary<string, float>();
-        void Hurt(float much, Vector3 from, [System.Runtime.CompilerServices.CallerMemberName] string by = "")
-        {
-            if (all_ - hurtAt < 0.9f || !x.CanAct) return;
-            much *= Harsh[round];
-            hurts[by] = (hurts.TryGetValue(by, out float was) ? was : 0f) + much;
-            hurtAt = all_;
-            x.Struck(much, from);
-        }
-
         // ---------- Every moment ----------
 
-        float Angle(Vector3 p) { var d = p - C; return Mathf.Atan2(d.x, d.z); }
-        static float Turned(float from, float to) => Mathf.DeltaAngle(from * Mathf.Rad2Deg, to * Mathf.Rad2Deg) * Mathf.Deg2Rad;
-
-        public void Step(float dt, bool out_)
+        public override void Step(float dt, bool out_)
         {
             all_ += dt;
             clock += dt;
@@ -560,7 +453,6 @@ namespace Spork.SpaceStage
             var way = a.side == 0f ? d : new Vector3(d.z, 0f, -d.x) * a.side;
             (a.from, a.to) = (OnGround(you - way * (a.side == 0f ? 7f : 9f)), OnGround(you + way * 9f));
         }
-        Vector3 OnGround(Vector3 p) { p.y = x.site.HeightAt(p.x, p.z); return p; }
         void Snatch(Vector3 you)
         {
             var a = Nearest(Angle(you));
@@ -569,7 +461,6 @@ namespace Spork.SpaceStage
             a.Go(Does.Hovers);
             Once('G', "It wants to snatch you: <b>run when the ring closes</b>.");
         }
-        void Once(char what, string say) { if (told.Add(what) && !still) x.game.hud.events.Add(say, 7f, true); }
 
         /// Vines burst straight out of the ground.
         void Burst(Vector3 you)
@@ -601,8 +492,6 @@ namespace Spork.SpaceStage
         /// So long its spot glows before it comes.
         const float Shown_ = 0.85f;
 
-        /// How far above the ground you are.
-        float Air(Vector3 you) => you.y - x.site.HeightAt(you.x, you.z);
         /// How far beside such an arm lying there one stands (nothing: beyond its end).
         float Beside(float turn, Vector3 p)
         {
@@ -611,11 +500,9 @@ namespace Spork.SpaceStage
             float along = Vector3.Dot(o, d);
             return along < 2f || along > Reach + 1.6f ? 99f : Mathf.Abs(o.x * d.z - o.z * d.x);
         }
-        /// The point of a line nearest to p.
-        static Vector3 On_(Vector3 a, Vector3 b, Vector3 p) { var d = b - a; return a + d * Mathf.Clamp01(Vector3.Dot(p - a, d) / Mathf.Max(1e-5f, d.sqrMagnitude)); }
 
         /// Something is about to hit that place: which way is out of it. (For the checks.)
-        public Vector3? Danger(Vector3 p, out bool jump)
+        public override Vector3? Danger(Vector3 p, out bool jump)
         {
             jump = false;
             var way = Vector3.zero;
@@ -668,11 +555,6 @@ namespace Spork.SpaceStage
                     return new Vector4(a.home + 0.2f * t * Mathf.Sin(c * 0.8f - t * 2.2f), 2.6f + (Out[a.slot] - 2.6f) * Mathf.Sin(t * 1.95f) / 0.95f + 0.6f * t * Mathf.Sin(c * 0.6f), 0.6f + Up[a.slot] * Mathf.Pow(t, 1.6f) + 1.2f * sin + 0.5f * t * Mathf.Sin(c * 1.1f + t * 3f), 0f);
             }
         }
-        /// A strip on the ground that is about to be hit.
-        void Path(Vector3 from, Vector3 to, float half, float bright) => x.glow.Lying(x.site, q => Vector3.Lerp(from, to, q), 24, half, Rose * bright);
-        /// A ring on the ground.
-        void Round_(Vector3 mid, float r, float half, float bright, bool burns = true) => x.glow.Lying(x.site, q => mid + Way(q * 6.2832f) * r, 40, half, Rose * bright, burns);
-
         void Aim(Arm a, Vector3 at, float up)
         {
             a.turn = a.home + Turned(a.home, Angle(at));
@@ -976,14 +858,6 @@ namespace Spork.SpaceStage
             knot.t.localScale = new Vector3(s * Mathf.Lerp(1f, 0.8f, g), s * Mathf.Lerp(1f, 0.36f, g), s * Mathf.Lerp(1f, 0.8f, g));
         }
 
-        static void Seat(Transform t, float round, float out_, float up, float open)
-        {
-            var turn = Quaternion.AngleAxis(round, Vector3.up);
-            t.localPosition = turn * new Vector3(0f, up, out_);
-            t.localRotation = turn * Quaternion.AngleAxis(open, Vector3.right);
-        }
-
-        void OnDestroy() { foreach (var o in made) if (o != null) CellAssets.Kill(o); }
     }
 
     /// What the giant is made of. (Arm and trunk stand straight up, 16 high, and are bent when they are drawn.)

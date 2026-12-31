@@ -160,7 +160,7 @@ namespace Spork.SpaceStage
         /// Its mouth is wide open, and everything is drawn into it.
         public bool Inhales => breath > 0f;
         /// Its heart can be shot at now, and that makes it choke.
-        public bool Gapes => breath > 0.5f && open > 0.4f;
+        public override bool Gapes => breath > 0.5f && open > 0.4f;
 
         void Inhale()
         {
@@ -207,7 +207,7 @@ namespace Spork.SpaceStage
         const float Mouth = 6.4f, Pull = 0.6f;
 
         /// Its heart is shot at while it breathes in.
-        public void Choke(float power)
+        public override void Choke(float power)
         {
             knot.hit = 1f;
             if ((choked += power) < Chokes) return;
@@ -221,40 +221,6 @@ namespace Spork.SpaceStage
             x.game.sounds.Once("Drum");
             foreach (var a in arms) if (a.Lives && a.does != Does.Grows && a != holder) { a.turn = a.home; a.far = 0f; a.Go(Does.Lies); a.clock = -2.6f; }
             x.game.hud.events.Add("It chokes! <b>Its arms lie on the ground: burn their bulbs.</b>", 6f);
-        }
-
-        // ---------- Lights ----------
-
-        /// What a burnt bulb leaves: a green light that does you good.
-        public class Gift { public Vector3 at; public float age, much; }
-        public readonly List<Gift> gifts = new List<Gift>();
-        static readonly Color Life = new Color(0.4f, 1f, 0.6f);
-
-        void Leave(Vector3 at, float much)
-        {
-            var o = Flat(at - C);
-            gifts.Add(new Gift { at = OnGround(C + o.normalized * Mathf.Clamp(o.magnitude, 9f, 15f)), much = much });
-            if (much > 0.1f) Once('+', "A burnt bulb leaves <b>a green light</b>. It does you good: go and get it.");
-        }
-        void StepGifts(float dt, Vector3 you)
-        {
-            for (int i = gifts.Count - 1; i >= 0; i--)
-            {
-                var f = gifts[i];
-                f.age += dt;
-                float k = Mathf.Clamp01(f.age * 2f) * Mathf.Clamp01((20f - f.age) / 3f), big = f.much > 0.1f ? 1f : 0.6f;
-                var p = f.at + Vector3.up * (1f + 0.2f * Mathf.Sin(all_ * 2.6f + i));
-                x.glow.Orb(p, 1.1f * big, Life * k);
-                x.glow.Pillar(f.at, 7f * big, 0.6f * big, Life * (0.35f * k));
-                x.glow.Patch(x.site, f.at, 1.5f * big, Life * (0.5f * k));
-                bool took = x.CanAct && holder == null && f.age > 0.4f && Flat(you - f.at).magnitude < 2f && Air(you) < 3f && x.visit.player.health < 0.995f;
-                if (!took && f.age < 20f) continue;
-                gifts.RemoveAt(i);
-                if (!took) continue;
-                x.visit.player.Heal(f.much);
-                x.sparks.Glint(p, 2.5f, Life);
-                x.game.sounds.Once("Find", 0.7f);
-            }
         }
 
         // ---------- A sweep ----------

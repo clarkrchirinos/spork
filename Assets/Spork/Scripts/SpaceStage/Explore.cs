@@ -74,7 +74,7 @@ namespace Spork.SpaceStage
             foreach (var b in beasts.all) targets.Add(b);
             if (dare != null) targets.AddRange(dare.Targets);
             if (raid != null) targets.AddRange(raid.flyers);
-            if (smother != null) { targets.AddRange(smother.roots); targets.Add(smother.knot); if (smother.boss != null) { targets.AddRange(smother.boss.arms); targets.AddRange(smother.boss.sprouts); } }
+            if (smother != null) { targets.AddRange(smother.roots); targets.Add(smother.knot); if (smother.boss != null) smother.boss.Reach_(targets); }
             return targets;
         }
 

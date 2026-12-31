@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Spork.SpaceStage;
 using UnityEngine;
@@ -125,7 +126,7 @@ namespace Spork.UI
             var hole = (RectTransform)giantBar.parent;
             hole.GetComponent<Image>().color = new Color(0.05f, 0.06f, 0.12f, 0.75f);
             hole.Fill();
-            for (int i = 1; i < SmotherBoss.Rounds; i++) UiKit.Box(hole, "round", new Color(0.05f, 0.06f, 0.12f, 1f)).rectTransform.Place(new Vector2(i / (float)SmotherBoss.Rounds, 0f), new Vector2(i / (float)SmotherBoss.Rounds, 1f), new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f));
+            for (int i = 1; i < SmotherBoss.Rounds; i++) giantParts.Add(UiKit.Box(hole, "round", new Color(0.05f, 0.06f, 0.12f, 1f)).rectTransform);
             giantName = UiKit.Label(giant, "The Smother", 28, UiKit.Ink, TextAnchor.LowerCenter, FontStyle.Bold);
             giantName.rectTransform.Place(Vector2.up, Vector2.one, new Vector2(0f, 2f), new Vector2(0f, 38f));
             giantName.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.8f);
@@ -403,7 +404,7 @@ namespace Spork.UI
             if (last)
             {
                 var m = game.smother;
-                goal = to.key == m.Heart ? "Put out the heart of the Smother" : $"Wipe out the Smother: {m.Count} worlds left";
+                goal = to.key == m.Heart ? "Put out the heart of the Smother" : m.GuardOf(to.key) > 0 ? $"Beat {Smother.GuardName(m.GuardOf(to.key))}" : $"Wipe out the Smother: {m.Count} worlds left";
             }
             var star = game.stars.all[to.key / 8];
             var here = Held();
@@ -519,6 +520,9 @@ namespace Spork.UI
             barFoot.Place(Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 76f * k));
         }
 
+        /// Where one stage of it ends and the next begins on its bar, and for how many stages they stand there.
+        readonly List<RectTransform> giantParts = new List<RectTransform>();
+        int partsFor;
         void ShowGiant(float dt)
         {
             var b = game.visit != null && game.visit.explore != null && game.visit.explore.smother is SmotherGround felt ? felt.boss : null;
@@ -528,8 +532,18 @@ namespace Spork.UI
             giant_.alpha = Mathf.MoveTowards(giant_.alpha, on ? 1f : 0f, dt * 1.6f);
             if (!on) return;
             // (The first time it fills up.)
-            UiKit.SetMeter(giantBar, b.Scene ? Mathf.Min(b.Health, Mathf.SmoothStep(0f, 1f, (b.clock - SmotherBoss.Named) / 1.3f)) : b.Health, 2f);
-            string stage = $"{b.round + 1} of {SmotherBoss.Rounds}: {SmotherBoss.Stages[b.round]}\n<size=17><color=#F4F0F2>{b.Way()}</color></size>";
+            int stages = b.StageNames.Count;
+            if (giantName.text != b.Title || partsFor != stages)
+            {
+                (giantName.text, partsFor) = (b.Title, stages);
+                for (int i = 1; i <= giantParts.Count; i++)
+                {
+                    giantParts[i - 1].gameObject.SetActive(i < stages);
+                    giantParts[i - 1].Place(new Vector2(i / (float)stages, 0f), new Vector2(i / (float)stages, 1f), new Vector2(-1.5f, 0f), new Vector2(1.5f, 0f));
+                }
+            }
+            UiKit.SetMeter(giantBar, b.Scene ? Mathf.Min(b.Health, Mathf.SmoothStep(0f, 1f, (b.clock - b.NameAt) / 1.3f)) : b.Health, 2f);
+            string stage = $"{b.round + 1} of {stages}: {b.StageNames[b.round]}\n<size=17><color=#F4F0F2>{b.Way()}</color></size>";
             if (giantStage.text != stage) giantStage.text = stage;
         }
 
@@ -728,7 +742,7 @@ namespace Spork.UI
             farIn = 0.2f;
             float far = Mathf.Max(0f, (tagged.at - game.flight.at).magnitude - tagged.radius) / 10f;
             // (A planet is far bigger than it is here: one meter stands for a hundred.)
-            string s = (tagged.home || tagged == game.Moon ? "" : (tagged.core ? "the heart of the Smother" : tagged.felt == 1 ? "a sprout of the Smother" : tagged.felt > 0 ? "covered by the Smother" : tagged.About) + "  ·  ") + $"{far:#,0} km";
+            string s = (tagged.home || tagged == game.Moon ? "" : (tagged.core ? "the heart of the Smother" : tagged.guard > 0 ? "nest of " + Smother.GuardName(tagged.guard) : tagged.felt == 1 ? "a sprout of the Smother" : tagged.felt > 0 ? "covered by the Smother" : tagged.About) + "  ·  ") + $"{far:#,0} km";
             if (tagFar.text != s) tagFar.text = s;
         }
     }

@@ -39,7 +39,8 @@ namespace Spork.EditorTools
                 var g = OpenSpaceStage();
                 g.hud.lessons.End();
                 g.space.step = (int)SpaceHud.Goal.Free;
-                int across = 0, alone = 0, tied = 0, pray = 0, home = 0, storms = 0, small = 999, big = 0, grew = 0, won = 0, most = 0, fewest = 999, longest = 0, near = 0, stuck = 0;
+                int across = 0, alone = 0, tied = 0, pray = 0, home = 0, storms = 0, small = 999, big = 0, grew = 0, won = 0, most = 0, fewest = 999, longest = 0, near = 0, stuck = 0, posted = 0, kept = 0, late = 0;
+                float far = 0f;
                 const int games = 100;
                 var spare = new List<int>();
                 for (int n = 0; n < games; n++)
@@ -53,6 +54,11 @@ namespace Spork.EditorTools
                     if (s.Holds.Count(x => x.worship) >= Smother.Worshippers) pray++;
                     (small, big) = (Mathf.Min(small, s.Count), Mathf.Max(big, s.Count));
                     int first = s.Count;
+                    // Its two guards: each on a world of its own where nobody lives, and both feed the heart.
+                    var guards = s.Guarding.ToList();
+                    if (guards.Count == 2 && guards[0].kind != guards[1].kind && guards.All(o => o.key / 8 != 0 && o.key / 8 != s.Heart / 8 && s.Of(o.key).Size == Smother.Sizes && s.Strands.Any(q => q.Has(o.key) && q.Has(s.Heart)) && g.worlds.Plan(o.key) is PlanetPlan w && w.guard == o.kind && w.people < 0 && w.kind != PlanetKind.Storm) && guards[0].key / 8 != guards[1].key / 8) posted++;
+                    foreach (var o in guards) far = Mathf.Max(far, (g.stars.all[o.key / 8].at - s.HeartStar.at).magnitude);
+                    if (!(s.Next() is Hold first_) || s.GuardOf(first_.key) == 0) late++;
                     // Two hours in which nobody does anything.
                     Pass(g, 7200f);
                     if (s.Count > first + 20 && s.Count <= Smother.Most) grew++;
@@ -62,8 +68,9 @@ namespace Spork.EditorTools
                     // Then somebody with the best engine, who frees one every four minutes.
                     g.space.engine = Harbor.Best;
                     int freed = 0;
-                    while (!s.Beaten && freed < 150) { Pass(g, 240f); var next = s.Next(); if (next == null) { stuck++; break; } s.Free(g.worlds.Plan(next.key)); freed++; }
+                    while (!s.Beaten && freed < 150) { Pass(g, 240f); var next = s.Next(); if (next == null || next.key == s.Heart && s.Guarding.Any()) { stuck++; break; } s.Free(g.worlds.Plan(next.key)); freed++; }
                     if (s.Beaten) won++;
+                    if (guards.All(o => s.GuardOf(o.key) == 0)) kept++;
                     (fewest, longest) = (Mathf.Min(fewest, freed), Mathf.Max(longest, freed));
                     spare.Add(freed);
                     Pass(g, 160f);
@@ -73,6 +80,8 @@ namespace Spork.EditorTools
                 Say(across == games, $"in {across} of {games} games it begins on the far side of the stars");
                 Say(alone == games, $"where nobody lives ({alone})");
                 Say(pray == games, $"three peoples and more pray to it from the beginning ({pray}); {small} to {big} worlds are under it");
+                Say(posted == games, $"two guards near it, on worlds where nobody lives, at most {far:0} light years away, and both feed it ({posted})");
+                Say(late == games && kept == games, $"neither is ever the first world to go to, and both are beaten before the heart ({late}, {kept})");
                 Say(grew == games, $"left alone it takes more and more, and never more than {Smother.Most} ({grew})");
                 Say(tied == games, $"each of them hangs on a strand, all on the heart, none has more than {Smother.Ties}, and the heart {Smother.HeartTies} ({tied})");
                 Say(home == games && storms == games, $"your home it never takes, nor worlds without ground ({home}, {storms})");
@@ -90,7 +99,7 @@ namespace Spork.EditorTools
                 int before = m.Count;
                 var worlds = Cut();
                 float shells = g.space.shells;
-                int pays = Smother.Pays[worlds.Size], ties = m.TiesOf(worlds.key);
+                int pays = Smother.Pays[worlds.Size] + (m.GuardOf(worlds.key) > 0 ? Smother.GuardPays : 0), ties = m.TiesOf(worlds.key);
                 m.Free(g.worlds.Plan(worlds.key));
                 Say(m.Of(worlds.key) == null && m.TiesOf(worlds.key) == 0 && g.space.shells == shells + pays && g.worlds.Plan(worlds.key).felt == 0, $"a world with {ties} strands is free, they are gone, and it brings {pays} shells");
                 for (int i = 0; i < 12 && m.Holds.All(x => x.linked); i++) m.Free(g.worlds.Plan(Cut().key));
@@ -106,6 +115,21 @@ namespace Spork.EditorTools
                 // The heart: only when no strand feeds it.
                 Say(m.Closed == (m.TiesOf(m.Heart) > 0), $"strands that feed its heart: {m.TiesOf(m.Heart)}");
 
+                // Its guards: as long as one of them is there, the heart is shut.
+                OtherGame(g, 815);
+                m = g.smother;
+                var two = m.Guarding.ToList();
+                bool shut = m.Closed;
+                shells = g.space.shells;
+                m.Free(g.worlds.Plan(two[0].key));
+                Say(shut && m.Closed && m.Guarding.Count() == 1 && g.space.shells - shells >= Smother.GuardPays && g.worlds.Plan(two[0].key).guard == 0, $"one guard is beaten: the heart is still shut, and it brings {g.space.shells - shells} shells");
+                // A game that was saved before there were guards gets them; and beaten ones never come back.
+                m.Begin();
+                Say(m.Guarding.Count() == 1 && m.Guarding.First().key == two[1].key, "loaded again, the beaten one stays beaten");
+                g.space.smother.guards.Clear();
+                m.Begin();
+                Say(m.Guarding.Count() == 2 && m.Closed && m.Guarding.All(o => m.Of(o.key).linked), "an older game gets both guards");
+
                 // Its worlds in the saved game.
                 g = OpenSpaceStage();
                 g.hud.lessons.End();
@@ -113,7 +137,7 @@ namespace Spork.EditorTools
                 var again = SpaceSave.Of(new SaveData { space = made });
                 Say(again.smother.holds.Count == g.smother.Count && again.smother.strands.Count == g.smother.Strands.Count && again.smother.heart == g.smother.Heart, "it is saved, with its strands");
                 // Odd ones.
-                g.space.smother = new SmotherSave { heart = 77777, holds = { null, new Hold { key = -4 }, new Hold { key = 99999 } }, strands = { null, new Strand { a = 3, b = 3 } } };
+                g.space.smother = new SmotherSave { heart = 77777, holds = { null, new Hold { key = -4 }, new Hold { key = 99999 } }, strands = { null, new Strand { a = 3, b = 3 } }, guards = { null, new Guard { kind = 7, key = 12 }, new Guard { kind = 1, key = -3 } } };
                 g.smother.Begin();
                 Say(g.smother.Count >= Smother.AtFirst && g.smother.Holds.All(x => x.linked), "a game with nonsense in it begins it anew");
 
@@ -127,6 +151,7 @@ namespace Spork.EditorTools
                 Say(g.map.note.text.Contains("Main goal"), g.map.note.text);
                 g.map.Choose(g.smother.HeartStar);
                 Say(g.map.folk.text.Contains("heart"), g.map.folk.text);
+                foreach (var o in g.smother.Guarding.ToList()) { g.map.Choose(g.stars.all[o.key / 8]); Say(g.map.folk.text.Contains(Smother.GuardName(o.kind)), g.map.folk.text); }
                 g.map.Close();
             }
             catch (System.Exception e) { fails++; Debug.LogException(e); }
@@ -194,13 +219,13 @@ namespace Spork.EditorTools
         // ---------- On foot ----------
 
         /// The game stands on a world that the Smother holds, and that has grown so far there.
-        static Visit Taken(PlanetPlan p, int size, bool heart = false, CreatureDesign who = null)
+        static Visit Taken(PlanetPlan p, int size, bool heart = false, CreatureDesign who = null, int guard = 0)
         {
             var g = OpenSpaceStage(null, who ?? Pilot("arms"));
             g.space.step = (int)SpaceHud.Goal.Heart;
             SetDown(g, p, false);
-            if (heart) g.space.smother = new SmotherSave { heart = p.Key, freed = 5, holds = { new Hold { key = p.Key, grown = 9999f } } };
-            if (heart) g.smother.Begin(); else g.smother.Take(p, size);
+            if (heart) g.space.smother = new SmotherSave { heart = p.Key, freed = 5, holds = { new Hold { key = p.Key, grown = 9999f } }, guards = { new Guard { kind = 1, key = p.Key, beaten = true }, new Guard { kind = 2, key = p.Key, beaten = true } } };
+            if (heart) g.smother.Begin(); else { var h = g.smother.Take(p, size); if (guard > 0) g.smother.Post(h, guard); }
             g.strands.Look();
             var v = Down(g, p);
             Visit.atOnce = false;

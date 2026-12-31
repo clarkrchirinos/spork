@@ -38,6 +38,8 @@ Wardens come at the beginning of rounds 2 and 3. Allies shoot at arms, too. Sink
 
 **So that one sees it:** a pale rim on its vines, a red glow behind it that beats with its heart, and a view that stands further back and wider while it is near.
 
+(Before it come two smaller ones, see `mini-bosses.md`.)
+
 **How:** `SmotherBoss.cs`, and `SmotherBoss.More.cs` (sweep, seeds, blades, breath, lights). Arms and trunk are one mesh each along 17 points, bent in `Works.shader` (`_Felt` 4, `_Rim`), so nothing is worked out per corner in C#. `LandCamera.wide`.
 The bar at the top takes the place of the golden line: its name, its strength in three parts, the name of the stage, and what to do now. Music: `Fight`. Sounds: only `Warden` and `Felt`, which the user has picked; its own voice and the laser wait for the user.
 Test word in a trial game: `boss` (in space; the nearest world is then the heart's, its roots burnt).

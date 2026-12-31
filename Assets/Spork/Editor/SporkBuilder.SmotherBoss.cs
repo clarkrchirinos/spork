@@ -24,7 +24,7 @@ namespace Spork.EditorTools
             var g = v.game;
             var x = v.explore;
             var s = x.smother;
-            var b = s.boss;
+            var b = (SmotherBoss)s.boss;
             float t = 0f;
             float Far() { var o = v.player.transform.position - s.knot.at; o.y = 0f; return o.magnitude; }
             if (Far() > 17f) GoTo(v, s.knot.at, 90f, () => x.faint > 0f || Far() < 14f, 0.9f);
@@ -68,7 +68,7 @@ namespace Spork.EditorTools
                 var g = v.game;
                 var x = v.explore;
                 var s = x.smother;
-                var b = s.boss;
+                var b = (SmotherBoss)s.boss;
                 g.hud.lessons.End();
                 g.sounds.heard = new List<string>();
                 Vector3 At(float far) { var o = v.site.rampFoot - s.knot.at; o.y = 0f; return s.knot.at + o.normalized * far; }
@@ -200,7 +200,7 @@ namespace Spork.EditorTools
 
                 // And now a whole fight.
                 v = Taken(Try(1, 11, 6301), 5, true);
-                (g, x, s, b) = (v.game, v.explore, v.explore.smother, v.explore.smother.boss);
+                (g, x, s, b) = (v.game, v.explore, v.explore.smother, (SmotherBoss)v.explore.smother.boss);
                 g.hud.lessons.End();
                 foreach (var r in s.roots) { r.guards = 0; r.Hit(99f, x.You, Weapon.Lance); }
                 s.knot.guards = 0;
@@ -297,7 +297,7 @@ namespace Spork.EditorTools
             var g = v.game;
             var x = v.explore;
             var s = x.smother;
-            var b = s.boss;
+            var b = (SmotherBoss)s.boss;
             g.hud.lessons.End();
             foreach (var r in s.roots) { r.guards = 0; r.Hit(99f, x.You, Weapon.Lance); }
             s.knot.guards = 0;

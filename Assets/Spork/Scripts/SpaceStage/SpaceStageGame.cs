@@ -168,6 +168,8 @@ namespace Spork.SpaceStage
         public const string FeltCode = "felt";
         /// And this one brings its heart there, ready for the last fight.
         public const string BossCode = "boss";
+        /// And these bring one of its two guards there.
+        public const string HeadsCode = "heads", SpiderCode = "spider";
         string typed = "";
         public void Typed(char ch)
         {
@@ -178,6 +180,16 @@ namespace Spork.SpaceStage
                 typed = "";
                 var h = visit == null ? smother.TryBoss() : null;
                 hud.events.Add(h != null ? $"The heart of the Smother is on <b>{worlds.Plan(h.key).name}</b> now, and its roots are burnt." : "There is no world for its heart here.", 8f);
+                skies.Again();
+                return;
+            }
+            if (trial && (typed.EndsWith(HeadsCode) || typed.EndsWith(SpiderCode)))
+            {
+                int kind = typed.EndsWith(HeadsCode) ? Smother.ManyHeads : Smother.Spider;
+                typed = "";
+                var h = visit == null ? smother.TryGuard(kind) : null;
+                string name = Smother.GuardName(kind);
+                hud.events.Add(h != null ? $"{char.ToUpper(name[0]) + name.Substring(1)} {(kind == Smother.ManyHeads ? "wait" : "waits")} on <b>{worlds.Plan(h.key).name}</b> now." : "There is no world for it here.", 8f);
                 skies.Again();
                 return;
             }

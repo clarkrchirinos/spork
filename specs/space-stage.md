@@ -141,6 +141,9 @@ line under the golden line always says how many worlds it holds, and so does the
   worlds near the heart from the beginning, and about one people in four whose world it reaches later. Their ships attack you; in their town they
   come out of the houses. When their world is free they wake up, ashamed and thankful.
 - **Your towns** can be taken, too, but not before you have freed a world, and it is told at once. From a blanket on a town there earns nothing.
+- **Its two guards.** On two small worlds near the heart, where nobody lives, wait **the Many Heads** and **the Spider**. Each feeds the heart by a strand of its own that nobody else can cut, so both have to be beaten first. The map names them.
+  The Many Heads stay where they are: a burnt head leaves a glowing stump, and grows back unless that is burnt, too. The Spider walks, leaps and charges: burn its knees until it falls. Each has six attacks of its own, two stages, an opening scene of its own,
+  and takes about three minutes. Details: `plans/mini-bosses.md`.
 - **The heart.** Its world is closed as long as a strand feeds it: free the worlds at the ends of its strands first (never more than five; once you have freed a world it holds on to only one new one, and cut off from all it needs 15 minutes before it reaches out again). Then land with
   your allies: three roots, wardens in waves, and the heart itself, which one hears beating from far off.
 - **The last fight.** When its roots are burnt and you come near, the ground rumbles, and the heart bursts out of it as **a great flower of black vines, 50 feet high**, with teeth in its mouth and a pale bulb at the end of each arm. A bar with
@@ -158,7 +161,7 @@ line under the golden line always says how many worlds it holds, and so does the
 
 ### The golden line
 Steer → land on your own moon → scan three things → win a challenge → leap to the next star → meet a people → grant a wish → **ask them for help against the Smother** →
-wake a planet → build a town → buy an engine → **free a world from the Smother** → beat a pirate band → three towns → **cut its strands and put out the heart** → new life. About 4 hours. Exploring is
+wake a planet → build a town → buy an engine → **free a world from the Smother** → beat a pirate band → three towns → **cut its strands, beat its two guards and put out the heart** → new life. About 4 hours. Exploring is
 always allowed, and nothing on the line runs out of time.
 
 ## How it is made
@@ -220,7 +223,7 @@ New batch checks in `Editor/SporkBuilder.Space*.cs`, in the usual style:
 - **`CheckFlight`**, **`CheckCockpit`** (every hull, odd designs), **`CheckWeapons`**, **`CheckScanner`**.
 - **`CheckCreatureHall`:** a finished creature is kept once, comes back in the next game with its name, not in its own game; damaged or missing files; old saves unchanged.
 - **`CheckPeoples`**, **`CheckTalk`**, **`CheckWaking`** (every kind of planet, all four steps, seen from space and ground), **`CheckSpaceTowns`**, **`CheckHarbor`**.
-- **`CheckSmother`** (where it begins, spreading, strands, cutting off, the five sizes, saving, a hundred games by themselves), **`CheckSmotherGround`** (roots, knot, wardens, Smother animals, smombies, the heart), **`CheckSmotherPeoples`** (fear, allies, worshippers, freed peoples), **`CheckNewLife`** (all three buttons; the old game's copy can be opened).
+- **`CheckHeads`**, **`CheckSpider`** (the two guards: scene, attacks, own rule, three minutes), **`CheckSmother`** (where it begins, spreading, strands, cutting off, the five sizes, saving, a hundred games by themselves), **`CheckSmotherGround`** (roots, knot, wardens, Smother animals, smombies, the heart), **`CheckSmotherPeoples`** (fear, allies, worshippers, freed peoples), **`CheckNewLife`** (all three buttons; the old game's copy can be opened).
 - **`CheckSpaceSaves`**, **`CheckSpaceSpeed`**, **`CheckSpaceLoading`**, **`CheckRealLight`** with this stage.
 - **`CheckSpaceWhole`:** a pretend player goes from the modern war's ending to the last card doing only what the golden line says, saving and continuing at every step.
 - The checks of the older stages still pass.

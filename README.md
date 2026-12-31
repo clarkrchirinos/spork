@@ -80,6 +80,7 @@ Type these words while playing. Jumps marked * save nothing.
 | Tribe or war | `modern` | to the modern war stage* |
 | Tribe, war or modern war | `space` | to the space stage* |
 | Space, after `space` | `gold`, `raid`, `felt` | 5,000 shells; pirates; the Smother takes a world |
+| Space, after `space` | `heads`, `spider`, `boss` | one of the two guards, or the last fight, waits on the nearest world |
 
 ## Checks
 

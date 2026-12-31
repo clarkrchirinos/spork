@@ -305,9 +305,9 @@ namespace Spork.SpaceStage
             // Its heart beats, and one sees it from far off.
             foreach (var p in system.star.planets)
             {
-                if (!p.core) continue;
+                if (!p.core && p.guard == 0) continue;
                 float k = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(Time.time * 2.6f), 4f);
-                glow.Orb(p.at - ship, p.radius * (2f + 0.25f * k), new Color(0.8f, 0.82f, 0.95f) * (0.35f + 0.5f * k));
+                glow.Orb(p.at - ship, p.radius * (2f + 0.25f * k), (p.core ? new Color(0.8f, 0.82f, 0.95f) : new Color(1f, 0.36f, 0.42f) * 0.6f) * (0.35f + 0.5f * k));
             }
             foreach (var l in lines)
             {

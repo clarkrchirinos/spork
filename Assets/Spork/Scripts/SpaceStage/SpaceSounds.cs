@@ -110,7 +110,10 @@ namespace Spork.SpaceStage
             var a = from != null ? from : mouths[turn++ % mouths.Length];
             (a.clip, a.volume, a.pitch) = (s.takes[take], OnceLoud[name] * near * GameSettings.Effects, Random.Range(0.96f, 1.04f));
             if (Application.isPlaying) a.Play();
+            played?.Invoke(a.clip, a.volume, a.pitch);
         }
+        /// (For films: what is heard, how loud and how high.)
+        public System.Action<AudioClip, float, float> played;
 
         /// One smombie groans: any of the takes, but never the same one twice in a row, each a little higher or lower. side: -1 left, 1 right.
         public void Groan(float near, float side, float high)

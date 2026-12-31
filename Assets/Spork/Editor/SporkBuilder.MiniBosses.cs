@@ -60,7 +60,7 @@ namespace Spork.EditorTools
         [MenuItem("Spork/Check Heads")]
         public static void CheckHeads() => CheckGuard(Smother.ManyHeads, "heads", "The Many Heads", new[] { ('B', "a bite"), ('T', "bites in a row"), ('S', "burning sap"), ('F', "hot breath"), ('D', "the mound"), ('R', "the scream") }, HeadsOwn);
         [MenuItem("Spork/Check Spider")]
-        public static void CheckSpider() => CheckGuard(Smother.Spider, "spider", "The Spider", new[] { ('S', "a stab"), ('D', "three stabs"), ('W', "webs"), ('J', "a leap"), ('C', "a charge"), ('E', "little ones") }, SpiderOwn);
+        public static void CheckSpider() => CheckGuard(Smother.Spider, "spider", "The Spider", new[] { ('S', "a stab"), ('D', "three stabs"), ('W', "webs"), ('J', "a leap"), ('C', "a charge"), ('E', "small spiders") }, SpiderOwn);
 
         /// Check: its opening scene; every attack hurts whoever stands still and nobody who gets out of the way; its own rule; two stages; sinking down keeps its strength; and a whole
         /// fight takes about three minutes.
@@ -263,17 +263,20 @@ namespace Spork.EditorTools
             say(rears && b.mode == Spider.Mode.Stumbles && v.player.health > 0.99f, "shot in its eyes it stumbles, and can't charge. " + way);
             Wait(v, Spider.StumblesFor);
             b.Do('E', v.player.transform.position);
-            Wait(v, 0.5f);
+            Wait(v, 1.75f);
             int many = b.young.Count(y => y.There);
-            foreach (var y in b.young) if (y.There) y.Hit(1f, you, Weapon.Lance);
-            say(many == 4 && !b.young.Any(y => y.There), $"{many} little ones, and one short shot is enough for each");
+            float up = b.young.Where(y => y.There).Select(y => y.up).DefaultIfEmpty(0f).Max();
+            Wait(v, 1.4f);
+            bool stand = b.young.Count(y => y.There && y.up < 0.2f) == many;
+            foreach (var y in b.young) if (y.There) y.Hit(Spider.YoungTough, you, Weapon.Lance);
+            say(many == 3 && up > 1f && stand && !b.young.Any(y => y.There), $"{many} small spiders come down on threads (seen {up:0.0} m up), and one short burst is enough for each");
             Wait(v, 1f);
         }
 
         public static void HeadsPictures() => GuardPictures(Smother.ManyHeads, "heads", new[] { (2.3f, "looks"), (3.7f, "teeth"), (4.35f, "first"), (5.9f, "three"), (7.6f, "giant"), (9.3f, "name"), (12f, "begins") },
             new[] { ('B', 0.95f, 0), ('B', 1.7f, 0), ('S', 2.1f, 1), ('F', 2.2f, 0), ('D', 2.4f, 0), ('D', 5.1f, 0), ('R', 2.2f, 1) });
         public static void SpiderPictures() => GuardPictures(Smother.Spider, "spider", new[] { (2.3f, "eyes"), (4f, "comes"), (6.1f, "unfolds"), (6.75f, "crashes"), (8.1f, "rears"), (9.2f, "name"), (12f, "begins") },
-            new[] { ('S', 0.8f, 0), ('S', 1.4f, 0), ('W', 2.6f, 1), ('J', 2.2f, 0), ('J', 3.0f, 0), ('C', 1.3f, 0), ('E', 1.6f, 1) });
+            new[] { ('S', 0.8f, 0), ('S', 1.4f, 0), ('W', 2.6f, 1), ('J', 2.2f, 0), ('J', 3.0f, 0), ('C', 1.3f, 0), ('E', 1.75f, 1), ('E', 3.1f, 1) });
         /// One of them in everything it does.
         static void GuardPictures(int kind, string word, (float, string)[] scene, (char, float, int)[] acts)
         {
@@ -298,6 +301,7 @@ namespace Spork.EditorTools
             Beasts.tame = false;
             From(20f, "2-stands", true);
             From(13f, "3-near", false, -25f, -12f);
+            if (kind == Smother.Spider) { From(9f, "3-under", false, 0f, -30f); From(12f, "3-behind", false, 160f, -12f); }
             n = 0;
             foreach (var (what, secs, stage) in acts)
             {

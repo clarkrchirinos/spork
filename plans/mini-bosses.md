@@ -24,7 +24,7 @@ When all stumps are burnt, the middle head bows down and opens its mouth: burn t
 **Opening scene, eleven seconds:** all is quiet. One tiny flower comes out of the nest, looks round, sees you, and shows its little teeth. Then the ground beats like a drum, and with every beat a great head shoots up behind it, while the view flies back. Last of all the little one swells up to a giant, too. The middle one rises with the red heart, all scream, and the name appears.
 
 ## The Spider: it walks, leaps and hunts
-Eight legs of wound vines with a pale bulb at each knee, eyes that glow, and the red heart in a cage of ribs.
+Eight legs of wound vines with a pale bulb at each knee, and one round body like a cage that glows red. It has no head: pale eyes sit all round its body, the greatest in front, and its mouth is right underneath, with two rings of teeth, six hooked jaws and red roots that hang round it. The heart is inside.
 **Its own rule:** it is never in one place. Burn its **knees**: four in the first stage, six in the second. Then it falls on its belly, its cage opens, and the heart can be burnt.
 
 | Attack | What it does | How one gets away |
@@ -33,7 +33,7 @@ Eight legs of wound vines with a pale bulb at each knee, eyes that glow, and the
 | Webs | It spits webs on the ground. Whoever walks in one is slow | Walk round them, or jump |
 | Leap | It leaps into the sky; its shadow follows you, and then it lands | Get out of the shadow, jump over the wave |
 | Charge | It rears up and runs along a lane. While it rears up its **eyes** are open: shoot them, and it stumbles and lies there | Step aside, or shoot its eyes |
-| Eggs | Small spiders come out of its belly and run after you | One short shot each |
+| Call | It rears up and calls, and small versions of itself come down round you on threads: three in the first stage, five in the second. They stand up and run after you | Rings show where they land. One short burst each |
 
 **Opening scene, eleven seconds:** the view goes slowly up along a thread into the dark. Eyes open up there, pair by pair. It comes down on its thread, folded up, and hangs over the nest. One leg after the other unfolds, the thread snaps, and it crashes down on its nest. It rears up while the view circles round it, and the name appears.
 
@@ -44,3 +44,5 @@ Eight legs of wound vines with a pale bulb at each knee, eyes that glow, and the
 - Test words in a trial game: `heads` and `spider` (like `boss`).
 
 Checks: `CheckHeads`, `CheckSpider` (scene; each attack hurts who stands still and nobody who gets out of the way; own rule; a pretend player needs about three minutes), `CheckSmother` (both are there in every game, and the heart is closed until they are beaten), `CheckBoss` as before.
+
+Films of all three opening scenes, with their sounds: `FilmFlower`, `FilmHeads`, `FilmSpider` (`Editor/SporkBuilder.BossFilms.cs`) make `Logs/films/*.mp4`. Only in a copy of the project.

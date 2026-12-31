@@ -6,13 +6,13 @@ using UnityEngine;
 namespace Spork.SpaceStage
 {
     /// The second guard: a spider of vines, with a pale bulb at every knee and the heart in a cage of ribs. It is never in one place: it walks round you, stabs, spits webs, leaps, charges,
-    /// and lets little ones out. Burn enough of its knees, and it falls on its belly and its cage opens.
+    /// and calls small versions of itself down from the sky. Burn enough of its knees, and it falls on its belly and its cage opens.
     public class Spider : MiniBoss
     {
-        public const int Legs = 8, Ribs = 10;
-        public const float KneeTough = 10.5f, EyesTough = 2.6f, Stands = 4.7f, Ring = 7.4f, Roams = 17f;
+        public const int Legs = 8, Ribs = 14, Jaws = 6;
+        public const float KneeTough = 11.7f, EyesTough = 2.6f, Stands = 5.3f, Ring = 8.1f, Roams = 17f;
         static readonly int[] Many = { 4, 6 };
-        /// S a stab, D three in a row, W webs, J a leap, C a charge, E eggs.
+        /// S a stab, D three in a row, W webs, J a leap, C a charge, E it calls small ones.
         static readonly string[] Does_ = { "S W C S E J S", "D WS J E C DW J SE C" };
         static readonly float[] Rests = { 2.1f, 1.7f };
         static readonly string[] Names = { "The hunter in its web", "The hunger" };
@@ -26,7 +26,7 @@ namespace Spork.SpaceStage
         protected override string ShutsAgain => "It gets up again, and two legs have grown back.";
         public override string ShutSays => "Its cage is shut. Burn the glowing <b>bulbs at its knees</b>.";
 
-        public enum Mode { Hangs, Drops, Walks, Crouches, Flies, Lands, Rears, Dashes, Rests, Stumbles, Lies }
+        public enum Mode { Hangs, Drops, Walks, Crouches, Flies, Lands, Rears, Dashes, Rests, Stumbles, Lies, Calls }
         public enum Does { Gone, Grows, Stands, Steps, Raises, Stabs, Sticks, Breaks }
 
         public class Leg : ILimb
@@ -61,17 +61,18 @@ namespace Spork.SpaceStage
             public bool Catch(float secs) => false;
             public void Push(Vector3 by) { }
         }
-        /// One of its little ones.
+        /// A small version of it: it comes down on a thread of its own, and then it runs.
         public class Young : ITarget
         {
             public Spider all;
             public Transform t;
+            public readonly Transform[] steps = new Transform[2];
             public Vector3 at, way;
-            public float age, health, rest;
+            public float age, health, rest, up;
             public bool on;
-            public Vector3 Middle => at + Vector3.up * 0.55f;
-            public float Round => 0.75f;
-            public bool There => on && health > 0f && age > 0.25f;
+            public Vector3 Middle => at + Vector3.up * (up + SmotherShapes.SmallUp);
+            public float Round => 0.8f;
+            public bool There => on && health > 0f && age > 0.5f;
             public void Hit(float power, Vector3 from, Weapon with) { if (There && (health -= power) <= 0f) all.Burnt(this); }
             public bool Catch(float secs) => false;
             public void Push(Vector3 by) { at += Flat(by) * 0.3f; }
@@ -79,7 +80,7 @@ namespace Spork.SpaceStage
         class Web { public Vector3 at; public float age, turn; }
 
         public const int Knee = 7;
-        public const float WebLives = 10f, WebWide = 2.7f, Slows = 0.6f, YoungLives = 15f;
+        public const float WebLives = 10f, WebWide = 2.7f, Slows = 0.6f, YoungLives = 18f, YoungFalls = 1.5f, YoungTough = 1.2f;
         public readonly List<Leg> legs = new List<Leg>();
         public readonly List<Young> young = new List<Young>();
         public Eyes eyes;
@@ -113,14 +114,16 @@ namespace Spork.SpaceStage
             later(() =>
             {
                 body = Stiff("body", SmotherShapes.SpiderBody(), stiff, transform);
-                face_ = Stiff("face", SmotherShapes.SpiderFace(), stiff, body);
-                face_.localPosition = new Vector3(0f, -0.75f, 2.1f);
+                // (It has no head: its great eyes are in front of its body, and its mouth is underneath.)
+                face_ = new GameObject("front").transform;
+                face_.SetParent(body, false);
+                face_.localPosition = new Vector3(0f, -0.75f, 2f);
                 core = Stiff("its heart", SmotherShapes.Core(), stiff, body);
                 body.gameObject.SetActive(false);
                 eyes = new Eyes { all = this };
             });
-            later(() => { var m = SmotherShapes.SpiderRib(); for (int i = 0; i < Ribs; i++) ribs.Add(Stiff("rib", m, stiff, body)); var j = SmotherShapes.SpiderJaw(); for (int i = 0; i < 2; i++) jaws.Add(Stiff("jaw", j, stiff, face_)); });
-            later(() => { var m = SmotherShapes.LittleSpider(); for (int i = 0; i < 12; i++) { var t = Stiff("little spider", m, stiff, transform); t.gameObject.SetActive(false); young.Add(new Young { all = this, t = t }); } });
+            later(() => { var m = SmotherShapes.SpiderRib(); for (int i = 0; i < Ribs; i++) ribs.Add(Stiff("rib", m, stiff, body)); var j = SmotherShapes.SpiderJaw(); for (int i = 0; i < Jaws; i++) jaws.Add(Stiff("jaw", j, stiff, body)); });
+            later(() => { var m = SmotherShapes.SmallSpider(); Mesh a = SmotherShapes.SmallLegs(0), b = SmotherShapes.SmallLegs(1); for (int i = 0; i < 12; i++) { var t = Stiff("small spider", m, stiff, transform); var y = new Young { all = this, t = t }; (y.steps[0], y.steps[1]) = (Stiff("legs", a, stiff, t), Stiff("legs", b, stiff, t)); t.gameObject.SetActive(false); young.Add(y); } });
         }
 
         // ---------- Where it is ----------
@@ -129,11 +132,13 @@ namespace Spork.SpaceStage
         /// Left and right in turn, from the front to the back.
         static float Side(int slot) => slot % 2 == 0 ? 1f : -1f;
         static float Angle_(int slot) => new[] { 34f, 70f, 108f, 146f }[slot / 2] * Mathf.Deg2Rad;
-        Vector3 Hip(int slot) { float a = Angle_(slot); return body.position + body.rotation * new Vector3(Side(slot) * Mathf.Sin(a) * 1.75f, -0.35f, Mathf.Cos(a) * 1.75f); }
+        Vector3 Hip(int slot) { float a = Angle_(slot); return body.position + body.rotation * new Vector3(Side(slot) * Mathf.Sin(a) * 2.35f, 0.3f, Mathf.Cos(a) * 2.35f); }
         /// Where a foot stands when it stands well.
         Vector3 Home(int slot, float wide = 1f) { float a = Angle_(slot); return OnGround(pos + Turn * new Vector3(Side(slot) * Mathf.Sin(a), 0f, Mathf.Cos(a)) * Ring * wide); }
         /// Folded up under it, as a spider hangs.
         Vector3 Folded(int slot, float spread) { float a = Angle_(slot); return body.position + body.rotation * new Vector3(Side(slot) * Mathf.Sin(a) * Mathf.Lerp(0.9f, 5.6f, spread), Mathf.Lerp(-3.4f, -3.9f, spread), Mathf.Cos(a) * Mathf.Lerp(0.9f, 5.6f, spread)); }
+        /// Its mouth, right under its body.
+        Vector3 Jaw => body.position + body.rotation * new Vector3(0f, -2f, 0f);
         void Be(Mode m) { (mode, doing) = (m, 0f); }
 
         // ---------- The opening scene ----------
@@ -171,14 +176,20 @@ namespace Spork.SpaceStage
                     float when = Seen_ + i * 0.34f;
                     if (At(when, dt)) x.game.sounds.Once("Felt", 0.35f + 0.12f * i, 0f);
                     float k = Mathf.Clamp01((t - when) * 5f) * (Mathf.Repeat(t * 0.9f + i * 0.13f, 1.7f) < 0.08f ? 0.1f : 1f) * Mathf.Clamp01(Comes + 1f - t);
-                    var right = Vector3.Cross(Vector3.up, Way(yaw));
-                    for (int s = -1; s <= 1; s += 2) x.glow.Orb(over + Vector3.up * (high - 0.6f + 0.5f * (i % 2)) + Way(yaw) * 2.4f + right * s * (0.45f + 0.5f * i), 1.3f - 0.18f * i, new Color(1f, 0.5f, 0.5f) * k);
+                    for (int s = -1; s <= 1; s += 2) 
+                    {
+                        var e = SmotherShapes.FrontEyes[i];
+                        float round_ = SmotherShapes.SpiderR(e.y) + 0.3f;
+                        var p = body.position + body.rotation * new Vector3(s * e.x, e.y, Mathf.Sqrt(round_ * round_ - e.x * e.x));
+                        // (In front of the eye, as one sees it.)
+                        x.glow.Orb(p + (x.game.cam.transform.position - p).normalized * 0.8f, 3f * e.r, new Color(1f, 0.5f, 0.5f) * k);
+                    }
                 }
             if (t < Snaps)
             {
                 // Down on its thread, turning slowly.
                 float k = Mathf.SmoothStep(0f, 1f, (t - Comes) / (Hangs - Comes));
-                high = Mathf.Lerp(Up_, 8.2f, k) + 0.12f * Mathf.Sin(t * 5f) * k;
+                high = Mathf.Lerp(Up_, 8.8f, k) + 0.12f * Mathf.Sin(t * 5f) * k;
                 yaw = Angle(x.Feet) + 6.2832f * (1f - Mathf.SmoothStep(0f, 1f, (t - Comes) / 3f));
                 drop = Mathf.Clamp01((t - Hangs) / 0.9f);
                 if (At(Hangs + 0.05f, dt) || At(Hangs + 0.35f, dt) || At(Hangs + 0.65f, dt)) x.game.sounds.Once("Felt", 0.6f, 0f);
@@ -187,7 +198,7 @@ namespace Spork.SpaceStage
             if (mode == Mode.Drops)
             {
                 float k = Mathf.Clamp01((t - Snaps) / (Crashes - Snaps));
-                high = Mathf.Lerp(8.2f, 2.2f, k * k);
+                high = Mathf.Lerp(8.8f, 2.9f, k * k);
                 if (k >= 1f)
                 {
                     Be(Mode.Lands);
@@ -303,7 +314,15 @@ namespace Spork.SpaceStage
             {
                 case 'D': for (int i = 0; i < 3; i++) After(i * 0.6f, () => { if (mode == Mode.Walks) Stab(x.Feet); }); Once('D', "It stabs three times: <b>keep moving</b>."); break;
                 case 'W': Spin(you); break;
-                case 'E': Lay(); break;
+                case 'E':
+                    if (mode != Mode.Walks) break;
+                    Be(Mode.Calls);
+                    foreach (var l in legs) if (l.Lives) l.Go(Does.Stands);
+                    called = false;
+                    (roar, jaw) = (1.2f, 1.6f);
+                    x.game.sounds.Once("Warden", 0.7f);
+                    Once('E', "It calls, and <b>small versions of itself</b> come down on threads. One short burst burns each of them.");
+                    break;
                 case 'J':
                     if (mode != Mode.Walks) break;
                     Be(Mode.Crouches);
@@ -350,7 +369,7 @@ namespace Spork.SpaceStage
             for (int i = 0; i < many; i++)
             {
                 var to = i == 0 ? you : you + Way(i * 6.2832f / (many - 1f) + R(-0.4f, 0.4f)) * R(4.2f, 7f);
-                Fling(face_.position + face_.forward, to, 1.1f + 0.14f * i, new Color(0.8f, 0.84f, 1f), at =>
+                Fling(Jaw, to, 1.1f + 0.14f * i, new Color(0.8f, 0.84f, 1f), at =>
                 {
                     x.look.puffs.Burst(at, 0.8f, 10, 4f, 0.8f, 0.8f, new Color(0.8f, 0.8f, 0.9f, 0.5f));
                     if (Flat(x.Feet - at).magnitude < 1.6f && Air(x.Feet) < 1.4f) Hurt(0.08f, at, "Web");
@@ -362,19 +381,20 @@ namespace Spork.SpaceStage
             x.game.sounds.Once("Net");
             Once('W', "It spits webs. <b>In a web you are slow</b>: walk round them, or jump.");
         }
-        void Lay()
+        /// Small ones, on threads out of the sky, in an arc between you and it.
+        void Call(Vector3 you)
         {
-            int many = 4 + round * 2, n = 0;
+            int many = 3 + round * 2, n = 0;
+            float to = Mathf.Atan2(pos.x - you.x, pos.z - you.z);
             foreach (var y in young)
             {
                 if (y.on || n >= many) continue;
-                float a = n++ * 6.2832f / many;
-                (y.on, y.at, y.way, y.age, y.health, y.rest) = (true, OnGround(pos + Way(a) * 1.6f), Way(a), 0f, 0.8f, 0.6f);
+                float a = to + (n++ - (many - 1) * 0.5f) * (2.6f / many);
+                (y.on, y.at, y.way, y.age, y.health, y.rest, y.up) = (true, OnGround(you + Way(a) * R(6.5f, 8f)), Way(a + 3.14f), -0.12f * n, YoungTough, 0.45f, 16f);
             }
-            x.game.sounds.Once("Felt");
-            x.look.puffs.Burst(pos + Vector3.up * 1.5f, 1.5f, 22, 4f, 1f, 1f, Smoke);
-            Once('E', "Little ones run at you: <b>one short shot</b> is enough for each.");
+            x.game.sounds.Once("Net", 0.8f);
         }
+        bool called;
 
         // ---------- Every moment ----------
 
@@ -414,7 +434,7 @@ namespace Spork.SpaceStage
                     break;
                 }
                 case Mode.Crouches:
-                    wantHigh = 2.4f;
+                    wantHigh = 2.9f;
                     if (doing > CrouchesFor)
                     {
                         Be(Mode.Flies);
@@ -431,7 +451,7 @@ namespace Spork.SpaceStage
                     float k = Mathf.Clamp01(doing / FliesFor);
                     if (doing < FliesFor - 0.85f) shadow = OnGround(C + Vector3.ClampMagnitude(Flat(Vector3.Lerp(shadow, you, 1f - Mathf.Exp(-6f * dt)) - C), Roams + 9f));
                     pos = Vector3.Lerp(was, shadow, Mathf.SmoothStep(0f, 1f, k * 1.35f));
-                    high = 2.4f + 25f * Mathf.Sin(Mathf.PI * Mathf.Pow(k, 0.85f));
+                    high = 2.9f + 25f * Mathf.Sin(Mathf.PI * Mathf.Pow(k, 0.85f));
                     x.glow.Patch(x.site, shadow, 3.6f, Rose * (0.3f + 0.7f * k));
                     Round_(shadow, Mathf.Lerp(7.5f, 3.6f, k), 0.4f, 0.7f + 0.8f * k);
                     if (k < 1f) break;
@@ -444,7 +464,13 @@ namespace Spork.SpaceStage
                     waves.Add(new Wave { at = OnGround(pos), most = 15f, much = 0.12f });
                     break;
                 }
-                case Mode.Lands: wantHigh = 2.6f; if (doing > 0.8f) Be(Mode.Rests); break;
+                case Mode.Calls:
+                    // (It rears up, and one sees into its mouth.)
+                    (wantLean, wantHigh, turns) = (-20f, Stands + 0.7f, 2f);
+                    if (doing > 0.7f && !called) { called = true; Call(you); }
+                    if (doing > 1.6f) Be(Mode.Walks);
+                    break;
+                case Mode.Lands: wantHigh = 3.1f; if (doing > 0.8f) Be(Mode.Rests); break;
                 case Mode.Rears:
                 {
                     if (doing < 0.8f) Lane(you);
@@ -458,7 +484,7 @@ namespace Spork.SpaceStage
                 case Mode.Dashes:
                 {
                     var d = Flat(laneTo - pos);
-                    (wantLean, wantHigh, turns) = (12f, 3.5f, 0f);
+                    (wantLean, wantHigh, turns) = (12f, 4.3f, 0f);
                     pos += d.normalized * Mathf.Min(d.magnitude, DashSpeed * dt);
                     x.glow.Lying(x.site, q => Vector3.Lerp(pos, laneTo, q), 20, DashWide, Rose * 0.8f);
                     if (Mathf.Repeat(doing, 0.05f) < dt) x.look.puffs.Burst(OnGround(pos), 2f, 8, 5f, 1f, 1.2f, Earth(0.5f));
@@ -467,9 +493,9 @@ namespace Spork.SpaceStage
                     if (d.magnitude < 0.5f || doing > 2.5f) Be(Mode.Rests);
                     break;
                 }
-                case Mode.Rests: wantHigh = 3.6f; if (doing > 1.3f) Be(Mode.Walks); break;
-                case Mode.Stumbles: (wantHigh, wantTilt, turns) = (1.9f + 0.1f * Mathf.Sin(all_ * 9f), 12f, 0f); if (doing > StumblesFor) Be(Mode.Walks); break;
-                case Mode.Lies: (wantHigh, wantTilt, turns) = (state == State.Dies ? 1.5f : 2f, state == State.Dies ? 26f : 0f, state == State.Dies ? 0f : 1.2f); wantLean = 0f; break;
+                case Mode.Rests: wantHigh = 4.4f; if (doing > 1.3f) Be(Mode.Walks); break;
+                case Mode.Stumbles: (wantHigh, wantTilt, turns) = (2.5f + 0.1f * Mathf.Sin(all_ * 9f), 12f, 0f); if (doing > StumblesFor) Be(Mode.Walks); break;
+                case Mode.Lies: (wantHigh, wantTilt, turns) = (state == State.Dies ? 1.9f : 2.3f, state == State.Dies ? 26f : 0f, state == State.Dies ? 0f : 1.2f); wantLean = 0f; break;
             }
             going = Vector3.Lerp(going, go, 1f - Mathf.Exp(-4f * dt));
             var next_ = pos + going * dt;
@@ -490,7 +516,7 @@ namespace Spork.SpaceStage
             float ground = x.site.land.Height(pos.x, pos.z);
             pos.y = ground;
             // (Never into a slope.)
-            for (int i = 0; i < 4; i++) { var q = pos + Way(i * 1.5708f) * 2.2f; ground = Mathf.Max(ground, x.site.land.Height(q.x, q.z) - 0.6f); }
+            for (int i = 0; i < 4; i++) { var q = pos + Way(i * 1.5708f) * 2.8f; ground = Mathf.Max(ground, x.site.land.Height(q.x, q.z) - 0.6f); }
             var shiver = roar > 0f ? new Vector3(Mathf.Sin(all_ * 43f), Mathf.Sin(all_ * 51f), Mathf.Cos(all_ * 39f)) * 0.1f : Vector3.zero;
             body.SetPositionAndRotation(new Vector3(pos.x, ground + high, pos.z) + shiver, Turn * Quaternion.Euler(lean, 0f, tilt));
             body.localScale = Vector3.one * Mathf.Max(0.02f, thin);
@@ -498,20 +524,30 @@ namespace Spork.SpaceStage
             for (int i = 0; i < ribs.Count; i++)
             {
                 var t = Quaternion.AngleAxis((i + 0.5f) * 360f / Ribs, Vector3.up);
-                ribs[i].localPosition = t * new Vector3(0f, -1.55f, 0.55f);
+                ribs[i].localPosition = t * new Vector3(0f, 0f, 2.75f);
                 ribs[i].localRotation = t * Quaternion.AngleAxis(gape * (i % 2 == 0 ? 62f : 74f) + 1.5f * Mathf.Sin(all_ * 1.7f + i) + trembles, Vector3.right);
             }
-            float bites = Mathf.Max(jaw, roar > 0f || mode == Mode.Rears ? 1f + 0.25f * Mathf.Sin(all_ * 23f) : 0.25f + 0.2f * Mathf.Sin(all_ * 2.1f));
-            for (int i = 0; i < 2; i++) { float s = i == 0 ? 1f : -1f; jaws[i].localPosition = new Vector3(0.5f * s, -0.45f, 0.75f); jaws[i].localRotation = Quaternion.Euler(-12f, 0f, 0f) * Quaternion.AngleAxis(s * 24f * bites, Vector3.forward); jaws[i].localScale = new Vector3(s, 1f, 1f); }
+            float bites = Mathf.Max(jaw, roar > 0f || mode == Mode.Rears || mode == Mode.Calls ? 1f + 0.25f * Mathf.Sin(all_ * 23f) : 0.25f + 0.2f * Mathf.Sin(all_ * 2.1f));
+            // Its jaws hang round its mouth, two great ones in front. (Near the ground it spreads them.)
+            float spread = Mathf.Clamp01((4.6f - high) / 1.8f);
+            for (int i = 0; i < jaws.Count; i++)
+            {
+                float a = (i < 2 ? 32f : i < 4 ? 98f : 154f) * (i % 2 == 0 ? 1f : -1f);
+                var t = Quaternion.AngleAxis(a - 90f, Vector3.up);
+                jaws[i].localPosition = t * new Vector3(1.38f, -1.62f, 0f);
+                jaws[i].localRotation = t * Quaternion.AngleAxis(Mathf.Lerp(20f * bites - 6f, 74f, spread) + 3f * Mathf.Sin(all_ * 3f + i), Vector3.forward);
+                jaws[i].localScale = Vector3.one * (i < 2 ? 1.3f : 0.72f);
+            }
             float lives = state == State.Dies ? Mathf.Clamp01(1f - (clock - 0.8f) / 1.4f) : 1f;
-            core.localPosition = Vector3.up * Mathf.Lerp(0.05f, 0.9f, gape);
+            core.localPosition = Vector3.up * Mathf.Lerp(0.3f, 1f, gape);
             core.localScale = Vector3.one * Mathf.Max(0.02f, lives * (1f + 0.09f * pulse) * Mathf.Lerp(0.85f, 1.05f, Health));
             knot.head = core.position;
             if (shows)
             {
                 x.glow.Haze(core.position, (3f + 0.8f * pulse) * (1f + 0.6f * open), new Color(1f, 0.16f, 0.2f) * (lives * thin * (0.6f + 0.1f * open + 0.3f * pulse)));
                 if (knot.hit > 0f && state != State.Dies) x.glow.Orb(core.position, 2.8f, new Color(1f, 0.5f, 0.3f) * 0.6f * knot.hit);
-                x.glow.Haze(face_.position + face_.forward * 1.1f, 1.7f, new Color(1f, 0.75f, 0.72f) * (0.4f * thin * lives));
+                x.glow.Haze(face_.position + face_.forward * 0.9f, 2f, new Color(1f, 0.75f, 0.72f) * (0.32f * thin * lives));
+                x.glow.Haze(Jaw, 2.6f, new Color(1f, 0.2f, 0.26f) * ((0.35f + 0.3f * Mathf.Min(1f, jaw)) * thin * lives));
             }
             // It crushed the nest it hung over: nothing of it is left.
             if (knot.t == null) return;
@@ -623,23 +659,52 @@ namespace Spork.SpaceStage
             {
                 if (!y.on) continue;
                 y.age += dt;
-                y.rest -= dt;
+                if (y.age > YoungFalls) y.rest -= dt;
                 if (y.age > YoungLives) { Burnt(y); kills--; continue; }
+                if (y.age < YoungFalls) { Falls(y, dt); continue; }
                 var o = Flat(you - y.at);
                 var way = o.normalized;
                 // (They don't run in one heap.)
-                foreach (var z in young) if (z != y && z.on) { var g = Flat(y.at - z.at); if (g.sqrMagnitude < 2.2f && g.sqrMagnitude > 1e-4f) way += g.normalized * 0.7f; }
+                foreach (var z in young) if (z != y && z.on) { var g = Flat(y.at - z.at); if (g.sqrMagnitude < 5f && g.sqrMagnitude > 1e-4f) way += g.normalized * 0.7f; }
                 y.way = Vector3.Slerp(y.way, way.normalized, 1f - Mathf.Exp(-5f * dt));
                 bool sits = y.rest > 0f;
                 if (!sits) y.at += y.way * ((3.5f + 0.4f * round) * dt);
                 y.at = OnGround(y.at);
-                if (!sits && o.magnitude < 1.05f && Air(you) < 1.1f) { Hurt(0.07f, y.at, "Young"); y.rest = 1.3f; }
-                float hop = sits ? 0f : Mathf.Abs(Mathf.Sin(all_ * 15f + y.t.GetSiblingIndex())), up = Mathf.Clamp01(y.age * 3f);
-                y.t.gameObject.SetActive(true);
-                y.t.SetPositionAndRotation(y.at + Vector3.up * 0.14f * hop, Quaternion.LookRotation(y.way.sqrMagnitude > 0.01f ? y.way : Vector3.forward) * Quaternion.Euler(0f, 0f, 7f * Mathf.Sin(all_ * 15f + y.t.GetSiblingIndex())));
-                y.t.localScale = Vector3.one * Mathf.Max(0.01f, up);
-                x.glow.Haze(y.Middle, 1.2f, Rose * 0.45f);
+                if (!sits && o.magnitude < 1.35f && Air(you) < 1.5f) { Hurt(0.07f, y.at, "Young"); y.rest = 1.3f; }
+                float beat = all_ * 11f + y.t.GetSiblingIndex(), go = sits ? 0f : 1f;
+                y.up = 0.05f * Mathf.Abs(Mathf.Sin(beat)) * go;
+                y.t.SetPositionAndRotation(y.at + Vector3.up * y.up, Quaternion.LookRotation(y.way.sqrMagnitude > 0.01f ? y.way : Vector3.forward) * Quaternion.Euler(3f * Mathf.Sin(beat * 2f) * go, 0f, 3f * Mathf.Sin(beat) * go));
+                y.t.localScale = Vector3.one;
+                // (Four legs forward, while the other four push.)
+                for (int i = 0; i < 2; i++)
+                {
+                    float b = beat + i * Mathf.PI;
+                    y.steps[i].localRotation = Quaternion.Euler(0f, 11f * Mathf.Sin(b) * go, 0f);
+                    y.steps[i].localPosition = Vector3.up * (0.13f * Mathf.Max(0f, Mathf.Cos(b)) * go);
+                    y.steps[i].localScale = Vector3.one;
+                }
+                x.glow.Haze(y.Middle, 1.5f, new Color(1f, 0.2f, 0.26f) * 0.6f);
             }
+        }
+
+        /// It still hangs on its thread, folded up; near the ground it spreads its legs.
+        void Falls(Young y, float dt)
+        {
+            float k = Mathf.Clamp01(y.age / YoungFalls), legs_ = Mathf.SmoothStep(0f, 1f, (k - 0.6f) / 0.35f);
+            y.up = 16f * Mathf.Pow(1f - k, 1.7f);
+            bool seen = y.age > 0f;
+            if (y.t.gameObject.activeSelf != seen) y.t.gameObject.SetActive(seen);
+            Round_(y.at, Mathf.Lerp(1.9f, 1f, k), 0.14f, 0.8f, false);
+            if (!seen) return;
+            var p = y.at + Vector3.up * y.up;
+            y.t.SetPositionAndRotation(p, Quaternion.LookRotation(y.way) * Quaternion.Euler(0f, 300f * (1f - k), 0f));
+            y.t.localScale = Vector3.one;
+            foreach (var l in y.steps) { l.localPosition = Vector3.zero; l.localRotation = Quaternion.identity; l.localScale = new Vector3(Mathf.Lerp(0.45f, 1f, legs_), 1f, Mathf.Lerp(0.45f, 1f, legs_)); }
+            x.glow.Beam(p + Vector3.up * (SmotherShapes.SmallUp + 0.3f), p + Vector3.up * 40f, 0.05f, new Color(0.85f, 0.88f, 1f) * 0.8f);
+            x.glow.Haze(y.Middle, 1.6f, new Color(1f, 0.2f, 0.26f) * 0.7f);
+            if (y.age + dt < YoungFalls) return;
+            x.look.puffs.Burst(y.at, 0.8f, 12, 4f, 0.9f, 0.9f, Earth(0.5f));
+            x.game.sounds.Once("Drum", 0.3f, 0.05f);
         }
 
         void StepWebs(float dt, Vector3 you)
@@ -683,7 +748,7 @@ namespace Spork.SpaceStage
         {
             var w = new Works();
             var dice = new System.Random(number * 17);
-            float Thick(float t) => Mathf.Lerp(0.62f, 0.12f, Mathf.Pow(t, 0.85f));
+            float Thick(float t) => Mathf.Lerp(0.78f, 0.12f, Mathf.Pow(t, 0.75f));
             Strand(w, t => Vector3.up * Tall * t, Thick, 5, 2.4f, 48, 7, number * 1.9f);
             for (int i = 0; i < 2; i++) { float a = i * 3.14f + number; Rope(w, t => new Vector3(Mathf.Cos(a - t * 17f), 0f, Mathf.Sin(a - t * 17f)) * Thick(t) * 1.25f + Vector3.up * Tall * t, t => 0.09f * (1f - 0.8f * t), 60, 5); }
             Dress(w, dice, t => Thick(t) * 1.1f, 30, 8, 8, 0.85f, 0.9f);
@@ -694,86 +759,106 @@ namespace Spork.SpaceStage
             Rope(w, t => new Vector3(0f, y + 0.4f + 0.5f * t, -(0.5f + 2f * t)), t => 0.24f * (1f - t) + 0.01f, 8, 6);
             return w.Build("leg of vines");
         }
-        /// What is under the cage: a bowl of wound vines, with tatters that hang from it.
+        /// How wide its body is, that high over (or under) the widest place.
+        const float SpiderWide = 2.85f;
+        public static float SpiderR(float y) => SpiderWide * Mathf.Sqrt(Mathf.Max(0.02f, 1f - y * y / 3.8f));
+        /// Its eyes in front: how far to the side, how high, how big. (The first two are the great ones.)
+        public static readonly (float x, float y, float r)[] FrontEyes = { (0.4f, -0.98f, 0.36f), (1.05f, -0.62f, 0.28f), (1.6f, -0.12f, 0.19f), (2.05f, -0.62f, 0.15f) };
+        /// The lower half of its body: a bowl of vines side by side that glows red between them, eyes all round it, its mouth underneath, and roots that hang round that.
         public static Mesh SpiderBody()
         {
             var w = new Works();
             var dice = new System.Random(33);
             float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
-            Vector3 On(float a, float r, float y) => new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
-            w.Felt().Ball(Vector3.down * 1.35f, new Vector3(1.75f, 0.62f, 1.75f), 22, 10);
-            Shines(w, Throat).Ball(Vector3.down * 1.05f, new Vector3(1.45f, 0.4f, 1.45f), 20, 6);
-            for (int i = 0; i < 5; i++) { float own = i * 1.2566f; Rope(w, t => { float a = t * 2f * Mathf.PI, b = a * 6f + own; return On(a, 1.75f + 0.26f * Mathf.Cos(b), -1f + 0.3f * Mathf.Sin(b)); }, t => 0.2f, 84, 7); }
-            for (int i = 0; i < 16; i++)
+            Vector3 On(float a, float r, float y) => new Vector3(Mathf.Sin(a) * r, y, Mathf.Cos(a) * r);
+            const float low = 1.68f;
+            Shines(w, new Color(0.8f, 0.1f, 0.18f)).Skin(30, 8, (u, v) => On(-u * 2f * Mathf.PI, SpiderR(-low * v) * 0.93f, -low * v), v => Vector3.down * low * v);
+            Shines(w, Throat).Ball(Vector3.down * 0.95f, new Vector3(2.3f, 0.22f, 2.3f), 24, 6);
+            const int many = 32;
+            for (int i = 0; i < many; i++) { float a = i * 2f * Mathf.PI / many; Rope(w, t => On(a + 0.05f * Mathf.Sin(t * 5f + i), SpiderR(-low * t) * (1f + 0.015f * (i % 2)), 0.08f - (low + 0.08f) * t), t => Mathf.Lerp(0.19f, 0.13f, t), 14, 6); }
+            for (int i = 0; i < 4; i++) { float own = i * 2.1f, y = i < 2 ? -0.02f : -0.75f - 0.45f * (i - 2); Rope(w, t => { float a = t * 2f * Mathf.PI; return On(a, SpiderR(y) + 0.13f + 0.07f * Mathf.Cos(a * 6f + own), y + 0.1f * Mathf.Sin(a * 6f + own) + 0.06f * Mathf.Sin(a * 2f + own)); }, t => 0.14f, 80, 6); }
+            // Its eyes: the great ones in front, and smaller ones all the way round.
+            void Eye(float a, float y, float r)
             {
-                float a = R(0f, 6.28f), r = R(0.3f, 1.6f), len = R(0.8f, 2f);
-                var at = On(a, r, -1.7f);
-                Rope(w, t => at + Vector3.down * len * t + new Vector3(Mathf.Sin(t * 6f + i), 0f, Mathf.Cos(t * 5f + i)) * 0.1f * t, t => 0.1f * (1f - t) + 0.012f, 9, 5);
-                if (i % 3 == 0) Bulb(w, at + Vector3.down * len, Vector3.down, 0.14f, false);
+                var d = On(a, SpiderR(y) + 0.1f, y);
+                w.Lamps().Ball(d + On(a, r * 0.35f, -r * 0.1f), Vector3.one * r, 16, 12);
+                w.Felt().Ball(d, Vector3.one * r * 1.15f, 12, 8);
             }
-            for (int i = 0; i < 9; i++) { float a = i * 0.698f + R(-0.1f, 0.1f); Leaf(w, On(a, 1.8f, -1.2f), On(a, 1f, -0.5f), R(0.9f, 1.5f)); Curl(w, On(a + 0.3f, 1.8f, -1.1f), On(a + 0.3f, 1f, 0f), R(0.25f, 0.45f), 0.06f); }
+            foreach (var (x, y, r) in FrontEyes) for (int s = -1; s <= 1; s += 2) Eye(Mathf.Asin(Mathf.Clamp(s * x / (SpiderR(y) + 0.1f), -1f, 1f)), y, r);
+            Eye(0f, -0.42f, 0.2f);
+            for (int i = 0; i < 19; i++) { float a = 1.12f + i * (6.283f - 2.24f) / 18f; Eye(a + R(-0.05f, 0.05f), (i % 3 == 0 ? -0.95f : i % 3 == 1 ? -0.3f : -0.62f) + R(-0.08f, 0.08f), i % 3 == 0 ? R(0.26f, 0.32f) : R(0.14f, 0.23f)); }
+            // Its mouth, right underneath: a red throat, a thick rim, and two rings of teeth.
+            Shines(w, new Color(0.62f, 0.04f, 0.1f)).Ball(Vector3.down * (low - 0.12f), new Vector3(1.22f, 0.22f, 1.22f), 24, 6);
+            for (int i = 0; i < 3; i++) { float own = i * 2.094f; Rope(w, t => { float a = t * 2f * Mathf.PI, b = a * 6f + own; return On(a, 1.3f + 0.15f * Mathf.Cos(b), -low - 0.05f + 0.15f * Mathf.Sin(b)); }, t => 0.15f, 64, 6); }
+            for (int i = 0; i < 20; i++) { float a = i * 0.31416f; Tooth(w, On(a, 1.2f, -low - 0.08f), On(a, -0.75f, i % 2 == 0 ? -1f : -0.55f), i % 2 == 0 ? 0.62f : 0.42f); }
+            // Red roots hang round it.
+            for (int i = 0; i < 20; i++)
+            {
+                float a = i * 0.31416f + R(-0.12f, 0.12f), y = R(-1.5f, -1.15f), len = R(0.9f, 2.1f);
+                var at = On(a, SpiderR(y) * 0.98f, y);
+                float own = i;
+                Vector3 Hangs(float t) => at + Vector3.down * len * t + new Vector3(Mathf.Sin(t * 5f + own), 0f, Mathf.Cos(t * 4f + own)) * 0.14f * t;
+                Shines(w, new Color(0.42f, 0.05f, 0.1f)).Skin(5, 10, (u, v) => Hangs(v) + On(-u * 2f * Mathf.PI, 0.1f * (1f - v) + 0.012f, 0f), Hangs);
+                if (i % 3 == 0) Bulb(w, at + Vector3.down * len, Vector3.down, 0.12f, false);
+                if (i % 2 == 0) Curl(w, On(a + 0.15f, SpiderR(-0.4f), -0.4f), On(a + 0.15f, 1f, 0f), R(0.25f, 0.45f), 0.055f);
+            }
             return w.Build("body of the spider");
         }
-        /// One rib of its cage: two vines side by side, from its belly up over the heart, with a thorn on its back. (Away from the middle is z.)
+        /// One rib of its cage: vines side by side, from the widest place of its body up over the heart, with a thorn of its crown. (Away from the middle is z.)
         public static Mesh SpiderRib()
         {
             var w = new Works();
-            for (int i = -1; i <= 1; i++)
-            {
-                float s = i;
-                Rope(w, t => { float a = Mathf.Lerp(-1.05f, 1.48f, t); return new Vector3(s * 0.21f * Mathf.Cos(a * 0.9f), 1.55f + 1.95f * Mathf.Sin(a), Mathf.Cos(a) * 2.05f - 0.55f); }, t => (i == 0 ? 0.21f : 0.14f) * (1f - 0.55f * t), 24, 6);
-            }
-            for (int i = 0; i < 2; i++)
-            {
-                float a = 0.45f + i * 0.5f;
-                Vector3 at = new Vector3(0f, 1.55f + 1.95f * Mathf.Sin(a), Mathf.Cos(a) * 2.05f - 0.55f), d = new Vector3(0f, Mathf.Sin(a) + 0.35f, Mathf.Cos(a)).normalized;
-                float len = 1.5f - 0.35f * i;
-                Rope(w, t => at + d * len * t, t => 0.17f * (1f - t) + 0.008f, 6, 6);
-            }
-            Bulb(w, new Vector3(0.2f, 1.5f, 1.55f), new Vector3(0.5f, 0.1f, 0.9f).normalized, 0.15f, false);
+            const float hinge = 2.75f, half = Mathf.PI / Spider.Ribs;
+            Vector3 On(float a, float side) { float r = SpiderWide * Mathf.Cos(a); return new Vector3(r * Mathf.Sin(side), 1.8f * Mathf.Sin(a), r * Mathf.Cos(side) - hinge); }
+            for (int i = -1; i <= 1; i++) { float s = i * half * 0.62f; Rope(w, t => On(t * 1.38f, s), t => (i == 0 ? 0.2f : 0.15f) * (1f - 0.5f * t), 20, 6); }
+            foreach (float a in new[] { 0.32f, 0.72f }) Rope(w, t => { var p = On(a, half * (t * 2f - 1f)); return p + new Vector3(0f, 0.12f, 0.14f); }, t => 0.12f, 8, 6);
+            Vector3 at = On(0.95f, 0f);
+            Rope(w, t => at + new Vector3(0f, 1.75f * t, 0.45f * t), t => 0.21f * (1f - t) + 0.008f, 7, 6);
+            Bulb(w, On(0.5f, half * 0.5f), new Vector3(0.4f, 0.5f, 0.9f).normalized, 0.13f, false);
             return w.Build("rib of the spider");
         }
-        /// Its face: a black ball with seven pale eyes of different sizes.
-        public static Mesh SpiderFace()
-        {
-            var w = new Works();
-            var dice = new System.Random(8);
-            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
-            w.Felt().Ball(Vector3.zero, new Vector3(1.15f, 0.85f, 1f), 20, 12);
-            for (int i = 0; i < 6; i++) { float s = i - 2.5f; Rope(w, t => new Vector3(s * 0.36f * Mathf.Sin(0.4f + t * 2.3f), 0.95f * Mathf.Cos(t * 2.4f), 0.1f + 1.02f * Mathf.Sin(t * 2.4f + 0.2f)), t => 0.12f - 0.04f * t, 16, 6); }
-            foreach (var (ex, ey, r) in new[] { (0.33f, -0.02f, 0.34f), (-0.33f, -0.02f, 0.34f), (0.82f, 0.2f, 0.24f), (-0.82f, 0.2f, 0.24f), (0.62f, 0.55f, 0.17f), (-0.62f, 0.55f, 0.17f), (0f, 0.42f, 0.2f) })
-            {
-                var d = new Vector3(ex, ey, Mathf.Sqrt(Mathf.Max(0.1f, 1.15f - ex * ex - ey * ey)));
-                w.Lamps().Ball(d, Vector3.one * r, 14, 10);
-                w.Felt().Ball(d * 0.93f, Vector3.one * r * 1.14f, 12, 8);
-            }
-            for (int i = 0; i < 8; i++) { float a = R(0.3f, 2.8f); var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), R(-0.4f, 0.1f)).normalized; Rope(w, t => d * (0.8f + R(0.8f, 0.8f) * t), t => 0.09f * (1f - t) + 0.006f, 5, 5); }
-            return w.Build("face of the spider");
-        }
-        /// One jaw: a hook that curves inward (to -x).
+        /// One jaw: a hook of three vines that hangs down and curves inward (to -x).
         public static Mesh SpiderJaw()
         {
             var w = new Works();
-            for (int i = 0; i < 3; i++) { float a = i * 2.094f; Rope(w, t => new Vector3(0.5f * Mathf.Sin(t * 2.9f) + 0.12f * Mathf.Cos(a + t * 6f) * (1f - t), -1.75f * t, 0.3f * Mathf.Sin(t * 2f) + 0.12f * Mathf.Sin(a + t * 6f) * (1f - t)), t => Mathf.Lerp(0.19f, 0.02f, t), 16, 6); }
-            for (int i = 0; i < 4; i++) { float t = 0.3f + 0.15f * i; Tooth(w, new Vector3(0.5f * Mathf.Sin(t * 2.9f) - 0.1f, -1.75f * t, 0.3f * Mathf.Sin(t * 2f)), new Vector3(-1f, -0.3f, 0f), 0.3f); }
+            for (int i = 0; i < 3; i++) { float a = i * 2.094f; Rope(w, t => new Vector3(0.62f * Mathf.Sin(t * 3.5f) + 0.13f * Mathf.Cos(a + t * 6f) * (1f - t), -1.75f * t, 0.13f * Mathf.Sin(a + t * 6f) * (1f - t)), t => Mathf.Lerp(0.2f, 0.02f, t), 18, 6); }
+            for (int i = 0; i < 4; i++) { float t = 0.3f + 0.15f * i; Tooth(w, new Vector3(0.62f * Mathf.Sin(t * 3.5f) - 0.1f, -1.75f * t, 0f), new Vector3(-1f, -0.3f, 0f), 0.3f); }
             return w.Build("jaw of the spider");
         }
-        /// One of its little ones, as high as a knee.
-        public static Mesh LittleSpider()
+        /// A small version of it, up to your waist: the glowing cage, eyes all round, the crown, and the jaws underneath. Its legs are apart (see SmallLegs).
+        public const float SmallUp = 0.98f;
+        public static Mesh SmallSpider()
         {
             var w = new Works();
-            w.Felt().Ball(new Vector3(0f, 0.5f, -0.22f), new Vector3(0.36f, 0.3f, 0.42f), 12, 8);
-            w.Felt().Ball(new Vector3(0f, 0.46f, 0.26f), new Vector3(0.24f, 0.2f, 0.22f), 10, 7);
-            Shines(w, Red).Ball(new Vector3(0f, 0.66f, -0.26f), new Vector3(0.18f, 0.18f, 0.2f), 10, 7);
-            for (int s = -1; s <= 1; s += 2)
+            var mid = Vector3.up * SmallUp;
+            Vector3 On(float a, float r, float y) => mid + new Vector3(Mathf.Sin(a) * r, y, Mathf.Cos(a) * r);
+            Shines(w, Red).Ball(mid, new Vector3(0.36f, 0.25f, 0.36f), 16, 10);
+            for (int i = 0; i < 12; i++) { float a = i * 0.5236f; Rope(w, t => { float b = Mathf.Lerp(-1.1f, 1.4f, t); return On(a, 0.42f * Mathf.Cos(b), 0.3f * Mathf.Sin(b)); }, t => 0.042f - 0.015f * t, 12, 5); if (i % 2 == 0) { var at = On(a, 0.26f, 0.22f); var d = On(a, 0.12f, 0.36f) - mid; Rope(w, t => at + d * t, t => 0.04f * (1f - t) + 0.003f, 4, 5); } }
+            Rope(w, t => On(t * 6.283f, 0.43f, 0.01f), t => 0.045f, 28, 5);
+            foreach (var (x, y, r) in FrontEyes) for (int s = -1; s <= 1; s += 2) w.Lamps().Ball(On(Mathf.Asin(s * x / 2.9f), 0.41f, y * 0.15f), Vector3.one * r * 0.21f, 9, 7);
+            for (int i = 0; i < 7; i++) w.Lamps().Ball(On(1.3f + i * 0.61f, 0.42f, i % 2 == 0 ? -0.12f : -0.05f), Vector3.one * (i % 2 == 0 ? 0.055f : 0.038f), 8, 6);
+            for (int i = 0; i < 6; i++) { float a = 0.5f + i * 1.0472f, big = i == 0 || i == 5 ? 1f : 0.65f; Rope(w, t => On(a, 0.16f + 0.09f * Mathf.Sin(t * 3.5f), -0.24f - 0.3f * big * t), t => 0.036f * (1f - 0.85f * t), 8, 5); }
+            return w.Build("small spider");
+        }
+        /// Four of its eight legs, every second one (which: 0 or 1), with a bulb and a thorn at each knee.
+        public static Mesh SmallLegs(int which)
+        {
+            var w = new Works();
+            for (int i = 0; i < 8; i++)
             {
-                float e = s;
-                w.Lamps().Ball(new Vector3(0.1f * s, 0.52f, 0.44f), Vector3.one * 0.085f, 9, 7);
-                w.Lamps().Ball(new Vector3(0.2f * s, 0.6f, 0.36f), Vector3.one * 0.055f, 8, 6);
-                Rope(w, t => new Vector3(0.09f * e * (1f - 0.5f * t), 0.36f - 0.2f * t, 0.42f + 0.12f * Mathf.Sin(t * 2.6f)), t => 0.04f * (1f - 0.8f * t), 6, 5);
-                for (int i = 0; i < 4; i++) { float a = 0.55f + i * 0.62f; var d = new Vector3(Mathf.Sin(a) * s, 0f, Mathf.Cos(a)); Rope(w, t => new Vector3(0f, 0.46f, 0.08f) + d * (0.15f + 0.78f * t) + Vector3.up * (0.5f * Mathf.Sin(t * 2.6f) - 0.46f * t * t), t => 0.055f * (1f - 0.7f * t), 10, 5); }
+                int row = i / 2;
+                if ((row + i) % 2 != which) continue;
+                float s = i % 2 == 0 ? 1f : -1f, a = (0.6f + row * 0.65f) * s;
+                var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Vector3 hip = d * 0.34f + Vector3.up * (SmallUp + 0.03f), p1 = d * 0.6f + Vector3.up * 1.75f, p2 = d * 1.2f + Vector3.up * 1.65f, foot = d * 1.18f;
+                Vector3 Leg(float t) { float u = 1f - t; return u * u * u * hip + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * foot; }
+                var side = new Vector3(-d.z, 0f, d.x);
+                for (int k = 0; k < 2; k++) { float own = k * 3.14f; Rope(w, t => Leg(t) + (side * Mathf.Cos(own + t * 11f) + Vector3.up * Mathf.Sin(own + t * 11f)) * 0.035f * (1f - t), t => Mathf.Lerp(0.062f, 0.014f, t), 18, 5); }
+                var knee = Leg(0.45f);
+                w.Lamps().Ball(knee, Vector3.one * 0.095f, 10, 8);
+                Rope(w, t => knee + (Vector3.up + d * 0.5f) * 0.36f * t, t => 0.042f * (1f - t) + 0.003f, 4, 5);
             }
-            return w.Build("little spider");
+            return w.Build("legs of a small spider");
         }
     }
 }

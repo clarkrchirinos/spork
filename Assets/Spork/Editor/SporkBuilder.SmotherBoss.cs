@@ -33,7 +33,8 @@ namespace Spork.EditorTools
             for (; t < most && !s.done && x.faint <= 0f; t += Beat)
             {
                 var at = v.player.transform.position;
-                ITarget prey = b.On && !b.Bare ? b.arms.Where(a => a.There).OrderBy(a => a.does == SmotherBoss.Does.Lies ? 0 : 1).ThenBy(a => (a.Middle - at).sqrMagnitude).FirstOrDefault() : s.knot;
+                var bud = b.sprouts.Where(f => f.There && (f.at - at).magnitude < 5f).OrderBy(f => (f.at - at).sqrMagnitude).FirstOrDefault();
+                ITarget prey = b.Gapes ? s.knot : bud != null && !b.Bare ? bud : b.On && !b.Bare ? b.arms.Where(a => a.There).OrderBy(a => a.does == SmotherBoss.Does.Lies ? 0 : 1).ThenBy(a => (a.Middle - at).sqrMagnitude).FirstOrDefault() : s.knot;
                 var near = x.beasts.all.Where(o => o.There && o.kind.fierce && (o.At - at).magnitude < 6f).OrderBy(o => (o.At - at).sqrMagnitude).FirstOrDefault();
                 if (near != null && !b.Bare) prey = near;
                 if (prey != null) LookAt(v, prey.Middle);
@@ -41,7 +42,9 @@ namespace Spork.EditorTools
                 x.arms.held = prey != null && !cool;
                 var flee = b.Danger(at, out bool jump);
                 if (jump && v.player.grounded) v.player.jumpPressed = true;
+                var light = v.player.health < 0.7f ? b.gifts.OrderBy(o => (o.at - at).sqrMagnitude).FirstOrDefault() : null;
                 if (flee is Vector3 f) Aside(v, f, 1f);
+                else if (light != null && v.player.grounded) Aside(v, light.at - at, 0.9f);
                 else if (v.player.grounded && Far() > 15f) Aside(v, s.knot.at - at, 0.8f);
                 else if (v.player.grounded && Far() < 11f && !b.Bare) Aside(v, at - s.knot.at, 0.8f);
                 g.Step(Beat);
@@ -103,7 +106,7 @@ namespace Spork.EditorTools
                 Say(s.knot.Shut && s.knot.health == whole, "its mouth is shut: nothing burns there");
 
                 // Each of its attacks by itself: standing still, and getting out of the way.
-                foreach (var (what, name, far) in new[] { ('V', "vines", 12f), ('P', "a pound", 12f), ('D', "two pounds", 12f), ('L', "the laser", 12f), ('X', "two lasers", 12f), ('G', "a snatch", 12f) })
+                foreach (var (what, name, far) in new[] { ('V', "vines", 12f), ('P', "a pound", 12f), ('D', "two pounds", 12f), ('L', "the laser", 12f), ('X', "two lasers", 12f), ('G', "a snatch", 12f), ('S', "a sweep", 12f), ('W', "a sweep there and back", 12f), ('B', "seeds", 12f), ('Q', "petals", 12f), ('I', "its breath", 12f) })
                     foreach (bool flees in new[] { false, true })
                     {
                         float least = 1f;
@@ -111,13 +114,18 @@ namespace Spork.EditorTools
                         for (int k = 0; k < 4; k++)
                         {
                             Wait(v, 5.4f);
+                            b.Tidy();
                             PutFeet(v, At(far));
                             v.player.health = 1f;
                             b.Do(what, v.player.transform.position);
                             for (float t = 0f; t < 5.8f; t += Beat)
                             {
-                                if (flees && b.Danger(v.player.transform.position, out bool jump) is Vector3 f) Aside(v, f, 0.8f);
-                                else if (flees && b.Danger(v.player.transform.position, out jump) == null && jump && v.player.grounded) v.player.jumpPressed = true;
+                                if (flees)
+                                {
+                                    var f = b.Danger(v.player.transform.position, out bool jump);
+                                    if (jump && v.player.grounded) v.player.jumpPressed = true;
+                                    if (f.HasValue) Aside(v, f.Value, 0.9f);
+                                }
                                 g.Step(Beat);
                                 least = Mathf.Min(least, v.player.health);
                             }
@@ -136,6 +144,35 @@ namespace Spork.EditorTools
                 Wait(v, 3f);
                 Say(b.holder == null && v.player.grounded && v.player.health > 0.99f, "whoever burns the bulb that holds them falls down unhurt");
                 Wait(v, 3f);
+
+                // It breathes in: whoever shoots into its mouth makes it choke, and its arms fall down. Its heart is not hurt by that.
+                b.Tidy();
+                PutFeet(v, At(13f));
+                b.Do('I', v.player.transform.position);
+                Wait(v, 1.4f);
+                float heart = s.knot.health;
+                Say(b.Gapes, "it breathes in: " + g.hud.goalWay.text);
+                s.knot.Hit(SmotherBoss.Chokes, x.You, Weapon.Lance);
+                g.Step(Beat);
+                Say(!b.Inhales && s.knot.health == heart && b.arms.Count(a => a.does == SmotherBoss.Does.Lies) == 4, "shot into its mouth it chokes, and its four arms lie there");
+                Wait(v, 7f);
+                // Little flowers: one short burst is enough.
+                PutFeet(v, At(13f));
+                b.Do('B', v.player.transform.position);
+                for (float t = 0f; t < 3f; t += Beat) { v.player.health = 1f; g.Step(Beat); }
+                int grew = b.sprouts.Count(f => f.There);
+                foreach (var f in b.sprouts.Where(f => f.There).ToList()) f.Hit(1f, x.You, Weapon.Lance);
+                Say(grew == 4 && !b.sprouts.Any(f => f.There) && x.Targets().Contains(b.sprouts[0]), $"{grew} flowers with teeth grew, and all are burnt");
+                // A burnt bulb leaves a light that heals.
+                b.Tidy();
+                b.arms.First(a => a.There).Hit(99f, x.You, Weapon.Lance);
+                g.Step(Beat);
+                v.player.health = 0.5f;
+                if (b.gifts.Count > 0) PutFeet(v, b.gifts[0].at);
+                Wait(v, 0.8f);
+                Say(b.gifts.Count == 0 && v.player.health > 0.69f, $"a burnt bulb leaves a light, and it does you good ({v.player.health:0%})");
+                Say(b.Wild > 0.3f, $"with three arms left it is wilder ({b.Wild:0%})");
+                v.player.health = 1f;
 
                 // The first round by hand.
                 foreach (var a in b.arms.Where(a => a.There).ToList()) a.Hit(99f, x.You, Weapon.Lance);
@@ -168,6 +205,7 @@ namespace Spork.EditorTools
                 foreach (var r in s.roots) { r.guards = 0; r.Hit(99f, x.You, Weapon.Lance); }
                 s.knot.guards = 0;
                 int sank = 0, odd = 0;
+                var sunk = new List<string>();
                 string wrong = "";
                 float took = 0f, low = 1f;
                 var saw = new HashSet<SmotherBoss.Does>();
@@ -186,12 +224,14 @@ namespace Spork.EditorTools
                     });
                     if (s.done) break;
                     sank++;
+                    sunk.Add($"stage {b.round + 1} after {took:0} s");
                     Wait(v, 3f);
                 }
                 Say(s.done && g.smother.Beaten && rounds.Count == 3, $"a pretend player beats it in {took:0} seconds, in {rounds.Count} rounds, sinks down {sank} times (health at least {low:0%}); {s.wardens.Count} wardens came");
+                Debug.Log("[Spork] boss: NOTE what hurt it: " + string.Join(", ", b.hurts.Select(h => $"{h.Key} {h.Value:0.00}")) + "; sank at " + string.Join(", ", sunk));
                 Say(took > 60f && took < 420f, "neither too short nor too long");
                 Say(odd == 0, $"its arms never go through the ground nor too far ({odd}{(odd > 0 ? ": " + wrong : "")})");
-                Say(new[] { SmotherBoss.Does.Rears, SmotherBoss.Does.Lies, SmotherBoss.Does.Shoots, SmotherBoss.Does.Grabs, SmotherBoss.Does.Withers }.All(saw.Contains), "it did: " + string.Join(", ", saw));
+                Say(new[] { SmotherBoss.Does.Rears, SmotherBoss.Does.Lies, SmotherBoss.Does.Shoots, SmotherBoss.Does.Grabs, SmotherBoss.Does.Withers, SmotherBoss.Does.Sweeps }.All(saw.Contains), "it did: " + string.Join(", ", saw));
                 Say(b.state == SmotherBoss.State.Dies && g.sounds.ending, "its heart is out, and the ending is played");
                 Wait(v, 14f);
                 Say(Settle(g) && g.visit?.explore.smother == null && !g.hud.goal.text.Contains("heart"), "then nothing of it is left: " + g.hud.goal.text);
@@ -303,6 +343,14 @@ namespace Spork.EditorTools
             Act('L', 1.2f, "boss-8-aims", 1);
             Act('L', 2.4f, "boss-9-laser", 1);
             Act('X', 2.5f, "boss-10-crossed", 2);
+            Act('S', 0.8f, "boss-a-winds");
+            Act('S', 1.75f, "boss-b-sweeps");
+            Act('B', 1.3f, "boss-c-seeds", 1);
+            Act('B', 3.6f, "boss-d-flowers", 1);
+            b.Tidy();
+            Act('Q', 0.9f, "boss-e-loops", 1);
+            Act('Q', 1.75f, "boss-f-blades", 1);
+            Act('I', 2.3f, "boss-g-breathes", 2);
             Act('G', 1.7f, "boss-11-hovers", 2);
             Act('G', 3.4f, "boss-12-holds", 2);
             b.round = 0;

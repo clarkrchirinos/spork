@@ -323,6 +323,7 @@ namespace Spork.SpaceStage
             if (!p.There) return;
             // Whoever shoots at the sleeping heart wakes it.
             if (boss != null && !p.root && Left == 0 && !Closed && boss.state == SmotherBoss.State.Sleeps) { boss.Wake(); return; }
+            if (boss != null && !p.root && boss.Gapes) { boss.Choke(power); return; }
             if (p.Shut)
             {
                 p.hit = Mathf.Max(p.hit, 0.25f);

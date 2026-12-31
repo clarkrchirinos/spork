@@ -11,16 +11,19 @@ namespace Spork.SpaceStage
     /// The last fight: the heart of the Smother bursts out of the ground as a great flower of vines, fifty feet high, with teeth in its mouth and six arms round it.
     /// Three stages, and in each it does something new: burn the bulbs at the ends of its arms, then the flower sinks down, its mouth opens, and the heart can be burnt.
     /// (Everything it does is shown on the ground first. See plans/space-boss.md.)
-    public class SmotherBoss : MonoBehaviour
+    public partial class SmotherBoss : MonoBehaviour
     {
         /// Arms and trunk are drawn along so many points (see WorksBend in Works.shader).
         public const int Points = 17, Slots = 6, Rounds = 3;
         /// How high it stands (meters), how much an arm takes, how long the mouth stays open, from how near it wakes, and how far it fights.
-        public const float High = 15.2f, ArmTough = 7f, StaysOpen = 17f, Wakes = 40f, Fights = 46f, Reach = 18f;
+        public const float High = 15.2f, ArmTough = 8f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
         static readonly int[] Many = { 4, 5, 6 };
-        static readonly float[] Rest = { 2.9f, 2.8f, 2.7f };
-        /// What it does one after the other in each stage: V vines out of the ground, P a pound, D two, L the laser, X two of them crossed, G a snatch.
-        static readonly string[] Turns = { "VPVPP", "LVPLD", "GXVGLD" };
+        static readonly float[] Rest = { 2.7f, 2.1f, 1.75f };
+        /// How hard it hits in each stage: the first one teaches, the last one is the last.
+        static readonly float[] Harsh = { 0.75f, 0.95f, 1.1f };
+        /// What it does one after the other in each stage: V vines out of the ground, P a pound, D two, S a sweep, W a sweep there and one back, B seeds, L the laser, X two of them crossed,
+        /// Q petals as blades, G a snatch, I it breathes in. Letters without a space between them come together.
+        static readonly string[] Turns = { "V P S B P VP S B", "L Q W VP B LS Q D", "G X I QV W BP I G LV D" };
         public static readonly string[] Stages = { "The ground wakes", "The bulbs burn", "The flower hunts" };
         /// Where its arms stand (degrees, from where it looks), how far out their bulbs hang, and how high.
         static readonly float[] Stand = { 66f, -66f, 96f, -96f, 128f, -128f }, Out = { 11.5f, 11.5f, 10f, 10f, 7.5f, 7.5f }, Up = { 4.6f, 5.2f, 8.6f, 9.2f, 12.6f, 13.2f };
@@ -28,14 +31,14 @@ namespace Spork.SpaceStage
         static readonly Color Rose = new Color(1f, 0.36f, 0.46f), Pale = new Color(0.78f, 0.8f, 0.92f), Smoke = new Color(0.12f, 0.12f, 0.14f, 0.7f);
 
         public enum State { Sleeps, Rises, Fights, Sinks, Open, Shuts, Dies }
-        public enum Does { Hidden, Grows, Waits, Rears, Strikes, Lies, Lifts, Aims, Shoots, Hovers, Grabs, Holds, Throws, Withers }
+        public enum Does { Hidden, Grows, Waits, Rears, Strikes, Lies, Lifts, Aims, Shoots, Hovers, Grabs, Holds, Throws, Withers, Winds, Sweeps }
 
         /// One of its arms: the big bulb at its end is what your weapons can reach.
         public class Arm : ITarget
         {
             public SmotherBoss all;
             public int slot;
-            public float turn, side, health, hit, clock, w, grip;
+            public float turn, side, health, hit, clock, w, grip, middle, last;
             /// Where it reaches: how far out and how high its end is. And on the ground: where its light goes from and to, or what it is about to snatch.
             public float far, up;
             public Vector3 from, to;
@@ -128,6 +131,8 @@ namespace Spork.SpaceStage
         public bool Shown => On && (state != State.Rises || clock > Named);
         /// Its heart can be burnt.
         public bool Bare => state == State.Open && open > 0.5f;
+        /// The fewer arms it has left, the wilder it gets (0..1).
+        public float Wild => state != State.Fights ? 0f : 1f - Mathf.Clamp01((Left - 1f) / (Many[round] - 1f));
         public int Left { get { int n = 0; foreach (var a in arms) if (a.Lives) n++; return n; } }
         /// How much of it is left.
         public float Health => knot.health / knot.most;
@@ -139,7 +144,7 @@ namespace Spork.SpaceStage
         public float Tall => end.y + 6f * Flat(looks).magnitude * Mathf.Clamp01(bloom) - C.y;
 
         /// What to do now, for the top of the screen.
-        public string Way() => state == State.Rises ? "" : state == State.Open || state == State.Sinks ? "Its mouth is open. <b>Burn the heart!</b>" : state == State.Shuts && Left == 0 ? "" : holder != null ? "It has you! <b>Burn the bulb that holds you.</b>" : $"Burn the glowing bulbs at the ends of its arms: {Left} left.";
+        public string Way() => state == State.Rises ? "" : state == State.Open || state == State.Sinks ? "Its mouth is open. <b>Burn the heart!</b>" : state == State.Shuts && Left == 0 ? "" : Inhales ? "It breathes in! <b>Run away, or shoot into its mouth.</b>" : holder != null ? "It has you! <b>Burn the bulb that holds you.</b>" : $"Burn the glowing bulbs at the ends of its arms: {Left} left.";
 
         // ---------- Getting ready ----------
 
@@ -176,6 +181,11 @@ namespace Spork.SpaceStage
                 var thorn = SmotherShapes.Thorn();
                 for (int i = 0; i < 18; i++) { var t = b.Stiff("vine out of the ground", thorn, stiff, b.transform); t.gameObject.SetActive(false); b.thorns.Add(new Thorn { t = t }); }
             });
+            later(() =>
+            {
+                var sprout = SmotherShapes.Sprout();
+                for (int i = 0; i < 16; i++) { var t = b.Stiff("flower with teeth", sprout, stiff, b.transform); t.gameObject.SetActive(false); b.sprouts.Add(new Sprout { all = b, t = t }); }
+            });
             return b;
         }
         T Own<T>(T o) where T : Object { if (!made.Contains(o)) made.Add(o); return o; }
@@ -208,7 +218,7 @@ namespace Spork.SpaceStage
         /// Its roots are burnt and you are near, or you shoot at it.
         public void Wake()
         {
-            if (state != State.Sleeps || trunk == null || thorns.Count == 0) return;
+            if (state != State.Sleeps || trunk == null || sprouts.Count == 0) return;
             Go(State.Rises);
             Scene = true;
             face = Angle(x.Feet);
@@ -323,7 +333,7 @@ namespace Spork.SpaceStage
             next = 1.4f;
             Say_(0);
         }
-        void Say_(int stage) => x.game.hud.events.Add(stage == 0 ? "<b>Stage 1: the ground wakes.</b> Leave the spots that glow." : stage == 1 ? "<b>Stage 2: the bulbs burn.</b> Get off the line of light, and jump over the waves." : "<b>Stage 3: the flower hunts.</b> When a ring closes round you, run!", 9f, true);
+        void Say_(int stage) => x.game.hud.events.Add(stage == 0 ? "<b>Stage 1: the ground wakes.</b> Leave the spots that glow, and jump over what sweeps." : stage == 1 ? "<b>Stage 2: the bulbs burn.</b> Now it burns, and throws its petals." : "<b>Stage 3: the flower hunts.</b> When a ring closes round you, run! When it breathes in, shoot into its mouth!", 9f, true);
 
         void Struck(Arm a, float power)
         {
@@ -339,6 +349,7 @@ namespace Spork.SpaceStage
             if (a.health > 0f) return;
             if (a == holder) LetGo();
             a.Go(Does.Withers);
+            Leave(a.Middle, 0.2f);
             x.game.sounds.Once("Felt");
             x.look.puffs.Burst(a.Middle, 1.3f, 34, 4f, 1.3f, 1.2f, Smoke);
             int left = Left;
@@ -354,6 +365,8 @@ namespace Spork.SpaceStage
         {
             Go(State.Sinks);
             LetGo();
+            blades.Clear();
+            breath = 0f;
             float far = Mathf.Clamp(Flat(x.Feet - C).magnitude - 9f, 5f, 8f);
             face = Angle(x.Feet);
             lowTo = C + Way(face) * far;
@@ -389,13 +402,14 @@ namespace Spork.SpaceStage
                 (a.health, a.w, a.hit) = (ArmTough, 0f, 0f);
                 a.turn = a.home;
                 a.Go(Does.Grows);
-                for (int k = 0; k < Points; k++) (a.now[k], a.at[k]) = (new Vector4(a.home, 3f, 0.5f, 0f), C + Way(a.home) * 3f + Vector3.up * 0.5f);
+                for (int k = 0; k < Points; k++) (a.now[k], a.at[k]) = (new Vector4(a.home, 3f, 0.5f, 0f), OnGround(C + Way(a.home) * 3f) + Vector3.up * 0.5f);
             }
         }
 
         /// You sank down: it calms down and mends its arms, but its heart stays as hurt as it is.
         void Calm()
         {
+            Tidy();
             LetGo();
             waves.Clear();
             foreach (var t in thorns) t.age = 99f;
@@ -410,6 +424,7 @@ namespace Spork.SpaceStage
         {
             Go(State.Dies);
             LetGo();
+            Tidy();
             waves.Clear();
             foreach (var t in thorns) t.age = Mathf.Max(t.age, 1.9f);
             foreach (var a in arms) if (a.Lives) a.Go(Does.Withers);
@@ -419,9 +434,13 @@ namespace Spork.SpaceStage
 
         /// The dust it throws up: dark, as the ground is here.
         static Color Earth(float thick) => new Color(0.24f, 0.2f, 0.24f, thick);
-        void Hurt(float much, Vector3 from)
+        /// How much each of its attacks has hurt you. (For the checks.)
+        public readonly Dictionary<string, float> hurts = new Dictionary<string, float>();
+        void Hurt(float much, Vector3 from, [System.Runtime.CompilerServices.CallerMemberName] string by = "")
         {
             if (all_ - hurtAt < 0.9f || !x.CanAct) return;
+            much *= Harsh[round];
+            hurts[by] = (hurts.TryGetValue(by, out float was) ? was : 0f) + much;
             hurtAt = all_;
             x.Struck(much, from);
         }
@@ -477,6 +496,7 @@ namespace Spork.SpaceStage
             StepThorns(dt, you);
             StepWaves(dt, you);
             StepBody(dt);
+            StepMore(dt, you);
             Carry();
             Shine();
         }
@@ -485,19 +505,30 @@ namespace Spork.SpaceStage
 
         void Attack(float dt, Vector3 you, float far)
         {
-            if (still || holder != null || (next -= dt) > 0f) return;
-            next = Rest[round];
-            string s = Turns[round];
-            char what = far > Reach + 0.5f ? (round == 0 ? 'V' : 'L') : s[turns++ % s.Length];
-            if (what == 'G' || what == 'X') next += 1.4f;
-            Do(what, you);
+            // (The second of two comes a moment after the first.)
+            if (then != ' ' && (after -= dt) <= 0f) { char c = then; then = ' '; if (holder == null && !Inhales) Do(c, you); }
+            if (still) return;
+            if (holder != null || Inhales || (next -= dt) > 0f) return;
+            next = Rest[round] * Mathf.Lerp(1f, 0.62f, Wild);
+            var s = Turns[round].Split(' ');
+            string what = far > Reach + 0.5f ? (turns++ % 2 == 0 ? "B" : round == 0 ? "V" : "L") : s[turns++ % s.Length];
+            foreach (char c in what) next += c == 'G' || c == 'X' || c == 'W' || c == 'Q' ? 1.5f : c == 'I' ? 0.6f : 0f;
+            Do(what[0], you);
+            if (what.Length > 1) (then, after) = (what[1], 0.9f);
         }
+        char then = ' ';
+        float after;
         /// One of its attacks, by its letter (see Turns).
         public void Do(char what, Vector3 you)
         {
             if (what == 'P' || what == 'D') { Strike(you); if (what == 'D') Strike(you, 0.45f); }
             else if (what == 'L' || what == 'X') { Light(you, false); if (what == 'X') Light(you, true); }
             else if (what == 'G') Snatch(you);
+            else if (what == 'S' || what == 'W') { Sweep(you, what == 'W' ? 1f : 0f); if (what == 'W') { then = 'M'; after = 1.35f; } }
+            else if (what == 'M') Sweep(you, -1f);
+            else if (what == 'B') Sow(you);
+            else if (what == 'Q') Throw(you);
+            else if (what == 'I') Inhale();
             else Burst(you);
         }
 
@@ -603,6 +634,7 @@ namespace Spork.SpaceStage
             }
             foreach (var t in thorns) if (!t.hit && t.age > -0.2f && t.age < 1.1f) Off(t.at, t.at - C, 2.3f);
             foreach (var w in waves) { float gap = Flat(p - w.at).magnitude - WaveAt(w); if (gap > 0f && gap < 1.7f) jump = true; }
+            MoreDanger(p, Off, ref jump);
             return way.sqrMagnitude > 0.0004f ? way.normalized : (Vector3?)null;
         }
 
@@ -622,6 +654,8 @@ namespace Spork.SpaceStage
                 case Does.Rears: return new Vector4(a.turn, 3f + 1.5f * t - 3.5f * t * t, 14.5f * t + 0.5f, 0f);
                 case Does.Strikes: return new Vector4(a.turn, 3f + (Reach - 3f) * t, 0.5f + over, 1f);
                 case Does.Lies: return a.far > 0f ? new Vector4(a.turn, 3f + (a.far - 3f) * t, 0.5f + over, 1f) : new Vector4(a.turn, 3f + (Reach - 3f) * t, 0.5f + over, 1f);
+                case Does.Winds: return new Vector4(a.turn, 3f + (Reach - 5f) * t, 0.6f + over + 3.2f * t * t, 1f);
+                case Does.Sweeps: return new Vector4(SweepAt(a) - a.side * 0.25f * t, 3f + (Reach - 3f) * t, 0.5f + over, 1f);
                 case Does.Aims:
                 case Does.Shoots: return To(2.5f) + new Vector4(0f, a.does == Does.Shoots ? 0.12f * t * Mathf.Sin(all_ * 60f) : 0f, 0f, 0f);
                 case Does.Hovers: return To(5.5f) + new Vector4(0f, 0f, 0.5f * t * Mathf.Sin(all_ * 7f), 0f);
@@ -672,6 +706,28 @@ namespace Spork.SpaceStage
                     if (Beside(a.turn, you) < 1.5f && Air(you) < 1.7f) Hurt(0.2f, C + Way(a.turn) * Vector3.Dot(Flat(you - C), Way(a.turn)));
                     if (round > 0 && waves.Count < 2) waves.Add(new Wave { at = OnGround(C + Way(a.turn) * (Reach - 4f)) });
                     break;
+                case Does.Winds:
+                    quick = 5f;
+                    ShowSweep(a, Mathf.Clamp01(a.clock / Winds));
+                    if (a.clock > Winds) { a.last = 9f; a.Go(Does.Sweeps); x.game.sounds.Once("Felt", 0.8f, 0f); }
+                    break;
+                case Does.Sweeps:
+                {
+                    quick = 32f;
+                    ShowSweep(a, 1f);
+                    // Where it is as far out as you are.
+                    float r = Flat(you - C).magnitude;
+                    int near = 0;
+                    for (int i = 1; i < Points; i++) if (Mathf.Abs(a.now[i].y - r) < Mathf.Abs(a.now[near].y - r)) near = i;
+                    float gap = Turned(a.now[near].x, Angle(you)) * a.side * r;
+                    if (r < Reach + 1.4f && (Mathf.Abs(gap) < 0.7f || a.last < 4f && a.last > 0f && gap <= 0f && gap > -4f) && Air(you) < 0.8f) Hurt(0.18f, a.at[near]);
+                    a.last = gap;
+                    var tip = a.at[Points - 3];
+                    if (Mathf.Repeat(a.clock, 0.05f) < dt) x.look.puffs.Burst(tip, 1f, 5, 4f, 0.9f, 1f, Earth(0.45f));
+                    x.visit.cam.Shake(0.12f);
+                    if (a.clock > SweepTakes) { (a.turn, a.far) = (SweepAt(a), 0f); a.Go(Does.Lies); a.clock = 0.8f; }
+                    break;
+                }
                 case Does.Lies: quick = 26f; if (a.clock > 2.7f) a.Go(Does.Lifts); break;
                 case Does.Lifts: quick = 2.6f; if (a.clock > 1.1f) a.Go(Does.Waits); break;
                 case Does.Aims:
@@ -801,7 +857,7 @@ namespace Spork.SpaceStage
             if (state == State.Rises && clock < Bursts) return;
             var eye = x.game.cam.transform.position;
             var away = Flat(C - eye).normalized;
-            float pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(all_ * 3.1f), 3f), k = Mathf.Clamp01(grown) * thin * (0.8f + 0.2f * pulse) * (1f + 0.25f * round);
+            float pulse = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(all_ * 3.1f), 3f), k = Mathf.Clamp01(grown) * thin * (0.8f + 0.2f * pulse) * (1f + 0.2f * round + 0.35f * Wild);
             var mid = C + Vector3.up * 8f;
             x.glow.Haze(mid + away * 13f, 30f, new Color(0.8f, 0.17f, 0.24f) * (0.75f * k));
             x.glow.Haze(mid + away * 12f, 15f, new Color(1f, 0.42f, 0.4f) * (0.5f * k));
@@ -852,7 +908,9 @@ namespace Spork.SpaceStage
             // (Where its head is, where its neck bends down to it, and how high its back goes.)
             var right = Vector3.Cross(Vector3.up, f);
             Vector3 to = C + Vector3.up * (High - 6f + 0.35f * nod) + f * 3.2f + right * sway * 1.3f, way = (f - Vector3.up * 0.16f + right * sway * 0.12f).normalized;
-            float back = 7.5f, lean = 2.6f, quick = 2.4f, wants = 0f;
+            float back = 7.5f, lean = 2.6f, quick = 2.4f, wants = Inhales ? 1f : 0f;
+            // (It bends down to you while it breathes in.)
+            if (Inhales) { to += f * 1.6f - Vector3.up * 1.4f; way = (way - Vector3.up * 0.18f).normalized; }
             switch (state)
             {
                 case State.Rises:
@@ -900,7 +958,8 @@ namespace Spork.SpaceStage
                 // The big ones stand open round its mouth, every other one a little further back; those with teeth shut it.
                 float big = Mathf.LerpUnclamped(6f, i % 2 == 0 ? 76f : 88f, bloom + 0.16f * Mathf.Sin(bloom * Mathf.PI)) + breath * bloom + (roar > 0f ? 9f : 0f) + 45f * wilts;
                 float small = Mathf.Lerp(-49f, 58f, Mathf.SmoothStep(0f, 1f, open)) + breath * (0.3f + open) + shake + 30f * wilts;
-                Seat(petals[i], a, 1.9f, -0.15f, big);
+                petals[i].localScale = Vector3.one;
+                if (!Flies(i)) Seat(petals[i], a, 1.9f, -0.15f, big + (Inhales ? 5f * Mathf.Sin(all_ * 31f + i) : 0f));
                 Seat(teeth[i], a + 15f, 1.95f, 0.25f, small);
             }
             float lives = state == State.Dies ? Mathf.Clamp01(1f - (clock - 1f) / 1.6f) : 1f;

@@ -144,7 +144,7 @@ line under the golden line always says how many worlds it holds, and so does the
 - **The heart.** Its world is closed as long as a strand feeds it: free the worlds at the ends of its strands first (never more than five; once you have freed a world it holds on to only one new one, and cut off from all it needs 15 minutes before it reaches out again). Then land with
   your allies: three roots, wardens in waves, and the heart itself, which one hears beating from far off.
 - **The last fight.** When its roots are burnt and you come near, the ground rumbles, and the heart bursts out of it as **a great flower of black vines, 50 feet high**, with teeth in its mouth and a pale bulb at the end of each arm. A bar with
-  its name, The Smother, appears. Three stages: *The ground wakes* (vines burst out of the ground, arms pound), *The bulbs burn* (a laser, and waves to jump over), *The flower hunts* (it snatches you and throws you down; shoot the bulb that holds you). In each: burn the bulbs,
+  its name, The Smother, appears. Three stages: *The ground wakes* (vines burst out of the ground, arms pound and sweep, seeds grow into little flowers with teeth), *The bulbs burn* (a laser, waves to jump over, its petals fly out as blades), *The flower hunts* (it snatches you and throws you down; it breathes in and draws you to its teeth, and shooting into its mouth makes it choke). Burnt bulbs leave green lights that heal. In each: burn the bulbs,
   then it sinks down, its mouth opens, and the heart can be burnt. All of it shows on the ground first. Details: `plans/space-boss.md`. When the heart goes out, the whole network dies, strand after strand.
 - It is never game over, and whoever only explores loses nothing for good.
 

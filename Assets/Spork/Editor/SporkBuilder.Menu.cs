@@ -378,7 +378,7 @@ namespace Spork.EditorTools
         // ---------- Checks ----------
 
         static readonly string[] FloatKeys = { GameSettings.MasterKey, GameSettings.MusicKey, GameSettings.EffectsKey };
-        static readonly string[] IntKeys = { GameSettings.FullscreenKey, GameSettings.WidthKey, GameSettings.HeightKey };
+        static readonly string[] IntKeys = { GameSettings.DifficultyKey, GameSettings.FullscreenKey, GameSettings.WidthKey, GameSettings.HeightKey };
 
         /// Remembers the player's saved settings, so a check can change them and put them back after.
         static System.Action KeepPrefs()
@@ -419,6 +419,8 @@ namespace Spork.EditorTools
             int fails = 0;
             void Expect(string what, bool ok) { Debug.Log($"[Spork] {what}: {(ok ? "ok" : "WRONG")}"); if (!ok) fails++; }
             var restore = KeepPrefs();
+            bool plain = GameSettings.plain;
+            GameSettings.plain = false;
             GameSettings.Load(); // (does the one-time reset to full volume first, if it has not happened yet)
             string outDir = Path.GetFullPath("Logs/previews");
             Directory.CreateDirectory(outDir);
@@ -549,6 +551,12 @@ namespace Spork.EditorTools
                 Expect("the sliders start at 100", sp.master.value == 1f && sp.music.value == 1f && sp.effects.value == 1f && sp.masterPct.text == "100%" && sp.musicPct.text == "100%" && sp.effectsPct.text == "100%");
                 Render(cam, Path.Combine(outDir, "24a-settings-at-start.png"));
                 Expect("it shows the current settings", Mathf.Approximately(sp.music.value, GameSettings.Music) && sp.fullscreen.isOn == GameSettings.Fullscreen && sp.resolution.options.Count > 0);
+                bool On(int i) => sp.levels[i].GetComponent<UnityEngine.UI.Image>().color == Spork.UI.UiKit.Accent;
+                Expect("the difficulty starts at Regular", GameSettings.Difficulty == Difficulty.Regular && !On(0) && On(1) && !On(2));
+                sp.levels[0].onClick.Invoke();
+                Expect("Easy: " + sp.levelSays.text, GameSettings.Difficulty == Difficulty.Easy && GameSettings.Hurts == 0.5f && On(0) && !On(1));
+                sp.levels[2].onClick.Invoke();
+                Expect("Hard: " + sp.levelSays.text, GameSettings.Difficulty == Difficulty.Hard && GameSettings.Hurts == 2f && On(2) && !On(0));
                 sp.master.value = 0.6f;
                 sp.music.value = 0.25f;
                 sp.effects.value = 0.4f;
@@ -566,7 +574,7 @@ namespace Spork.EditorTools
                 GameSettings.UseDefaults();
                 GameSettings.Load();
                 Expect("the settings survive reading PlayerPrefs back", Mathf.Approximately(GameSettings.Master, 0.6f) && Mathf.Approximately(GameSettings.Music, 0.25f)
-                    && Mathf.Approximately(GameSettings.Effects, 0.4f) && !GameSettings.Fullscreen && GameSettings.Size == size);
+                    && Mathf.Approximately(GameSettings.Effects, 0.4f) && !GameSettings.Fullscreen && GameSettings.Size == size && GameSettings.Difficulty == Difficulty.Hard);
                 sp.back.onClick.Invoke();
                 Expect("Back closes the panel", !sp.IsOpen);
 
@@ -666,6 +674,7 @@ namespace Spork.EditorTools
             {
                 Time.timeScale = 1f;
                 AudioListener.pause = false;
+                GameSettings.plain = plain;
                 restore();
             }
             Debug.Log("[Spork] main menu check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));

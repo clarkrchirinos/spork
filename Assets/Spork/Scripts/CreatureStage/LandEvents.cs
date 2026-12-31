@@ -129,7 +129,7 @@ namespace Spork.CreatureStage
         {
             float can = game.player.health - LeastHealth;
             if (can <= 0.005f || game.player.health <= 0f) return false;
-            game.HurtPlayer(Mathf.Min(much, can));
+            game.HurtPlayer(Mathf.Min(much, can / Spork.Menu.GameSettings.Hurts));
             return true;
         }
 

@@ -170,10 +170,14 @@ namespace Spork.TribeStage
 
         // ---------- Being hit ----------
 
+        static bool OnYourSide(Member m) => m.village == m.Game.home || m.Ally;
+
         /// Hit by somebody (null: by its own fault). It fights back, unless it is busy doing what you told it.
         public void TakeHit(float hard, Member by, Vector3 push)
         {
             if (!Fit) return;
+            // (Your people and your friends, hit by anybody else.)
+            if (by != null && OnYourSide(this) && !OnYourSide(by)) hard *= Spork.Menu.GameSettings.Hurts;
             if (shield > 0f) hard *= ShieldTakes;
             if (job == Job.Guard && village.Knows(Idea.Shields)) hard *= GuardTakes;
             health = Mathf.Max(0f, health - hard / MaxHealth);

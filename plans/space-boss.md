@@ -20,7 +20,7 @@ In each:
 
 **Harder and more fun** ("make the boss have more attacks that relate to it and make the boss fight harder and more fun"): two attacks may come together; the fewer arms it has left, the wilder it gets; it hits harder from stage to stage (x 0.75, 0.95, 1.1).
 In return there is something to win: shooting into its mouth while it breathes in makes it choke, and every burnt bulb leaves a **green light** that heals.
-A pretend player who dodges well needs about four and a half minutes and gets down to a third of its health.
+It takes **five minutes** ("i want the boss fight to take five minutes"): a pretend player who dodges well needs 299 seconds on Regular and gets down to a fifth of its health. Easy and Hard: `plans/difficulty.md`.
 
 **Its attacks** (everything is shown on the ground first):
 | | What it does | How one gets away |

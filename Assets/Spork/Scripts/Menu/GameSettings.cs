@@ -4,7 +4,10 @@ using UnityEngine;
 
 namespace Spork.Menu
 {
-    /// The player's settings: three volumes, fullscreen or windowed, and the screen size.
+    /// How hard the game is.
+    public enum Difficulty { Easy, Regular, Hard }
+
+    /// The player's settings: three volumes, how hard the game is, fullscreen or windowed, and the screen size.
     /// They are kept between runs in PlayerPrefs. The master volume is the listener's volume; music and
     /// effects are two groups of sounds, and every sound multiplies its own loudness by its group's level.
     public static class GameSettings
@@ -15,11 +18,15 @@ namespace Spork.Menu
         public const float DefaultMaster = 1f, DefaultMusic = 1f, DefaultEffects = 1f;
         public const string MasterKey = "spork.volume.master", MusicKey = "spork.volume.music", EffectsKey = "spork.volume.effects",
             VolumeResetKey = "spork.volume.reset",
+            DifficultyKey = "spork.difficulty",
             FullscreenKey = "spork.screen.fullscreen", WidthKey = "spork.screen.width", HeightKey = "spork.screen.height";
 
         static bool loaded;
         static float master, music, effects;
         static bool fullscreen;
+        static Difficulty difficulty = Difficulty.Regular;
+        /// Whoever plays without a screen is a check: it always plays on Regular, whatever is chosen on this computer. (The check of the settings turns this off.)
+        public static bool plain = Application.isBatchMode;
         static int width, height;
 
         /// Called whenever a setting changes, so playing sounds can follow it.
@@ -37,12 +44,18 @@ namespace Spork.Menu
         /// The chosen screen size (0 x 0 until the player picks one: the game then keeps the screen as it is).
         public static Vector2Int Size { get { Ensure(); return new Vector2Int(width, height); } }
 
+        public static Difficulty Difficulty { get { Ensure(); return difficulty; } }
+        /// Everything that hits the player, or whoever is on the player's side, hurts so many times as much: half on Easy, twice on Hard.
+        public static float Hurts => HurtsOn(Difficulty);
+        public static float HurtsOn(Difficulty d) => d == Difficulty.Easy ? 0.5f : d == Difficulty.Hard ? 2f : 1f;
+
         /// How loud a group is (0 to 1).
         public static float Level(Group g) => g == Group.Music ? Music : Effects;
 
         public static void SetMaster(float v) { Ensure(); master = Mathf.Clamp01(v); Commit(); }
         public static void SetMusic(float v) { Ensure(); music = Mathf.Clamp01(v); Commit(); }
         public static void SetEffects(float v) { Ensure(); effects = Mathf.Clamp01(v); Commit(); }
+        public static void SetDifficulty(Difficulty d) { Ensure(); difficulty = d; Commit(); }
         public static void SetFullscreen(bool on) { Ensure(); fullscreen = on; Commit(); }
         public static void SetSize(int w, int h) { Ensure(); width = Mathf.Max(0, w); height = Mathf.Max(0, h); Commit(); }
 
@@ -59,6 +72,7 @@ namespace Spork.Menu
             music = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, DefaultMusic));
             effects = Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsKey, DefaultEffects));
             fullscreen = PlayerPrefs.GetInt(FullscreenKey, 1) == 1;
+            difficulty = plain ? Difficulty.Regular : (Difficulty)Mathf.Clamp(PlayerPrefs.GetInt(DifficultyKey, (int)Difficulty.Regular), 0, 2);
             width = PlayerPrefs.GetInt(WidthKey, 0);
             height = PlayerPrefs.GetInt(HeightKey, 0);
             // Once: every volume back to full (100), whatever was saved before.
@@ -81,6 +95,7 @@ namespace Spork.Menu
             PlayerPrefs.SetFloat(MasterKey, master);
             PlayerPrefs.SetFloat(MusicKey, music);
             PlayerPrefs.SetFloat(EffectsKey, effects);
+            if (!plain) PlayerPrefs.SetInt(DifficultyKey, (int)difficulty);
             PlayerPrefs.SetInt(FullscreenKey, fullscreen ? 1 : 0);
             PlayerPrefs.SetInt(WidthKey, width);
             PlayerPrefs.SetInt(HeightKey, height);
@@ -93,11 +108,15 @@ namespace Spork.Menu
             master = DefaultMaster;
             music = DefaultMusic;
             effects = DefaultEffects;
+            difficulty = Difficulty.Regular;
             fullscreen = true;
             width = height = 0;
             loaded = true;
             Apply();
         }
+
+        /// Sets how hard it is in memory only (nothing is saved). Used by the checks.
+        public static void UseDifficulty(Difficulty d) { Ensure(); difficulty = d; }
 
         /// Sets the three volumes in memory only (nothing is saved). Used by the checks.
         public static void UseVolumes(float masterVolume, float musicVolume, float effectsVolume)

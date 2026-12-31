@@ -153,8 +153,8 @@ namespace Spork.Gameplay
         {
             var game = CellStageGame.Instance;
             if (health <= 0f || game == null || game.mode != CellStageGame.Mode.Swimming) return;
-            // Whatever hits the player (a bite, a spike, toxin, spark), it takes a quarter of the health bar: four hits and the cell is eaten.
-            health -= maxHealth * HitShare;
+            // Whatever hits the player (a bite, a spike, toxin, spark), it takes a quarter of the health bar: four hits and the cell is eaten. (Eight on Easy, two on Hard.)
+            health -= maxHealth * HitShare * Spork.Menu.GameSettings.Hurts;
             lastHurt = Time.time;
             body.Jolt(Time.time);
             var away = transform.position - from;
@@ -203,7 +203,7 @@ namespace Spork.Gameplay
         {
             var game = CellStageGame.Instance;
             if (health <= 0f || game == null || game.mode != CellStageGame.Mode.Swimming) return;
-            health -= maxHealth * PoisonShare;
+            health -= maxHealth * PoisonShare * Spork.Menu.GameSettings.Hurts;
             lastHurt = Time.time;
             body.Jolt(Time.time);
             game.hud.Hurt();

@@ -51,6 +51,7 @@ namespace Spork.WarStage
         public void Hurt(float damage, Vector3 from)
         {
             if (game.fallen > 0f || health <= 0f) return;
+            damage *= Spork.Menu.GameSettings.Hurts;
             health = Mathf.Max(0f, health - damage);
             sinceHurt = 0f;
             game.noises.Play(Noise.Youhit);

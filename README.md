@@ -44,7 +44,7 @@ Then press **Play** at the top. It always starts at the main menu; **Spork > Pla
 
 At the main menu press **New Game**. After a short scene (hold any key to skip it) you make your cell: drag a **mouth** onto it (it can't leave without one) and an **eye**, then press **Swim!** at the top right.
 
-The game opens fullscreen. Alt+Enter, or Settings, puts it in a window.
+The game opens fullscreen. Alt+Enter, or Settings, puts it in a window. Settings also has the difficulty: on Easy everything hurts you half as much, on Hard twice as much.
 
 If Unity is somewhere unusual, copy `unity-path.example.txt` to `unity-path.txt` and write the way to your `Unity.exe` there. That file stays on your computer.
 

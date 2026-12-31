@@ -202,6 +202,7 @@ namespace Spork.ModernWarStage
         public void Hurt(Target t, float much, Target by)
         {
             if (!t.Stands) return;
+            if (t.Team == 0 && by != null && by.Team != 0) much *= Spork.Menu.GameSettings.Hurts;
             t.strength -= much;
             t.sinceHit = 0f;
             if (t is Vehicle v)

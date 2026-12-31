@@ -225,7 +225,7 @@ namespace Spork.WarStage
         float Off => foe == null ? 99f : Flat(foe.Feet - at).magnitude;
 
         /// Another soldier hit it.
-        public void Hurt(float damage, Vector3 from) => Struck(damage, from, Middle);
+        public void Hurt(float damage, Vector3 from) => Struck(Side == Side.Yours ? damage * Spork.Menu.GameSettings.Hurts : damage, from, Middle);
 
         public bool Crossed(Vector3 a, Vector3 b, out Vector3 where)
         {

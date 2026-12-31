@@ -5,12 +5,15 @@ using UnityEngine.UI;
 
 namespace Spork.Menu
 {
-    /// The settings panel: master, music and effects volume, fullscreen or windowed, and the screen size.
+    /// The settings panel: master, music and effects volume, how hard the game is, fullscreen or windowed, and the screen size.
     /// Every change goes straight into GameSettings (and is saved). Used by the main menu and the pause panel.
     public class SettingsPanel : MonoBehaviour
     {
         public Slider master, music, effects;
         public Text masterPct, musicPct, effectsPct;
+        /// Easy, Regular, Hard; and what the chosen one means.
+        public readonly Button[] levels = new Button[3];
+        public Text levelSays;
         public Toggle fullscreen;
         public Dropdown resolution;
         public Button back;
@@ -30,7 +33,7 @@ namespace Spork.Menu
             dim.color = new Color(0f, 0.02f, 0.04f, 0.6f);
 
             var panel = UiKit.Box(root, "Panel", UiKit.Panel, UiKit.Round).rectTransform;
-            panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -280f), new Vector2(330f, 280f));
+            panel.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-330f, -328f), new Vector2(330f, 328f));
             UiKit.Label(panel, "Settings", 34, UiKit.Ink, TextAnchor.UpperCenter, FontStyle.Bold).rectTransform
                 .Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -66f), new Vector2(0f, -18f));
 
@@ -40,6 +43,16 @@ namespace Spork.Menu
             effects = Row(panel, "Effects volume", ref y, out effectsPct, () => GameSettings.Effects, GameSettings.SetEffects);
 
             y -= 8f;
+            RowLabel(panel, "Difficulty", y);
+            for (int i = 0; i < 3; i++)
+            {
+                var d = (Difficulty)i;
+                levels[i] = UiKit.Btn(panel, d.ToString(), d.ToString(), 20, UiKit.ButtonBg, UiKit.Ink, () => { GameSettings.SetDifficulty(d); ShowLevel(); });
+                levels[i].GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(260f + i * 122f, y - 42f), new Vector2(376f + i * 122f, y + 2f));
+            }
+            levelSays = UiKit.Label(panel, "", 17, UiKit.Muted);
+            levelSays.rectTransform.Place(new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(262f, y - 72f), new Vector2(-20f, y - 46f));
+            y -= 88f;
             RowLabel(panel, "Fullscreen", y);
             fullscreen = MakeToggle(panel, y);
             fullscreen.onValueChanged.AddListener(on => GameSettings.SetFullscreen(on));
@@ -173,6 +186,7 @@ namespace Spork.Menu
             Set(master, masterPct, GameSettings.Master);
             Set(music, musicPct, GameSettings.Music);
             Set(effects, effectsPct, GameSettings.Effects);
+            ShowLevel();
             fullscreen.SetIsOnWithoutNotify(GameSettings.Fullscreen);
             sizes.Clear();
             sizes.AddRange(GameSettings.Resolutions());
@@ -187,6 +201,17 @@ namespace Spork.Menu
                 if (Mathf.Abs(sizes[i].x - now.x) + Mathf.Abs(sizes[i].y - now.y) < Mathf.Abs(sizes[best].x - now.x) + Mathf.Abs(sizes[best].y - now.y)) best = i;
             resolution.SetValueWithoutNotify(best);
             resolution.RefreshShownValue();
+        }
+
+        void ShowLevel()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = (int)GameSettings.Difficulty == i;
+                levels[i].GetComponent<Image>().color = on ? UiKit.Accent : UiKit.ButtonBg;
+                levels[i].GetComponentInChildren<Text>().color = on ? UiKit.AccentInk : UiKit.Ink;
+            }
+            levelSays.text = GameSettings.Difficulty == Difficulty.Easy ? "Everything hurts you half as much." : GameSettings.Difficulty == Difficulty.Hard ? "Everything hurts you twice as much." : "The game as it is meant to be.";
         }
 
         static void Set(Slider s, Text pct, float v)

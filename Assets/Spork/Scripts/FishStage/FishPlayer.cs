@@ -51,7 +51,7 @@ namespace Spork.FishStage
 
         public void Hurt(float amount)
         {
-            health = Mathf.Max(0f, health - amount);
+            health = Mathf.Max(0f, health - amount * Spork.Menu.GameSettings.Hurts);
             lastHurt = clock;
         }
 

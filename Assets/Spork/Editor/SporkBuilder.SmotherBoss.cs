@@ -229,7 +229,7 @@ namespace Spork.EditorTools
                 }
                 Say(s.done && g.smother.Beaten && rounds.Count == 3, $"a pretend player beats it in {took:0} seconds, in {rounds.Count} rounds, sinks down {sank} times (health at least {low:0%}); {s.wardens.Count} wardens came");
                 Debug.Log("[Spork] boss: NOTE what hurt it: " + string.Join(", ", b.hurts.Select(h => $"{h.Key} {h.Value:0.00}")) + "; sank at " + string.Join(", ", sunk));
-                Say(took > 60f && took < 420f, "neither too short nor too long");
+                Say(took > 260f && took < 340f, $"it takes about five minutes ({took:0} seconds)");
                 Say(odd == 0, $"its arms never go through the ground nor too far ({odd}{(odd > 0 ? ": " + wrong : "")})");
                 Say(new[] { SmotherBoss.Does.Rears, SmotherBoss.Does.Lies, SmotherBoss.Does.Shoots, SmotherBoss.Does.Grabs, SmotherBoss.Does.Withers, SmotherBoss.Does.Sweeps }.All(saw.Contains), "it did: " + string.Join(", ", saw));
                 Say(b.state == SmotherBoss.State.Dies && g.sounds.ending, "its heart is out, and the ending is played");

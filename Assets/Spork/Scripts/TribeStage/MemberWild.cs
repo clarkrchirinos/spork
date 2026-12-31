@@ -37,7 +37,7 @@ namespace Spork.TribeStage
             body.MouthVisual?.Act(clock);
             var d = hunter.Position - Position;
             d.y = 0f;
-            hunter.TakeHit(Mathf.Min(Hit, (hunter.health - KickLeaves) * hunter.MaxHealth), null, d.normalized * 1.5f);
+            hunter.TakeHit(Mathf.Min(Hit * Spork.Menu.GameSettings.Hurts, (hunter.health - KickLeaves) * hunter.MaxHealth), null, d.normalized * 1.5f);
         }
 
         // ---------- The giant ----------

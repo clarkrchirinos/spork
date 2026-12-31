@@ -117,7 +117,7 @@ namespace Spork.CreatureStage
         /// home later. It stays a friend.
         public void HurtPackFriend(WildCreature m, WildCreature by)
         {
-            float dmg = (by.Giant ? GiantDamage : by.Damage) * m.maxHealth * 1.5f;
+            float dmg = (by.Giant ? GiantDamage : by.Damage) * m.maxHealth * 1.5f * Spork.Menu.GameSettings.Hurts;
             m.health = Mathf.Max(0f, m.health - dmg);
             if (packTarget == null) packTarget = by;
             if (m.health > 0f) return;

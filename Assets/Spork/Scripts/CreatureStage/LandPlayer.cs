@@ -64,7 +64,7 @@ namespace Spork.CreatureStage
         public void Feed(float amount) => hunger = Mathf.Min(1f, hunger + amount);
         public const float Regen = 0.012f, RegenDelay = 4f;
         public float lastHurt = -99f;
-        public void Hurt(float amount) { health = Mathf.Max(0f, health - amount); lastHurt = clock; }
+        public void Hurt(float amount) { health = Mathf.Max(0f, health - amount * Spork.Menu.GameSettings.Hurts); lastHurt = clock; }
         public void Heal(float amount = 1f) => health = Mathf.Min(1f, health + amount);
 
         public float Radius => body != null ? Mathf.Max(0.3f, Mathf.Max(body.Skin.MaxWidth, body.Skin.MaxHeight) * size) : 0.5f;

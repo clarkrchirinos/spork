@@ -675,6 +675,7 @@ namespace Spork.SpaceStage
         /// You are hit: first the shield, then the hull.
         public void Hurt(float much)
         {
+            much *= Spork.Menu.GameSettings.Hurts;
             (quiet, shine) = (0f, 1f);
             game.sounds.Once("Hurt", 1f, 0.15f);
             game.view.jolt = 1f;

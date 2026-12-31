@@ -16,7 +16,7 @@ namespace Spork.SpaceStage
         /// Arms and trunk are drawn along so many points (see WorksBend in Works.shader).
         public const int Points = 17, Slots = 6, Rounds = 3;
         /// How high it stands (meters), how much an arm takes, how long the mouth stays open, from how near it wakes, and how far it fights.
-        public const float High = 15.2f, ArmTough = 8f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
+        public const float High = 15.2f, ArmTough = 9.5f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
         static readonly int[] Many = { 4, 5, 6 };
         static readonly float[] Rest = { 2.7f, 2.1f, 1.75f };
         /// How hard it hits in each stage: the first one teaches, the last one is the last.

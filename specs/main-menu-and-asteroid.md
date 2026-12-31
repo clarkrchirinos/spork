@@ -15,7 +15,7 @@ The game now opens on a main menu instead of dropping straight into the new-game
 | Cutscene length | Medium, about 20 seconds |
 | What comes out | The starter cell, then the new-game screen opens |
 | Skipping | **Hold to skip**: hold any key or the mouse for about 1 second while a small circle fills; letting go early resets it |
-| Settings | Master volume, music volume, effects volume, fullscreen/windowed, screen resolution |
+| Settings | Master volume, music volume, effects volume, difficulty (Easy, Regular, Hard; see `plans/difficulty.md`), fullscreen/windowed, screen resolution |
 | Music | Claude makes a few short calm space tunes; the user picks one in the sound picker |
 | Art | The user draws rough pictures; Claude refines them in the user's style (flat fill, soft darker outline, a few thin lines). The user's originals are never overwritten. |
 
@@ -29,6 +29,7 @@ The game now opens on a main menu instead of dropping straight into the new-game
 - **Continue** is greyed out, and hovering it says "Coming soon".
 - **Settings** opens a panel over the menu:
   - three volume sliders (master, music, effects);
+  - Easy, Regular or Hard (three buttons, with a line that says what it means);
   - a fullscreen toggle and a resolution dropdown;
   - a Back button.
 

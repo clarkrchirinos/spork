@@ -75,6 +75,7 @@ Shader "Spork/SeaShoal"
                 // A dark eye.
                 c = lerp(c, half3(0.02, 0.03, 0.05), step(length(i.body.zy - float2(0.36, 0.035)), 0.032));
                 Light sun = GetMainLight();
+                sun.color *= SeaDaylight(i.world);
                 Real s = RealSurface(c, n, i.world, i.pos.xy, 0.24);
                 s.metal = 0.55 * step(up, 0.35);
                 s.wrap = 0.3;

@@ -66,7 +66,7 @@ Shader "Spork/Meadow"
                     c *= 0.78 + 0.3 * SeaCloud(p * 0.35) + 0.2 * SeaNoise(p * 6.5) + 0.16 * (SeaNoise(p * 27) - 0.4) * close;
                     c = lerp(c, c * half3(0.86, 0.95, 1.12), smoothstep(0.4, 0.75, SeaNoise(p * 0.13 + 7)));
                 }
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
                 half rough = lerp(0.8, 0.55, thin);
                 if (_Ground > 0.5) { half2 k = RealMapWorld(REAL_EARTH, i.world, n, 2.4, 0.6, n); c *= 0.72 + 0.56 * k.y; rough = 0.9; }
                 Real s = RealSurface(c, normalize(lerp(n, float3(n.x * 0.5, 0.9, n.z * 0.5), thin)), i.world, i.pos.xy, rough);

@@ -57,6 +57,7 @@ Shader "Spork/SeaJelly"
                 float3 v = normalize(_WorldSpaceCameraPos - i.world), n = normalize(i.n);
                 float edge = pow(1 - abs(dot(n, v)), 2);
                 Light sun = GetMainLight();
+                sun.color *= SeaDaylight(i.world);
                 half3 c = i.color.rgb * _BaseColor.rgb;
                 half arm = step(0.001, i.color.a);
                 // Lines from the top to the rim, and the four rings inside.

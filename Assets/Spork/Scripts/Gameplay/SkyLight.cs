@@ -33,6 +33,7 @@ namespace Spork.Gameplay
         Mesh box;
         int step;
         float rest;
+        Color lastHorizon;
 
         public static SkyLight For(Camera cam)
         {
@@ -71,6 +72,7 @@ namespace Spork.Gameplay
         /// The whole picture at once (at the start, and for the checks).
         public void Whole()
         {
+            lastHorizon = RenderSettings.fogColor;
             Tell();
             cmd.Clear();
             for (int i = 0; i <= Steps + 1; i++) Do(i);
@@ -82,12 +84,21 @@ namespace Spork.Gameplay
         void LateUpdate()
         {
             Tell();
+            // A time jump can leave a noon sky on a nighttime scene. Restart the
+            // capture promptly, still spreading the convolution over several frames.
+            Color now = RenderSettings.fogColor;
+            if (((Vector4)(now - lastHorizon)).sqrMagnitude > 0.075f)
+            {
+                rest = 0f;
+                step = 0;
+            }
             if (step == 0 && (rest -= Time.unscaledDeltaTime) > 0f) return;
+            if (step == 0) lastHorizon = now;
             cmd.Clear();
             Do(step);
             Graphics.ExecuteCommandBuffer(cmd);
             step = (step + 1) % (Steps + 2);
-            if (step == 0) rest = Again;
+            if (step == 0) rest = Menu.GameSettings.SimpleGraphics ? Again * 3f : Again;
         }
 
         void Tell()

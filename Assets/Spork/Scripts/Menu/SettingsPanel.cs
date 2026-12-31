@@ -11,7 +11,7 @@ namespace Spork.Menu
     {
         public Slider master, music, effects;
         public Text masterPct, musicPct, effectsPct;
-        public Toggle fullscreen;
+        public Toggle fullscreen, simpleGraphics;
         public Dropdown resolution;
         public Button back;
         public readonly List<Vector2Int> sizes = new List<Vector2Int>();
@@ -41,7 +41,7 @@ namespace Spork.Menu
 
             y -= 8f;
             RowLabel(panel, "Fullscreen", y);
-            fullscreen = MakeToggle(panel, y);
+            fullscreen = MakeToggle(panel, "Fullscreen", y);
             fullscreen.onValueChanged.AddListener(on => GameSettings.SetFullscreen(on));
             y -= 62f;
             RowLabel(panel, "Screen size", y);
@@ -50,6 +50,11 @@ namespace Spork.Menu
             {
                 if (i >= 0 && i < sizes.Count) GameSettings.SetSize(sizes[i].x, sizes[i].y);
             });
+
+            y -= 62f;
+            RowLabel(panel, "Simple graphics", y);
+            simpleGraphics = MakeToggle(panel, "Simple graphics", y);
+            simpleGraphics.onValueChanged.AddListener(GameSettings.SetSimpleGraphics);
 
             back = UiKit.Btn(panel, "Back", "Back", 24, UiKit.Accent, UiKit.AccentInk, Back);
             back.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-110f, 24f), new Vector2(110f, 80f));
@@ -98,9 +103,9 @@ namespace Spork.Menu
             return s;
         }
 
-        static Toggle MakeToggle(RectTransform panel, float y)
+        static Toggle MakeToggle(RectTransform panel, string name, float y)
         {
-            var box = UiKit.Box(panel, "Fullscreen", UiKit.Well, UiKit.Round);
+            var box = UiKit.Box(panel, name, UiKit.Well, UiKit.Round);
             box.rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(260f, y - 40f), new Vector2(300f, y));
             var check = UiKit.Box(box.transform, "Check", UiKit.FillColor, UiKit.Round);
             check.rectTransform.Fill(7f);
@@ -174,6 +179,7 @@ namespace Spork.Menu
             Set(music, musicPct, GameSettings.Music);
             Set(effects, effectsPct, GameSettings.Effects);
             fullscreen.SetIsOnWithoutNotify(GameSettings.Fullscreen);
+            simpleGraphics.SetIsOnWithoutNotify(GameSettings.SimpleGraphics);
             sizes.Clear();
             sizes.AddRange(GameSettings.Resolutions());
             resolution.ClearOptions();

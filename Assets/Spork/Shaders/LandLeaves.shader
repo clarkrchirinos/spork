@@ -54,9 +54,9 @@ Shader "Spork/LandLeaves"
                 float3 side = normalize(cross(along, n));
                 // It leans with its tree (as in LandGround), and flutters by itself.
                 float up = max(0, w.y - LandHeight(w.xz));
-                float2 wind = LandWind(w.xz, frac(floor(w.x * 0.2) * 0.37));
+                float2 wind = BranchWind(w.xz, up);
                 w.xz += wind * min(0.16, up * up * 0.0016);
-                along = normalize(along + side * 0.16 * sin(_Time.y * (3.5 + own * 3) + own * 60) * (0.4 + length(wind)));
+                along = normalize(along + side * 0.16 * sin((_Time.y - v.at.y * 0.07) * (3.5 + own * 3) + own * 60) * (0.4 + length(wind)));
                 w += along * v.at.y * len + side * v.at.x * len * 0.3 + n * abs(v.at.x) * len * 0.1 - n * len * 0.05;
                 o.world = w;
                 o.pos = TransformWorldToHClip(w);
@@ -74,7 +74,7 @@ Shader "Spork/LandLeaves"
             half4 frag(Varyings i) : SV_Target
             {
                 float3 n = normalize(i.n), v = GetWorldSpaceNormalizeViewDir(i.world);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
                 Real s = RealSurface(i.color, dot(n, v) < -0.2 ? -n : n, i.world, i.pos.xy, 0.5);
                 s.thin = 0.75;
                 s.wrap = 0.3;

@@ -148,7 +148,11 @@ Shader "Spork/Craft"
                     c *= 0.7 + 0.35 * dents + 0.3 * smoothstep(0.45, 0.75, rub);
                     c *= 1 + (scratch - 0.5) * 0.34 * fine;
                     h = dents * 0.035 * near;
-                    map = REAL_METAL; turn = 0.7; rough_ = 0.34; metal = 0.92; deep = 0.45;
+                    map = REAL_METAL; turn = 0.7; deep = 0.45;
+                    half patina = smoothstep(0.53, 0.82, 1 - rub + (0.5 - dents) * 0.65);
+                    rough_ = lerp(0.21, 0.58, patina) + 0.14 * smoothstep(0.61, 0.84, scratch) * fine;
+                    metal = lerp(0.95, 0.46, patina);
+                    c *= lerp(1, half3(0.66, 0.61, 0.52), patina);
                 }
                 else
                 {
@@ -175,10 +179,15 @@ Shader "Spork/Craft"
 
                 // Dust and damp near the ground.
                 float above = w.y - LandHeight(w.xz);
-                if (_SporkLand.w > 0.5 && above > -1.2)
-                    c *= lerp(half3(0.58, 0.47, 0.42), 1, smoothstep(-0.05, 0.6, above + (SpaceNoise(w * 3.1) - 0.5) * 0.35));
+                if (_SporkLand.w > 0.5 && above > -1.2 && above < 0.95)
+                {
+                    half dust = 1 - smoothstep(-0.05, 0.6, above + (SpaceNoise(w * 3.1) - 0.5) * 0.35);
+                    c *= lerp(1, half3(0.58, 0.47, 0.42), dust);
+                    rough_ = lerp(rough_, 0.87, dust * 0.73);
+                    metal *= 1 - dust * 0.75;
+                }
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(w));
+                Light sun = SurfaceSun(w);
                 Real s = RealSurface(kind == 7 ? saturate(c * 1.25 + 0.06) : c, n, w, i.positionCS.xy, rough_);
                 s.metal = metal;
                 s.wrap = wrap;

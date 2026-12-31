@@ -48,7 +48,8 @@ Shader "Spork/SeaPlant"
             half4 frag(Varyings i) : SV_Target
             {
                 float3 n = normalize(i.n);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
+                sun.color *= SeaDaylight(i.world);
                 float nl = dot(n, sun.direction);
                 // Thin leaves glow when the light is behind them.
                 half through = saturate(abs(nl) * 0.75 + 0.3);

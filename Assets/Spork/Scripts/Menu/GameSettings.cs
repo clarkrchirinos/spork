@@ -19,7 +19,8 @@ namespace Spork.Menu
 
         static bool loaded;
         static float master, music, effects;
-        static bool fullscreen;
+        static bool fullscreen, simpleGraphics;
+        public const string GraphicsKey = "spork.graphics.simple";
         static int width, height;
 
         /// Called whenever a setting changes, so playing sounds can follow it.
@@ -34,6 +35,26 @@ namespace Spork.Menu
         public static float Music { get { Ensure(); return music; } }
         public static float Effects { get { Ensure(); return effects; } }
         public static bool Fullscreen { get { Ensure(); return fullscreen; } }
+        public static bool SimpleGraphics { get { Ensure(); return simpleGraphics; } }
+
+        // Change the running renderer independently of the display mode and the audio mixer.
+        public static void SetSimpleGraphics(bool on)
+        {
+            UseSimpleGraphics(on);
+            PlayerPrefs.SetInt(GraphicsKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        public static void UseSimpleGraphics(bool on)
+        {
+            Ensure();
+            if (on == simpleGraphics) return;
+            simpleGraphics = on;
+            // A setting changes rarely. Include the active views built by the editor checks,
+            // where Unity does not call MonoBehaviour.OnEnable outside Play Mode.
+            foreach (var finish in UnityEngine.Object.FindObjectsByType<Gameplay.Finish>())
+                finish.ApplyQuality();
+        }
         /// The chosen screen size (0 x 0 until the player picks one: the game then keeps the screen as it is).
         public static Vector2Int Size { get { Ensure(); return new Vector2Int(width, height); } }
 
@@ -74,6 +95,9 @@ namespace Spork.Menu
                 PlayerPrefs.Save();
             }
             loaded = true;
+            // Command-line preview lasts for this session. Only the toggle persists a preference.
+            UseSimpleGraphics(Array.IndexOf(Environment.GetCommandLineArgs(), "-simpleGraphics") >= 0 ||
+                PlayerPrefs.GetInt(GraphicsKey, 0) != 0);
         }
 
         public static void Save()
@@ -96,6 +120,7 @@ namespace Spork.Menu
             fullscreen = true;
             width = height = 0;
             loaded = true;
+            UseSimpleGraphics(false);
             Apply();
         }
 

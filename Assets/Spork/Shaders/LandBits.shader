@@ -92,7 +92,7 @@ Shader "Spork/LandBits"
             half4 frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 float3 n = normalize(i.n), v = GetWorldSpaceNormalizeViewDir(i.world);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));
+                Light sun = SurfaceSun(i.world);
                 half leaf = i.color.a;
                 if (leaf > 0.5 && dot(n, v) < 0) n = -n;
                 half3 c = i.color.rgb;

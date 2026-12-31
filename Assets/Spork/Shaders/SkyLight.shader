@@ -24,7 +24,9 @@ Shader "Hidden/Spork/SkyLight"
         {
             half3 c = min(SAMPLE_TEXTURECUBE_LOD(_Raw, sampler_Raw, d, lod).rgb, 12);
             // Below the horizon lies the land, lit by the same sky.
-            return lerp(c, _GroundC.rgb, smoothstep(0.03, -0.2, d.y) * _Set.y);
+            // A horizon band prevents the lower hemisphere from looking like a flat grey card.
+            half3 bounce = lerp(_SideC.rgb, _GroundC.rgb, smoothstep(0.04, 0.72, -d.y));
+            return lerp(c, bounce, (1 - smoothstep(-0.19, 0.025, d.y)) * _Set.y);
         }
         float2 Spread(uint i, uint n) { return float2((i + 0.5) / n, frac(i * 0.61803399)); }
         void Turned(float3 n, out float3 a, out float3 b) { a = normalize(cross(abs(n.y) < 0.95 ? float3(0, 1, 0) : float3(1, 0, 0), n)); b = cross(n, a); }
@@ -39,7 +41,11 @@ Shader "Hidden/Spork/SkyLight"
                 float3 d = Way(i);
                 half3 c = d.y > 0 ? lerp(_SideC.rgb, _SkyC.rgb, smoothstep(0, 0.7, d.y)) : lerp(_SideC.rgb, _GroundC.rgb, smoothstep(0, 0.7, -d.y));
                 // A bright window overhead, as the water's surface is from below.
-                c += _SkyC.rgb * smoothstep(0.62, 0.86, d.y + 0.05 * sin(d.x * 19) * sin(d.z * 17)) * 2.6;
+                float tilt = d.y + 0.05 * sin(d.x * 19 + _Time.y * 0.24) * sin(d.z * 17);
+                float window = smoothstep(0.62, 0.86, tilt);
+                float sun = saturate(dot(d, normalize(float3(-0.45, 1, 0.32))));
+                c += _SkyC.rgb * window * (1.95 + pow(sun, 12) * 2.1);
+                c += half3(1, 0.91, 0.75) * pow(sun, 140) * window * 2.4;
                 return half4(c, 1);
             }
             ENDHLSL

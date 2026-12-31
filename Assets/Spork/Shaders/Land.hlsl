@@ -114,12 +114,23 @@ half LandClouds(float2 p)
 }
 
 // Which way the wind pushes at a place, now: a steady sway with gusts running over the land.
-float2 LandWind(float2 p, float own)
+float2 LandWind(float2 p, float own, float delay = 0)
 {
-    float t = _Time.y;
+    float t = _Time.y - delay;
     float gust = SeaNoise(p * 0.07 - _SporkWind.xy * t * 0.55);
     float sway = sin(t * 2.1 + dot(p, _SporkWind.xy) * 0.4 + own * 6.3);
     float2 across = float2(-_SporkWind.y, _SporkWind.x);
     return (_SporkWind.xy * (gust * gust * 1.5 + 0.18 * sway + 0.08) + across * 0.14 * sin(t * 1.3 + own * 11 + p.x * 0.3)) * _SporkWind.z;
+}
+
+// The delay increases toward flexible branch tips. The same field drives the
+// bark, leaf clusters, shadow caster and individual leaves, without a grid seam.
+float2 BranchWind(float2 p, float height)
+{
+    float flex = saturate(height * 0.105);
+    float t = _Time.y - 0.24 * flex;
+    float2 gust = LandWind(p, sin(dot(p, float2(0.049, 0.023))) * 0.4, 0.24 * flex);
+    float2 lateral = float2(-_SporkWind.y, _SporkWind.x);
+    return gust + lateral * sin(t * 2.83 + dot(p, float2(0.41, 0.21))) * 0.16 * flex * _SporkWind.z;
 }
 #endif

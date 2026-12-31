@@ -44,10 +44,15 @@ Shader "Spork/SeaDeep"
                 float b = SeaCloud(near + float2(SeaNoise(near * 1.3 - t * 0.02), SeaNoise(near * 1.3 + 23 + t * 0.017)) * 1.2);
                 half3 c = lerp(_Dark.rgb * 1.25, _Water.rgb, smoothstep(0.12, 0.66, a));
                 c = lerp(c, lerp(_Water.rgb, _Light.rgb, 0.24), smoothstep(0.45, 0.9, a) * 0.85 * _Glow);
-                c *= lerp(0.82, 1.18, b);
+                // Two layers drift past the swimmer at different rates. Cool shadows give the far layer depth.
+                half light = smoothstep(0.22, 0.77, a * 0.72 + b * 0.28);
+                c *= lerp(half3(0.54, 0.69, 0.92), half3(1.03, 1.22, 1.09), light);
+                c *= lerp(0.78, 1.16, b);
                 // Sunlight shimmering a long way down, only in the lighter parts.
                 float web = SeaWeb(i.world.xz * 0.16, t * 0.5) * 0.7 + SeaWeb(i.world.xz * 0.09 + 13, t * 0.35) * 0.6;
-                c += _Light.rgb * web * smoothstep(0.35, 0.8, a) * 0.075 * _Glow;
+                float edge = SeaWeb(near * 3.2 + float2(7.1, 23.4), t * 0.36);
+                c += _Light.rgb * (web * 0.13 + edge * web * 0.21) * light * _Glow;
+                c += _Water.rgb * half3(0.38, 0.66, 0.81) * edge * smoothstep(0.4, 0.8, b) * 0.17;
                 return half4(c * PoolLight(i.pos.xy), 1);
             }
             ENDHLSL

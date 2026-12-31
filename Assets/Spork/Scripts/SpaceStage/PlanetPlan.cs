@@ -12,6 +12,9 @@ namespace Spork.SpaceStage
     static class Colours { public static Color With(this Color c, float a) { c.a = a; return c; } }
 
     /// One planet (or moon) as it is before anybody changes it. The same number always gives the same one.
+    /// The worlds the Smother has made its own: the wasteland of the one with many heads, the black woods of the spider, and the plains round its heart.
+    public enum Lair { None, Wastes, Woods, Plains }
+
     public class PlanetPlan
     {
         public const int Kinds = 18, Forms = 12, Wonders = 7;
@@ -64,6 +67,51 @@ namespace Spork.SpaceStage
         public bool worship, core;
         /// Who guards the heart there (0: nobody, see Smother.GuardName).
         public int guard;
+        /// Whose home it is, and what it was before (null: it is as it always was).
+        public Lair lair;
+        PlanetPlan wild;
+        /// Looks as the home of one of the three giants looks, or again as it did before.
+        public void Nest(Lair to)
+        {
+            if (lair == to) return;
+            if (wild != null) { Like(wild); wild = null; }
+            lair = to;
+            if (to == Lair.None) return;
+            wild = Copy();
+            wild.lair = Lair.None;
+            (wonder, glow, caps, sea) = (Wonder.None, C(0f, 0f, 0f, 0f), 0f, C(0f, 0f, 0f, 0f));
+            switch (to)
+            {
+                case Lair.Wastes:
+                    // Bleached dunes under a dirty yellow sky; something enormous died there.
+                    (kind, form, wonder) = (PlanetKind.Desert, Landform.Dunes, Wonder.Bones);
+                    (low, mid, high) = (C(0.42f, 0.27f, 0.18f), C(0.72f, 0.54f, 0.36f), C(0.88f, 0.76f, 0.58f));
+                    (sky, cloud) = (C(0.93f, 0.7f, 0.45f, 0.5f), C(0.72f, 0.56f, 0.42f, 0.3f));
+                    (air, warmth, water, life, dusk, mist) = (0.5f, 0.85f, 0f, 0f, 0.3f, 0.45f);
+                    break;
+                case Lair.Woods:
+                    // Pale mist, and before it the black trees.
+                    (kind, form) = (PlanetKind.Rock, Landform.Islands);
+                    (low, mid, high) = (C(0.1f, 0.1f, 0.12f), C(0.2f, 0.2f, 0.23f), C(0.34f, 0.34f, 0.38f));
+                    (sky, cloud) = (C(0.56f, 0.6f, 0.7f, 0.8f), C(0.5f, 0.52f, 0.6f, 0.6f));
+                    (air, warmth, water, life, dusk, mist) = (0.8f, 0.35f, 0.3f, 0f, 0f, 0.85f);
+                    break;
+                default:
+                    // Wide plains of dry grass; only the wind.
+                    (kind, form) = (PlanetKind.Sea, Landform.Islands);
+                    (low, mid, high) = (C(0.42f, 0.4f, 0.2f), C(0.62f, 0.56f, 0.27f), C(0.78f, 0.7f, 0.4f));
+                    (sky, cloud) = (C(0.55f, 0.68f, 0.86f, 0.9f), C(0.86f, 0.84f, 0.84f, 0.45f));
+                    (air, warmth, water, life, dusk, mist) = (0.9f, 0.5f, 0.3f, 0.6f, 0.45f, 0.15f);
+                    break;
+            }
+        }
+        /// Takes on the ground, the sky and everything else of that one.
+        public void Like(PlanetPlan b)
+        {
+            (kind, form, wonder, dusk, mist, lair) = (b.kind, b.form, b.wonder, b.dusk, b.mist, b.lair);
+            (air, warmth, water, life, caps) = (b.air, b.warmth, b.water, b.life, b.caps);
+            (low, mid, high, sea, sky, cloud, glow) = (b.low, b.mid, b.high, b.sea, b.sky, b.cloud, b.glow);
+        }
         /// As it is right now, for good. (Other cores work with it, while the planet goes on changing.)
         public PlanetPlan Copy() => (PlanetPlan)MemberwiseClone();
         /// Looks and is again like that one.
@@ -87,7 +135,7 @@ namespace Spork.SpaceStage
             PlanetKind.Glow => 8, PlanetKind.Bloom => 9, PlanetKind.Marsh => 10, PlanetKind.Spring => 11, PlanetKind.Rust => 12, PlanetKind.Marble => 13, _ => 0 };
         public bool Moon => moonOf >= 0;
         /// In a word or two.
-        public string About => home ? "your world" : (Moon ? "moon, " : "") + kind switch
+        public string About => home ? "your world" : lair != Lair.None ? (Moon ? "moon, " : "") + (lair == Lair.Wastes ? "wasteland" : lair == Lair.Woods ? "black woods" : "plains") : (Moon ? "moon, " : "") + kind switch
         {
             PlanetKind.Sea => "sea", PlanetKind.Desert => "desert", PlanetKind.Ice => "ice", PlanetKind.Ash => "ash and fire", PlanetKind.Moss => "moss", PlanetKind.Crystal => "crystal",
             PlanetKind.Salt => "salt", PlanetKind.Storm => "storms", PlanetKind.Hollow => "hollow", PlanetKind.Reef => "reef", PlanetKind.Amber => "amber",

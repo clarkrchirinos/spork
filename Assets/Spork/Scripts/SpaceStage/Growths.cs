@@ -807,6 +807,80 @@ namespace Spork.SpaceStage
             }
         }
 
+        // ---------- Where the giants of the Smother live ----------
+
+        /// A dead tree, dried out and bleached: a bent trunk and a few bare branches.
+        void Snag(Vector3 at, float high)
+        {
+            At(at);
+            (stuff, sway) = (Stone, 0f);
+            Color low = new Color(0.3f, 0.22f, 0.17f), tip = new Color(0.72f, 0.62f, 0.5f);
+            float turn = R(0f, 6.283f), lean = R(0.12f, 0.4f);
+            Vector3 Out(float a) => new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Vector3 Up(float t) => at + Vector3.up * (high * t - 0.4f) + Out(turn) * (lean * high * t * t) + Out(turn + 1.6f) * (0.07f * high * Mathf.Sin(t * 7f));
+            Tube(7, 9, Up, t => high * Mathf.Lerp(0.062f, 0.012f, t) * (1f + 0.9f * Mathf.Exp(-t * 16f)), t => Color.Lerp(low, tip, t), 0.2f);
+            for (int i = 0, n = 4 + dice.Next(4); i < n; i++)
+            {
+                float t0 = R(0.35f, 0.92f), a = turn + i * 2.4f + R(-0.4f, 0.4f), len = high * R(0.2f, 0.42f) * (1.3f - t0);
+                var from = Up(t0);
+                Vector3 Way(float t) => from + (Out(a) + Vector3.up * R_(i, t)) * (len * t);
+                float R_(int k, float t) => 0.25f + 0.9f * t * Mathf.Sin(k * 3.1f + 0.7f);
+                Tube(5, 5, Way, t => high * 0.02f * (1f - 0.85f * t), t => Color.Lerp(low, tip, 0.5f + 0.5f * t));
+            }
+        }
+
+        /// The black woods: trees as high as towers, and more of them out where nobody walks.
+        void Woods(System.Func<float, float, float, float, float, Vector3?> spot, List<Landforms.Rock> all)
+        {
+            for (int i = 0; i < 125; i++)
+            {
+                if (!(spot(27f, Landforms.Walk + 15f, 7.5f, -9f, 0.7f) is Vector3 p)) continue;
+                float high = R(30f, 56f), r = high * R(0.032f, 0.044f);
+                Black(p, high, r, true);
+                all.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = r * 1.15f, top = p.y + high, foot = p.y - 2f });
+            }
+            for (int i = 0; i < 230; i++) if (spot(Landforms.Walk + 15f, 620f, 0f, -9f, 0f) is Vector3 p) { float high = R(36f, 66f); Black(p, high, high * 0.038f, false); }
+        }
+
+        /// One of them: roots like claws, a bare trunk, and far up crooked boughs that hang down under ragged black needles.
+        void Black(Vector3 at, float high, float r, bool close)
+        {
+            At(at);
+            (stuff, sway) = (Stone, 0f);
+            Color bark = new Color(0.028f, 0.026f, 0.034f), edge = new Color(0.075f, 0.07f, 0.09f);
+            float turn = R(0f, 6.283f), bend = R(0.02f, 0.09f) * high, own_ = R(0f, 9f);
+            Vector3 Out(float a) => new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Vector3 Up(float t) => at + Vector3.up * (high * t - 1f) + Out(turn) * (bend * Mathf.Sin(t * 3.4f)) + Out(turn + 1.6f) * (bend * 0.6f * Mathf.Sin(t * 5.1f + own_) - bend * 0.6f * Mathf.Sin(own_));
+            Tube(close ? 11 : 6, close ? 14 : 5, Up, t => r * Mathf.Lerp(1f, 0.16f, t) * (1f + 0.75f * Mathf.Exp(-t * 26f)), t => Color.Lerp(edge, bark, Mathf.Clamp01(t * 3f)), close ? 0.22f : 0f);
+            if (close)
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = turn + i * 1.0472f + R(-0.3f, 0.3f), len = r * R(2.4f, 4.2f);
+                    Vector3 Root(float t) { var p = at + Out(a + 0.35f * Mathf.Sin(t * 4f)) * (r * 0.7f + len * t); p.y = land.Height(p.x, p.z) + r * (0.95f * (1f - t) * (1f - t) - 0.22f * t); return p; }
+                    Tube(6, 7, Root, t => r * Mathf.Lerp(0.42f, 0.07f, t), t => Color.Lerp(edge, bark, 1f - t));
+                }
+            for (int i = 0, n = close ? 9 : 5; i < n; i++)
+            {
+                float t0 = Mathf.Lerp(0.44f, 0.97f, (i + R(0f, 0.7f)) / n), a = turn + i * 2.4f + R(-0.5f, 0.5f), len = high * R(0.17f, 0.3f) * (1.35f - 0.75f * t0), rises = R(0.12f, 0.42f), thick = r * 0.32f * (1.25f - t0 * 0.8f);
+                var from = Up(t0);
+                Vector3 Bough(float t) => from + Out(a + 0.4f * Mathf.Sin(t * 3f + i)) * (len * t) + Vector3.up * (len * (rises * Mathf.Sin(t * 2.4f) - 0.36f * t * t));
+                Tube(close ? 6 : 4, close ? 7 : 3, Bough, t => thick * (1f - 0.86f * t) + 0.02f, t => bark);
+                for (int k = 0, many = close ? 3 : 1; k < many; k++)
+                {
+                    float q = close ? 0.5f + 0.25f * k : 0.75f, size = len * R(0.2f, 0.32f);
+                    Blob(Bough(q) + Vector3.up * size * 0.1f, Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), new Vector3(size, size * R(0.2f, 0.34f), size * R(0.6f, 0.95f)), 0.55f, bark * 0.8f, edge, close ? 8 : 5);
+                    if (!close) continue;
+                    // (Long threads of moss hang down from them.)
+                    for (int m = 0; m < 2; m++)
+                    {
+                        var top = Bough(q + R(-0.12f, 0.12f));
+                        float down = R(1.5f, 5.5f), swing = R(-0.5f, 0.5f);
+                        Tube(3, 3, t => top + new Vector3(swing * t * t, -down * t, 0.4f * swing * Mathf.Sin(t * 3f)), t => 0.075f * (1f - 0.8f * t), t => bark);
+                    }
+                }
+            }
+        }
+
         // ---------- All of it ----------
 
         void Begin()
@@ -860,15 +934,17 @@ namespace Spork.SpaceStage
             }
             if (plan.wonder != Wonder.None) Marvel(Spot, all);
             if (plan.form == Landform.Canyons || plan.form == Landform.Plateaus) for (int i = 0; i < 14; i++) if (Spot(34f, walk, 5f) is Vector3 p) Needle(p, R(5f, 15f), R(1.2f, 2.6f), all);
-            int rocks = plan.kind switch { PlanetKind.Rock => 150, PlanetKind.Desert => 90, PlanetKind.Salt => 80, PlanetKind.Sea => 70, PlanetKind.Bloom => 45, PlanetKind.Marsh => 60, PlanetKind.Glow => 80, PlanetKind.Spring => 70, _ => 120 };
+            if (plan.lair == Lair.Woods) Woods(Spot, all);
+            if (plan.lair == Lair.Wastes) for (int i = 0; i < 46; i++) if (Spot(22f, walk, 3f) is Vector3 p) { float high = R(2.6f, 7.5f); Snag(p, high); all.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = 0.35f, top = p.y + high * 0.6f, foot = p.y - 1f }); }
+            int rocks = plan.lair == Lair.Plains ? 22 : plan.lair == Lair.Woods ? 40 : plan.lair == Lair.Wastes ? 70 : plan.kind switch { PlanetKind.Rock => 150, PlanetKind.Desert => 90, PlanetKind.Salt => 80, PlanetKind.Sea => 70, PlanetKind.Bloom => 45, PlanetKind.Marsh => 60, PlanetKind.Glow => 80, PlanetKind.Spring => 70, _ => 120 };
             for (int i = 0; i < rocks; i++) if (Spot(21f, walk, 1.6f, -0.6f, 0.55f) is Vector3 p) { float r = R(0f, 1f); Boulder(p, 0.35f + 2.9f * r * r * r, all); }
 
             // What grows there, in groups: each group is of one or two of the three.
-            float many = plan.life > 0.3f ? 1f : plan.air < 0.05f ? 0.22f : 0.55f, dry = plan.kind == PlanetKind.Reef ? -1.1f : 0.45f;
+            float many = plan.lair == Lair.Plains ? 0.4f : plan.lair != Lair.None ? 0f : plan.life > 0.3f ? 1f : plan.air < 0.05f ? 0.22f : 0.55f, dry = plan.kind == PlanetKind.Reef ? -1.1f : 0.45f;
             for (int i = 0; i < 44 * many; i++)
             {
                 if (!(Spot(20f, walk, 0f, dry, 0.75f) is Vector3 mid)) continue;
-                int main = i % 5 < 2 ? 0 : i % 5 < 4 ? 1 : 2;
+                int main = plan.lair == Lair.Plains ? 1 + i % 2 : i % 5 < 2 ? 0 : i % 5 < 4 ? 1 : 2;
                 float wide = main == 0 ? R(9f, 20f) : R(4f, 11f);
                 for (int k = 0, n = main == 0 ? 4 + dice.Next(6) : 7 + dice.Next(9); k < n; k++)
                 {

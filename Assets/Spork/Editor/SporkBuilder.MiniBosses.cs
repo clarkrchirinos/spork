@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Spork.EditorTools
 {
-    /// The two guards of the heart: the Many Heads and the Spider (plans/mini-bosses.md).
+    /// The two guards of the heart: the one with many heads and the spider (plans/mini-bosses.md).
     public static partial class SporkBuilder
     {
         static Visit Guarded(int kind) => Taken(Try(kind == Smother.ManyHeads ? 1 : 2, 5, 6301), 5, false, null, kind);
@@ -49,7 +49,7 @@ namespace Spork.EditorTools
                 if (flee is Vector3 f) Aside(v, f, 1f);
                 else if (light != null && v.player.grounded) Aside(v, light.at - at, 0.9f);
                 else if (v.player.grounded && Off().magnitude > 14f) Aside(v, -Off(), 0.8f);
-                else if (v.player.grounded && Off().magnitude < 9f && !b.Bare) Aside(v, Off(), 0.8f);
+                else if (v.player.grounded && Off().magnitude < 9f && (!b.Bare || b is ManyHeads)) Aside(v, Off(), 0.8f);
                 g.Step(Beat);
                 look?.Invoke();
             }
@@ -58,9 +58,9 @@ namespace Spork.EditorTools
         }
 
         [MenuItem("Spork/Check Heads")]
-        public static void CheckHeads() => CheckGuard(Smother.ManyHeads, "heads", "The Many Heads", new[] { ('B', "a bite"), ('T', "bites in a row"), ('S', "burning sap"), ('F', "hot breath"), ('D', "the mound"), ('R', "the scream") }, HeadsOwn);
+        public static void CheckHeads() => CheckGuard(Smother.ManyHeads, "heads", Smother.HeadsName, new[] { ('B', "a bite"), ('T', "bites in a row"), ('S', "burning sap"), ('F', "hot breath"), ('D', "the mound"), ('R', "the scream"), ('G', "the great bite") }, HeadsOwn);
         [MenuItem("Spork/Check Spider")]
-        public static void CheckSpider() => CheckGuard(Smother.Spider, "spider", "The Spider", new[] { ('S', "a stab"), ('D', "three stabs"), ('W', "webs"), ('J', "a leap"), ('C', "a charge"), ('E', "small spiders") }, SpiderOwn);
+        public static void CheckSpider() => CheckGuard(Smother.Spider, "spider", Smother.SpiderName, new[] { ('S', "a stab"), ('D', "three stabs"), ('W', "webs"), ('J', "a leap"), ('C', "a charge"), ('E', "small spiders") }, SpiderOwn);
 
         /// Check: its opening scene; every attack hurts whoever stands still and nobody who gets out of the way; its own rule; two stages; sinking down keeps its strength; and a whole
         /// fight takes about three minutes.
@@ -79,35 +79,48 @@ namespace Spork.EditorTools
                 g.hud.lessons.End();
                 g.sounds.heard = new List<string>();
                 Vector3 At(Vector3 mid, float far) { var o = Vector3.Scale(v.site.rampFoot - s.knot.at, Level); if (Vector3.Scale(mid - s.knot.at, Level).magnitude > 8f) o = Vector3.Scale(s.knot.at - mid, Level); return mid + o.normalized * far; }
+                Say(v.plan.lair == (kind == Smother.ManyHeads ? Lair.Wastes : Lair.Woods), $"it has a world of its own: {v.plan.About}");
                 Say(s.guard == kind && !s.heart && s.roots.Count == 0 && s.wardens.Count == 0, $"{g.hud.goal.text}: {g.hud.goalWay.text}");
                 PutFeet(v, At(s.knot.at, 22f));
                 Wait(v, 0.4f);
                 Say(b.state == Giant.State.Sleeps, "asleep as long as everything is calm. " + g.hud.goalWay.text);
-                Beasts.tame = false;
                 b.still = true;
+                Beasts.tame = false;
+                PutFeet(v, At(s.knot.at, 58f));
+                float light = g.system.sunlight.intensity;
+                Wait(v, 7f);
+                Say(b.state == Giant.State.Sleeps && b.dread > 0.2f && v.sky.dread > 0.2f && g.system.sunlight.intensity < light && b.thumped > 1 && b.Hush == 0 && v.player.health > 0.99f, $"on your way to it the day goes dark ({b.dread:0%}), and the ground thumps ({b.thumped} times)");
+                PutFeet(v, At(s.knot.at, MiniBoss.Wakes + 5f));
+                Wait(v, 3f);
+                Say(b.state == Giant.State.Sleeps && b.dread > 0.6f && b.Hush == 1 && g.sounds.Of("Smother", true).want == 0f, $"near it is darker still ({b.dread:0%}), and the music stops");
+                PutFeet(v, At(s.knot.at, 22f));
                 Wait(v, 0.2f);
                 Say(b.state == Giant.State.Rises && b.Scene && !x.CanAct, "you come near: you can only watch");
                 var stood = v.player.transform.position;
-                bool early = false, inside = false;
+                bool early = false, inside = false, silent = false, card = false;
                 for (float t = 0.2f; t < b.NameAt - 0.2f; t += Beat)
                 {
                     v.player.move = Vector2.up;
                     g.Step(Beat);
                     early |= g.hud.giant_.alpha > 0f;
+                    silent |= b.Hush == 2 && g.sounds.all.All(o => o.want == 0f);
+                    card |= g.hud.card_.alpha > 0.99f && g.hud.cardName.text == title.ToUpperInvariant() && g.hud.cardUnder.text != "";
                     var c = g.cam.transform.position;
                     inside |= c.y < v.site.land.Height(c.x, c.z) + 0.3f;
                 }
                 Say(b.Tall > 7.5f && !inside && g.sounds.heard.Contains("Burst") && g.sounds.heard.Contains("Warden"), $"there it is, {b.Tall:0.0} m high; the view is never in the ground");
+                Say(silent && card, "silence before it comes, and then its name, big: " + g.hud.cardUnder.text);
                 Wait(v, 1.6f);
-                Say(!early && g.hud.giant_.alpha > 0.9f && g.hud.giantName.text == title && g.hud.events.Seen < 0.01f, $"then its bar appears: {g.hud.giantName.text}, {g.hud.giantStage.text}");
+                Say(!early && g.hud.card_.alpha <= 0f && g.hud.giant_.alpha > 0.9f && g.hud.giantName.text == title && g.hud.events.Seen < 0.01f, $"then its bar appears: {g.hud.giantName.text}, {g.hud.giantStage.text}");
                 Say((v.player.transform.position - stood).magnitude < 0.5f && v.player.health > 0.99f, "nothing happened to you meanwhile");
                 Wait(v, 2.4f);
-                Say(!b.Scene && x.CanAct && v.cam.follow && g.hud.events.Seen > 0.99f && b.state == Giant.State.Fights, $"then the view is behind you again, and it begins: {g.hud.goalWay.text}");
+                Say(!b.Scene && x.CanAct && v.cam.follow && g.hud.events.Seen > 0.99f && b.dread < 0.5f && Mathf.Abs(g.cam.fieldOfView - 60f) < 16f && b.state == Giant.State.Fights, $"then the view is behind you again, and it begins: {g.hud.goalWay.text}");
                 Wait(v, 1.5f);
                 Say(b.Seen, "all of it is to be seen");
                 float whole = s.knot.health;
                 s.knot.Hit(9f, x.You, Weapon.Lance);
-                Say(s.knot.Shut && s.knot.health == whole, "its heart can't be burnt yet");
+                if (b is ManyHeads) Say(!s.knot.Shut && s.knot.health == whole - 9f && b.Left == 4, $"its main head can be burnt from the beginning, while {b.Left} others hunt");
+                else Say(s.knot.Shut && s.knot.health == whole, "its heart can't be burnt yet");
                 Say(g.sounds.Of("Fight", true).want > 0f, "the music of a fight");
 
                 foreach (var (what, name) in attacks)
@@ -147,18 +160,33 @@ namespace Spork.EditorTools
 
                 // The first stage by hand.
                 void Beat_() { var all = new List<ITarget>(); for (int i = 0; i < 40 && b.Left > 0; i++) { all.Clear(); b.Reach_(all); foreach (var o in all) if (o.There && !(o is Spider.Eyes)) o.Hit(99f, x.You, Weapon.Lance); g.Step(Beat); } }
-                Beat_();
-                Say(b.Left == 0 && b.state == Giant.State.Sinks, "enough of it is burnt. " + g.hud.goalWay.text);
-                Wait(v, 3f);
-                float high = s.knot.Middle.y - v.site.HeightAt(s.knot.Middle.x, s.knot.Middle.z);
-                Say(b.Bare && !s.knot.Shut && high < 5f, $"its heart lies open, {high:0.0} m over the ground");
+                if (b is ManyHeads)
+                {
+                    // However many of the others one burns, it goes on; only the main head counts.
+                    Beat_();
+                    Wait(v, 1f);
+                    Say(b.Left == 0 && b.state == Giant.State.Fights && !s.done, "all the others are burnt, and still it fights. " + g.hud.goalWay.text);
+                    Wait(v, ManyHeads.GrowsBack + 1.5f);
+                    Say(b.Left == ManyHeads.Slots, $"and soon there are {b.Left} of them again");
+                }
+                else
+                {
+                    Beat_();
+                    Say(b.Left == 0 && b.state == Giant.State.Sinks, "enough of it is burnt. " + g.hud.goalWay.text);
+                    Wait(v, 3f);
+                    float high = s.knot.Middle.y - v.site.HeightAt(s.knot.Middle.x, s.knot.Middle.z);
+                    Say(b.Bare && !s.knot.Shut && high < 5f, $"its heart lies open, {high:0.0} m over the ground");
+                }
                 s.knot.Hit(999f, x.You, Weapon.Lance);
                 Say(b.round == 1 && Mathf.Abs(b.Health - 0.5f) < 0.01f && !s.done, $"however hard one hits, a stage takes half ({b.Health:0%} left)");
                 Wait(v, 5f);
                 Say(b.Left == 6 && b.state == Giant.State.Fights, $"second stage: {b.Left} to burn. {g.hud.giantStage.text.Replace("\n", ", ")}");
-                Beat_();
-                Wait(v, MiniBoss.StaysOpen + 5f);
-                Say(b.round == 1 && b.Left == 2 && b.state == Giant.State.Fights, $"left alone it shuts again, with {b.Left} to burn");
+                if (!(b is ManyHeads))
+                {
+                    Beat_();
+                    Wait(v, MiniBoss.StaysOpen + 5f);
+                    Say(b.round == 1 && b.Left == 2 && b.state == Giant.State.Fights, $"left alone it shuts again, with {b.Left} to burn");
+                }
                 float was = b.Health;
                 // (Or one of its green lights helps you up again.)
                 b.gifts.Clear();
@@ -208,7 +236,7 @@ namespace Spork.EditorTools
                     float t = 0f;
                     int fell = 0;
                     for (int i = 0; i < 4 && !s.done && t < 400f; i++) { t += DuelGuard(v, 400f); if (!s.done) { fell++; Wait(v, 3f); } }
-                    Say(s.done && t > 140f && t < 220f, $"on {v.plan.name} ({v.plan.kind}): {t:0} seconds, sinks down {fell} times{(s.done ? "" : $", stuck: {b.state}, {b.Left} left, {b.Spot - s.knot.at}, you {v.player.transform.position - s.knot.at}")}");
+                    Say(s.done && t > 140f && t < 220f, $"on {v.plan.name} ({v.plan.About}, {seed}): {t:0} seconds, sinks down {fell} times{(s.done ? "" : $", stuck: {b.state}, {b.Left} left, {b.Spot - s.knot.at}, you {v.player.transform.position - s.knot.at}")}");
                 }
 
                 // The word to try it out.
@@ -221,22 +249,30 @@ namespace Spork.EditorTools
             Debug.Log($"[Spork] {word} check " + (fails == 0 ? "PASSED" : "FAILED x" + fails));
         }
 
-        /// A burnt head leaves a stump; the head grows back unless the stump is burnt, too.
+        /// Burn a head, and two grow back; never more than six. And after its great bite the main head burns twice as well.
         static void HeadsOwn(Visit v, System.Action<bool, string> say)
         {
             var b = (ManyHeads)v.explore.smother.boss;
+            var knot = v.explore.smother.knot;
             var you = v.explore.You;
-            var h = b.heads.First(o => o.There);
-            h.Hit(99f, you, Weapon.Lance);
-            Wait(v, 0.5f);
-            say(h.does == ManyHeads.Does.Stump && b.Left == 4, "a burnt head leaves a glowing stump. " + v.game.hud.goalWay.text);
-            Wait(v, ManyHeads.GrowsBack + 1f);
-            say(h.There && h.does != ManyHeads.Does.Stump && b.Left == 4 && h.health < ManyHeads.HeadTough, $"left alone, the head grows back (with {h.health:0.0} of {ManyHeads.HeadTough:0.0})");
-            h.Hit(99f, you, Weapon.Lance);
-            Wait(v, 0.3f);
-            h.Hit(99f, you, Weapon.Lance);
-            Wait(v, ManyHeads.GrowsBack + 1f);
-            say(!h.Lives && b.Left == 3, $"with its stump burnt it stays away: {b.Left} left");
+            for (int i = 0; i < 2; i++)
+            {
+                var h = b.heads.First(o => o.There);
+                int was = b.Left;
+                b.gifts.Clear();
+                h.Hit(99f, you, Weapon.Lance);
+                Wait(v, 0.5f);
+                bool stump = h.does == ManyHeads.Does.Stump && !h.There && b.Left == was - 1 && b.gifts.Count == 1;
+                Wait(v, ManyHeads.GrowsBack + 1.5f);
+                say(stump && b.Left == Mathf.Min(ManyHeads.Slots, was + 1), $"a burnt head leaves a green light and a stump, and two grow back: {was} before, now {b.Left}");
+            }
+            b.Do('G', v.player.transform.position);
+            float least = 9f;
+            for (float t = 0f; t < 2.6f; t += Beat) { v.player.health = 1f; v.game.Step(Beat); least = Mathf.Min(least, knot.Middle.y - v.site.HeightAt(knot.Middle.x, knot.Middle.z)); }
+            float before = knot.health;
+            knot.Hit(1f, you, Weapon.Lance);
+            say(b.main == ManyHeads.Main.Lies && Mathf.Abs(before - knot.health - 2f) < 0.01f && least < 4f, $"after its great bite the main head lies there, {least:0.0} m over the ground, and burns twice as well. " + v.game.hud.goalWay.text);
+            Wait(v, ManyHeads.MainLies);
         }
 
         /// Webs make you slow; its eyes make it stumble; its little ones fall at once.
@@ -273,10 +309,42 @@ namespace Spork.EditorTools
             Wait(v, 1f);
         }
 
-        public static void HeadsPictures() => GuardPictures(Smother.ManyHeads, "heads", new[] { (2.3f, "looks"), (3.7f, "teeth"), (4.35f, "first"), (5.9f, "three"), (7.6f, "giant"), (9.3f, "name"), (12f, "begins") },
-            new[] { ('B', 0.95f, 0), ('B', 1.7f, 0), ('S', 2.1f, 1), ('F', 2.2f, 0), ('D', 2.4f, 0), ('D', 5.1f, 0), ('R', 2.2f, 1) });
-        public static void SpiderPictures() => GuardPictures(Smother.Spider, "spider", new[] { (2.3f, "eyes"), (4f, "comes"), (6.1f, "unfolds"), (6.75f, "crashes"), (8.1f, "rears"), (9.2f, "name"), (12f, "begins") },
+        /// The worlds of the three giants: where you come down, and halfway there.
+        public static void LairPictures()
+        {
+            Beasts.tame = true;
+            foreach (int kind in new[] { 1, 2, 0 })
+            {
+                var v = kind > 0 ? Guarded(kind) : Taken(Try(1, 5, 6301), 5, true);
+                var g = v.game;
+                g.hud.lessons.End();
+                var nest = v.explore.smother.knot.at;
+                string word = new[] { "plains", "wastes", "woods" }[kind];
+                void Stand(Vector3 at, float turn, float pitch, float far, string name)
+                {
+                    var to = nest - at;
+                    float yaw = Quaternion.LookRotation(new Vector3(to.x, 0f, to.z)).eulerAngles.y + turn;
+                    PutWalker(g, at.x, at.z, yaw, pitch, far);
+                    Shot(g, $"lair-{word}-{name}");
+                }
+                var foot = v.site.rampFoot;
+                Stand(foot, 0f, 4f, 4f, "1-ramp");
+                Stand(foot, 130f, 4f, 4f, "2-round");
+                Stand(Vector3.Lerp(foot, nest, 0.35f), 0f, -6f, 4f, "3-way");
+                Stand(Vector3.Lerp(foot, nest, 0.35f), 90f, -8f, 4f, "4-side");
+                Stand(nest + (foot - nest).normalized * 32f, 0f, -10f, 4f, "5-near");
+                if (v.explore.smother.trees.Count > 0) { var t = v.explore.smother.trees[0]; var o = (foot - t).normalized * (kind == 2 ? 36f : 15f); nest = t; Stand(t + o, 0f, kind == 2 ? -22f : -8f, 4f, "6-tree"); }
+                Debug.Log($"[Spork] lair {word}: {v.site.land.share:P0} to walk on, {v.explore.smother.trees.Count} trees, nest {(v.explore.smother.knot.at - foot).magnitude:0} m away");
+            }
+            Beasts.tame = false;
+        }
+
+        public static void HeadsPictures() => GuardPictures(Smother.ManyHeads, "heads", Scene_(24, 0.86f),
+            new[] { ('B', 0.95f, 0), ('B', 1.7f, 0), ('S', 2.1f, 1), ('F', 2.2f, 0), ('D', 2.4f, 0), ('D', 5.1f, 0), ('R', 2.2f, 1), ('G', 1.2f, 0), ('G', 2.6f, 0) });
+        public static void SpiderPictures() => GuardPictures(Smother.Spider, "spider", Scene_(24, 0.82f),
             new[] { ('S', 0.8f, 0), ('S', 1.4f, 0), ('W', 2.6f, 1), ('J', 2.2f, 0), ('J', 3.0f, 0), ('C', 1.3f, 0), ('E', 1.75f, 1), ('E', 3.1f, 1) });
+        /// So many pictures of an opening scene, so far apart (seconds).
+        static (float, string)[] Scene_(int many, float apart) => Enumerable.Range(0, many).Select(i => (0.4f + i * apart, "at")).ToArray();
         /// One of them in everything it does.
         static void GuardPictures(int kind, string word, (float, string)[] scene, (char, float, int)[] acts)
         {
@@ -297,7 +365,7 @@ namespace Spork.EditorTools
             b.Wake();
             float at_ = 0f;
             int n = 1;
-            foreach (var (t, name) in scene) { for (; at_ < t; at_ += Beat) g.Step(Beat); Shot(g, $"{word}-scene-{n++}-{name}", t > 8f); }
+            foreach (var (t, name) in scene) { for (; at_ < t; at_ += Beat) g.Step(Beat); Shot(g, $"{word}-scene-{n++:00}-{name}", true); }
             Beasts.tame = false;
             From(20f, "2-stands", true);
             From(13f, "3-near", false, -25f, -12f);

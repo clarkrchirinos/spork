@@ -15,7 +15,7 @@ namespace Spork.SpaceStage
     {
         public const int Slots = 6, Rounds = 3;
         /// How high it stands (meters), how much an arm takes, how long the mouth stays open, from how near it wakes, and how far it fights.
-        public const float High = 15.2f, ArmTough = 9.5f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
+        public const float High = 15.2f, ArmTough = 26f, StaysOpen = 14f, Wakes = 40f, Fights = 46f, Reach = 18f;
         static readonly int[] Many = { 4, 5, 6 };
         static readonly float[] Rest = { 2.7f, 2.1f, 1.75f };
         /// How hard it hits in each stage: the first one teaches, the last one is the last.
@@ -83,8 +83,8 @@ namespace Spork.SpaceStage
         public override string ShutSays => "Its mouth is shut. Burn the <b>bulbs at the ends of its arms</b>.";
         public override void Reach_(List<ITarget> to) { to.AddRange(arms); to.AddRange(sprouts); }
         /// It is awake, and you are where it can get at you.
-        public override bool Near => Scene ? clock > Bursts : On && x.CanAct && Flat(x.Feet - C).magnitude < Fights + 12f;
-        public const float SceneTakes = 10.2f, Bursts = 3.4f, Blooms = 6.4f, Named = 7.6f;
+        public override bool Near => Scene ? Hush == 0 : On && x.CanAct && Flat(x.Feet - C).magnitude < Fights + 12f;
+        public const float SceneTakes = 25.4f, Bursts = 11.2f, Blooms = 18.9f, Named = 23.4f;
         /// Its heart can be burnt.
         public override bool Bare => state == State.Open && open > 0.5f;
         /// The fewer arms it has left, the wilder it gets (0..1).
@@ -167,71 +167,161 @@ namespace Spork.SpaceStage
             skip.Reset();
         }
 
-        Vector3 low, wide;
+        // Alone in the dark; light races in from the horizon; the heart trembles, goes out, and there is nothing; it bursts out; its arms; it bows down to look at you; it blooms; its name.
+        const float Races = 3.2f, Swells = 7.9f, Dark_ = 9.3f, Hidden_ = 9.75f, Tears = 12.75f, Bows = 15.6f, Rears_ = 18.3f;
+        static readonly float[] Arrive = { 4.5f, 5.35f, 6.05f, 6.6f, 7.0f, 7.3f, 7.55f, 7.75f };
+        Vector3 above, face1, front, worm, over, bowed, wide;
+        /// How big the ball is that its heart lies in, and how near it bows down to you (0..1).
+        float ball = 1f, nose, shut;
 
-        /// It rumbles, it bursts out of the ground, its arms shoot up, it blooms and shows its teeth, and then it has a name.
         void Play(float dt)
         {
-            float t = clock, was = t - dt;
-            bool At(float when) => was < when && t >= when;
-            if (was <= 0f) (low, wide) = (From(25f, 5.5f, 14f), From(30f, 2.4f, -10f));
-            float shake = 0f;
-            if (t < Bursts)
+            float t = clock, was = t - dt, shake = 0f;
+            if (was <= 0f)
             {
-                // It rumbles, more and more.
-                float k = t / Bursts;
-                shake = 0.1f + 0.75f * k * k;
-                if (At(0.05f) || At(1.3f) || At(2.2f) || At(2.8f)) x.game.sounds.Once("Drum", 0.35f + 0.6f * k);
-                if (Mathf.Repeat(t, 0.13f) < dt) { var p = C + Way(R(0f, 6.283f)) * R(2f, 4f + 6f * k); p.y = x.site.HeightAt(p.x, p.z); x.look.puffs.Burst(p, 0.7f, 5, 2f + 4f * k, 0.9f, 1.1f, Earth(0.5f)); }
-                // Red cracks run out from it.
-                for (int i = 0; i < 9; i++)
-                {
-                    float len = 2f + 13f * k * (0.7f + 0.3f * Mathf.Sin(i * 5f));
-                    x.glow.Lying(x.site, q => { float r = 3f + len * q, a = i * 0.698f + (0.16f * Mathf.Sin(r * 1.9f + i * 2f) + 0.1f * Mathf.Sin(r * 4.3f + i)); return C + Way(a) * r; }, 26, 0.55f, Rose * (0.4f + 0.9f * k), true);
-                }
-                x.glow.Haze(C + Vector3.up * 3f, 9f + 7f * k, Rose * (0.5f * k * (0.6f + 0.4f * Mathf.Sin(t * (6f + 9f * k)))));
-                if (t > 1.4f && Mathf.Repeat(t, 0.24f) < dt) Rises(C + Way(R(0f, 6.283f)) * R(5.5f, 10f), 0.7f, true);
-                Look(Vector3.Lerp(low, C + (low - C) * 0.85f, k), C + Vector3.up * 2.2f, 2.6f, dt);
+                (above, face1, front, worm, bowed, wide) = (From(36f, 27f, 24f), Beside(3.4f, 0.9f, 0.9f), From(23f, 2.4f, 14f), From(20f, 1.6f, 26f), From(24f, 2.6f, -16f), From(31f, 2.2f, -10f));
+                over = Beside(-5.5f, 1.7f, 1.5f);
             }
-            else
+            var you = x.Feet;
+            Faces(C, 2f, dt);
+            dark = t < Swells ? 0.6f : t < Bursts ? 0.85f : t < Blooms ? 0.6f : 0.45f;
+            Ash(dt, t < Races || t > Hidden_ && t < Bursts ? you : Vector3.Lerp(view, viewTo, 0.3f), 1f);
+            if (t < Races)
             {
-                if (At(Bursts))
+                // You, alone. Little stones begin to jump at your feet.
+                if (was <= 0f) Cut(face1, you + Vector3.up * 1.2f, 42f);
+                float k = t / Races;
+                lens = Mathf.Lerp(42f, 58f, k);
+                Look(Vector3.Lerp(face1, you + (face1 - you) * 0.66f, k), you + Vector3.up * 1.15f, 6f, dt);
+                foreach (float when in new[] { 0.9f, 1.8f, 2.5f }) if (At(when, dt)) { x.game.sounds.Once("Drum", 0.3f + 0.12f * when); shake = 0.5f; for (int i = 0; i < 9; i++) x.look.puffs.Burst(OnGround(you + Way(R(0f, 6.283f)) * R(0.6f, 3f)), 0.15f, 2, 1.8f, 0.6f, 0.3f, Earth(0.5f)); }
+                shake = Mathf.Max(shake, 0.05f + 0.25f * k);
+            }
+            else if (t < Swells)
+            {
+                // From above: light races in from the horizon, beat by beat, faster and faster.
+                if (At(Races, dt)) Cut(above, C, 62f);
+                float k = (t - Races) / (Swells - Races);
+                Look(Vector3.Lerp(above, C + (above - C) * 0.62f, k), C, 5f, dt);
+                shake = 0.1f + 0.35f * k;
+                for (int n = 0; n < Arrive.Length; n++)
+                {
+                    float takes = Mathf.Lerp(1.25f, 0.6f, n / 7f), run = (t - Arrive[n] + takes) / takes;
+                    if (run > 0f && run < 1f) for (int i = 0; i < 6; i++) Runs(i * 1.0472f + n * 0.45f, run * run, 75f, 1.7f, 2.2f);
+                    if (At(Arrive[n], dt)) { x.game.sounds.Once("Drum", 0.4f + 0.08f * n, 0.02f); swelled = 1f; x.look.puffs.Burst(C + Vector3.up, 5f, 14, 5f, 1.1f, 1f, Earth(0.5f)); }
+                }
+            }
+            else if (t < Hidden_)
+            {
+                // Its heart trembles, swells, and goes out.
+                if (At(Swells, dt)) { Cut(front, C + Vector3.up * 3.5f, 54f); x.game.sounds.Once("Felt", 1f, 0f); }
+                float k = Mathf.Clamp01((t - Swells) / (Dark_ - Swells));
+                swelled = Mathf.Max(swelled, 0.6f * k + 0.5f * k * Mathf.Sin(t * 60f));
+                shake = 0.3f + 0.9f * k * k;
+                lens = Mathf.Lerp(58f, 40f, k);
+                Look(front, C + Vector3.up * 3.5f, 5f, dt);
+                x.glow.Pillar(C, 60f * k, 2.5f + 2f * k, Rose * (0.9f * k * (t < Dark_ ? 1f : 0f)));
+                if (At(Dark_, dt)) x.look.puffs.Burst(C + Vector3.up * 0.5f, 4f, 40, 5f, 1.6f, 1.5f, Earth(0.6f));
+            }
+            else if (t < Bursts)
+            {
+                // Nothing. Only you, and the place where it was.
+                if (At(Hidden_, dt)) Cut(over, C + Vector3.up * 2f, 50f);
+                Look(Vector3.Lerp(over, you + (over - you) * 0.8f, (t - Hidden_) / (Bursts - Hidden_)) , C + Vector3.up * 2f, 4f, dt);
+            }
+            else if (t < Tears)
+            {
+                // It bursts out, and shoots up past the view.
+                if (At(Bursts, dt))
                 {
                     x.game.sounds.Once("Burst");
                     x.game.sounds.Once("Drum");
-                    for (int i = 0; i < 3; i++) x.look.puffs.Burst(C + Vector3.up * (1f + 3f * i), 4f + i, 50, 13f - 2f * i, 2.4f, 2.2f, i == 1 ? Smoke : Earth(0.6f));
+                    x.game.sounds.Once("Cannon");
+                    for (int i = 0; i < 3; i++) x.look.puffs.Burst(C + Vector3.up * (1f + 3f * i), 4f + i, 50, 15f - 2f * i, 2.6f, 2.4f, i == 1 ? Smoke : Earth(0.6f));
                     x.sparks.Glint(C + Vector3.up * 4f, 9f, Rose);
                     for (int i = 0; i < 12; i++) Rises(C + Way(i * 0.5236f) * 6.5f, 0.85f, true);
-                    (view, viewTo) = (wide, C + Vector3.up * 3f);
+                    Cut(worm, C + Vector3.up * 1f, 74f);
+                    Strike(-9f);
                 }
                 float s = t - Bursts;
-                grown = Mathf.Clamp01(s / 1.5f);
-                shake = 1.3f * Mathf.Exp(-1.4f * s);
-                x.glow.Haze(C + Vector3.up * 5f, 24f, new Color(1f, 0.4f, 0.38f) * (2.6f * Mathf.Exp(-2.2f * s)));
-                // Its arms shoot up one after the other.
-                for (int i = 0; i < Many[0]; i++) if (At(Bursts + 1.2f + i * 0.4f)) { Grow(i + 1); x.game.sounds.Once("Felt", 0.8f, 0f); }
-                bloom = Mathf.Clamp01((t - Blooms) / 0.8f);
-                if (At(Blooms + 0.45f)) { roar = 1.7f; x.game.sounds.Once("Warden"); }
-                if (roar > 0f) shake = Mathf.Max(shake, 0.55f * roar);
-                float back = Mathf.Clamp01((t - 8.9f) / 1.3f);
-                if (back <= 0f) Look(Vector3.Lerp(wide, C + (wide - C) * 0.86f, Mathf.SmoothStep(0f, 1f, (t - Blooms) / 2.5f)), Vector3.Lerp(C + Vector3.up * 3f, end - Vector3.up * 1.5f, grown), 4f, dt);
-                else
-                {
-                    // And back behind you.
-                    var cam = x.visit.cam;
-                    (cam.yaw, cam.pitch) = (Quaternion.LookRotation(Flat(C - x.Feet)).eulerAngles.y, -8f);
-                    Look(cam.Wanted(), cam.Focus, 1f + 9f * back, dt);
-                }
+                shake = 1.7f * Mathf.Exp(-1.3f * s);
+                Look(worm, Vector3.Lerp(C + Vector3.up, end, Mathf.Clamp01(s * 1.5f)), 7f, dt);
             }
-            var eye = x.game.cam.transform;
-            eye.SetPositionAndRotation(view, Quaternion.LookRotation(viewTo - view) * Quaternion.Euler(Mathf.Sin(all_ * 53f) * shake, Mathf.Sin(all_ * 41f + 1f) * shake * 0.8f, Mathf.Sin(all_ * 37f) * shake * 0.5f));
+            else if (t < Bows)
+            {
+                // Seen over your shoulder: how small you are. One arm with each stroke of lightning.
+                if (At(Tears, dt)) Cut(over, C + Vector3.up * 7.5f, 44f);
+                for (int i = 0; i < Many[0]; i++)
+                    if (At(Tears + 0.3f + i * 0.55f, dt)) { Grow(i + 1); Strike(new[] { -22f, 20f, -34f, 30f }[i % 4]); x.game.sounds.Once("Drum", 0.8f, 0f); x.game.sounds.Once("Felt", 0.8f, 0f); jolt = 1f; }
+                Look(Vector3.Lerp(over, you + (over - you) * 1.25f, (t - Tears) / (Bows - Tears)), C + Vector3.up * 7.5f, 5f, dt);
+            }
+            else if (t < Blooms)
+            {
+                // The shut flower bends down, quite near, and looks.
+                if (At(Bows, dt)) Cut(bowed, end - Vector3.up, 56f);
+                lens = Mathf.Lerp(lens, t < Rears_ ? 40f : 62f, 1f - Mathf.Exp(-1.6f * dt));
+                shut = 0.42f * Soft(t, 17f, 17.5f) * (1f - Soft(t, Rears_, Rears_ + 0.3f));
+                if (At(17f, dt)) x.game.sounds.Once("Felt", 0.7f, 0f);
+                Look(bowed, end, 5f, dt);
+                shake = 0.05f;
+            }
+            else if (t < Named)
+            {
+                if (At(Blooms, dt)) { Cut(wide, C + Vector3.up * 8.5f, 58f); jolt = 0.8f; }
+                float s = t - Blooms - 0.35f;
+                if (At(Blooms + 0.35f, dt)) { roar = 1.9f; x.game.sounds.Once("Warden"); x.game.sounds.Once("Burst", 0.8f); x.sparks.Glint(end, 9f, Rose); x.look.puffs.Burst(C + Vector3.up, 7f, 60, 14f, 2.2f, 2f, Earth(0.55f)); }
+                foreach (float when in new[] { 0.35f, 0.7f, 1.15f, 2.2f }) if (At(Blooms + when, dt)) Strike((when * 73f) % 60f - 30f);
+                for (int i = 0; i < 3; i++) Shock(s * 26f - i * 7f, 55f);
+                shake = roar > 0f ? 0.65f * roar : 0.04f;
+                if (At(CardAt, dt)) { x.game.sounds.Once("Drum"); jolt = 0.7f; }
+                Look(C + Quaternion.Euler(0f, 5f * Mathf.Max(0f, s), 0f) * (wide - C) * (1f + 0.1f * Mathf.Clamp01(s)), C + Vector3.up * 7.6f, 3f, dt);
+            }
+            else
+            {
+                // And back behind you.
+                float back = Mathf.Clamp01((t - Named) / 1.6f);
+                var cam = x.visit.cam;
+                (cam.yaw, cam.pitch) = (Quaternion.LookRotation(Flat(C - x.Feet)).eulerAngles.y, -8f);
+                Look(cam.Wanted(), cam.Focus, 1f + 9f * back, dt);
+                lens = Mathf.Lerp(lens, 60f, back);
+                dark = 0.2f;
+            }
+            jolt = Mathf.Max(0f, jolt - dt * 2.2f);
+            swelled = Mathf.Max(0f, swelled - dt * 3f);
+            ball = t < Dark_ ? 1f + 0.3f * swelled : t < Bursts ? Mathf.Lerp(1f, 0.02f, (t - Dark_) / 0.25f) : Mathf.Clamp01((t - Bursts) * 6f);
+            if (t < Dark_) x.glow.Haze(C + Vector3.up * 3f + Flat(C - view).normalized * 6f, 16f + 9f * swelled, Rose * (0.4f + 0.7f * swelled));
+            if (t >= Bursts)
+            {
+                float s = t - Bursts;
+                grown = Mathf.Clamp01(s / 1.5f);
+                nose = Soft(t, Bows - 0.5f, Bows + 1.1f) * (1f - Soft(t, Rears_, Rears_ + 0.6f));
+                bloom = Mathf.Clamp01((t - Blooms) / 0.7f);
+                x.glow.Haze(C + Vector3.up * 5f, 24f, new Color(1f, 0.4f, 0.38f) * (1.7f * Mathf.Exp(-2.2f * s)));
+            }
+            Eye(Mathf.Max(shake, jolt));
             if (t >= SceneTakes) EndScene();
+        }
+        float jolt, swelled;
+        protected override float CardAt => Blooms + 1.5f;
+        protected override float LoudAt => Bursts;
+        protected override (float from, float till) Still => (Dark_, Bursts);
+        public override string Under => "It has swallowed world after world. Yours is next.";
+        protected override string[] Omens => new[] { "The ground is breathing.", "The daylight goes out.", "<b>It knows that you are here.</b>" };
+
+        /// With every thump red light runs through the ground, from you to its heart.
+        float ran = 9f;
+        public override void Thump(float much, Vector3 you) { base.Thump(much, you); ran = 0f; }
+        protected override void Stalks(float dt, Vector3 you)
+        {
+            ran += dt;
+            float far = Flat(you - C).magnitude, k = ran / 0.9f;
+            if (k < 1f) for (int i = -2; i <= 2; i++) Runs(Angle(you) + i * 0.13f, k, far + 5f, 1.1f * (1f - 0.3f * Mathf.Abs(i)));
+            x.glow.Haze(C + Vector3.up * 5f, 12f + 10f * near, Rose * (0.5f * near * Mathf.Exp(-3f * Mathf.Max(0f, ran - 0.7f)) * (ran > 0.7f ? 1f : 0f)));
         }
         /// (Also when you skip the rest of it.)
         void EndScene()
         {
             Scene = false;
-            (grown, bloom, roar) = (1f, 1f, 0f);
+            (grown, bloom, roar, ball, nose, shut, lens) = (1f, 1f, 0f, 1f, 0f, 0f, 60f);
             Grow(Many[0]);
             foreach (var a in arms) if (a.does == Does.Grows) a.clock = 9f;
             foreach (var t in thorns) t.age = 99f;
@@ -278,8 +368,25 @@ namespace Spork.SpaceStage
             breath = 0f;
             float far = Mathf.Clamp(Flat(x.Feet - C).magnitude - 9f, 5f, 8f);
             face = Angle(x.Feet);
-            lowTo = C + Way(face) * far;
-            lowTo.y = x.site.land.Height(lowTo.x, lowTo.z) + 4.3f;
+            // (Where you can see it from where you stand: no rock and no hill in between.)
+            var eye = x.Feet + Vector3.up * 1.2f;
+            bool seen = false;
+            foreach (float up in new[] { 4.3f, 5.8f, 7.5f })
+            {
+                foreach (float turn in new[] { 0f, 0.25f, -0.25f, 0.5f, -0.5f, 0.8f, -0.8f })
+                {
+                    var p = C + Way(face + turn) * far;
+                    p.y = x.site.land.Height(p.x, p.z) + up;
+                    if (up == 4.3f && turn == 0f) lowTo = p;
+                    seen = true;
+                    float long_ = (p - eye).magnitude;
+                    for (float t = 0.6f; t < long_ - 1.5f && seen; t += 0.4f) seen = !x.site.Blocked(Vector3.Lerp(eye, p, t / long_), 0.15f);
+                    if (!seen) continue;
+                    lowTo = p;
+                    break;
+                }
+                if (seen) break;
+            }
             x.game.hud.events.Add("It has no arms left. <b>It sinks down, and its mouth opens!</b>", 7f);
         }
 
@@ -349,7 +456,14 @@ namespace Spork.SpaceStage
             clock += dt;
             var you = x.Feet;
             float far = Flat(you - C).magnitude;
-            if (state == State.Sleeps) { if (out_ && x.faint <= 0f && !Beasts.tame && all.Left == 0 && !all.Closed && far < Wakes) Wake(); else return; }
+            Dim(dt);
+            if (state == State.Sleeps)
+            {
+                bool walks = out_ && x.faint <= 0f && !Beasts.tame && all.Left == 0 && !all.Closed;
+                if (walks && far < Wakes) Wake();
+                else { Stalk(dt, you, far, Wakes, walks); return; }
+            }
+            StepBolts(dt);
             if (Scene)
             {
                 x.visit.LetGo();
@@ -802,6 +916,15 @@ namespace Spork.SpaceStage
                     to = Vector3.Lerp(C + Vector3.up * Mathf.Lerp(0.5f, High - 3.2f, k), to, bow);
                     way = Vector3.Slerp(Vector3.up, way, bow);
                     (back, lean, quick) = (Mathf.Lerp(0.5f, 6f, k), 2.6f * bow, 9f);
+                    // (It bows down to whoever looks.)
+                    if (nose > 0f)
+                    {
+                        var near_ = C + Flat(bowed - C).normalized * 13f + Vector3.up * 5.2f;
+                        to = Vector3.Lerp(to, near_ + right * sway * 0.5f, nose);
+                        way = Vector3.Slerp(way, (bowed - end).normalized, nose);
+                        (back, lean, quick) = (Mathf.Lerp(back, 11f, nose), Mathf.Lerp(lean, 0f, nose), 3.4f);
+                    }
+                    wants = shut;
                     break;
                 }
                 case State.Sinks:
@@ -853,7 +976,7 @@ namespace Spork.SpaceStage
             if (knot.hit > 0f && state != State.Dies) x.glow.Orb(heart, 3f, new Color(1f, 0.5f, 0.3f) * 0.6f * knot.hit);
             // What is left of the ball it was, is the heap it grows out of.
             if (knot.t == null) return;
-            float g = state == State.Rises ? Mathf.Clamp01(grown * 3f) : 1f, swell = state == State.Rises && clock < Bursts ? 1f + 0.05f * clock * (1f + 0.5f * Mathf.Sin(all_ * (8f + 6f * clock))) : 1f, s = knot.size * (state == State.Dies ? thin : 1f) * swell;
+            float g = state == State.Rises ? Mathf.Clamp01(grown * 3f) : 1f, swell = state == State.Rises ? ball : 1f, s = knot.size * (state == State.Dies ? thin : 1f) * swell;
             knot.t.position = C;
             knot.t.localScale = new Vector3(s * Mathf.Lerp(1f, 0.8f, g), s * Mathf.Lerp(1f, 0.36f, g), s * Mathf.Lerp(1f, 0.8f, g));
         }

@@ -199,6 +199,8 @@ namespace Spork.SpaceStage
             bool can = x.CanAct;
             if (can && pressed && !drawn) { Take(Has(now) ? now : Weapon.Lance); pressed = false; rest = 0.3f; }
             if (drawn) Aim();
+            // (Nobody puts it away while a giant comes out of the ground.)
+            if (x.Watching) quiet = 0f;
             if (drawn && quiet > PutAway) drawn = false;
             beam = false;
             bool fires = can && drawn && (held || pressed) && rest <= 0f;

@@ -15,7 +15,14 @@ namespace Spork.EditorTools
         {
             var p = v.player;
             var at = p.transform.position;
-            var to = v.site.Move(at, at + way.normalized * p.MaxSpeed * pace * Beat, 0.4f, false);
+            float step = p.MaxSpeed * pace * Beat;
+            var to = at;
+            // (Round a rock, as anybody would, and not against it.)
+            foreach (float turn in new[] { 0f, 40f, -40f, 80f, -80f, 120f, -120f })
+            {
+                to = v.site.Move(at, at + Quaternion.Euler(0f, turn, 0f) * way.normalized * step, 0.4f, false);
+                if (new Vector2(to.x - at.x, to.z - at.z).magnitude > step * 0.5f) break;
+            }
             if (p.grounded) PutFeet(v, to); else p.transform.position = new Vector3(to.x, at.y, to.z);
         }
         /// A pretend player fights the giant: burns arms and heart with the lance, and gets out of the way of what it is shown. Until it is out, or you sink down. So many seconds.
@@ -82,11 +89,16 @@ namespace Spork.EditorTools
                 foreach (var r in s.roots) r.guards = 0;
                 foreach (var w in s.wardens) w.Fall();
                 b.still = true;
+                PutFeet(v, At(60f));
+                Wait(v, 7f);
+                Say(b.state == SmotherBoss.State.Sleeps && b.dread > 0.2f && v.sky.dread > 0.2f && b.thumped > 1 && v.player.health > 0.99f, $"on your way to it the day goes dark ({b.dread:0%}), and the ground thumps ({b.thumped} times)");
+                PutFeet(v, At(20f));
                 Wait(v, 0.2f);
                 Say(b.state == SmotherBoss.State.Rises && b.Scene && !x.CanAct, "its roots are burnt and you are near: it rumbles, and you can only watch");
                 var stood = v.player.transform.position;
-                bool early = false;
-                for (float t = 0.2f; t < SmotherBoss.Named - 0.2f; t += Beat) { v.player.move = Vector2.up; g.Step(Beat); early |= g.hud.giant_.alpha > 0f; }
+                bool early = false, silent = false, card = false, inside = false;
+                for (float t = 0.2f; t < SmotherBoss.Named - 0.2f; t += Beat) { v.player.move = Vector2.up; g.Step(Beat); early |= g.hud.giant_.alpha > 0f; silent |= b.Hush == 2 && g.sounds.all.All(o => o.want == 0f); card |= g.hud.card_.alpha > 0.99f && g.hud.cardName.text == "THE SMOTHER"; var c = g.cam.transform.position; inside |= c.y < v.site.land.Height(c.x, c.z) + 0.3f; }
+                Say(silent && card && !inside, "silence before it comes, and then its name, big: " + g.hud.cardUnder.text + " The view is never in the ground");
                 Say(b.Left == 4 && b.Tall > 13f && g.sounds.heard.Contains("Burst") && g.sounds.heard.Contains("Warden"), $"it has burst out of the ground, {b.Tall:0.0} m high, with {b.Left} arms, and roars");
                 Say(b.Seen, "its trunk, its mouth and all its petals are to be seen");
                 Wait(v, 1.6f);
@@ -321,7 +333,7 @@ namespace Spork.EditorTools
             Wait(v, 0.3f);
             b.Wake();
             float at = 0f;
-            foreach (var (t, name) in new[] { (2.9f, "scene-1-rumbles"), (3.75f, "scene-2-bursts"), (5.6f, "scene-3-arms"), (7.35f, "scene-4-roars"), (8.8f, "scene-5-name"), (12.5f, "scene-6-begins") }) { for (; at < t; at += Beat) g.Step(Beat); Shot(g, "boss-" + name, t > 7f); }
+            foreach (var (t, name) in Enumerable.Range(0, 24).Select(i => (0.6f + i * 1.06f, $"scene-{i:00}"))) { for (; at < t; at += Beat) g.Step(Beat); Shot(g, "boss-" + name, true); }
             From(24f, "boss-2-stands", true);
             From(17f, "boss-3-near", false, -25f);
             // (As one sees it while one plays: from where one stands.)

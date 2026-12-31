@@ -71,6 +71,9 @@ namespace Spork.SpaceStage
         /// It covers so much of the land that nobody lives there as before.
         public static bool Empty(PlanetPlan p) => p.felt >= (int)(p.Yours ? Smother.Grown.Blanket : Smother.Grown.Thicket) || p.felt > 0 && p.worship;
 
+        /// How far the black felt reaches: on the worlds of its giants one still sees what they are like.
+        float Covers => plan.lair == Lair.Plains ? 105f : plan.lair == Lair.Wastes ? 46f : Reaches[size];
+
         // ---------- Getting ready ----------
 
         /// (While the ship still dives.) Null: this world is free.
@@ -83,7 +86,7 @@ namespace Spork.SpaceStage
             (g.x, g.game, g.plan, g.size, g.heart, g.worship) = (x, x.game, p, Mathf.Clamp(p.felt, 1, Smother.Sizes), p.core, p.worship);
             g.guard = p.guard;
             g.dice = new System.Random(p.Key * 61 + 19);
-            g.reach = Reaches[g.size];
+            g.reach = g.Covers;
             g.moves = g.Own(SmotherShapes.Look(2));
             g.stands = g.Own(SmotherShapes.Look(3));
             g.Lay();
@@ -99,7 +102,14 @@ namespace Spork.SpaceStage
             var at = (guard > 0 ? Arena() : round != null ? Explore.Spot(s, dice, 34f, 56f, wide, round) : Explore.Spot(s, dice, size == 1 ? 27f : heart ? 85f : guard > 0 ? 65f : 52f, size == 1 ? 44f : heart ? 130f : guard > 0 ? 120f : 92f, wide)) ?? Explore.Spot(s, dice, 30f, 150f, 1.5f) ?? Explore.Spot(s, dice, 22f, 230f, 0.4f)
                 ?? new Vector3(0f, s.land.Height(0f, -34f), -34f);
             float big = heart ? HeartBig : guard > 0 ? GuardBig : Big[size];
-            knot = Stand(at, false, big, heart ? HeartTough : guard > 0 ? GuardTough : Tough[size]);
+            knot = Stand(at, false, big, heart ? HeartTough : guard == Smother.ManyHeads ? ManyHeads.Tough : guard > 0 ? GuardTough : Tough[size]);
+            if (guard == Smother.Spider)
+            {
+                var foot = at + Flat(at).normalized * 17f;
+                foot.y = s.land.Height(foot.x, foot.z);
+                trees.Add(foot);
+                s.land.Add(new Landforms.Rock { at = new Vector2(foot.x, foot.z), radius = 3.3f, top = foot.y + 50f, foot = foot.y - 2f });
+            }
             // (A guard needs no roots, and wants no wardens.)
             int many = guard > 0 ? 0 : Roots[size], burnt = Mathf.FloorToInt(game.smother.Of(plan)?.burnt ?? 0f);
             for (int i = 0; i < many; i++)
@@ -131,6 +141,8 @@ namespace Spork.SpaceStage
                 waiting.Enqueue(() => { if (w.Corners > 0) Piece("vines", w, moves); });
             }
             if (size >= (int)Smother.Grown.Thicket) waiting.Enqueue(Up);
+            if (heart) for (int i = 0; i < 11; i++) { int n = i; if (TreeAt(n) is Vector3 tree) waiting.Enqueue(() => { var w = new Works(); SmotherShapes.VineTree(w, tree, 9f + 6f * Mathf.Repeat(n * 0.618f, 1f), new System.Random(plan.Key * 31 + n)); Piece("vine tree", w, stands); }); }
+            if (guard == Smother.Spider) waiting.Enqueue(Mother);
             if (worship && game.peoples.Of(plan) is People p)
             {
                 var kind = BeastKinds.Smombie(p);
@@ -138,8 +150,62 @@ namespace Spork.SpaceStage
             }
         }
 
+        /// A place for one of the few vine trees on the plains: far from one another, and never where you fight.
+        Vector3? TreeAt(int number)
+        {
+            for (int t = 0; t < 14; t++)
+            {
+                if (!(Explore.Spot(x.site, dice, 32f, Landforms.Walk - 5f, 2f) is Vector3 p)) continue;
+                float off = Flat(p - knot.at).magnitude;
+                if (off < 34f || number < 5 && off > 95f || trees.Exists(o => Flat(o - p).magnitude < 30f) || roots.Exists(r => Flat(r.at - p).magnitude < 9f)) continue;
+                trees.Add(p);
+                x.site.land.Add(new Landforms.Rock { at = new Vector2(p.x, p.z), radius = 0.95f, top = p.y + 9f, foot = p.y - 1f });
+                return p;
+            }
+            return null;
+        }
+        public readonly List<Vector3> trees = new List<Vector3>();
+
+        /// The oldest of the black trees, right behind the nest: one of its boughs reaches out over it, and there Dreadsilk sits.
+        public const float BoughHigh = 30f;
+        void Mother()
+        {
+            var foot = trees[0];
+            var w = new Works();
+            var d = Flat(knot.at - foot);
+            float off = d.magnitude;
+            d /= off;
+            var side = Vector3.Cross(Vector3.up, d);
+            float nest = knot.at.y;
+            SmotherShapes.Rope(w, t => foot + Vector3.up * (56f * t - 1.5f) + side * (2.2f * Mathf.Sin(t * 4f)) - d * (2.5f * Mathf.Sin(t * 3f)), t => 3.1f * Mathf.Lerp(1f, 0.2f, t) * (1f + 0.8f * Mathf.Exp(-t * 24f)) * (1f + 0.07f * Mathf.Sin(t * 60f)), 40, 14);
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * 0.698f + 0.2f;
+                var o = d * Mathf.Cos(a) + side * Mathf.Sin(a);
+                SmotherShapes.Rope(w, t => { var p = foot + (o + 0.35f * Mathf.Sin(t * 4f + i) * Vector3.Cross(Vector3.up, o)) * (1.8f + 7.5f * t); p.y = x.site.land.Height(p.x, p.z) + 2.6f * (1f - t) * (1f - t) - 0.4f * t; return p; }, t => Mathf.Lerp(1.25f, 0.16f, t), 12, 8);
+            }
+            void Bough(Vector3 way, float from, float len, float up, float thick, bool great)
+            {
+                var root = foot + Vector3.up * from;
+                Vector3 On(float t) => root + way * (len * t) + Vector3.up * (up * Mathf.Sin(Mathf.Min(1f, t * 1.25f) * 1.571f) - 0.1f * len * t * t) + Vector3.Cross(Vector3.up, way) * (0.06f * len * Mathf.Sin(t * 5f));
+                SmotherShapes.Rope(w, On, t => thick * (1f - 0.84f * t) * (1f + 0.08f * Mathf.Sin(t * 47f)), 26, 9);
+                for (int i = 0; i < (great ? 9 : 5); i++)
+                {
+                    float at = 0.3f + 0.68f * i / (great ? 9f : 5f), s = i % 2 == 0 ? 1f : -1f, long_ = len * (great ? 0.3f : 0.4f) * (1.25f - at);
+                    var b = On(at);
+                    var o = (way * 0.6f + Vector3.Cross(Vector3.up, way) * s).normalized;
+                    Vector3 Twig(float t) => b + o * (long_ * t) + Vector3.up * (long_ * (0.3f * Mathf.Sin(t * 2.6f) - 0.3f * t * t));
+                    SmotherShapes.Rope(w, Twig, t => thick * 0.3f * (1f - 0.88f * t), 9, 5);
+                    for (int k = 0; k < 2; k++) { var m = Twig(0.55f + 0.4f * k); float big = long_ * R(0.2f, 0.32f); SmotherShapes.Lump(w, m, new Vector3(big, big * 0.22f, big * 0.8f)); }
+                }
+            }
+            Bough(d, 24f, off * 1.75f, BoughHigh - 24f + nest - foot.y + 0.4f, 1.5f, true);
+            for (int i = 0; i < 9; i++) { float a = 0.75f + i * 0.62f; Bough((d * Mathf.Cos(a) + side * Mathf.Sin(a)).normalized, 27f + i * 3f, R(13f, 20f) * (1.1f - i * 0.05f), R(2f, 6f), 1.05f - i * 0.05f, false); }
+            Piece("mother tree", w, stands);
+        }
+
         /// Where a guard has its nest: the flattest and emptiest place of many.
-        const float ArenaWide = 24f;
+        const float ArenaWide = 24f, GuardArena = 34f;
         Vector3? Arena()
         {
             var l = x.site.land;
@@ -161,7 +227,7 @@ namespace Spork.SpaceStage
             return best;
         }
         /// Nothing high grows there, so that one sees it and what it does.
-        bool Clear(Vector3 p) => guard == 0 || Flat(p - knot.at).magnitude > ArenaWide;
+        bool Clear(Vector3 p) => guard == 0 && !heart || Flat(p - knot.at).magnitude > (guard > 0 ? GuardArena : ArenaWide);
 
         Part Stand(Vector3 at, bool root, float big, float tough)
         {
@@ -185,7 +251,7 @@ namespace Spork.SpaceStage
         {
             var w = new Works();
             var l = x.site.land;
-            float far = Mathf.Min(Reaches[size] * 0.85f, 150f);
+            float far = Mathf.Min(Covers * 0.85f, 150f);
             for (int i = 0, tries = 0; i < many && tries < many * 14; tries++)
             {
                 float a = R(0f, 6.283f), r = knot.r * 1.4f + 0.6f + (far - knot.r) * Mathf.Pow(R(0f, 1f), 0.75f);
@@ -202,7 +268,7 @@ namespace Spork.SpaceStage
         void Grow(Works w, int sort)
         {
             var l = x.site.land;
-            float far = Mathf.Min(Reaches[size] * 0.8f, 120f), big = size == 1 ? 0.45f : R(0.85f, 1.25f);
+            float far = Mathf.Min(Covers * 0.8f, 120f), big = size == 1 ? 0.45f : R(0.85f, 1.25f);
             bool Free(Vector3 p) => Flat(p).magnitude > 24f && Flat(p).magnitude < Landforms.Walk + 15f && l.Depth(p.x, p.z) < -0.02f && !l.InTown(p.x, p.z, -8f);
             Vector3 On(float px, float pz, float up) => new Vector3(px, l.Height(px, pz) + up, pz);
             for (int tries = 0; tries < 16; tries++)
@@ -212,7 +278,7 @@ namespace Spork.SpaceStage
                 if (!Free(p)) continue;
                 float turn = R(0f, 6.283f);
                 var on = new List<Vector3>();
-                if (!Clear(p) && sort % 4 != 0) continue;
+                if (!Clear(p) && (sort % 4 != 0 || guard > 0)) continue;
                 switch (size == 1 ? 0 : sort % 4)
                 {
                     case 1:
@@ -291,7 +357,7 @@ namespace Spork.SpaceStage
                 var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
                 var foot = knot.at + Vector3.up * knot.high * 0.45f;
                 // (Behind the nest of a guard, or it would stand in the middle of the fight.)
-                if (guard > 0) { foot += Flat(knot.at).normalized * 27f; foot.y = x.site.land.Height(foot.x, foot.z) - 1f; }
+                if (guard > 0) { foot += Flat(knot.at).normalized * 34f; foot.y = x.site.land.Height(foot.x, foot.z) - 1f; }
                 SmotherShapes.Strand(w, t => foot + Vector3.up * (620f * t * t + 90f * t) + d * (260f * t + 30f * Mathf.Sin(t * 5f)), t => thick * Mathf.Lerp(1f, 1.7f, t) * (1f + 0.8f * Mathf.Exp(-t * 60f)), 5, 3.5f, 60, 8, plan.Key % 11 + i);
             }
             sky = Piece("great strand", w, Own(SmotherShapes.Look(3, 1.6f)));
@@ -367,7 +433,7 @@ namespace Spork.SpaceStage
                 game.hud.events.Add(boss != null && boss.On ? boss.ShutSays : Closed ? "Nothing burns here as long as strands feed it." : $"The {(heart ? "heart" : "knot")} doesn't burn yet. Burn its roots first.", 6f);
                 return;
             }
-            p.health -= power;
+            p.health -= power * (boss != null && !p.root ? boss.Burns : 1f);
             p.hit = 1f;
             if (boss != null && !p.root) { p.health = Mathf.Max(p.health, boss.Floor); if (p.health > 0f) { boss.Burnt(); return; } }
             if (p.health <= 0f) { if (p.root) Burnt(p); else Won(); return; }
@@ -378,8 +444,10 @@ namespace Spork.SpaceStage
             var h = game.smother.Of(plan);
             if (h != null) h.burnt += 1f;
             game.sounds.Once("Felt");
+            // (Something under the heart feels it.)
+            if (heart && boss != null) boss.Thump(1f - 0.2f * Left, x.Feet);
             x.look.puffs.Burst(p.at + Vector3.up, 1.6f, 34, 4f, 1.3f, 1.2f, new Color(0.12f, 0.12f, 0.14f, 0.7f));
-            game.hud.events.Add(Left > 0 ? $"A root is burnt. {(Left == 1 ? "One is" : Left + " are")} left." : heart ? "All its roots are burnt. <b>Now go to the heart!</b>" : "All its roots are burnt. Now the knot.", 7f);
+            game.hud.events.Add(Left > 0 ? $"A root is burnt. {(Left == 1 ? "One is" : Left + " are")} left." : heart ? "All its roots are burnt, and <b>something moves under the heart.</b>" : "All its roots are burnt. Now the knot.", 7f);
         }
 
         void Won()
@@ -436,8 +504,8 @@ namespace Spork.SpaceStage
                 Help(dt, eye, out_);
                 return;
             }
-            float want = size < Smother.Sizes && roots.Count > 0 ? Reaches[size] * (1f - 0.3f * (roots.Count - Left) / roots.Count) : Reaches[size];
-            reach = Mathf.MoveTowards(reach, want, dt * Mathf.Max(2f, Reaches[size] * 0.08f));
+            float want = size < Smother.Sizes && roots.Count > 0 ? Covers * (1f - 0.3f * (roots.Count - Left) / roots.Count) : Covers;
+            reach = Mathf.MoveTowards(reach, want, dt * Mathf.Max(2f, Covers * 0.08f));
             Shader.SetGlobalVector(FeltId, new Vector4(knot.at.x, knot.at.z, reach, 1f));
             float far = Flat(knot.at - you).magnitude;
             game.sounds.smotherFar = Mathf.Max(6f, far - reach);

@@ -30,7 +30,8 @@ namespace Spork.UI
         RectTransform root, tag_, gas, notch, pressBox;
         Image gasFill, dark, shieldFill, hullFill, aim;
         RectTransform shield_, hull_;
-        public CanvasGroup giant_;
+        public CanvasGroup giant_, card_;
+        public Text cardName, cardUnder;
         RectTransform giantBar, barTop, barFoot;
         /// Its name over the bar, and what the stage of the fight is called under it.
         public Text giantName, giantStage;
@@ -135,6 +136,16 @@ namespace Spork.UI
             giantStage.rectTransform.Place(Vector2.zero, Vector2.right, new Vector2(0f, -56f), new Vector2(0f, -6f));
             giantStage.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.8f);
             giant_.alpha = 0f;
+            // Its name, big, when it has shown itself.
+            var card = UiKit.Rect("The name of a giant", canvas.transform);
+            card.Place(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-640f, 96f), new Vector2(640f, 260f));
+            card_ = card.gameObject.AddComponent<CanvasGroup>();
+            (card_.blocksRaycasts, card_.alpha) = (false, 0f);
+            cardName = UiKit.Label(card, "", 96, new Color(1f, 0.95f, 0.95f), TextAnchor.MiddleCenter, FontStyle.Bold);
+            cardName.rectTransform.Place(new Vector2(0f, 0f), Vector2.one, new Vector2(0f, 44f), Vector2.zero);
+            cardUnder = UiKit.Label(card, "", 24, new Color(1f, 0.72f, 0.76f), TextAnchor.MiddleCenter);
+            cardUnder.rectTransform.Place(Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0f, 40f));
+            foreach (var one in new[] { cardName, cardUnder }) { one.horizontalOverflow = HorizontalWrapMode.Overflow; one.verticalOverflow = VerticalWrapMode.Overflow; var s = one.gameObject.AddComponent<Shadow>(); (s.effectColor, s.effectDistance) = (new Color(0f, 0f, 0f, 0.85f), new Vector2(3f, -3f)); }
             // (Black bars at the top and the foot, while something is only to be watched.)
             barTop = UiKit.Box(canvas.transform, "bar at the top", Color.black).rectTransform;
             barFoot = UiKit.Box(canvas.transform, "bar at the foot", Color.black).rectTransform;
@@ -523,6 +534,7 @@ namespace Spork.UI
         /// Where one stage of it ends and the next begins on its bar, and for how many stages they stand there.
         readonly List<RectTransform> giantParts = new List<RectTransform>();
         int partsFor;
+        float cardAge;
         void ShowGiant(float dt)
         {
             var b = game.visit != null && game.visit.explore != null && game.visit.explore.smother is SmotherGround felt ? felt.boss : null;
@@ -530,6 +542,12 @@ namespace Spork.UI
             float bars = Mathf.MoveTowards(film, b != null && b.Scene ? 1f : 0f, dt * 2f);
             if (bars != film) { ShowFilm(bars); events.Seen = 1f - bars; }
             giant_.alpha = Mathf.MoveTowards(giant_.alpha, on ? 1f : 0f, dt * 1.6f);
+            bool named = b != null && b.Card && !lessons.On;
+            if (named && card_.alpha <= 0f) (cardName.text, cardUnder.text, cardAge) = (b.Title.ToUpperInvariant(), b.Under, 0f);
+            cardAge += dt;
+            card_.alpha = Mathf.MoveTowards(card_.alpha, named ? 1f : 0f, dt * (named ? 7f : 3f));
+            // (It hits like a stamp, and then it comes slowly nearer.)
+            card_.transform.localScale = Vector3.one * (1f + 0.45f * Mathf.Exp(-14f * cardAge) + 0.012f * cardAge);
             if (!on) return;
             // (The first time it fills up.)
             int stages = b.StageNames.Count;

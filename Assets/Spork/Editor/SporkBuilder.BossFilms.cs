@@ -20,7 +20,7 @@ namespace Spork.EditorTools
         static void FilmScene(int kind, string name)
         {
             const int wide = 1280, high = 720, rate = 30, per = SoundRate / rate;
-            const float secs = 14f, before = 0.6f;
+            const float walks = 12f, after = 5f;
             var pipe = (UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
             float scale = pipe.renderScale;
             try
@@ -37,7 +37,7 @@ namespace Spork.EditorTools
                 s.knot.guards = 0;
                 b.still = true;
                 var o = Vector3.Scale(v.site.rampFoot - s.knot.at, Level).normalized;
-                PutFeet(v, s.knot.at + o * 20f);
+                PutFeet(v, s.knot.at + o * (kind == 0 ? SmotherBoss.Wakes + 34f : MiniBoss.Wakes + 34f));
                 // (Until the news of the landing are gone.)
                 Wait(v, 16f);
                 var d = Quaternion.LookRotation(-o).eulerAngles.y;
@@ -45,10 +45,12 @@ namespace Spork.EditorTools
                 v.player.transform.rotation = Quaternion.Euler(0f, d, 0f);
                 v.cam.Snap();
 
+                float secs = walks + b.NameAt + after;
                 int all = Mathf.RoundToInt(secs * rate);
+                Beasts.tame = false;
                 var mix = new float[(all + 1) * per * 2];
                 var heard = new List<(AudioClip clip, float at, float loud, float pitch)>();
-                float now = 0f;
+                float now = 0f, woke = -1f;
                 g.sounds.played = (c, loud, pitch) => { if (c != null) heard.Add((c, now, loud, pitch)); };
                 var loops = new Dictionary<SpaceSounds.Voice, float[]>();
                 foreach (var u in g.sounds.all) loops[u] = new float[all + 1];
@@ -71,8 +73,15 @@ namespace Spork.EditorTools
                 for (int i = 0; i < all; i++)
                 {
                     now = i / (float)rate;
-                    if (b.state == Giant.State.Sleeps && now >= before) b.Wake();
-                    for (int k = 0; k < 2; k++) g.Step(0.5f / rate);
+                    // (It walks toward it, until it wakes.)
+                    if (b.state == Giant.State.Sleeps)
+                    {
+                        if (now > walks) b.Wake();
+                        v.cam.yaw = Quaternion.LookRotation(Vector3.Scale(s.knot.at - v.player.transform.position, Level)).eulerAngles.y;
+                    }
+                    else if (woke < 0f) { woke = now; heard.Add((null, now, 0f, 0f)); }
+                    if (woke >= 0f && now > woke + b.NameAt + after) { all = i; break; }
+                    for (int k = 0; k < 2; k++) { if (b.state == Giant.State.Sleeps) v.player.move = Vector2.up; g.Step(0.5f / rate); }
                     FilmClock.now += 1f / rate;
                     foreach (var u in loops) u.Value[i] = u.Key.source.volume;
                     UI.UiKit.CaptureWith(g.hud.canvas, g.cam);
@@ -91,6 +100,7 @@ namespace Spork.EditorTools
                 float[] Take(AudioClip c) { if (!clips.TryGetValue(c, out var raw)) clips[c] = raw = Hear(AssetDatabase.GetAssetPath(c), "one" + clips.Count); return raw; }
                 foreach (var (clip, at, loud, pitch) in heard)
                 {
+                    if (clip == null) continue;
                     var raw = Take(clip);
                     int from = Mathf.RoundToInt(at * SoundRate);
                     for (int i = 0; from + i < all * per; i++)
@@ -131,7 +141,7 @@ namespace Spork.EditorTools
                         NativeArray<float>.Copy(mix, i * per * 2, part, 0, per * 2);
                         file.AddSamples(part);
                     }
-                Debug.Log($"[Spork] film: NOTE {to}, {secs} s, {new FileInfo(to).Length / 1048576f:0.0} MB, {heard.Count} sounds, loudest {most:0.00}: " + string.Join(", ", clips.Keys));
+                Debug.Log($"[Spork] film: NOTE {to}, {all / (float)rate:0.0} s, it wakes at {woke:0.0} s, {new FileInfo(to).Length / 1048576f:0.0} MB, {heard.Count} sounds, loudest {most:0.00}: " + string.Join(", ", clips.Keys));
             }
             catch (System.Exception e) { Debug.LogException(e); }
             finally

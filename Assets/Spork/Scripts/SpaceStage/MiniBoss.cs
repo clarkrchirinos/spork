@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace Spork.SpaceStage
 {
-    /// One of the two guards of the heart: the Many Heads or the Spider (plans/mini-bosses.md). Here are its stages, and what both of them use:
-    /// first burn what it fights with, then its heart lies open; twice, and it is beaten.
+    /// One of the two guards of the heart: the one with many heads or the spider (plans/mini-bosses.md). Here are its stages, and what both of them use:
+    /// two stages, each half of its heart. (The spider: first burn what it stands on, then its heart lies open. The one with many heads: its heart is in the main head.)
     public abstract class MiniBoss : Giant
     {
         public const int Rounds = 2;
@@ -27,9 +27,12 @@ namespace Spork.SpaceStage
         public abstract int Left { get; }
         public override float Floor => round >= Rounds - 1 ? 0f : knot.most * 0.5f;
         public override bool Bare => state == State.Open && open > 0.5f;
-        public override bool Near => Scene || On && x.CanAct && Mathf.Min(Flat(x.Feet - C).magnitude, Flat(x.Feet - Spot).magnitude) < Fights + 12f;
+        public override bool Near => Scene ? Hush == 0 : On && x.CanAct && Mathf.Min(Flat(x.Feet - C).magnitude, Flat(x.Feet - Spot).magnitude) < Fights + 12f;
         static readonly float[] Harsh = { 0.8f, 1f };
         protected override float Hard => Harsh[round];
+        /// How far its mouth is open (0..1), and how fast that goes.
+        protected virtual float Opens => state == State.Open || state == State.Dies ? 1f : 0f;
+        protected virtual float OpensFast => 1.5f;
         /// All of it can be seen. (For the checks.)
         public abstract bool Seen { get; }
         /// The highest point of it above the ground.
@@ -39,7 +42,7 @@ namespace Spork.SpaceStage
 
         public static MiniBoss Make(SmotherGround g, System.Action<System.Action> later)
         {
-            var o = new GameObject(g.guard == Smother.ManyHeads ? "The Many Heads" : "The Spider");
+            var o = new GameObject(Smother.GuardName(g.guard));
             o.transform.SetParent(g.transform, false);
             var b = g.guard == Smother.ManyHeads ? (MiniBoss)o.AddComponent<ManyHeads>() : o.AddComponent<Spider>();
             (b.all, b.x, b.knot, b.dice) = (g, g.x, g.knot, new System.Random(41 + g.guard));
@@ -76,16 +79,14 @@ namespace Spork.SpaceStage
         protected abstract void Play(float t, float dt);
         protected abstract void Ready();
 
-        /// (In the opening scene.) Was it just now?
-        protected bool At(float when, float dt) => clock - dt < when && clock >= when;
-        /// The view as it is, and how much it trembles.
-        protected void Eye(float shake) => x.game.cam.transform.SetPositionAndRotation(view, Quaternion.LookRotation(viewTo - view) * Quaternion.Euler(Mathf.Sin(all_ * 53f) * shake, Mathf.Sin(all_ * 41f + 1f) * shake * 0.8f, Mathf.Sin(all_ * 37f) * shake * 0.5f));
         /// And back behind you (k: 0 to 1).
         protected void Behind(float k, float dt)
         {
             var cam = x.visit.cam;
             (cam.yaw, cam.pitch) = (Quaternion.LookRotation(Flat(C - x.Feet)).eulerAngles.y, -5f);
             Look(cam.Wanted(), cam.Focus, 1f + 9f * k, dt);
+            lens = Mathf.Lerp(lens, 60f, k);
+            dark = 0.2f;
         }
         void EndScene()
         {
@@ -110,9 +111,9 @@ namespace Spork.SpaceStage
             Sinks();
             x.game.hud.events.Add(say, 7f);
         }
-        protected abstract void Sinks();
+        protected virtual void Sinks() { }
 
-        public override void Burnt() { if (state == State.Open && round < Rounds - 1 && knot.health <= Floor + 0.001f) NextRound(); }
+        public override void Burnt() { if (Bare && round < Rounds - 1 && knot.health <= Floor + 0.001f) NextRound(); }
         void NextRound()
         {
             round++;
@@ -155,7 +156,15 @@ namespace Spork.SpaceStage
             clock += dt;
             var you = x.Feet;
             float far = Mathf.Min(Flat(you - C).magnitude, Flat(you - Spot).magnitude);
-            if (state == State.Sleeps) { if (built && out_ && x.faint <= 0f && !Beasts.tame && far < Wakes) Wake(); else return; }
+            Dim(dt);
+            if (state == State.Sleeps)
+            {
+                if (!built) return;
+                bool walks = out_ && x.faint <= 0f && !Beasts.tame;
+                if (walks && far < Wakes) Wake();
+                else { Stalk(dt, you, far, Wakes, walks); return; }
+            }
+            StepBolts(dt);
             roar = Mathf.Max(0f, roar - dt);
             if (Scene)
             {
@@ -181,7 +190,7 @@ namespace Spork.SpaceStage
                 case State.Shuts: if (clock > 2f) { Go(State.Fights); next = 1f; } break;
                 case State.Dies: thin = 1f - 0.98f * Mathf.Clamp01((clock - 2.6f) / 4.6f); break;
             }
-            open = Mathf.MoveTowards(open, state == State.Open || state == State.Dies ? 1f : 0f, dt * 1.5f);
+            open = Mathf.MoveTowards(open, Opens, dt * OpensFast);
             for (int i = later.Count - 1; i >= 0; i--) if ((later[i].left -= dt) <= 0f) { var l = later[i]; later.RemoveAt(i); if (state == State.Fights) l.does(); }
             StepSelf(dt, you, fights);
             StepGlobs(dt, you);
@@ -194,7 +203,7 @@ namespace Spork.SpaceStage
                 x.look.puffs.Add(p, Vector3.up * 0.8f, 1.5f, 0.6f, 1.8f, Smoke);
             }
         }
-        protected abstract string ShutsAgain { get; }
+        protected virtual string ShutsAgain => "";
         protected abstract void StepSelf(float dt, Vector3 you, bool fights);
 
         void Attack(float dt, Vector3 you, float far)

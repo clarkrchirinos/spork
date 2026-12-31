@@ -5,9 +5,9 @@ using UnityEngine;
 
 namespace Spork.SpaceStage
 {
-    /// One of the three giants of the Smother: the great flower (SmotherBoss), the Many Heads and the Spider (MiniBoss). What all of them share: vines that bend, their opening scene,
+    /// One of the three giants of the Smother: the great flower (SmotherBoss), the one with many heads (ManyHeads) and the spider (Spider). What all of them share: vines that bend, their opening scene,
     /// marks on the ground before something hits, and green lights that heal.
-    public abstract class Giant : MonoBehaviour
+    public abstract partial class Giant : MonoBehaviour
     {
         /// Something of it that your weapons and your allies can reach.
         public interface ILimb : ITarget { }
@@ -42,6 +42,8 @@ namespace Spork.SpaceStage
         protected virtual bool Held => false;
         /// Its heart can be shot at though it is shut, and something happens then.
         public virtual bool Gapes => false;
+        /// How well its heart burns right now.
+        public virtual float Burns => 1f;
         public virtual void Choke(float power) { }
         /// Everything of it that can be hit, except its heart.
         public abstract void Reach_(List<ITarget> to);

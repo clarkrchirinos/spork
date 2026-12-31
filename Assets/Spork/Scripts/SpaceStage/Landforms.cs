@@ -128,6 +128,15 @@ namespace Spork.SpaceStage
             x += shift.x;
             z += shift.y;
             float wx = x + 16f * N(x * 0.013f, z * 0.013f, s + 40f), wz = z + 16f * N(x * 0.013f, z * 0.013f, s + 50f);
+            // (The homes of the three giants: dunes with flat pans between them, a forest floor, plains.)
+            if (plan.lair == Lair.Wastes)
+            {
+                float a = s * 1.7f, t = (x * Mathf.Cos(a) + z * Mathf.Sin(a)) * 0.026f + N(x * 0.009f, z * 0.009f, s) * 1.4f, k = Mathf.Repeat(t, 1f);
+                float crest = k < 0.7f ? Smooth(0f, 1f, k / 0.7f) : Smooth(0f, 1f, (1f - k) / 0.3f);
+                return crest * 8f * Smooth(-0.25f, 0.4f, N(x * 0.008f, z * 0.008f, s + 6f)) + Fbm(x * 0.007f, z * 0.007f, 2, s + 8f) * 6f + Fbm(x * 0.12f, z * 0.12f, 2, s + 70f) * 0.3f;
+            }
+            if (plan.lair == Lair.Woods) return Fbm(x * 0.009f, z * 0.009f, 3, s) * 9f + Fbm(x * 0.07f, z * 0.07f, 2, s + 70f) * 0.7f;
+            if (plan.lair == Lair.Plains) return Fbm(x * 0.0065f, z * 0.0065f, 2, s) * 9f + Fbm(x * 0.05f, z * 0.05f, 2, s + 70f) * 0.45f;
             switch (clouds ? Landform.Plateaus : plan.form)
             {
                 case Landform.Islands: { float f = Fbm(x * 0.0105f, z * 0.0105f, 4, s); h = f * 17f + Mathf.Max(0f, f - 0.12f) * 24f; break; }

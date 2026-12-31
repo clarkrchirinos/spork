@@ -181,8 +181,10 @@ namespace Spork.SpaceStage
             if (!game.Paused && !game.Busy) fighting = game.skies.fighting && !down || game.raids.OnFoot || down && visit.explore.smother is SmotherGround felt && felt.boss != null && felt.boss.Near ? Linger : Mathf.Max(0f, fighting - dt);
             if (ending && endsIn > 0f && (endsIn -= dt) <= 0f) ending = false;
             string tune = ending ? "Ending" : fighting > 0f ? "Fight" : !float.IsInfinity(smotherFar) ? "Smother" : visit == null ? "Flying" : null;
-            if (tune != null) Want(tune, 1f, true);
-            if (!game.Paused)
+            // (Before a giant shows itself, the music stops; and then everything.)
+            int hush = down && visit.explore.smother is SmotherGround near_ && near_.boss != null ? near_.boss.Hush : 0;
+            if (tune != null && hush == 0) Want(tune, 1f, true);
+            if (!game.Paused && hush < 2)
             {
                 // Behind a map or a book everything is only half as loud; while somebody talks, too.
                 float much = game.Busy || game.talk.On ? 0.5f : 1f;

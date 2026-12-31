@@ -5,28 +5,38 @@ using UnityEngine;
 
 namespace Spork.SpaceStage
 {
-    /// The first guard: six necks of vines with flower heads that bite, spit, breathe and dig, and one in their middle with the heart. A burnt head leaves a glowing stump;
-    /// whoever doesn't burn that, too, sees the head grow back.
+    /// The first guard: six necks of vines with flower heads that bite, spit, breathe and dig, and one in their middle with the heart. A burnt head leaves a glowing stump, and
+    /// after a while the head grows back, and another one with it. So one has to burn the main head, while all the others hunt.
     public class ManyHeads : MiniBoss
     {
         public const int Slots = 6, Leaves = 5;
-        public const float HeadTough = 13f, StumpTough = 2f, GrowsBack = 7f, Reach = 17f;
+        public const float HeadTough = 8f, GrowsBack = 8f, Reach = 17f, Tough = 285f;
         static readonly int[] Many = { 4, 6 };
         /// Where they stand (degrees, from where it looks), how far out, and how high.
         static readonly float[] Stand = { 36f, -36f, 70f, -70f, 100f, -100f }, Out = { 5.6f, 5.9f, 7.6f, 7.4f, 8.8f, 8.6f }, Up = { 8.6f, 9.1f, 6f, 6.5f, 3.2f, 3.5f };
-        /// B a bite, T bites in a row, S spit, F hot breath, D digging, R they scream.
-        static readonly string[] Does_ = { "B S F B D T R", "T SB D F R BS T D FB" };
-        static readonly float[] Rests = { 2.3f, 1.9f };
+        /// G the great bite of the main head, B a bite, T bites in a row, S spit, F hot breath, D digging, R they scream.
+        static readonly string[] Does_ = { "B S G F B D T G R", "T SB G D F R BS G T D FB" };
+        static readonly float[] Rests = { 1.7f, 1.3f };
         static readonly string[] Names = { "The heads hunt", "All of them awake" };
 
-        public override string Title => "The Many Heads";
+        public override string Title => Smother.HeadsName;
         public override IReadOnlyList<string> StageNames => Names;
-        public override float NameAt => 8.6f;
+        public override float NameAt => Screams + 4.3f;
         protected override string[] Turns => Does_;
         protected override float[] Rest => Rests;
-        protected override float SceneTakes => 11.2f;
-        protected override string ShutsAgain => "Its mouth shuts again, and two heads grow back.";
-        public override string ShutSays => "The mouth in the middle is shut. Burn the <b>other heads</b> first, and their stumps.";
+        protected override float SceneTakes => Screams + 6.4f;
+        public override string ShutSays => "The main head draws back for a moment.";
+        /// Its heart can always be burnt, as long as it fights: twice as well when it lies there after its great bite.
+        public override bool Bare => state == State.Fights;
+        public override float Burns => main == Main.Lies ? 2f : 1f;
+        protected override float Opens => state == State.Dies || main == Main.Lies ? 1f : main == Main.Rears ? 0.85f : state == State.Fights ? 0.5f : 0f;
+        protected override float OpensFast => 3f;
+        /// What the main head does.
+        public enum Main { Stands, Rears, Bites, Lies }
+        public Main main;
+        float mainFor;
+        Vector3 mainTo;
+        void Be(Main o) { (main, mainFor) = (o, 0f); }
 
         public enum Does { Hidden, Grows, Waits, Rears, Bites, Sticks, Lifts, Spits, Breathes, Screams, Dives, Digs, Bursts, Stump, Sealed }
 
@@ -34,7 +44,7 @@ namespace Spork.SpaceStage
         {
             public ManyHeads all;
             public int slot;
-            public float turn, health, hit, clock, w, bare, open, stump, side;
+            public float turn, health, hit, clock, w, bare, open, side;
             public Does does;
             /// Where it bites, or where it digs; and where its neck comes out of the ground (null: out of the nest).
             public Vector3 to, end, neck, looks = Vector3.up, foot;
@@ -48,7 +58,7 @@ namespace Spork.SpaceStage
             public bool Free => does == Does.Waits;
             public Vector3 Middle => does == Does.Stump ? end : end + looks * 0.5f;
             public float Round => does == Does.Stump ? 1.1f : does == Does.Sticks ? 1.5f : 1.3f;
-            public bool There => Lives && all.state == State.Fights && does != Does.Grows && does != Does.Digs && (does == Does.Stump ? stump > 0f : health > 0f);
+            public bool There => Lives && all.state == State.Fights && does != Does.Grows && does != Does.Digs && does != Does.Stump && health > 0f;
             public void Hit(float power, Vector3 from, Weapon with) { if (There) all.Struck(this, power); }
             public bool Catch(float secs) => false;
             public void Push(Vector3 by) { }
@@ -68,12 +78,12 @@ namespace Spork.SpaceStage
         float tiny;
         Vector3 low, wide;
 
-        public override int Left { get { int n = 0; foreach (var h in heads) if (h.Lives) n++; return n; } }
+        public override int Left { get { int n = 0; foreach (var h in heads) if (h.Lives && h.does != Does.Stump) n++; return n; } }
         int Stumps { get { int n = 0; foreach (var h in heads) if (h.does == Does.Stump) n++; return n; } }
-        public override bool Seen => trunk.r.enabled && middle.gameObject.activeInHierarchy && middle.localScale.x > 0.9f && heads.Count(h => h.Lives && h.look.r.enabled && h.t.gameObject.activeInHierarchy) == Many[round];
+        public override bool Seen => trunk.r.enabled && middle.gameObject.activeInHierarchy && middle.localScale.x > 0.9f && heads.Count(h => h.Lives && h.does != Does.Stump && h.look.r.enabled && h.t.gameObject.activeInHierarchy) == Many[round];
         public override float Tall => end.y + 2.4f - C.y;
-        public override string Way() => state == State.Rises ? "" : state == State.Open || state == State.Sinks ? "The mouth in the middle is open. <b>Burn the heart!</b>" : state == State.Shuts && Left == 0 ? ""
-            : Stumps > 0 ? "<b>Burn the glowing stump</b>, or its head grows back!" : $"Burn the glowing heads: {Left} left.";
+        public override string Way() => state == State.Rises || state == State.Shuts ? "" : main == Main.Lies ? "The main head lies there. <b>Burn it now!</b>" : main == Main.Rears || main == Main.Bites ? "The main head bites: <b>leave the great ring</b>."
+            : "Burn the <b>main head in the middle</b>. The others only grow back.";
         public override void Reach_(List<ITarget> to) => to.AddRange(heads);
 
         // ---------- Getting ready ----------
@@ -90,73 +100,189 @@ namespace Spork.SpaceStage
             later(() => { var leaf = SmotherShapes.Petal(2.1f, 0.62f, true); foreach (var h in heads) for (int i = 0; i < Leaves; i++) h.leaves.Add(Stiff("leaf with teeth", leaf, stiff, h.t)); });
             later(() => { middle = Stiff("mouth", SmotherShapes.Mouth(), stiff, transform); core = Stiff("its heart", SmotherShapes.Core(), stiff, middle); middle.gameObject.SetActive(false); });
             later(() => { var leaf = SmotherShapes.Petal(2.75f, 0.72f, true); for (int i = 0; i < 12; i++) teeth.Add(Stiff("tooth petal", leaf, stiff, middle)); });
+            later(() => (sprout, sprouts_) = (Own(SmotherShapes.Sprout()), stiff));
         }
 
         // ---------- The opening scene ----------
 
-        const float Sees = 2.7f, Beats = 4f, Whole = 7.2f, Screams = 8.2f;
+        // The little one sees you, shows its teeth, and ducks. Silence. Three mounds race in, right past you; a great head for each. The little one comes back, and swells up. All scream.
+        const float Sees = 2.7f, Ducks = 4.7f, Races = 6.4f, Beats = 9f, Apart = 1.05f, Back = 12.3f, Swells = 13.9f, Screams = 15.6f;
+        static readonly int[] Order = { 2, 1, 3 };
+        Vector3 yours, over, above;
+        readonly Vector3[] sides = new Vector3[3];
+        float jolt, aside, other;
         protected override void Rises()
         {
             (end, neck, looks) = (C + Vector3.up * 0.5f, C, Vector3.up);
             low = From(8f, 4.3f, 8f);
-            wide = From(24f, 2.6f, -12f);
+            wide = From(24f, 2.2f, -30f);
+            // (The view goes round it on the side where you don't stand.)
+            aside = Turned(Angle(x.Feet), Angle(wide)) > 0f ? 1f : -1f;
+            other = Vector3.Dot(Beside(-5f, 1.6f, 1.3f) - x.Feet, Vector3.Cross(Vector3.up, Flat(C - x.Feet))) > 0f ? 1f : -1f;
+            above = From(30f, 17f, 20f);
+            (yours, over) = (Beside(3.4f, 0.8f, 0.8f), Beside(-5f, 1.6f, 1.3f));
+            for (int i = 0; i < 3; i++) sides[i] = From(12.5f, 1.1f, new[] { -40f, 38f, 4f }[i]);
             tiny = 0f;
         }
         protected override void Play(float t, float dt)
         {
             var little = heads[0];
+            var you = x.Feet;
+            Faces(C, 2f, dt);
+            dark = t < Beats ? 0.8f : 0.45f;
+            Ash(dt, Vector3.Lerp(view, viewTo, 0.3f), 1f);
             if (At(0.6f, dt)) { Rise(little); little.w = 0f; }
-            // It comes out, looks round, and then it sees you.
-            tiny = t < 6.7f ? 0.36f * Mathf.SmoothStep(0f, 1f, (t - 0.6f) / 1.2f) * (1f - 0.35f * Mathf.Clamp01((t - 5.6f) * 4f) * Mathf.Clamp01((6.7f - t) * 4f)) : Mathf.Lerp(0.36f, 1f, Mathf.SmoothStep(0f, 1f, (t - 6.7f) / 0.55f));
+            // It comes out, looks round, and then it sees you. (And comes back, when the great ones are there.)
+            tiny = t < Back ? 0.36f * Soft(t, 0.6f, 1.8f) * (1f - Soft(t, Ducks, Ducks + 0.18f)) : t < Swells ? 0.36f * Soft(t, Back, Back + 0.7f) * (1f - 0.35f * Soft(t, Swells - 0.4f, Swells - 0.1f)) : Mathf.Lerp(0.24f, 1f, Soft(t, Swells, Swells + 0.5f));
             float shake = 0f;
-            if (At(Sees, dt)) { x.game.sounds.Once("Felt", 0.6f, 0f); }
+            if (At(Sees, dt)) x.game.sounds.Once("Felt", 0.6f, 0f);
             if (At(Sees + 0.55f, dt)) { x.game.sounds.Once("Seeker", 0.6f); x.sparks.Glint(little.Middle, 1.6f, Rose); }
-            // Every beat of the drum brings a great one behind it.
-            int[] order = { 2, 1, 3 };
-            for (int i = 0; i < order.Length; i++)
+            if (At(Ducks, dt)) { x.game.sounds.Once("Felt", 0.5f, 0f); x.look.puffs.Burst(C + Vector3.up * 3f, 0.6f, 12, 3f, 0.8f, 0.7f, Earth(0.6f)); }
+            // Three mounds race in from far away. One of them runs right past you.
+            for (int i = 0; i < 3; i++)
             {
-                if (!At(Beats + i * 0.75f, dt)) continue;
-                Rise(heads[order[i]]);
-                x.game.sounds.Once("Drum", 0.8f + 0.1f * i);
+                float there = Beats + i * Apart, takes = 2.5f, k = (t - there + takes) / takes;
+                var h = heads[Order[i]];
+                if (k > 0f && k < 1f)
+                {
+                    float a = i == 0 ? Angle(you) + other * 2.8f / Mathf.Max(8f, Flat(you - C).magnitude) : h.home, r = Mathf.Lerp(62f, 2.5f, k);
+                    var p = OnGround(C + Way(a) * r);
+                    Runs(a, k, 62f, 1.1f);
+                    if (Mathf.Repeat(t, 0.04f) < dt) x.look.puffs.Burst(p, 1.1f, 5, 4.5f, 0.9f, 1.2f, Earth(0.7f));
+                    x.glow.Patch(x.site, p, 2.4f, Rose * (1.1f * Mathf.Clamp01(((p - view).magnitude - 3f) / 6f)));
+                    shake = Mathf.Max(shake, 0.6f * Mathf.Exp(-0.12f * (p - view).magnitude));
+                }
+                if (!At(there, dt)) continue;
+                // It shoots up over the view.
+                Rise(h);
+                Cut(sides[i], C + Way(h.home) * 2f + Vector3.up * 1.5f, 72f);
+                x.game.sounds.Once("Burst", 0.8f, 0f);
+                x.game.sounds.Once("Drum", 0.8f + 0.1f * i, 0f);
                 x.game.sounds.Once("Felt", 0.9f, 0f);
-                roar = Mathf.Max(roar, 0.3f);
-                x.look.puffs.Burst(C + Way(heads[order[i]].home) * 2.4f + Vector3.up, 1.8f, 34, 9f, 1.5f, 1.5f, Earth(0.6f));
+                Strike(i == 0 ? -16f : i == 1 ? 18f : -4f);
+                roar = Mathf.Max(roar, 0.45f);
+                jolt = 1.3f;
+                x.look.puffs.Burst(C + Way(h.home) * 2.4f + Vector3.up, 1.8f, 44, 11f, 1.7f, 1.7f, Earth(0.65f));
+                x.sparks.Glint(C + Way(h.home) * 2.4f + Vector3.up * 2f, 5f, Rose);
             }
-            for (int i = 0; i < 3; i++) shake = Mathf.Max(shake, t > Beats + i * 0.75f ? 0.9f * Mathf.Exp(-5f * (t - Beats - i * 0.75f)) : 0f);
-            if (At(6.7f, dt)) { x.game.sounds.Once("Burst"); x.look.puffs.Burst(C + Vector3.up * 1.5f, 3f, 60, 11f, 2f, 2f, Earth(0.6f)); x.sparks.Glint(C + Vector3.up * 3f, 6f, Rose); }
-            if (t > 6.7f) shake = Mathf.Max(shake, 1.1f * Mathf.Exp(-2.4f * (t - 6.7f)));
-            grown = Mathf.Clamp01((t - 6.8f) / 1.1f);
+            if (At(Swells, dt)) { x.game.sounds.Once("Burst"); x.game.sounds.Once("Cannon"); x.look.puffs.Burst(C + Vector3.up * 1.5f, 3f, 60, 12f, 2f, 2f, Earth(0.6f)); x.sparks.Glint(C + Vector3.up * 3f, 7f, Rose); jolt = 1.5f; Cut(wide, C + Vector3.up * 4.5f, 62f); }
+            grown = Mathf.Clamp01((t - Swells - 0.1f) / 1.1f);
             if (At(Screams, dt))
             {
-                roar = 1.5f;
+                roar = 1.8f;
                 x.game.sounds.Once("Warden");
                 x.game.sounds.Once("Drum");
                 foreach (var h in heads) if (h.Lives) h.Go(Does.Screams);
+                x.look.puffs.Burst(C + Vector3.up, 6f, 50, 13f, 2f, 1.9f, Earth(0.5f));
             }
-            if (t > Screams && t < Screams + 1.5f) { shake = Mathf.Max(shake, 0.7f * (Screams + 1.5f - t)); for (int i = 0; i < 3; i++) { float r = (t - Screams) * 16f - i * 3f; if (r > 0f) x.glow.Ring(C + Vector3.up * 6f, Flat(low - C).normalized, r, 0.5f, Rose * (0.8f * (1f - (t - Screams) / 1.5f))); } }
-            if (t < Beats)
+            foreach (float when in new[] { 0f, 0.4f, 0.9f, 1.9f }) if (At(Screams + when, dt)) Strike((when * 67f) % 50f - 25f);
+            if (t > Screams)
             {
+                float s = t - Screams;
+                for (int i = 0; i < 3; i++) Shock(s * 24f - i * 6f, 50f);
+                if (s < 1.8f) shake = Mathf.Max(shake, 0.5f * (1.8f - s));
+                if (s < 1.5f) for (int i = 0; i < 3; i++) { float r = s * 16f - i * 3f; if (r > 0f) x.glow.Ring(C + Vector3.up * 6f, Flat(wide - C).normalized, r, 0.5f, Rose * (0.8f * (1f - s / 1.5f))); }
+            }
+            if (At(CardAt, dt)) { x.game.sounds.Once("Drum"); jolt = 0.6f; }
+            // A red light behind them, or one would see nothing of them in the dark.
+            var far_ = Flat(C - view).normalized;
+            float lit = t < Races ? 0.35f * tiny / 0.36f : Soft(t, Beats, Beats + 0.15f) * (1f - 0.6f * grown);
+            x.glow.Haze(C + Vector3.up * (t < Races ? 3.5f : 6f) + far_ * 10f, t < Races ? 9f : 24f, new Color(0.85f, 0.2f, 0.28f) * ((t > Back && t < Swells ? 0.45f : 0.85f) * lit));
+
+            if (t < Ducks + 0.4f)
                 // Very near, and slowly nearer.
-                Look(Vector3.Lerp(low, C + (low - C) * 0.7f, t / Beats), C + Vector3.up * 3.2f, t < 0.1f ? 60f : 2.4f, dt);
-            }
-            else if (t < 9.8f)
+                Look(Vector3.Lerp(low, C + (low - C) * 0.7f, t / Ducks), C + Vector3.up * 3.2f, t < 0.1f ? 60f : 2.4f, dt);
+            else if (t < Races)
             {
-                // Away from it, as fast as they shoot up.
-                float k = Mathf.SmoothStep(0f, 1f, (t - Beats) / 3.4f);
-                var from = Vector3.Lerp(C + (low - C) * 0.7f, wide, k);
-                Look(Vector3.Lerp(from, C + (wide - C) * 0.8f, Mathf.Clamp01((t - Screams) / 1.6f)), C + Vector3.up * Mathf.Lerp(3.2f, 5.6f, k), 7f, dt);
+                // You. Nothing else.
+                if (At(Ducks + 0.4f, dt)) Cut(yours, you + Vector3.up * 1.2f, 40f);
+                float k = (t - Ducks - 0.4f) / (Races - Ducks - 0.4f);
+                lens = Mathf.Lerp(40f, 56f, k);
+                Look(Vector3.Lerp(yours, you + (yours - you) * 0.68f, k), you + Vector3.up * 1.15f, 6f, dt);
             }
-            else Behind(Mathf.Clamp01((t - 9.8f) / 1.3f), dt);
-            Eye(shake);
+            else if (t < Beats)
+            {
+                if (At(Races, dt)) Cut(over, C + Vector3.up * 1.5f, 52f);
+                Look(over, C + Vector3.up * 1.5f, 4f, dt);
+            }
+            else if (t < Back)
+            {
+                var h = heads[Order[Mathf.Clamp((int)((t - Beats) / Apart), 0, 2)]];
+                Look(view, Vector3.Lerp(h.end, C + Vector3.up * 3f, 0.25f), 7f, dt);
+            }
+            else if (t < Swells)
+            {
+                // The little one between them. It looks up at the others.
+                if (At(Back, dt)) low = C + Flat(low - C) * 1.5f + Vector3.up * (low.y - C.y + 2.2f);
+                if (At(Back, dt)) Cut(low, C + Vector3.up * 3.8f, 50f);
+                Look(Vector3.Lerp(low, C + (low - C) * 0.8f, (t - Back) / 1.6f), C + Vector3.up * 3.6f, 3f, dt);
+            }
+            else if (t < NameAt)
+                Look(C + Quaternion.Euler(0f, aside * 5f * Mathf.Max(0f, t - Screams), 0f) * (wide - C) * (1f - 0.1f * Soft(t, Swells, Screams)), C + Vector3.up * Mathf.Lerp(4.5f, 5.2f, Soft(t, Swells, Screams)), 4f, dt);
+            else Behind(Mathf.Clamp01((t - NameAt) / 1.5f), dt);
+            jolt = Mathf.Max(0f, jolt - dt * 2.4f);
+            Eye(Mathf.Max(shake, jolt));
+            StepSmall(dt, you, t < Ducks);
         }
+        protected override float CardAt => Screams + 0.9f;
+        protected override float LoudAt => Beats;
+        protected override (float from, float till) Still => (Ducks + 0.15f, Races);
+        public override string Under => "Guard of the heart. Burn one head, and two grow back.";
+        protected override string[] Omens => new[] { "Little flowers turn after you.", "Something under the ground follows you.", "<b>It is quiet here. Too quiet.</b>" };
+
+        /// Little flowers with teeth round the nest: they turn after you, and duck when you come near.
+        class Small { public Transform t; public Vector3 at; public float up; public bool ducks; }
+        readonly List<Small> small = new List<Small>();
+        void StepSmall(float dt, Vector3 you, bool stand)
+        {
+            foreach (var s in small)
+            {
+                var o = Flat(you - s.at);
+                bool ducks = !stand || o.magnitude < (s.ducks ? 14f : 10f);
+                if (ducks && !s.ducks && s.up > 0.5f) { x.look.puffs.Burst(s.at + Vector3.up * 0.3f, 0.4f, 8, 2f, 0.7f, 0.6f, Earth(0.5f)); if (!Scene) x.game.sounds.Once("Felt", 0.35f, 0.1f); }
+                s.ducks = ducks;
+                s.up = Mathf.MoveTowards(s.up, ducks ? 0f : 1f, dt * (ducks ? 6f : 0.8f));
+                if (s.t.gameObject.activeSelf != s.up > 0.02f) s.t.gameObject.SetActive(s.up > 0.02f);
+                if (s.up <= 0.02f) continue;
+                var turn = Quaternion.LookRotation(o.sqrMagnitude > 0.1f ? o : Vector3.forward) * Quaternion.Euler(24f + 5f * Mathf.Sin(all_ * 2f + s.at.x), 0f, 6f * Mathf.Sin(all_ * 1.3f + s.at.z));
+                s.t.rotation = Quaternion.Slerp(s.t.rotation, turn, 1f - Mathf.Exp(-3f * dt));
+                (s.t.position, s.t.localScale) = (s.at, new Vector3(1.3f, 1.3f * s.up, 1.3f));
+                x.glow.Haze(s.at + Vector3.up * 1.5f * s.up, 1.1f, Rose * (0.5f * s.up));
+            }
+        }
+        /// A mound of earth that circles round you.
+        float circles, mound;
+        protected override void Stalks(float dt, Vector3 you)
+        {
+            if (small.Count < 14 && sprout != null)
+            {
+                float a = small.Count * 2.4f + 0.5f;
+                var s = new Small { t = Stiff("little flower", sprout, sprouts_, transform), at = OnGround(C + Way(a) * (13f + small.Count * 2.6f)) };
+                s.t.gameObject.SetActive(false);
+                if (x.site.Blocked(s.at + Vector3.up * 1.2f, 0.4f)) s.at = OnGround(s.at + Way(a + 1.6f) * 3f);
+                small.Add(s);
+            }
+            StepSmall(dt, you, true);
+            if (near < 0.3f) return;
+            circles += dt;
+            mound += dt * 0.95f;
+            // (Now and then it is gone for a while.)
+            if (Mathf.Repeat(circles, 7f) > 4.2f) return;
+            var p = OnGround(you + Way(mound) * (9.5f - 3f * near));
+            if (Mathf.Repeat(all_, 0.05f) < dt) x.look.puffs.Burst(p, 0.8f, 4, 3f, 0.7f, 0.9f, Earth(0.6f));
+            x.glow.Patch(x.site, p, 1.7f, Rose * 0.5f);
+        }
+        Mesh sprout;
+        Material sprouts_;
         protected override void Ready()
         {
             tiny = 1f;
+            foreach (var s in small) s.t.gameObject.SetActive(false);
             Mend(true);
             foreach (var h in heads) if (h.does != Does.Hidden) h.Go(Does.Waits);
             foreach (var h in heads) if (h.Lives) h.w = 1f;
         }
-        protected override void Tell(int stage) => x.game.hud.events.Add(stage == 0 ? "<b>Stage 1: the heads hunt.</b> Burn a head, and then <b>burn its glowing stump</b>, or it grows back!" : "<b>Stage 2: all of them are awake.</b> Six heads now, and they bite one after the other.", 9f, true);
+        protected override void Tell(int stage) => x.game.hud.events.Add(stage == 0 ? "<b>Stage 1: the heads hunt.</b> Burn one, and two grow back. <b>Go for the main head in the middle!</b>" : "<b>Stage 2: all of them are awake.</b> Six heads now, and they bite one after the other.", 9f, true);
 
         void Rise(Head h)
         {
@@ -171,32 +297,23 @@ namespace Spork.SpaceStage
         void Struck(Head h, float power)
         {
             h.hit = 1f;
-            if (h.does == Does.Stump)
-            {
-                if ((h.stump -= power) > 0f) return;
-                h.Go(Does.Sealed);
-                Leave(h.end, 0.16f);
-                x.game.sounds.Once("Felt");
-                x.look.puffs.Burst(h.end, 1f, 26, 4f, 1.2f, 1.1f, Smoke);
-                int left = Left;
-                if (left == 0) Sink("All its heads are burnt. <b>The one in the middle bows down, and opens its mouth!</b>");
-                else x.game.hud.events.Add($"This one won't come back. {(left == 1 ? "One is" : left + " are")} left.", 4f);
-                return;
-            }
             // (With its teeth in the ground it can't draw back from the heat.)
             h.health -= power * (h.does == Does.Sticks ? 2f : 1f);
             if (h.health > 0f) return;
             // Its head falls off.
             h.Go(Does.Stump);
-            (h.stump, h.away) = (StumpTough, false);
+            h.away = false;
             x.game.sounds.Once("Felt");
             x.look.puffs.Burst(h.Middle, 1.2f, 36, 5f, 1.3f, 1.2f, Smoke);
             x.sparks.Glint(h.end, 3f, Rose);
-            Once('u', "A head falls, but <b>its stump glows</b>. Burn it quickly, or the head grows back!");
+            // (A little rest, and light that heals: that is what one gets for it.)
+            Leave(h.end, 0.16f);
+            Once('u', "A head falls, but <b>its stump glows</b>: soon two grow back. It gives you a little time for the main head.");
         }
         protected override void Mend(bool whole)
         {
             int want = whole ? Many[round] : 2;
+            if (whole) { Be(Main.Stands); for (int i = Slots - 1; i >= want; i--) if (heads[i].Lives) heads[i].Go(Does.Sealed); }
             foreach (var h in heads)
             {
                 // (Whatever is half burnt is whole again after you sank down.)
@@ -204,14 +321,6 @@ namespace Spork.SpaceStage
                 if (Left >= want) continue;
                 if (!h.Lives) Rise(h);
             }
-        }
-        protected override void Sinks()
-        {
-            puddles.Clear();
-            face = Angle(x.Feet);
-            float far = Mathf.Clamp(Flat(x.Feet - C).magnitude - 8f, 4.5f, 7f);
-            lowTo = C + Way(face) * far;
-            lowTo.y = x.site.land.Height(lowTo.x, lowTo.z) + 2.9f;
         }
         protected override void Falls()
         {
@@ -222,6 +331,7 @@ namespace Spork.SpaceStage
         public override void Tidy()
         {
             base.Tidy();
+            Be(Main.Stands);
             puddles.Clear();
             foreach (var h in heads) if (h.does == Does.Digs || h.away) Rise(h); else if (h.Lives && h.does != Does.Grows && h.does != Does.Waits && h.does != Does.Stump) h.Go(Does.Lifts);
         }
@@ -234,6 +344,13 @@ namespace Spork.SpaceStage
         {
             switch (what)
             {
+                case 'G':
+                    if (main != Main.Stands) break;
+                    mainTo = Within(you);
+                    Be(Main.Rears);
+                    x.game.sounds.Once("Warden", 0.7f);
+                    Once('G', "The main head rears up: <b>leave the great ring</b>. Then it lies there, and burns twice as well.");
+                    break;
                 case 'T': { int many = round == 0 ? 3 : 5; for (int i = 0; i < many; i++) After(i * 0.62f, () => Bite(x.Feet)); Once('T', "They bite one after the other: <b>keep moving</b>."); break; }
                 case 'S': Spit(you); break;
                 case 'F':
@@ -433,10 +550,12 @@ namespace Spork.SpaceStage
                     x.glow.Ring(h.end, (x.game.cam.transform.position - h.end).normalized, 2.6f - 1.6f * k, 0.12f, Rose * 1.2f);
                     if (fightsNow && k >= 1f)
                     {
+                        // Burn one, and two grow back.
                         Rise(h);
-                        h.health = HeadTough * 0.6f;
+                        var more = heads.FirstOrDefault(o => !o.Lives);
+                        if (more != null) Rise(more);
                         x.game.sounds.Once("Warden", 0.6f);
-                        x.game.hud.events.Add("A head has grown back. <b>Burn the glowing stump</b> before that happens.", 5f, true);
+                        if (more != null) Once('2', "<b>Two heads grew back for one.</b> The main head is the one that counts!");
                         return;
                     }
                     break;
@@ -451,7 +570,7 @@ namespace Spork.SpaceStage
             // Its middle one is awake and shut: the others only hang about it.
             float go = 1f - Mathf.Exp(-quick * dt);
             bool rooted = !h.away && up && (h.does != Does.Bites && h.does != Does.Sticks);
-            if (size < 1f) { to = C + Vector3.up * (1.8f + 4.7f * size) + Way(h.home + 1.2f * Mathf.Sin(all_ * 1.7f)) * (clock < Sees ? 0.25f : 0.05f); way = clock < Sees ? (Way(face + 1.3f * Mathf.Sin(all_ * 2.1f)) + Vector3.up * 0.3f).normalized : clock < Beats + 0.4f ? (view - h.end).normalized : clock < 5.8f ? (Way(face + 3f) + Vector3.up * 0.8f).normalized : (view - h.end).normalized; jaw = clock < Sees + 0.5f ? 0.02f : clock < Beats ? 1f + 0.2f * Mathf.Sin(all_ * 30f) : 0.3f; quick = 5f; }
+            if (size < 1f) { to = C + Vector3.up * (1.8f + 4.7f * size) + Way(h.home + 1.2f * Mathf.Sin(all_ * 1.7f)) * (clock < Sees ? 0.25f : 0.05f); way = clock < Sees ? (Way(face + 1.3f * Mathf.Sin(all_ * 2.1f)) + Vector3.up * 0.3f).normalized : clock < Back ? (view - h.end).normalized : clock < Swells - 0.5f ? (Way(face + 3f + 0.9f * Mathf.Sin(all_ * 3f)) + Vector3.up * 0.9f).normalized : (view - h.end).normalized; jaw = clock < Sees + 0.5f ? 0.02f : clock < Ducks ? 1f + 0.2f * Mathf.Sin(all_ * 30f) : 0.3f; quick = 5f; }
             h.end = Vector3.Lerp(h.end, to, go);
             if (rooted) h.end.y = Mathf.Max(h.end.y, x.site.land.Height(h.end.x, h.end.z) + 1f * size);
             h.looks = Vector3.Slerp(h.looks, way, 1f - Mathf.Exp(-quick * 1.6f * dt)).normalized;
@@ -517,6 +636,44 @@ namespace Spork.SpaceStage
 
         // ---------- The one in the middle ----------
 
+        public const float MainRears = 1.45f, MainLies = 3.6f, MainWide = 3.1f;
+        /// Its great bite: it rears up high, comes down where the great ring is, and lies there for a while with its mouth open.
+        void Bite_(float dt, ref Vector3 to, ref Vector3 way, ref float quick)
+        {
+            mainFor += dt;
+            var you = x.Feet;
+            var o = Flat(mainTo - C);
+            switch (main)
+            {
+                case Main.Rears:
+                {
+                    if (mainFor < 0.8f) { mainTo = Within(Vector3.Lerp(mainTo, you, 1f - Mathf.Exp(-7f * dt))); o = Flat(mainTo - C); }
+                    float k = Mathf.Clamp01(mainFor / MainRears);
+                    x.glow.Patch(x.site, mainTo, MainWide, Rose * (0.35f + 0.8f * k));
+                    Round_(mainTo, Mathf.Lerp(5.6f, MainWide, k), 0.42f, 0.8f + 0.8f * k);
+                    (to, way, quick) = (C + o * 0.3f + Vector3.up * (10.5f + 1.2f * k), (mainTo - end).normalized, 4.5f);
+                    if (mainFor > MainRears) { Be(Main.Bites); x.game.sounds.Once("Felt", 1f, 0f); }
+                    break;
+                }
+                case Main.Bites:
+                    (to, way, quick) = (mainTo + Vector3.up * 1.7f, (o.normalized - Vector3.up * 0.9f).normalized, 21f);
+                    if (mainFor < 0.24f) break;
+                    Be(Main.Lies);
+                    x.game.sounds.Once("Drum", 0.9f, 0f);
+                    x.game.sounds.Once("Burst", 0.6f);
+                    x.visit.cam.Shake(1f);
+                    x.look.puffs.Burst(mainTo, 2.2f, 46, 9f, 1.5f, 1.6f, Earth(0.6f));
+                    if (Flat(you - mainTo).magnitude < MainWide && Air(you) < 2.6f) Hurt(0.24f, C, "Great");
+                    break;
+                case Main.Lies:
+                    // (Worn out, it looks for you.)
+                    (to, way, quick) = (mainTo + Vector3.up * (2.5f + 0.15f * Mathf.Sin(all_ * 5f)), (Flat(you - end).normalized + Vector3.up * 0.15f).normalized, 5f);
+                    x.glow.Orb(core.position + looks * 0.4f, 3f + 0.5f * Mathf.Sin(all_ * 9f), Rose * 0.8f);
+                    if (mainFor > MainLies) Be(Main.Stands);
+                    break;
+            }
+        }
+
         void StepMiddle(float dt)
         {
             bool shows = state != State.Rises || grown > 0f;
@@ -529,8 +686,7 @@ namespace Spork.SpaceStage
             switch (state)
             {
                 case State.Rises: to = Vector3.Lerp(C + Vector3.up * 0.5f, to, Mathf.SmoothStep(0f, 1f, grown)); quick = 9f; break;
-                case State.Sinks:
-                case State.Open: (to, way, quick) = (lowTo + Vector3.up * 0.15f * nod, (f + Vector3.up * 0.1f).normalized, 3.4f); break;
+                case State.Fights: Bite_(dt, ref to, ref way, ref quick); break;
                 case State.Dies: (to, way, quick) = clock < 1.4f ? (C + Vector3.up * 8.6f + new Vector3(Mathf.Sin(all_ * 23f), 0f, Mathf.Cos(all_ * 19f)) * 0.4f, (Vector3.up + f * 0.3f).normalized, 4f) : (lowTo, (Way(Angle(lowTo)) - Vector3.up * 0.7f).normalized, 4f); break;
             }
             if (roar > 0f) to += new Vector3(Mathf.Sin(all_ * 37f), Mathf.Sin(all_ * 43f), Mathf.Cos(all_ * 31f)) * 0.12f;
@@ -575,6 +731,7 @@ namespace Spork.SpaceStage
                 // (Sideways, to the nearer edge.)
                 if (Mathf.Abs(gap) < Cone + 0.12f) off(p - Vector3.Cross(Vector3.up, Way(h.turn)) * (gap >= 0f ? 0.5f : -0.5f), Way(h.turn), 3f);
             }
+            if (main == Main.Rears || main == Main.Bites) off(mainTo, mainTo - C, MainWide + 1.3f);
             foreach (var u in puddles) off(u.at, u.at - C, PuddleWide + 0.9f);
         }
     }

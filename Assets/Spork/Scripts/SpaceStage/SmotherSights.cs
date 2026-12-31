@@ -39,6 +39,9 @@ namespace Spork.SpaceStage
             }, way);
         }
 
+        /// A flat black clump, as at the ends of boughs.
+        public static void Lump(Works w, Vector3 at, Vector3 size) => w.Felt().Ball(at, size, 9, 5);
+
         /// Several ropes wound round one another: a great strand.
         public static void Strand(Works w, System.Func<float, Vector3> way, System.Func<float, float> thick, int ropes, float turns, int along, int round, float own)
         {
@@ -146,6 +149,37 @@ namespace Spork.SpaceStage
                 var bend = Vector3.Lerp(from, to, 0.5f) + new Vector3(R(-0.12f, 0.12f), 0f, R(-0.12f, 0.12f)) * stalk;
                 Rope(w, k => Vector3.Lerp(Vector3.Lerp(from, bend, k), Vector3.Lerp(bend, to, k), k), k => thick * Mathf.Lerp(0.3f, 0.17f, k), 5, 4);
                 Bulb(w, to, (to - bend).normalized, big, R(0f, 1f) < 0.24f);
+            }
+        }
+
+        /// A tree that is nothing but vines: some of them wound into a trunk, and its crown hangs down all round, full of bulbs.
+        public static void VineTree(Works w, Vector3 at, float high, System.Random dice)
+        {
+            float R(float a, float b) => a + (b - a) * (float)dice.NextDouble();
+            float own = R(0f, 9f), turn = R(0f, 6.283f), lean = high * R(0.06f, 0.16f);
+            var x = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+            Vector3 Up(float t) => at + Vector3.up * (high * 0.72f * t - 0.5f) + x * (lean * Mathf.Sin(t * 2.8f));
+            Strand(w, Up, t => high * 0.075f * (1f + 1.1f * Mathf.Exp(-t * 11f) + 0.5f * Mathf.Exp((t - 1f) * 9f)), 5, 1.4f, 22, 7, own);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = turn + i * 1.2566f + R(-0.2f, 0.2f);
+                var o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Rope(w, t => at + o * (high * (0.05f + 0.24f * t)) + Vector3.up * (high * 0.08f * (1f - t) * (1f - t) - 0.35f * t), t => high * 0.03f * (1f - 0.8f * t), 7, 6);
+            }
+            var top = Up(1f);
+            for (int i = 0, n = 9; i < n; i++)
+            {
+                float a = turn + i * 6.283f / n + R(-0.25f, 0.25f), far = high * R(0.26f, 0.5f), up = high * R(0.12f, 0.3f), low = Mathf.Max(at.y + 2.2f, top.y - high * R(0.2f, 0.45f));
+                var o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                var on = new List<Vector3>();
+                for (int k = 0; k <= 6; k++)
+                {
+                    float t = k / 6f;
+                    var p = top + o * (far * Mathf.Sin(t * 1.75f));
+                    p.y = t < 0.45f ? top.y + up * Mathf.Sin(t / 0.45f * 1.571f) : Mathf.Lerp(top.y + up, low, Mathf.Pow((t - 0.45f) / 0.55f, 1.4f));
+                    on.Add(p);
+                }
+                Vine(w, on, high * 0.02f, dice, true, 0.75f);
             }
         }
 

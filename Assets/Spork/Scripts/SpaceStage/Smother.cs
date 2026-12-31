@@ -67,7 +67,9 @@ namespace Spork.SpaceStage
         public static readonly int[] Pays = { 0, 60, 120, 220, 350, 500 };
         public const int HeartPays = 5000, GuardPays = 1500;
         public const int ManyHeads = 1, Spider = 2;
-        public static string GuardName(int kind) => kind == ManyHeads ? "the Many Heads" : "the Spider";
+        /// What its two guards are called.
+        public const string HeadsName = "Hydravine", SpiderName = "Dreadsilk";
+        public static string GuardName(int kind) => kind == ManyHeads ? HeadsName : SpiderName;
 
         readonly SpaceStageGame game;
         SpaceSave S => game.space;
@@ -112,9 +114,26 @@ namespace Spork.SpaceStage
             M.strands.RemoveAll(s => s == null || s.a == s.b || Of(s.a) == null || Of(s.b) == null);
             M.guards.RemoveAll(o => o == null || o.kind < 1 || o.kind > Guards || !Fits(o.key) || M.guards.Find(q => q != null && q.kind == o.kind) != o);
             if (!M.beaten) { if (M.heart < 0 || Of(M.heart) == null) First(); else Post(); }
+            Dress();
             Link();
             foreach (var h in M.holds) Mark(h);
             stamp++;
+        }
+        /// The world of each of its giants is as that giant likes it, and stays so when it is beaten: a wasteland, black woods, plains.
+        void Dress()
+        {
+            Lair Want(int key) => key == M.heart ? Lair.Plains : M.guards.Find(o => o.key == key) is Guard g ? g.kind == ManyHeads ? Lair.Wastes : Lair.Woods : Lair.None;
+            void Put_(PlanetPlan p)
+            {
+                var to = Want(p.Key);
+                if (p.lair == to) return;
+                // (What you have changed there comes on top of it.)
+                if (p.born != null) { p.born.Nest(to); p.Like(p.born); game.worlds.Apply(p); } else p.Nest(to);
+                Paint(p);
+            }
+            foreach (var s in game.stars.all) foreach (var p in s.planets) if (p.lair != Lair.None) Put_(p);
+            foreach (var g in M.guards) Put_(Plan(g.key));
+            if (M.heart >= 0) Put_(Plan(M.heart));
         }
         bool Fits(int key) => key >= 8 && key < Stars.Many * 8 && key % 8 < game.stars.CountOf(game.stars.all[key / 8]) && game.stars.DealOf(game.stars.all[key / 8])[key % 8].kind != PlanetKind.Storm;
 
@@ -365,7 +384,7 @@ namespace Spork.SpaceStage
             }
             S.shells += pays;
             string name = guard != null ? GuardName(guard.kind) : "";
-            game.hud.events.Add(guard != null ? $"<b>{char.ToUpper(name[0]) + name.Substring(1)} {(guard.kind == ManyHeads ? "are" : "is")} beaten!</b> {p.name} is free, and the heart has {(Guarding.Any() ? "only one guard left" : "no guard any more")}.  +{pays:#,0} shells" : $"<b>{p.name}</b> is free of the Smother.  +{pays} shells", 11f);
+            game.hud.events.Add(guard != null ? $"<b>{char.ToUpper(name[0]) + name.Substring(1)} is beaten!</b> {p.name} is free, and the heart has {(Guarding.Any() ? "only one guard left" : "no guard any more")}.  +{pays:#,0} shells" : $"<b>{p.name}</b> is free of the Smother.  +{pays} shells", 11f);
             if (p.people >= 0)
             {
                 var who = game.peoples.Of(p);
@@ -433,6 +452,7 @@ namespace Spork.SpaceStage
             M.strands.RemoveAll(s => s.Has(h.key));
             (h.burnt, h.worship) = (9f, false);
             foreach (var u in M.guards) u.beaten = true;
+            Dress();
             foreach (var u in M.holds) Mark(u);
             if (Of(old) is Hold o) Mark(o);
             Link();
@@ -452,6 +472,7 @@ namespace Spork.SpaceStage
             M.guards.RemoveAll(o => o.kind == kind || o.key == h.key);
             M.guards.Add(new Guard { key = h.key, kind = kind });
             h.worship = false;
+            Dress();
             foreach (var o in M.holds) Mark(o);
             stamp++;
             return h;

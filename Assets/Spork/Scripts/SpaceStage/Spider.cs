@@ -17,12 +17,12 @@ namespace Spork.SpaceStage
         static readonly float[] Rests = { 2.1f, 1.7f };
         static readonly string[] Names = { "The hunter in its web", "The hunger" };
 
-        public override string Title => "The Spider";
+        public override string Title => Smother.SpiderName;
         public override IReadOnlyList<string> StageNames => Names;
-        public override float NameAt => 8.5f;
+        public override float NameAt => Crashes + 5.1f;
         protected override string[] Turns => Does_;
         protected override float[] Rest => Rests;
-        protected override float SceneTakes => 11.2f;
+        protected override float SceneTakes => Crashes + 7.2f;
         protected override string ShutsAgain => "It gets up again, and two legs have grown back.";
         public override string ShutSays => "Its cage is shut. Burn the glowing <b>bulbs at its knees</b>.";
 
@@ -143,58 +143,94 @@ namespace Spork.SpaceStage
 
         // ---------- The opening scene ----------
 
-        const float Seen_ = 1.0f, Comes = 2.7f, Hangs = 5.1f, Snaps = 6.25f, Crashes = 6.62f, Up_ = 21f;
-        Vector3 low, near;
-        float round_;
+        // A thread comes down beside you. Eyes open far above, and go out. Then it comes down behind you, without a sound; you turn round, and it is gone. It drops onto its nest, and roars.
+        const float Climbs = 1.7f, Seen_ = 3.4f, Blinks = 5.7f, Creeps = 6.5f, Turns_ = 9.4f, Gone_ = 10.2f, Falls_ = 10.9f, Hangs = 11.7f, Snaps = 12.85f, Crashes = 13.2f, Up_ = 21f;
+        Vector3 low, near_, yours, back;
+        float round_, jolt;
+        bool body_;
+        List<Landforms.Rock> trunks;
         protected override void Rises()
         {
-            low = From(13f, 1.3f, 10f);
-            near = From(17f, 2.4f, -25f);
+            low = From(15f, 6.2f, 10f);
+            near_ = From(17f, 2.4f, -25f);
+            (yours, back) = (Beside(3.3f, 0.7f, 0.8f), Beside(7.5f, 0.6f, 0.7f));
             pos = C;
             yaw = Angle(x.Feet);
             high = Up_;
+            body_ = false;
             Be(Mode.Hangs);
             foreach (var l in legs) { (l.health, l.w, l.hit) = (KneeTough, 1f, 0f); l.Go(Does.Stands); }
         }
+        static readonly Color Silk = new Color(0.85f, 0.88f, 1f);
         protected override void Play(float t, float dt)
         {
             float shake = 0f, foot = x.site.land.Height(C.x, C.z);
             var over = new Vector3(C.x, foot, C.z);
-            grown = t > Comes ? 1f : 0f;
-            // The thread it hangs on, up into the dark.
-            if (t < Snaps + 0.25f)
+            var you = x.Feet;
+            var d = Flat(C - you).normalized;
+            grown = t > Creeps ? 1f : 0f;
+            dark = t < Crashes ? 0.8f : 0.5f;
+            Ash(dt, Vector3.Lerp(view, viewTo, 0.3f), 1f);
+            Watch(dt, you, t < Blinks);
+
+            // ---- What there is to be seen ----
+            if (t < Seen_)
             {
-                float gone = Mathf.Clamp01((t - Snaps) / 0.25f);
-                x.glow.Beam(over + Vector3.up * Mathf.Lerp(high + 2f, 60f, gone), over + Vector3.up * 70f, 0.12f, new Color(0.85f, 0.88f, 1f) * 0.9f);
-                float run = Mathf.Repeat(t * 0.7f, 1f);
-                x.glow.Orb(over + Vector3.up * Mathf.Lerp(70f, high + 2f, run), 0.5f, new Color(0.85f, 0.88f, 1f) * (0.8f * (1f - gone)));
+                // A thread sinks down beside you, with a drop that runs along it.
+                var at = OnGround(you + Vector3.Cross(Vector3.up, d) * Side_ * 1.15f - d * 0.25f);
+                float down = Mathf.Lerp(12f, 0.5f, Soft(t, 0.1f, 1.5f));
+                x.glow.Beam(at + Vector3.up * down, at + Vector3.up * 70f, 0.035f, Silk * 1.1f);
+                x.glow.Orb(at + Vector3.up * down, 0.22f, Silk * 1.2f);
+                if (At(1.4f, dt)) { x.game.sounds.Once("Felt", 0.3f, 0f); }
             }
-            // Eyes open up there, pair by pair.
-            if (t < Comes + 1f)
+            else if (t < Creeps)
+            {
+                // Pale mist behind the old tree, so that one sees its boughs. Eyes open up there, pair by pair. And then they all go out.
+                var behind = Flat(over - low).normalized;
+                for (int i = 0; i < 3; i++) x.glow.Haze(over + behind * 34f + Vector3.up * (16f + 9f * i), 30f, new Color(0.34f, 0.4f, 0.62f) * 0.3f);
                 for (int i = 0; i < 4; i++)
                 {
-                    float when = Seen_ + i * 0.34f;
+                    float when = Seen_ + 0.35f + i * 0.36f;
                     if (At(when, dt)) x.game.sounds.Once("Felt", 0.35f + 0.12f * i, 0f);
-                    float k = Mathf.Clamp01((t - when) * 5f) * (Mathf.Repeat(t * 0.9f + i * 0.13f, 1.7f) < 0.08f ? 0.1f : 1f) * Mathf.Clamp01(Comes + 1f - t);
-                    for (int s = -1; s <= 1; s += 2) 
-                    {
-                        var e = SmotherShapes.FrontEyes[i];
-                        float round_ = SmotherShapes.SpiderR(e.y) + 0.3f;
-                        var p = body.position + body.rotation * new Vector3(s * e.x, e.y, Mathf.Sqrt(round_ * round_ - e.x * e.x));
-                        // (In front of the eye, as one sees it.)
-                        x.glow.Orb(p + (x.game.cam.transform.position - p).normalized * 0.8f, 3f * e.r, new Color(1f, 0.5f, 0.5f) * k);
-                    }
+                    float k = Mathf.Clamp01((t - when) * 5f) * (Mathf.Repeat(t * 0.9f + i * 0.13f, 1.7f) < 0.08f ? 0.1f : 1f) * Mathf.Clamp01((Blinks - t) * 9f);
+                    if (k <= 0f) continue;
+                    var e = SmotherShapes.FrontEyes[i];
+                    var turn = Quaternion.Euler(0f, Angle(low) * Mathf.Rad2Deg, 0f);
+                    for (int s = -1; s <= 1; s += 2) x.glow.Orb(over + Vector3.up * (Up_ - 4f + 1.6f * e.y) + turn * new Vector3(s * e.x * 1.5f, 0f, 1f), 3.6f * e.r, new Color(1f, 0.55f, 0.55f) * k);
                 }
-            if (t < Snaps)
+                if (At(Blinks, dt)) x.game.sounds.Once("Net", 0.35f, 0f);
+            }
+            else if (t < Falls_)
             {
-                // Down on its thread, turning slowly.
-                float k = Mathf.SmoothStep(0f, 1f, (t - Comes) / (Hangs - Comes));
-                high = Mathf.Lerp(Up_, 8.8f, k) + 0.12f * Mathf.Sin(t * 5f) * k;
-                yaw = Angle(x.Feet) + 6.2832f * (1f - Mathf.SmoothStep(0f, 1f, (t - Comes) / 3f));
+                // Behind you it sinks down, without a sound.
+                float down = Soft(t, Creeps, Turns_ - 0.3f), away = Soft(t, Turns_ + 0.3f, Turns_ + 0.55f);
+                body_ = t < Turns_ + 0.6f;
+                pos = you - d * 6.4f;
+                high = Mathf.Lerp(Mathf.Lerp(15f, 5.4f, down), 34f, away * away) + 0.08f * Mathf.Sin(t * 3f);
+                yaw = Mathf.Atan2(d.x, d.z) + 0.5f * (1f - down);
+                drop = 0f;
+                jaw = 0.2f + 0.9f * Soft(t, 8.7f, 9.2f);
+                if (body_) x.glow.Beam(body.position + Vector3.up * 2.4f, body.position + Vector3.up * 60f, 0.09f, Silk * 0.8f);
+                if (At(Turns_ + 0.3f, dt)) { x.game.sounds.Once("Net", 0.8f, 0f); for (int i = 0; i < 8; i++) x.look.puffs.Burst(OnGround(you - d * 5f + Way(R(0f, 6.283f)) * R(1f, 4f)), 0.4f, 2, 2.5f, 0.8f, 0.7f, Earth(0.4f)); }
+                if (t > Turns_) Faces(you - d * 9f, 11f, dt);
+            }
+            else if (t < Snaps + 0.25f)
+            {
+                // The thread it hangs on, up into the dark.
+                float gone = Mathf.Clamp01((t - Snaps) / 0.25f);
+                x.glow.Beam(over + Vector3.up * Mathf.Lerp(high + 2f, SmotherGround.BoughHigh, gone), over + Vector3.up * SmotherGround.BoughHigh, 0.12f, Silk * 0.9f);
+            }
+            if (t >= Falls_) { Faces(C, 5f, dt); body_ = true; if (t < Crashes) pos = C; }
+            if (t >= Falls_ && t < Snaps)
+            {
+                // Over its nest it comes down fast, and stops with a jerk. Its legs unfold.
+                float k = Mathf.Clamp01((t - Falls_) / (Hangs - Falls_));
+                high = Mathf.Lerp(SmotherGround.BoughHigh - 2.5f, 8.8f, 1f - (1f - k) * (1f - k)) - (t > Hangs ? 0.7f * Mathf.Exp(-5f * (t - Hangs)) * Mathf.Sin((t - Hangs) * 14f) : 0f);
+                yaw = Angle(you) + 6.2832f * (1f - Soft(t, Falls_, Hangs + 0.4f));
                 drop = Mathf.Clamp01((t - Hangs) / 0.9f);
                 if (At(Hangs + 0.05f, dt) || At(Hangs + 0.35f, dt) || At(Hangs + 0.65f, dt)) x.game.sounds.Once("Felt", 0.6f, 0f);
             }
-            else if (mode == Mode.Hangs) { Be(Mode.Drops); x.game.sounds.Once("Net"); }
+            else if (t >= Snaps && mode == Mode.Hangs) { Be(Mode.Drops); yaw = Angle(you); x.game.sounds.Once("Net"); }
             if (mode == Mode.Drops)
             {
                 float k = Mathf.Clamp01((t - Snaps) / (Crashes - Snaps));
@@ -205,38 +241,129 @@ namespace Spork.SpaceStage
                     foreach (var l in legs) l.foot = Home(l.slot);
                     x.game.sounds.Once("Burst");
                     x.game.sounds.Once("Drum");
-                    for (int i = 0; i < 2; i++) x.look.puffs.Burst(over + Vector3.up * (0.8f + i), 5f + i, 60, 14f, 2.2f, 2.2f, i == 0 ? Earth(0.6f) : Smoke);
+                    x.game.sounds.Once("Cannon");
+                    for (int i = 0; i < 2; i++) x.look.puffs.Burst(over + Vector3.up * (0.8f + i), 5f + i, 60, 15f, 2.2f, 2.2f, i == 0 ? Earth(0.6f) : Smoke);
                     x.sparks.Glint(over + Vector3.up * 2f, 8f, Rose);
+                    Strike(-14f);
+                    jolt = 1.6f;
                 }
             }
             if (t > Crashes)
             {
                 float s = t - Crashes;
-                shake = 1.4f * Mathf.Exp(-3f * s);
                 high = Mathf.Lerp(high, Stands, 1f - Mathf.Exp(-3.5f * dt));
-                float ring = s * 15f;
-                if (ring < 24f) Round_(over, ring, 1f, 1f - ring / 24f);
+                Shock(s * 20f, 45f);
+                Shock(s * 20f - 6f, 45f);
+                Scatter(s, dt);
                 // It rears up, and shows its jaws.
-                lean = Mathf.Lerp(lean, t > 7.2f && t < 8.9f ? -24f : 0f, 1f - Mathf.Exp(-5f * dt));
-                if (At(7.3f, dt)) { roar = 1.6f; x.game.sounds.Once("Warden"); }
-                if (t > 7.3f && t < 8.8f) shake = Mathf.Max(shake, 0.5f);
+                lean = Mathf.Lerp(lean, s > 0.9f && s < 3f ? -24f : 0f, 1f - Mathf.Exp(-5f * dt));
+                if (At(Crashes + 1f, dt)) { roar = 1.9f; x.game.sounds.Once("Warden"); }
+                foreach (float when in new[] { 1f, 1.4f, 2f, 3.1f }) if (At(Crashes + when, dt)) Strike((when * 61f) % 50f - 25f);
+                if (roar > 0f) shake = 0.35f * roar;
+                if (s > 1f) for (int i = 0; i < 2; i++) Shock((s - 1f) * 24f - i * 6f, 50f);
             }
-            if (t < Comes) Look(low, Vector3.Lerp(over + Vector3.up * 2f, over + Vector3.up * high, Mathf.SmoothStep(0f, 1f, t / 1.7f)), t < 0.1f ? 60f : 5f, dt);
-            else if (t < Crashes) Look(low, over + Vector3.up * (high - 0.5f), 6f, dt);
-            else if (t < 9.7f)
+            if (At(CardAt, dt)) { x.game.sounds.Once("Drum"); jolt = 0.6f; }
+
+            // ---- From where ----
+            if (t < Seen_)
+            {
+                if (t - dt <= 0f) Cut(yours, you + Vector3.up * 1.2f, 46f);
+                // First you, and then up along the thread.
+                Look(yours, you + Vector3.up * Mathf.Lerp(1.2f, 30f, Mathf.Pow(Soft(t, Climbs, Seen_), 2f)) - d * 1f, 6f, dt);
+            }
+            else if (t < Creeps)
+            {
+                if (At(Seen_, dt)) Cut(low, over + Vector3.up * (Up_ - 6f), 50f);
+                lens = Mathf.Lerp(50f, 36f, Soft(t, Seen_, Blinks));
+                Look(low, over + Vector3.up * (Up_ - 5f), 5f, dt);
+            }
+            else if (t < Falls_)
+            {
+                if (At(Creeps, dt)) Cut(back, you + Vector3.up * 3.2f, 58f);
+                Look(Vector3.Lerp(back, you + (back - you) * 0.86f, Soft(t, Creeps, Turns_)), you + Vector3.up * 3.2f, 5f, dt);
+            }
+            else if (t < Crashes)
+            {
+                if (At(Falls_, dt)) Cut(low, over + Vector3.up * 11f, 62f);
+                Look(low, over + Vector3.up * Mathf.Min(high - 0.5f, 14f), 7f, dt);
+            }
+            else if (t < NameAt)
             {
                 // Round it, near the ground.
-                round_ += dt * 0.62f;
-                var from = C + Quaternion.Euler(0f, round_ * Mathf.Rad2Deg, 0f) * Flat(near - C) * 0.86f;
-                from.y = x.site.land.Height(from.x, from.z) + 2f;
-                Look(from, over + Vector3.up * 4.6f, 3.4f, dt);
+                round_ += dt * 0.42f;
+                var from = C + Quaternion.Euler(0f, round_ * Mathf.Rad2Deg, 0f) * Flat(near_ - C) * 0.9f;
+                from.y = x.site.land.Height(from.x, from.z) + 1.6f;
+                Look(from, over + Vector3.up * 4.4f, 3.4f, dt);
             }
-            else Behind(Mathf.Clamp01((t - 9.7f) / 1.4f), dt);
-            Eye(shake);
+            else Behind(Mathf.Clamp01((t - NameAt) / 1.5f), dt);
+            jolt = Mathf.Max(0f, jolt - dt * 2.2f);
+            Eye(Mathf.Max(shake, jolt));
+        }
+        /// (On which side of you the thread comes down: where the view isn't.)
+        float Side_ => Vector3.Dot(yours - x.Feet, Vector3.Cross(Vector3.up, Flat(C - x.Feet).normalized)) > 0f ? -1f : 1f;
+        protected override float CardAt => Crashes + 1.9f;
+        protected override float LoudAt => Falls_;
+        protected override (float from, float till) Still => (Blinks + 0.35f, Turns_ + 0.25f);
+        public override string Under => "Guard of the heart. You walked into its web.";
+        protected override string[] Omens => new[] { "Threads hang down from the sky.", "Small eyes are watching you.", "<b>The threads tremble.</b>" };
+
+        // Small ones that sit and watch you, until you come near. (They are the same that it calls later.)
+        const int Watchers = 6;
+        readonly float[] climbs = new float[Watchers];
+        void Watch(float dt, Vector3 you, bool sit)
+        {
+            for (int i = 0; i < Watchers; i++)
+            {
+                var y = young[i];
+                if (y.on) continue;
+                float a = i * 1.0472f + 0.4f;
+                y.at = OnGround(C + Way(a) * (17f + 4.5f * i));
+                var o = Flat(you - y.at);
+                bool flees = climbs[i] > 0f || !sit || o.magnitude < 11f;
+                if (flees && climbs[i] <= 0f && !Scene) x.game.sounds.Once("Net", 0.4f, 0.1f);
+                climbs[i] = flees ? climbs[i] + dt : 0f;
+                bool there = climbs[i] < 1.8f;
+                if (y.t.gameObject.activeSelf != there) y.t.gameObject.SetActive(there);
+                if (!there) continue;
+                y.way = o.sqrMagnitude > 0.1f ? o.normalized : Vector3.forward;
+                y.up = 14f * climbs[i] * climbs[i];
+                Stand(y, 0f);
+                if (flees) x.glow.Beam(y.Middle, y.Middle + Vector3.up * 45f, 0.05f, Silk * 0.8f);
+            }
+        }
+        /// When it crashes down, small ones run off in all directions.
+        void Scatter(float s, float dt)
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                var y = young[i];
+                bool there = s < 3.2f;
+                if (y.t.gameObject.activeSelf != there) y.t.gameObject.SetActive(there);
+                if (!there) continue;
+                y.way = Way(i * 0.6283f + 0.25f * Mathf.Sin(s * 2f + i));
+                y.at = OnGround(C + Way(i * 0.6283f) * (3f + 9.5f * s));
+                y.up = 0f;
+                Stand(y, 1.6f);
+            }
+        }
+        protected override void Stalks(float dt, Vector3 you)
+        {
+            // More and more threads, the nearer you come.
+            int many = Mathf.RoundToInt(5 + 21 * near);
+            for (int i = 0; i < many; i++)
+            {
+                var p = C + Way(i * 2.4f) * (4f + 2.3f * i);
+                p.y = x.site.land.Height(p.x, p.z);
+                float sway = (0.3f + 0.7f * near) * Mathf.Sin(all_ * (0.8f + 3f * Mathf.Max(0f, near - 0.75f)) + i), end = 1.2f + 2f * Mathf.Repeat(i * 0.37f, 1f);
+                x.glow.Beam(p + new Vector3(sway, end, 0f), p + Vector3.up * 65f, 0.05f, Silk * 0.5f);
+                x.glow.Orb(p + new Vector3(sway, end, 0f), 0.16f, Silk * 0.8f);
+            }
+            Watch(dt, you, true);
         }
         protected override void Ready()
         {
-            (pos, high, lean, tilt, drop) = (C, Stands, 0f, 0f, 1f);
+            (pos, high, lean, tilt, drop, body_) = (C, Stands, 0f, 0f, 1f, true);
+            foreach (var y in young) if (!y.on) y.t.gameObject.SetActive(false);
             foreach (var l in legs) { (l.health, l.w) = (KneeTough, 1f); l.foot = Home(l.slot); l.Go(Does.Stands); }
             Be(Mode.Walks);
         }
@@ -502,6 +629,9 @@ namespace Spork.SpaceStage
             // (After a leap or a charge it may be farther out: then only back.)
             float out_ = Flat(next_ - C).magnitude;
             if ((out_ < Roams + 5f || out_ < Flat(pos - C).magnitude) && x.site.land.Depth(next_.x, next_.z) < 0.6f) pos = next_;
+            // (Round the trees, not through them.)
+            if (trunks == null) { trunks = new List<Landforms.Rock>(); foreach (var q in x.site.land.rocks) if (q.top - q.foot > 20f && (q.at - new Vector2(C.x, C.z)).magnitude < 60f) trunks.Add(q); }
+            foreach (var q in trunks) { var d_ = new Vector3(pos.x - q.at.x, 0f, pos.z - q.at.y); float room = q.radius + 3.2f, m = d_.magnitude; if (m < room && m > 0.01f) { pos.x += d_.x / m * (room - m); pos.z += d_.z / m * (room - m); } }
             if (far > 1.5f) yaw += Mathf.Clamp(Turned(yaw, Mathf.Atan2(o.x, o.z)), -1f, 1f) * Mathf.Min(1f, dt * turns);
             float quick = 1f - Mathf.Exp(-(mode == Mode.Rears || mode == Mode.Lies || mode == Mode.Stumbles ? 7f : 4f) * dt);
             if (mode != Mode.Flies) high = Mathf.Lerp(high, wantHigh, quick);
@@ -511,7 +641,7 @@ namespace Spork.SpaceStage
         /// Its body, its ribs, its face and the heart in it.
         void Place(float dt)
         {
-            bool shows = (state != State.Rises || clock > Seen_) && thin > 0.03f;
+            bool shows = (state != State.Rises || body_) && thin > 0.03f;
             if (body.gameObject.activeSelf != shows) body.gameObject.SetActive(shows);
             float ground = x.site.land.Height(pos.x, pos.z);
             pos.y = ground;
@@ -627,7 +757,7 @@ namespace Spork.SpaceStage
             {
                 // Folded up under it; in the opening scene they unfold one after the other.
                 float spread = mode == Mode.Flies ? 0.75f : mode == Mode.Drops ? 1f : Mathf.SmoothStep(0f, 1f, drop * 2.2f - l.slot * 0.16f);
-                l.foot = Vector3.Lerp(l.foot, Folded(l.slot, spread), Scene && clock < Comes + 0.2f ? 1f : 1f - Mathf.Exp(-14f * dt));
+                l.foot = Vector3.Lerp(l.foot, Folded(l.slot, spread), Scene && clock < Falls_ + 0.2f ? 1f : 1f - Mathf.Exp(-14f * dt));
                 // (Always hanging from it, however fast it goes.)
                 l.foot = body.position + Vector3.ClampMagnitude(l.foot - body.position, 8f);
             }
@@ -653,6 +783,24 @@ namespace Spork.SpaceStage
             if (l.hit > 0f) x.glow.Orb(l.Middle, 2.1f, new Color(1f, 0.5f, 0.3f) * 0.6f * l.hit);
         }
 
+        /// A small one as it stands or runs (go: 0 it sits, 1 it runs): four legs forward, while the other four push.
+        void Stand(Young y, float go)
+        {
+            float beat = all_ * 11f * Mathf.Max(1f, go) + y.t.GetSiblingIndex();
+            go = Mathf.Min(1f, go);
+            float hops = 0.05f * Mathf.Abs(Mathf.Sin(beat)) * go;
+            y.t.SetPositionAndRotation(y.at + Vector3.up * (y.up + hops), Quaternion.LookRotation(y.way.sqrMagnitude > 0.01f ? y.way : Vector3.forward) * Quaternion.Euler(3f * Mathf.Sin(beat * 2f) * go, 0f, 3f * Mathf.Sin(beat) * go));
+            y.t.localScale = Vector3.one;
+            for (int i = 0; i < 2; i++)
+            {
+                float b = beat + i * Mathf.PI;
+                y.steps[i].localRotation = Quaternion.Euler(0f, 11f * Mathf.Sin(b) * go, 0f);
+                y.steps[i].localPosition = Vector3.up * (0.13f * Mathf.Max(0f, Mathf.Cos(b)) * go);
+                y.steps[i].localScale = Vector3.one;
+            }
+            x.glow.Haze(y.Middle, 1.5f, new Color(1f, 0.2f, 0.26f) * 0.6f);
+        }
+
         void StepYoung(float dt, Vector3 you)
         {
             foreach (var y in young)
@@ -668,22 +816,11 @@ namespace Spork.SpaceStage
                 foreach (var z in young) if (z != y && z.on) { var g = Flat(y.at - z.at); if (g.sqrMagnitude < 5f && g.sqrMagnitude > 1e-4f) way += g.normalized * 0.7f; }
                 y.way = Vector3.Slerp(y.way, way.normalized, 1f - Mathf.Exp(-5f * dt));
                 bool sits = y.rest > 0f;
-                if (!sits) y.at += y.way * ((3.5f + 0.4f * round) * dt);
+                if (!sits) y.at += y.way * ((3.2f + 0.4f * round) * dt);
                 y.at = OnGround(y.at);
-                if (!sits && o.magnitude < 1.35f && Air(you) < 1.5f) { Hurt(0.07f, y.at, "Young"); y.rest = 1.3f; }
-                float beat = all_ * 11f + y.t.GetSiblingIndex(), go = sits ? 0f : 1f;
-                y.up = 0.05f * Mathf.Abs(Mathf.Sin(beat)) * go;
-                y.t.SetPositionAndRotation(y.at + Vector3.up * y.up, Quaternion.LookRotation(y.way.sqrMagnitude > 0.01f ? y.way : Vector3.forward) * Quaternion.Euler(3f * Mathf.Sin(beat * 2f) * go, 0f, 3f * Mathf.Sin(beat) * go));
-                y.t.localScale = Vector3.one;
-                // (Four legs forward, while the other four push.)
-                for (int i = 0; i < 2; i++)
-                {
-                    float b = beat + i * Mathf.PI;
-                    y.steps[i].localRotation = Quaternion.Euler(0f, 11f * Mathf.Sin(b) * go, 0f);
-                    y.steps[i].localPosition = Vector3.up * (0.13f * Mathf.Max(0f, Mathf.Cos(b)) * go);
-                    y.steps[i].localScale = Vector3.one;
-                }
-                x.glow.Haze(y.Middle, 1.5f, new Color(1f, 0.2f, 0.26f) * 0.6f);
+                if (!sits && o.magnitude < 1.2f && Air(you) < 1.5f) { Hurt(0.07f, y.at, "Young"); y.rest = 1.3f; }
+                y.up = 0f;
+                Stand(y, sits ? 0f : 1f);
             }
         }
 

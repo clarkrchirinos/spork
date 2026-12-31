@@ -54,6 +54,23 @@ namespace Spork.SpaceStage
         /// The planet has changed: its light and its air are as they are now.
         public void Again()
         {
+            Again_();
+            if (dread <= 0f) return;
+            // A giant is near: the day dies, and what is left of the light is red.
+            sun.intensity *= 1f - 0.72f * dread;
+            float dim = 1f - 0.5f * dread;
+            (RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor) = (RenderSettings.ambientSkyColor * dim, RenderSettings.ambientEquatorColor * dim, RenderSettings.ambientGroundColor * dim);
+            var black = new Color(0.045f, 0.018f, 0.032f);
+            RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, black * 1.8f, 0.85f * dread);
+            sky.SetColor("_Cloud", Color.Lerp(sky.GetColor("_Cloud"), new Color(black.r, black.g, black.b, 0.9f), 0.85f * dread));
+            LandLook.Air(Color.Lerp(air_.low, black * 1.8f, 0.85f * dread), Color.Lerp(air_.mid, black, 0.85f * dread), Color.Lerp(air_.deep, black * 0.5f, 0.85f * dread), sun, 0f);
+        }
+        /// How dark a giant makes the day (0..1).
+        public float dread;
+        (Color low, Color mid, Color deep) air_;
+        void Air(Color low, Color mid, Color deep) { air_ = (low, mid, deep); LandLook.Air(low, mid, deep, sun, 0f); }
+        void Again_()
+        {
             Lights(star, toSun, sun);
             Paint(star);
             Felted();
@@ -66,7 +83,7 @@ namespace Spork.SpaceStage
             RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, gray, gloom);
             RenderSettings.fogEndDistance = Mathf.Lerp(RenderSettings.fogEndDistance, 420f, gloom);
             RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, 25f, gloom);
-            LandLook.Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.9f, gloom), gray * 0.7f, sun, 0f);
+            Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.9f, gloom), gray * 0.7f);
             sky.SetColor("_Cloud", new Color(gray.r, gray.g, gray.b, Mathf.Lerp(plan.cloud.a, 0.95f, gloom)));
         }
         /// Where the Smother lies thick, the light is dim and gray, and the air full of its threads.
@@ -81,7 +98,7 @@ namespace Spork.SpaceStage
             RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, gray, 0.8f * k);
             RenderSettings.fogEndDistance = Mathf.Lerp(RenderSettings.fogEndDistance, 620f, k);
             RenderSettings.fogStartDistance = Mathf.Lerp(RenderSettings.fogStartDistance, 40f, k);
-            LandLook.Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.8f, 0.8f * k), Color.Lerp(plan.sky * 0.6f, gray * 0.45f, 0.8f * k), sun, 0f);
+            Air(RenderSettings.fogColor, Color.Lerp(plan.sky, gray * 0.8f, 0.8f * k), Color.Lerp(plan.sky * 0.6f, gray * 0.45f, 0.8f * k));
             sky.SetColor("_Cloud", new Color(gray.r, gray.g, gray.b, Mathf.Lerp(plan.cloud.a, 0.75f, k)));
         }
         /// How much the clouds hang over the land (0..1), while it rains.
@@ -118,7 +135,7 @@ namespace Spork.SpaceStage
             RenderSettings.fogStartDistance = Mathf.Lerp(700f, 190f, air) * Mathf.Lerp(1f, 0.12f, plan.mist);
             RenderSettings.fogEndDistance = Mathf.Lerp(2600f, 1150f, air) * Mathf.Lerp(1f, 0.34f, plan.mist);
             RenderSettings.fogColor = low;
-            LandLook.Air(low, mid, deep, sun, 0f);
+            Air(low, mid, deep);
         }
 
         /// The air's thickness, for the light (see SkyLight.air).
@@ -198,7 +215,7 @@ namespace Spork.SpaceStage
             if (plan.kind == PlanetKind.Ice && plan.warmth > 0.3f || plan.kind == PlanetKind.Ash && plan.warmth < 0.8f) w = null;
             if (plan.green > 0.5f) w = (new Color(plan.high.r * 1.3f, plan.high.g * 1.3f, plan.high.b * 1.1f, 0.8f), 0.013f, 0.042f, 0.09f, 1.5f, 28f, 340);
             // (Where the Smother lies thick, only black flakes of it float about.)
-            if (plan.felt > 2) w = (new Color(0.012f, 0.012f, 0.016f, 0.8f), 0.012f, 0.045f, -0.06f, 1.1f, 28f, 260);
+            if (plan.felt > 2 && plan.lair != Lair.Wastes) w = (new Color(0.012f, 0.012f, 0.016f, 0.8f), 0.012f, 0.045f, -0.06f, 1.1f, 28f, 260);
             if (!(w is var (c, small, big, rise, drift, box, many))) return;
             weather = Sea.Specks(transform, "LandMotes", many, box, 5 + (int)plan.kind);
             specks = new Material(Sea.Look("LandMotes")) { name = "weather", hideFlags = HideFlags.DontSave };
